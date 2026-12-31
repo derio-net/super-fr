@@ -481,6 +481,59 @@ assert.strictEqual(p.window.scrollY, 700, "and the reader's position wins over t
 
 
 @needs_node
+def test_a_return_restores_the_sections_the_entry_kept_and_reveals_nothing_again() -> None:
+    _node(
+        """
+// p1-r21: the reader closed the section the address's issue opened; a reload keeps it shut.
+let p = load({ hash: "#inspect=k9" });
+assert.ok(p.get("fold").open);
+p.get("fold").open = false;
+p.scroll(300);
+p.settle();
+const shut = p.history.state;
+p = load({ hash: "#inspect=k9", navigation: "reload", state: shut });
+assert.ok(!p.get("fold").open && p.window.scrollY === 300, "closed as the reader left it");
+// p1-r22: an anchor opened the section, Back left the address naming none of it.
+p = load();
+p.go("#fold");
+assert.ok(p.get("fold").open);
+p.scroll(700);
+p.settle();
+p.back();
+const left = p.history.state;
+p = load({ navigation: "reload", state: left });
+assert.ok(p.get("fold").open && p.window.scrollY === 700, "open as the reader left it");
+const card = p.get("fold");
+assert.ok(card.hasAttribute("data-revealed"), "marked, so a page's own memory does not keep it");
+""",
+        ADDRESS_SCRIPT + PAGE_SCRIPT + INSPECT_SCRIPT,
+    )
+
+
+@needs_node
+def test_a_return_restores_a_wave_row_through_its_button() -> None:
+    _node(
+        """
+const waveRow = () => new El("tr", { class: "wave-detail", id: "wave-detail-3", hidden: "" },
+  [new El("td", {}, [link("k4", 1300)])]);
+const waveButton = () => new El("button", { class: "wave-toggle", "aria-controls": "wave-detail-3",
+  "aria-expanded": "false" });
+let detail = waveRow(), toggle = waveButton();
+let p = load({ extra: [toggle, new El("table", {}, [detail])] });
+toggle.click();
+assert.ok(!detail.hidden);
+p.scroll(400);
+p.settle();
+const left = p.history.state;
+detail = waveRow(); toggle = waveButton();
+p = load({ extra: [toggle, new El("table", {}, [detail])], navigation: "reload", state: left });
+assert.ok(!detail.hidden && toggle.getAttribute("aria-expanded") === "true");
+""",
+        ADDRESS_SCRIPT + HISTORY_SCRIPT + INSPECT_SCRIPT,
+    )
+
+
+@needs_node
 def test_a_reveal_opens_a_wave_row_on_history_through_its_button() -> None:
     _node(
         """

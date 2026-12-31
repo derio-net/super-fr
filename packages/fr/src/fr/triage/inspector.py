@@ -12,8 +12,9 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   the anchor once the page's scripts ran. The browser restores no scroll position, so a step
   through the history moves nothing (the inspector closes by going back); the position is
   kept in the entry's state while the page is alive (Chrome drops a write made while the page
-  is left), and a return to the page (a reload, or a step back to it from another page)
-  restores it once the anchor's sections opened.
+  is left), with the sections that differ from the state the page loaded in, and a return to
+  the page (a reload, or a step back to it from another page) restores those sections, then
+  the position, revealing nothing again. Only a visit reveals the anchor or the issue.
 - **`INSPECT_SCRIPT`** and **`INSPECT_CSS`** are the inspector: one panel at the right edge,
   docked from 900px and covering the window below it; the separator that sets its width; the
   place keeping; the keys and the key list.
@@ -80,27 +81,85 @@ var frAddress = (function () {
   if (!marked(entry)) {
     try { history.replaceState({ fr: 1 }, "", location.href); } catch (e) { /* none */ }
   }
+  // The sections, by id: each `details` with one, and each row a button shows (History's
+  // waves), open or not.
+  function sections() {
+    var out = Object.create(null);
+    Array.prototype.forEach.call(document.querySelectorAll("details[id]"), function (d) {
+      out[d.id] = d.open;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("button[aria-controls]"), function (b) {
+      var t = document.getElementById(b.getAttribute("aria-controls"));
+      if (t && !(t.id in out)) { out[t.id] = !t.hidden; }
+    });
+    return out;
+  }
+  // `loaded`: the sections as the page loaded in, its own memory applied (remembered folds,
+  // Batches' cards) and before any reveal (`settle`). The entry keeps the ones that differ
+  // now: `o` opened, `c` closed; an id the page no longer has is ignored, a new one keeps the
+  // state the page gives it.
+  var loaded = null;
+  function differ() {
+    var now = sections(), o = [], c = [];
+    Object.keys(now).forEach(function (id) {
+      if (id in loaded && now[id] !== loaded[id]) { (now[id] ? o : c).push(id); }
+    });
+    return { o: o, c: c };
+  }
+  function setOpen(id, open) {
+    var n = typeof id === "string" ? document.getElementById(id) : null;
+    if (!n) { return; }
+    if (n.tagName === "DETAILS") {
+      // Marked, so a page's own memory does not keep it as one the reader opened.
+      if (open && !n.open) { n.setAttribute("data-revealed", ""); }
+      n.open = open;
+      return;
+    }
+    if (n.hidden !== open) { return; }
+    Array.prototype.forEach.call(document.querySelectorAll("button[aria-controls]"), function (b) {
+      if (b.getAttribute("aria-controls") === id && n.hidden === open) { b.click(); }
+    });
+  }
+  // A return whose entry holds a set restores it over the page's own state (one winner);
+  // nothing is revealed again.
+  var kept = how !== "navigate" && marked(entry) && !!entry.s && Array.isArray(entry.s.o) &&
+    Array.isArray(entry.s.c);
+  function settle() {
+    if (loaded) { return; }
+    loaded = sections();
+    if (kept) {
+      entry.s.o.forEach(function (id) { setOpen(id, true); });
+      entry.s.c.forEach(function (id) { setOpen(id, false); });
+    }
+  }
   // A step through the history moves nothing (R8): the browser restores no position (a
-  // setting each later entry of the page takes over). The entry keeps the position it shows,
-  // written while the page is alive: shortly after a scroll, when a link is activated and
-  // when fr writes the address.
+  // setting each later entry of the page takes over). The entry keeps the position it shows
+  // and its sections, written while the page is alive: shortly after a scroll, a section
+  // opened or closed or a click, at once when a link is activated, and when fr writes the
+  // address.
   history.scrollRestoration = "manual";
   var timer = 0;
+  function keep(state) {
+    state.y = window.scrollY;
+    if (loaded) { state.s = differ(); }
+    return state;
+  }
   function remember() {
     clearTimeout(timer);
     timer = 0;
     var state = marked(history.state) ? history.state : { fr: 1 };
-    if (state.y === window.scrollY) { return; }
-    state.y = window.scrollY;
+    var was = JSON.stringify([state.y, state.s]);
+    keep(state);
+    if (JSON.stringify([state.y, state.s]) === was) { return; }
     try { history.replaceState(state, "", location.href); } catch (e) { /* none */ }
   }
-  window.addEventListener("scroll", function () {
-    if (!timer) { timer = setTimeout(remember, 150); }
-  });
+  function later() { if (!timer) { timer = setTimeout(remember, 150); } }
+  window.addEventListener("scroll", later);
+  document.addEventListener("toggle", later, true);
   function put(state, push) {
     var url = base() + format(cur.anchor, cur.pairs);
     if (push) { remember(); }
-    state.y = window.scrollY;
+    keep(state);
     try {
       if (push) { history.pushState(state, "", url); }
       else { history.replaceState(state, "", url); }
@@ -133,17 +192,17 @@ var frAddress = (function () {
   // A link to the address already shown moves nothing in the history: announce it again.
   document.addEventListener("click", function (e) {
     var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
-    if (a) { remember(); }
+    if (a) { remember(); } else { later(); }
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey ||
         e.altKey) { return; }
     if (a.hash && a.hash === location.hash && a.pathname === location.pathname && cur.anchor) {
       emit("fr:anchor", { id: cur.anchor });
     }
   });
-  // A return to the page (a reload, or a step through the history from another page) opens
-  // the sections around the anchor as a visit does, then the reader's position wins over the
-  // anchor's (R9). The position is set again once the fonts are in and at `load`, unless the
-  // reader has moved: a font that comes in later shifts the lines, and the browser keeps it.
+  // A return to the page (a reload, or a step through the history from another page) gets its
+  // sections back, then its position (R9); one with no set kept opens the sections around the
+  // anchor as a visit does. The position is set again once the fonts are in and at `load`,
+  // unless the reader has moved: a font that comes in later shifts the lines.
   var returned = how !== "navigate";
   var left = returned && marked(entry) && typeof entry.y === "number" ? entry.y : -1;
   var moved = false;
@@ -155,7 +214,8 @@ var frAddress = (function () {
     document.addEventListener(t, function () { moved = true; });
   });
   document.addEventListener("DOMContentLoaded", function () {
-    if (cur.anchor) { emit("fr:anchor", { id: cur.anchor }); }
+    settle();
+    if (cur.anchor && !kept) { emit("fr:anchor", { id: cur.anchor }); }
     restore();
     if (left >= 0 && document.fonts && document.fonts.ready) {
       document.fonts.ready.then(restore);
@@ -163,8 +223,12 @@ var frAddress = (function () {
   });
   window.addEventListener("load", restore);
   return {
-    // A return to the page, whose position this script restores, not a visit.
+    // A return to the page, whose position this script restores, not a visit; `kept`: its
+    // entry also held its sections, which `settle` restores. A page script that reveals calls
+    // `settle` first (the shell's, once the remembered blocks are open).
     returned: returned,
+    kept: kept,
+    settle: settle,
     anchor: function () { return cur.anchor; },
     value: function (name) { return first(cur.pairs, name); },
     values: function (name) {
@@ -202,6 +266,7 @@ var frAddress = (function () {
 INSPECT_SCRIPT = """
 (function () {
   var A = frAddress, body = document.body, ISSUES = ISSUES_FILE;
+  A.settle();
   var NARROW = 900, MIN = 320, STEP = 16, FIRST = 480;
   var scope = body.getAttribute("data-scope") || "";
   var WIDTH_KEY = "fr-triage:" + scope + ":inspector", KEYS_KEY = "fr-triage:keys";
@@ -804,7 +869,7 @@ INSPECT_SCRIPT = """
   setWidth(wanted);
   var start = A.value("inspect");
   if (start) {
-    var item = reveal(start, !A.returned);
+    var item = A.kept ? firstOf(start, true) : reveal(start, !A.returned);
     show(start, item, false);
   }
 })();
