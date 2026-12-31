@@ -481,8 +481,11 @@ def test_a_note_is_a_warning_or_information_and_a_text_is_a_warning() -> None:
     head = _page(notes=["a note", info])
     assert '<li class="warn"><b>Warning:</b> a note</li>' in head
     assert '<li class="info">Limits: fine. No action is needed.<details id="note-limits"' in head
-    assert "var(--sev-2)" in _rule(SHELL_CSS, "header.mast .notes .warn")
+    warn = _rule(SHELL_CSS, "header.mast .notes .warn")
+    # the amber is a bar beside the text, never the text: it reads at full contrast
+    assert "border-left: 3px solid var(--sev-2)" in warn and "color: var(--ink)" in warn
     assert "var(--muted)" in _rule(SHELL_CSS, "header.mast .notes .info")
+    assert "margin-top" in _rule(SHELL_CSS, "header.mast .notes > li + li"), "notes stay apart"
 
 
 def test_a_notes_details_open_by_keyboard_and_wrap_a_long_cause() -> None:

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC
 from html import escape
 from typing import Literal
 
@@ -233,8 +234,9 @@ def limits_notes(record: Record | None, unusable: str | None) -> list[Note]:
         else ""
     )  # fmt: skip
     text = (
-        f"Limits as the driver ran at {record.at.isoformat()}: {counts}{state}. No action is "
-        "needed: the driver starts the next batch when a slot frees."
+        f"Limits as the driver ran at {record.at.astimezone(UTC):%Y-%m-%d %H:%M} UTC: "
+        f"{counts}{state}. No action is needed: the driver starts the next batch when a slot "
+        "frees."
     )
     return [Note(LIMITS, "info", text, tuple(x.strip() for x in record_lines(record)))]
 

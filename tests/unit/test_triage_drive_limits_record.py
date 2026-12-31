@@ -215,7 +215,7 @@ def test_the_page_note_names_both_limits_both_counts_who_is_in_each_and_when() -
     (note,) = limits_notes(record, None)
     assert note.kind == "info"
     assert note.text.startswith(
-        "Limits as the driver ran at 2026-12-30T11:59:00+00:00: outstanding 1 of 4, workers 1 "
+        "Limits as the driver ran at 2026-12-30 11:59 UTC: outstanding 1 of 4, workers 1 "
         "of 1; the worker limit is full. No action is needed"
     )
     assert note.details == (
