@@ -13,6 +13,7 @@ from functools import partial
 from typing import Any
 
 from fr.labels import PRE_PASS_LABELS
+from fr.queue_enforcement import Enforcement, config_lapse
 from fr.triage import ci_rerun
 from fr.triage.approval import (
     approved_fragment,
@@ -23,6 +24,7 @@ from fr.triage.approval import (
     settle_release,
 )
 from fr.triage.batch import (
+    QueueEntry,
     batch_pr,
     claim_authors,
 )
@@ -66,9 +68,11 @@ from fr.triage.queue_exec import (
     merge_ref_trust_allowed,
     queue_config,
     queue_refusal,
+    read_enforcement,
     read_proven_slots,
     record_trusted,
     required_names,
+    safe_answer,
 )
 from fr.triage.queue_facts import durable_conflicts, durable_trials
 from fr.triage.queue_handback import handback_onto
@@ -586,6 +590,43 @@ class QueueMixin(DriverState):
             "bases": bases,
             "queue_defaults": defaults,
         }
+
+    def _enforcement_reads(
+        self, facts: Facts, queue: Iterable[QueueEntry], repos: Mapping[str, str],
+        skip: Iterable[str],
+    ) -> dict[str, Enforcement]:  # fmt: skip
+        """Whether the forge enforces the merge queue's proof, asked once this pass for each
+        repo with a pr-open batch whose evidence relies on it, and for no other (spec
+        2026-12-batch-queue-delivery-evidence R7): a repo with no queue record yet too. A
+        repo collect skipped, or whose read failed for now, is `unread` and read again; since
+        when is kept in memory for `wave_queue._unread_warns`, also of a repo this pass did
+        not read (*skip*): the pacer carries one between two of its reads."""
+        skipped = set(skip)
+        relying = {repos[e.batch.id] for e in queue if e.batch.id in repos
+                   and e.pr.cursor is not None and e.pr.cursor.queue_evidence}  # fmt: skip
+        out: dict[str, Enforcement] = {}
+        for repo in sorted(relying):
+            if repo in skipped:
+                out[repo] = Enforcement("unread", "collect did not read it this pass")
+                continue
+            if (lapsed := config_lapse(facts.config_for(repo))) is not None:  # no fetch, no forge
+                out[repo] = lapsed
+                continue
+            try:
+                checkout = self._fetched_reader(repo)
+            except (GitError, TriageError) as exc:
+                out[repo] = Enforcement("unread", f"its clone could not be read: {exc}")
+            else:
+                client = self.client(facts, repo)
+                out[repo] = read_enforcement(client, checkout, repo, facts.config_for(repo))
+            if out[repo].state == "unread":
+                self._queue_again.add(repo)
+        was, now = self._told.enforcement_since, self.ports.now()
+        self._told.enforcement_since = {
+            **{r: since for r, since in was.items() if r in skipped},
+            **{r: was.get(r, now) for r, answer in out.items() if answer.state == "unread"},
+        }
+        return {r: safe_answer(answer) for r, answer in out.items()}
 
     def _unread_witness(self, repo: str, key: str, line: str) -> None:
         """A read behind a slot's merge-ref proof failed: said once, and tried again (R14a). The

@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -33,6 +33,7 @@ from fr.journal.model import (
     spec_journal_slug,
     superseded,
 )
+from fr.run.witness import Witness, parse_witness
 from fr.spec import TEST_PLAN_HEADING
 
 if TYPE_CHECKING:
@@ -1593,21 +1594,34 @@ def _settle_section(repo_root: Path, state: RunState) -> str:
     return "\n".join(lines)
 
 
-def _ci_line(repo_root: Path, witness: str) -> str:
-    """A `ci:<ci sha>+<base>` witness without its proof metadata (spec
+def _ci_line(repo_root: Path, witness: Witness) -> str:
+    """A CI witness without its proof metadata (spec
     2026-10-07-cloud-triage §I step 6, p2-r8): what CI proved, never a local
     full-suite run. The gate names are the ones `.fr/ci.yaml` declares at HEAD
     and on the default branch; with none, the base branch's required checks."""
     from fr.run.ci_evidence import CiEvidenceRefused, declared_gates
 
-    shas = witness.removeprefix("ci:").partition(";")[0]
-    ci_sha, _, base = shas.partition("+")
     try:
         gates = declared_gates(repo_root, None)
     except CiEvidenceRefused:
         gates = None
     named = ", ".join(gates) if gates else "the base branch's required checks"
-    return f"CI (`{named}`) green on `{ci_sha}` merged with `{base or 'unknown'}`"
+    line = f"CI (`{named}`) green on `{witness.tested}` merged with `{witness.base or 'unknown'}`"
+    return f"{line}, the base it tested; {QUEUE_PROVES}" if witness.queue else line
+
+
+QUEUE_PROVES = "the merge queue verifies the combination that lands"
+"""What a witness relying on the queue says it does not prove (spec
+2026-12-batch-queue-delivery-evidence R6): the landing combination is the queue's."""
+
+
+def _log_line(witness: Witness) -> str:
+    """A log witness without its code tree, and for one relying on the queue the base it was
+    bound to (R6, R10)."""
+    shown = f"`{replace(witness, tree=None).text()}`"
+    if not witness.queue:
+        return shown
+    return f"{shown}, on `{witness.base}`, the newest target commit it holds; {QUEUE_PROVES}"
 
 
 def _tests(repo_root: Path, state: RunState) -> str | None:
@@ -1626,20 +1640,22 @@ def _tests(repo_root: Path, state: RunState) -> str | None:
     caveat = (
         " (unverified: fr could not tie the log to the command that wrote it)" if unverified else ""
     )
-    if witness.startswith("ci:"):
-        return f"{_ci_line(repo_root, witness)}{caveat}."
-    if witness.startswith("reused:"):
-        source, _, rest = witness.removeprefix("reused:").partition(":")
-        log, _, tree = rest.partition(";tree=")
-        if log.startswith("ci:"):
+    parsed = parse_witness(witness)
+    if parsed is not None and parsed.reused_from is None and parsed.kind == "ci":
+        return f"{_ci_line(repo_root, parsed)}{caveat}."
+    if parsed is not None and parsed.reused_from is not None:
+        source, inner, tree = parsed.reused_from, parsed.inner(), (parsed.tree or "")[:12]
+        if inner.kind == "ci":
             return (
-                f"{_ci_line(repo_root, rest)}, reused from `{source}` on code tree "
-                f"`{tree[:12]}`, unchanged at delivery{caveat}."
+                f"{_ci_line(repo_root, inner)}, reused from `{source}` on code tree "
+                f"`{tree}`, unchanged at delivery{caveat}."
             )
         return (
-            f"Full suite reused from `{source}` — `{log}`, on code tree `{tree[:12]}`, "
+            f"Full suite reused from `{source}` — {_log_line(inner)}, on code tree `{tree}`, "
             f"unchanged at delivery{caveat}."
         )
+    if parsed is not None and parsed.queue:
+        return f"Full suite run at delivery — {_log_line(parsed)}{caveat}."
     return f"Full suite run at delivery — `{witness}`{caveat}."
 
 

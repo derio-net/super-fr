@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as _dt
 import os
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
@@ -28,6 +29,7 @@ from fr.run.evidence.suite_end import ends_in_exit_0, unfinished
 from fr.run.model import RunState, workflow_schema
 from fr.run.unobserved import note_unobserved, why_tests_unobservable, why_unobservable
 from fr.run.verdict import RunRefusal, Say, Verdict
+from fr.run.witness import Witness, parse_witness
 
 
 def wrote_before(
@@ -319,7 +321,6 @@ TESTS_REUSE = "reuse"
 fresh run while the code tree it covered is unchanged (spec
 2026-09-29-fr-goal-light-path §D, R6)."""
 TREE_SEP = ";tree="
-REUSED_PREFIX = "reused:"
 TESTS_CI = "ci"
 """`tests: ci` — the forge's CI on the pushed head stands in for a local suite
 log (spec 2026-10-07-cloud-triage R22, §I; `fr.run.ci_evidence`)."""
@@ -336,8 +337,10 @@ def tests_witness(
     opened: str | None,
     holder: str | None,
 ) -> Verdict[str]:
-    """The test claim of a record or flag return. A failure never vouches for a tree."""
-    from fr.run.ci_evidence import CiEvidenceRefused, proof_base
+    """The test claim of a record or flag return. A failure never vouches for a tree.
+    A schema-2 log is bound to its base by `ci_evidence.log_base` (R10)."""
+    from fr.ghclient import HostRefusedError
+    from fr.run.ci_evidence import CiEvidenceRefused, EnforcementUnread, log_base
     from fr.run.code_tree import code_tree
     from fr.run.evidence.ci import ci_tests_witness
 
@@ -358,14 +361,51 @@ def tests_witness(
     if not solo or not done or result.witness is None:
         return result
     try:
-        base = proof_base(root, state.base_branch or "")
-        path, _, tree = result.witness.partition(TREE_SEP)
-        witness = f"{path};base={base}{TREE_SEP}{tree or code_tree(root)}"
+        parsed = parse_witness(result.witness)
+        if parsed is None or parsed.kind != "log":
+            raise CiEvidenceRefused(f"{result.witness!r} is not a suite log's witness")
+        base, queue = log_base(root, None, state.branch, state.base_branch or "")
+        tree = parsed.tree or code_tree(root)
+        witness = replace(parsed, base=base, queue=queue, tree=tree).text()
+    except EnforcementUnread as exc:
+        return _unread_enforcement(key, exc, result.warnings)
+    except HostRefusedError as exc:
+        return host_refused(key, "tests", exc, result.warnings)
     except (GitUnavailableError, CiEvidenceRefused) as exc:
         return Verdict(
             None, refusal=refusal(f"{key}: tests: {escape(str(exc))}"), warnings=result.warnings
         )
     return Verdict(witness, warnings=result.warnings)
+
+
+def _unread_enforcement(key: str, exc: Exception, warnings: tuple[Say, ...] = ()) -> Verdict[str]:
+    """A failed enforcement read leaves the unit pending, as a running gate does (spec
+    2026-12-batch-queue-delivery-evidence R1): nothing recorded, exit `CI_PENDING_EXIT`."""
+    from fr.run.ci_evidence import CI_PENDING_EXIT
+
+    return Verdict(
+        None,
+        refusal=refusal(
+            f"[yellow]{key}: tests: {escape(str(exc))}. Nothing was recorded: resolve "
+            "again.[/yellow]"
+        ),
+        warnings=warnings,
+        exit_code=CI_PENDING_EXIT,
+    )
+
+
+def host_refused(
+    key: str, claim: str, exc: Exception, warnings: tuple[Say, ...] = ()
+) -> Verdict[str]:
+    """The forge's host trust gate refused, which no retry answers: exit 2."""
+    return Verdict(
+        None,
+        refusal=refusal(
+            f"[red]{key}: {claim} — the forge refused the host: {escape(str(exc))}. "
+            "Nothing was recorded.[/red]"
+        ),
+        warnings=warnings,
+    )
 
 
 def latest_tests_witness(state: RunState) -> tuple[str, str] | None:
@@ -380,7 +420,8 @@ def latest_tests_witness(state: RunState) -> tuple[str, str] | None:
         for key, unit in (record.units or {}).items():
             seq += 1
             witness = (unit.evidence or {}).get("tests", "")
-            if TREE_SEP not in witness or witness.startswith(REUSED_PREFIX):
+            parsed = parse_witness(witness)
+            if parsed is None or parsed.tree is None or parsed.reused_from is not None:
                 continue
             # Review r2-3: only a unit that is `done` NOW vouches for its tree
             # — a failed one, or one re-dispatched since, does not.
@@ -411,9 +452,10 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
             ),
         )
     unit, witness = latest
-    recorded = witness.rpartition(TREE_SEP)[2]
-    log = witness.rpartition(TREE_SEP)[0]
-    own_log = own_log_path(repo_root, log.partition(";base=")[0])
+    parsed = parse_witness(witness)
+    assert parsed is not None and parsed.tree is not None  # `latest_tests_witness` parsed it
+    recorded = parsed.tree
+    own_log = own_log_path(repo_root, parsed.log) if parsed.kind == "log" else None
     try:
         dirty = [p for p in dirty_code_paths(repo_root) if p != own_log]
         same = code_tree(repo_root) == recorded and not dirty
@@ -441,12 +483,18 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
             ),
         )
     if workflow_schema(state) == 2:
-        from fr.run.ci_evidence import CiEvidenceRefused, proof_base
+        from fr.ghclient import HostRefusedError
+        from fr.run.ci_evidence import (
+            CiEvidenceRefused,
+            EnforcementUnread,
+            base_stands,
+            log_base,
+        )
         from fr.run.evidence.ci import ci_tests_witness
 
-        if witness.startswith("ci:"):
+        if parsed.kind == "ci":
             current = ci_tests_witness(
-                key, repo_root, done=True, expected_base=state.base_branch or ""
+                key, repo_root, done=True, expected_base=state.base_branch or "", recorded=witness
             )
             if current.witness is None:
                 return current
@@ -456,14 +504,21 @@ def reuse_tests_witness(key: str, repo_root: Path, state: RunState) -> Verdict[s
                 )
             return current
         try:
-            base = proof_base(repo_root, state.base_branch or "")
+            live, _ = log_base(
+                repo_root, None, state.branch, state.base_branch or "", recorded=parsed
+            )
+            stands = base_stands(repo_root, parsed, live)
+        except EnforcementUnread as exc:
+            return _unread_enforcement(key, exc)
+        except HostRefusedError as exc:
+            return host_refused(key, "tests: reuse", exc)
         except CiEvidenceRefused as exc:
             return Verdict(None, refusal=refusal(f"{key}: tests: reuse — {escape(str(exc))}"))
-        if log.rpartition(";base=")[2] != base:
+        if stands is not None:
             return Verdict(
-                None, refusal=refusal(f"{key}: tests: reuse — base changed; rerun the suite")
+                None, refusal=refusal(f"{key}: tests: reuse — {escape(stands)}; rerun the suite")
             )
-    reused = f"{REUSED_PREFIX}{unit}:{witness}"
+    reused = replace(parsed, reused_from=unit).text()
     if "tests" not in unit_evidence(state, unit).get(UNOBSERVED, "").split(","):
         return Verdict(reused)
     # Review r2-4: a reuse is no better verified than the log it reuses.
@@ -490,13 +545,13 @@ def local_stamp_witness(repo_root: Path, tests: str | None) -> tuple[str, str] |
     is no local run of the suite."""
     from fr.run.code_tree import code_tree, dirty_code_paths
 
-    if tests and ";base=" in tests and not tests.startswith(REUSED_PREFIX):
-        tests = tests.partition(";base=")[0]
-    if tests is not None and tests.startswith(REUSED_PREFIX):
-        log, sep, tree = tests.rpartition(TREE_SEP)
-        if not sep or not tree:
+    parsed = parse_witness(tests) if tests else None
+    if parsed is not None and parsed.reused_from is not None:
+        if parsed.tree is None:
             return f"tests: {tests} names no code tree"
-        return log, tree
+        return replace(parsed, tree=None).text(), parsed.tree
+    if parsed is not None and parsed.kind == "log" and parsed.base is not None:
+        tests = parsed.log
     if tests is None or not FRESH_LOG_WITNESS.match(tests):
         shown = "none" if tests is None else tests
         return (
@@ -679,6 +734,5 @@ def verify_phase_tests_log(
             ),
             warnings=tuple(warnings),
         )
-    return Verdict(
-        f"{log_witness(path, data, repo_root)}{TREE_SEP}{tree}", warnings=tuple(warnings)
-    )
+    witness = Witness("log", log=log_witness(path, data, repo_root), tree=tree)
+    return Verdict(witness.text(), warnings=tuple(warnings))

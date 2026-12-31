@@ -16,7 +16,7 @@ from fr.git_policy.boundaries import Receipt
 from fr.git_policy.product import push_product_branch
 from fr.git_policy.templates import run_issue
 from fr.placement import drift, stealth
-from fr.run.ci_evidence import CiEvidenceRefused
+from fr.run.ci_evidence import CiEvidenceRefused, CiPending
 from fr.run.code_tree import code_tree
 from fr.run.model import RunState, RunStateError, dump_run_state, workflow_schema
 from fr.run.ticket_inputs import digest
@@ -148,6 +148,14 @@ def _local_code(root: Path, state: RunState, dest: Destination) -> str | None:
 
 class PublicationPendingError(RunStateError):
     """The result is committed. Never report that the record was not applied."""
+
+
+class PublicationWaits(CiPending):  # noqa: N818 — `CiPending`'s form
+    """The result is committed, and its proof cannot be rechecked yet (exit 75)."""
+
+    def __init__(self, sha: str, text: str) -> None:
+        self.sha = sha
+        Exception.__init__(self, text)
 
 
 def _uncommitted(dest: Destination, state: RunState) -> str | None:
@@ -359,6 +367,8 @@ def reconcile(root: Path, state: RunState, receipt: Receipt | None = None) -> bo
         if reason := _local_code(root, state, dest):
             raise RunStateError(reason)
         return False
+    except CiPending as exc:  # still pending (75), and the same boundary and remedy
+        raise PublicationWaits(exc.sha, _held(key, state, exc)) from exc
     except (
         CiEvidenceRefused,
         push.PushRefusedError,
@@ -368,7 +378,11 @@ def reconcile(root: Path, state: RunState, receipt: Receipt | None = None) -> bo
         OSError,
     ) as exc:
         # The cause carries its own remedy; a plain retry helps only a failed transfer.
-        raise PublicationPendingError(
-            f"boundary {key}: publication pending: {exc}. Once that is dealt with, "
-            f"fr run advance {state.run} publishes it"
-        ) from exc
+        raise PublicationPendingError(_held(key, state, exc)) from exc
+
+
+def _held(key: str, state: RunState, exc: Exception) -> str:
+    return (
+        f"boundary {key}: publication pending: {exc}. Once that is dealt with, "
+        f"fr run advance {state.run} publishes it"
+    )

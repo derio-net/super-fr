@@ -549,8 +549,34 @@ def test_record_prints_the_notice_ci_ok_carries(
     out = capsys.readouterr().out
     tree = fr_code_tree.code_tree(repo, head)
     merge_tree = _git(repo, "rev-parse", f"{head}^{{tree}}")
-    assert out == f"::notice title=ci-lane::{lane} {tree} {merge_tree}\n"
-    assert ci_lane.parse_notice(out.split("::", 2)[2].strip()) == (lane, tree, merge_tree)
+    lane_line, merge_line = out.splitlines()
+    assert lane_line == f"::notice title=ci-lane::{lane} {tree} {merge_tree}"
+    assert ci_lane.parse_notice(lane_line.split("::", 2)[2].strip()) == (lane, tree, merge_tree)
+    # Spec 2026-12-batch-queue-delivery-evidence R11: the merge commit this run tested.
+    assert merge_line == f"::notice title=fr-tested-merge::{head}"
+
+
+def test_record_names_the_full_sha_of_an_abbreviated_rev(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    head = _git(repo, "rev-parse", "HEAD")
+    assert ci_lane.main(["record", "--lane", "full", "--rev", head[:12]], cwd=repo, env={}) == 0
+    assert capsys.readouterr().out.splitlines()[1] == f"::notice title=fr-tested-merge::{head}"
+
+
+def test_ci_ok_record_reads_its_notice_beside_a_tested_merge_notice() -> None:
+    # R11: the second notice on ci-ok's check run has its own title, so it is no
+    # second ci-lane notice.
+    notice = f"full {TREE} {MERGE_TREE}"
+    jobs, check_run = _jobs_with_ci_ok("success", 900000000003)
+    tested = dict(_notice_annotation("c" * 40), title="fr-tested-merge")
+    forge = _Forge(
+        {
+            _jobs_path(NEWEST_CI): jobs,
+            _annotations_path(check_run): [*ANNOTATIONS, _notice_annotation(notice), tested],
+        }
+    )
+    assert ci_lane._ci_ok_record(forge, BASE_REPO, NEWEST_CI) == (notice, "success")
 
 
 @pytest.mark.parametrize(
@@ -567,6 +593,7 @@ def test_record_warns_and_records_nothing_it_cannot_vouch_for(
     assert ci_lane.main(["record", *args], cwd=repo, env={}) == 0, why
     out = capsys.readouterr().out
     assert "::notice" not in out
+    assert "fr-tested-merge" not in out
     assert out.startswith("::warning title=ci-lane::")
 
 

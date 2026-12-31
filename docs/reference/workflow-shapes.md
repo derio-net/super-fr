@@ -185,14 +185,72 @@ test command is not observable. For a `done` return, fr refuses the log of a run
 that failed, was killed or was cut off. The status of the command around the run
 does not change that. The log must also show a pass. A pytest or unittest summary
 must count at least one passed test. A log with no such summary must end in the
-suite's own `exit=0`. A collect-only run, or one in which nothing passed, is refused. CI must
-cover the pushed code and the open PR's current base. If publication was interrupted,
-recovery checks the proof again.
+suite's own `exit=0`. A collect-only run, or one in which nothing passed, is refused.
+
+CI proof follows one of two contracts. fr records which one in the witness, and checks the
+proof again by that contract when it reuses it or recovers an interrupted publication.
+
+- **Current base.** CI must cover the pushed code and the open PR's current base. This is
+  the rule everywhere the second contract does not apply.
+- **Queue-verified delivery.** The PR is a batch branch that targets the default branch, and fr
+  reads all of these as true now: the `queue:` block of `.fr/triage.yaml`, in the repo's
+  configuration space, runs CI on combinations and lands by push; the queue has no
+  configuration refusal; the default branch's active rulesets require every gate check under
+  the strict policy and block force-pushes; each ruleset that supplies one of those rules shows
+  an empty bypass list; and no rule requires a forge merge queue. The configuration space is
+  the default branch under `repo`, `fr-config` under quiet and the tracking repo's
+  configuration branch under stealth. Under quiet and stealth the block counts only while the
+  forge enforces a pull-request rule on that branch; quiet also accepts a current [owner
+  grant](../merge-protection.md#trust-one-quiet-configuration-commit). Then CI proves the
+  unchanged PR head against the base it tested, which must still be in the target branch's
+  history but need not be its tip. The merge queue tests the combination that lands. A main
+  that only moved forward causes no refusal, new CI run, merge or redelivery. The evidence
+  still falls when the head, the tree, the PR, its target, the gate set or a gate run changes,
+  when the PR conflicts, when the target no longer contains the tested base, or when one of the
+  conditions above stops being true. The witness says `landing=queue` and names the tested
+  base, and the PR body says the queue verifies the combination that lands. A local full-suite
+  log is bound to the newest target commit its tree contains.
+
+For queue-verified delivery, fr reads the tested base from the merge commit the gate's run
+tested, never from the base the forge reports. (The current-base contract also requires the
+reported base to be the new one.) On GitHub each gate check's job prints that commit on
+pull-request runs, as this repo's `ci-ok` does:
+
+```sh
+echo "::notice title=fr-tested-merge::$GITHUB_SHA"
+```
+
+Without the notice, fr accepts the merge commit it recorded for this return, or the live merge
+ref, only when every gate run started after that commit was written. The account fr reads
+rulesets with must be able to see their bypass lists, which GitHub shows only to one that may
+edit the ruleset: a hidden list is not proven empty, and fr names that fact. A fact that is
+false, hidden or unreadable keeps the current-base contract for new proof, and fr says which.
+Proof already recorded as `landing=queue` does not change contract: fr refuses it when it
+reuses or recovers it, even if the target never moved, and the driver holds a delivered batch
+that relies on it. Restore the condition, or deliver again with fresh proof. A read that failed
+for now decides nothing: the return stays pending with exit 75.
+
 If the checks are pending, exit 75 keeps the ticket: retry that same return after
 they finish. For a deferred draft use `fr pr request-ci` when ready. A missing,
-cancelled or failed gate is not proof. After a fix or a change to the base, fetch
-the base and obtain fresh proof rather than reusing the old result. A stealth
-phase needs local proof before delivery; do not publish early to get CI.
+cancelled or failed gate is not proof. After a fix, obtain fresh proof rather than reusing
+the old result. Merge the target branch only for a named blocker: a conflict, an upstream fix
+the PR needs, or an integration failure that needs a change in the PR. Being behind is none,
+and a merge changes the revision, which then needs its own checks. A stealth phase needs local
+proof before delivery; do not publish early to get CI.
+
+When the base moves under the current-base contract, the old CI result no longer counts, but
+the PR's code need not change. Fetch the base, then give a full-suite log of the unchanged
+code (`tests: <log>`). It does not depend on what the forge reports.
+
+`tests: ci` works only from a newer pull-request run that tested the new base and that the
+forge also reports with the new base. Re-running the old run does not help, because it keeps the
+merge commit it first tested. A new push may not help either: GitHub can go on reporting the old
+base. Closing and reopening the PR may refresh it, but GitHub does not promise that.
+
+A run that has already delivered needs its `deliver` step reopened first. For a run with a
+plan use `fr run adopt <plan> --supersede --pr <url> --yes`, with `--workflow <shape>` when it
+is not `fr-goal`. For a debug run use `fr run reshape <run-id> --reopen-debug --yes`: it also
+reopens the declaration and the review, so review the fix again before you deliver.
 
 ## The commands
 
