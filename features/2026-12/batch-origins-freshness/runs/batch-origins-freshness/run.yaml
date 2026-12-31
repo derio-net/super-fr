@@ -713,7 +713,7 @@ steps:
             code_tree: 4b240962635578eedeab1f34d20adfe33e6a234647c042b02f00457be164adb3
             changes: []
             predecessor: 8922abbd7b7512a6b0902d8de0d8bb4d83e587dae982b21767a86e0c91729853
-            revision: ec203d0b3b57788e06e78dddd1740c0ceb0c8b15830d87b5c1c25d677089e811
+            revision: 082666f28907b4d8f5dc9e4054c68e974e18eb83a348f68801bee009669a2f8a
             transitions:
             - predecessor: f223b8122ee7a95595c4be72d52668ca62ee345d74fe1b544df15c7bfdd059a9
               event: fix-check
@@ -724,6 +724,23 @@ steps:
                 tree: 9f0303d667bda4a1d298746fdac9d495f0cc656dd911cd2a2f28e4961bbaca73
                 findings: l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-simplicity-r9,l-simplicity-r10,l-simplicity-r11,l-simplicity-r12,l-simplicity-r13,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9,l-tests-r10,l-tests-r11
                 opened: '2026-12-31T10:52:30.603666+00:00'
+                session: 2f151700-4407-4619-88d4-610bfc7b267d
+            - predecessor: ec203d0b3b57788e06e78dddd1740c0ceb0c8b15830d87b5c1c25d677089e811
+              event: fix-checked
+              results:
+                round: '1'
+                checker: CheckLensA
+                answers: l-errors-r1=fixed,l-errors-r2=fixed,l-errors-r3=fixed,l-errors-r4=fixed,l-errors-r5=fixed,l-errors-r6=fixed,l-simplicity-r1=fixed,l-simplicity-r2=fixed,l-simplicity-r3=fixed,l-simplicity-r4=fixed,l-simplicity-r5=fixed,l-simplicity-r6=fixed,l-simplicity-r7=fixed,l-simplicity-r8=fixed,l-simplicity-r9=fixed,l-simplicity-r10=fixed,l-simplicity-r11=fixed,l-simplicity-r12=fixed,l-simplicity-r13=fixed,l-docs-accuracy-r1=fixed,l-docs-accuracy-r2=fixed,l-docs-accuracy-r3=fixed,l-docs-accuracy-r4=fixed,l-docs-accuracy-r5=fixed,l-docs-accuracy-r6=fixed,l-tests-r1=fixed,l-tests-r2=fixed,l-tests-r3=fixed,l-tests-r4=fixed,l-tests-r5=fixed,l-tests-r6=fixed,l-tests-r7=fixed,l-tests-r8=fixed,l-tests-r9=fixed,l-tests-r10=fixed,l-tests-r11=fixed
+                raised: l-simplicity-r15:in
+            - predecessor: ec203d0b3b57788e06e78dddd1740c0ceb0c8b15830d87b5c1c25d677089e811
+              event: fix-check
+              results:
+                round: '2'
+                from: 026e7c8815e272a9f7f443d644fafd38a0cd9173
+                to: 99b9620a60439e1e752b8e168d2f7a91ab317f75
+                tree: b89cf2ef0f5202c85e4bb0c5d5c7e8e52ddd7229dcd13b7efff6e7d84ba30c44
+                findings: l-simplicity-r15
+                opened: '2026-12-31T10:58:27.440291+00:00'
                 session: 2f151700-4407-4619-88d4-610bfc7b267d
             journaled: 55
           harness: omp
