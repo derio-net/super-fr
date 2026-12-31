@@ -419,3 +419,41 @@ def test_head_is_asked_of_git_each_time(repo: Path) -> None:
     assert load._show(repo, "HEAD") == "artifacts:\n  gates: off\n"
     _land_on_main(repo, "artifacts:\n  gates: on\n")
     assert load._show(repo, "HEAD") == "artifacts:\n  gates: on\n"
+
+
+def test_read_once_reads_each_root_once_and_never_keeps_a_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`read_once` (l-tests-r6): two roots are two reads, a caller's edit of what it was given
+    reaches no later read, and a refusal is asked again."""
+    import fr.settings.load as load
+
+    (tmp_path / "one").mkdir()
+    (tmp_path / "two").mkdir()
+    one, two = make_repo(tmp_path / "one"), make_repo(tmp_path / "two")
+    _land_on_main(one, "artifacts:\n  gates: off\n")
+    reads: list[Path] = []
+    real = load._load
+    broken = {two}
+
+    def counted(root: Path) -> object:
+        reads.append(root)
+        if root in broken:
+            broken.discard(root)
+            raise SettingsError("two cannot be read yet")
+        return real(root)
+
+    monkeypatch.setattr(load, "_load", counted)
+    with load.read_once():
+        first = load_settings(one)
+        first.sources["artifacts.gates"] = "edited"
+        again = load_settings(one)
+        again.sources["artifacts.gates"] = "edited"
+        assert load_settings(one).sources["artifacts.gates"] == "repo"
+        with pytest.raises(SettingsError):
+            load_settings(two)
+        assert load_settings(two).settings.artifacts.gates == "on"
+        assert load_settings(two).settings.artifacts.gates == "on"
+    assert reads == [one, two, two]  # one read of one for three loads
+    load_settings(one)
+    assert reads == [one, two, two, one]  # nothing outlives the block
