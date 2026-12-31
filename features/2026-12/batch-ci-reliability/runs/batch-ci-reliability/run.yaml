@@ -903,7 +903,63 @@ steps:
           lenses: docs-accuracy=22:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;errors=28:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4;security=33:l-security-r1;tests=55:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8
           fix_checks: 1:LensCheck:f258503f158a..4edc3a14c31f;2:LensCheckB:4edc3a14c31f..fce46e012882;3:LensCheckC:fce46e012882..3a5488ab5831
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-31T18:11:47+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-31T18:11:47+00:00'
+          ticket:
+            id: 8dade21786e4989432d26322780f31468846a31764e27e569986fbdfa110ca16
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-ci-reliability
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-ci-reliability
+              plan: plan:2026-12-batch-ci-reliability--ci-reliability
+            effect: agent
+            inputs:
+              spec: 813629bd46a44eee5b75aef5cb244bbf884bf87538986e19a2ce1fcaeeb81e16
+              plan: 5e169a26e25451e80931c876435bdd2fab501863308efb604bd18be6683f5b87
+            product_head: 3a5488ab58310f1f2bcfe69b03351d24f9ad284e
+            code_tree: 1f3daead8891c1afcd93632a53efc5d34de997e7735824fa55ca21fb2135393a
+            changes: []
+            predecessor: 4551c3379c1e3ae57f6ea323d204e625fc2e0ee93a328daa34ddce762ec335a8
+            revision: 25139acbc44e8a2201587916864ec6afe9aed34fb255a92209ef5173310afae1
+            transitions: []
+          harness: omp
+          session: 1470e0cb-2fad-43e0-94ee-b437deba8488
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
