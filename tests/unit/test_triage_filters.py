@@ -1,0 +1,565 @@
+"""The one filter bar of Issues, Overview and Origins (spec 2026-12-batch-triage-interactions
+R13-R19, R21): what the pages write, and `FILTER_SCRIPT` under node after `ADDRESS_SCRIPT`, on
+a page read from the bar's own markup."""
+
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+from fr.triage.filters import (
+    FILTER_SCRIPT,
+    NOT_SET,
+    Dimension,
+    View,
+    filter_bar,
+    held,
+    item_attrs,
+)
+from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_SCRIPT
+from fr.triage.origins import GROUP_COUNT_SCRIPT
+from fr.triage.render import MERGE_ORDER_SCRIPT
+
+from tests.unit.node_dom import DOM, needs_node, run_node
+
+DIMS = (
+    Dimension(
+        "stage", "Stage",
+        (("backlog", "backlog"), ("in-progress", "in-progress"), ("merged", "merged"),
+         ("closed", "closed")),
+    ),
+    Dimension("size", "Size", (("XS", "XS"), ("S", "S"), ("M", "M"), NOT_SET)),
+    Dimension("theme", "Theme", (("ui", "the <ui>"), NOT_SET)),
+    Dimension("ci", "CI", (("pass", "passing"), ("fail", "failing"))),
+)  # fmt: skip
+VIEWS = (View("Done", (("stage", ("merged", "closed")),)), View("Red CI", (("ci", ("fail",)),)))
+SORTS = (("priority", "priority"), ("cheap", "cheapest first"), ("oldest", "oldest"),
+         ("number", "number"))  # fmt: skip
+
+
+def _row(id_: str, n: int, order: int, filed: str, cxrank: int, title: str, values: dict) -> str:
+    key = f"o/r#{n}"
+    return (
+        f'<details class="row" id="{id_}" data-inspect="{key}" data-order="{order}" '
+        f'data-num="{n}" data-filed="{filed}" data-cxrank="{cxrank}" '
+        f"{item_attrs(key, f'{key} {title}', values)}><summary>"
+        f'<a class="num" href="https://forge/{n}" data-inspect="{key}">#{n}</a>'
+        f'<span class="title">{title}</span></summary>'
+        f'<div class="detail record"><p>{title}</p></div></details>'
+    )
+
+
+ISSUE_2 = {"stage": ["in-progress"], "size": ["S"], "theme": ["not-set"]}
+ROWS = (
+    _row("row-1", 1, 3, "2026-01-03", 0, "alpha", {"stage": ["backlog"], "size": ["XS"],
+                                                    "theme": ["ui"]}),
+    _row("row-2", 2, 1, "2026-01-01", 1, "beta", ISSUE_2),
+    _row("row-3", 3, 2, "2026-01-02", 3, "gamma", {"stage": ["merged"], "size": ["M"],
+                                                    "theme": ["ui"]}),
+    _row("pr-4", 4, 4, "", 0, "delta pull request", {"ci": ["fail"]}),
+)  # fmt: skip
+LISTS = (
+    '<section id="list"><div class="rows" data-f-sort>' + "".join(ROWS) + "</div>"
+    '<p class="empty" id="list-empty" data-f-empty hidden>No row matches.</p></section>'
+    f'<section id="cards"><div id="card-2" {item_attrs("o/r#2", "o/r#2 beta", ISSUE_2)}>beta'
+    '</div><p id="cards-empty" data-f-empty hidden>No card matches.</p></section>'
+    '<h2 id="elsewhere">Elsewhere</h2>'
+)
+PAGE = filter_bar(DIMS, body=LISTS, noun="items", sorts=SORTS, views=VIEWS) + LISTS
+
+
+# ---------------------------------------------------------------- what the pages write
+
+
+def test_the_bar_knows_every_value_marks_the_held_ones_and_is_hidden_until_its_script_runs() -> (
+    None
+):
+    bar = filter_bar(DIMS, body=LISTS, noun="items", sorts=SORTS, views=VIEWS)
+    assert re.match(r'<div class="fbar"[^>]* hidden>', bar)
+    held_values = re.findall(r'<li data-value="([^"]+)" data-held>', bar)
+    assert held_values == ["backlog", "in-progress", "merged", "XS", "S", "M", "ui", "not-set",
+                           "fail"]  # fmt: skip
+    assert '<li data-value="closed">closed</li>' in bar, "a value no item holds is known"
+    assert "the &lt;ui&gt;" in bar and "the <ui>" not in bar, "names are text"
+    assert '<li data-view data-f-stage="merged closed">Done</li>' in bar
+    assert [o for o in re.findall(r'<option value="([^"]+)"', bar)] == [s for s, _ in SORTS]
+    assert filter_bar(DIMS, body="<p>no item</p>", noun="items") == "", "no item, no bar"
+    assert held(LISTS)["ci"] == {"fail"}
+
+
+def test_an_item_carries_its_identity_its_search_and_only_the_values_it_has() -> None:
+    attrs = item_attrs('o/r#9 "x"', "O/R#9 Title <b>", {"stage": ["backlog"], "ci": []})
+    assert attrs == (
+        'data-item="o/r#9 &quot;x&quot;" data-search="o/r#9 title &lt;b&gt;" data-f-stage="backlog"'
+    )
+
+
+def _rows(page: str, cls: str = "row") -> dict[str, str]:
+    return {
+        m.group(1): m.group(0)
+        for m in re.finditer(rf'<details class="{cls}"[^>]*data-item="([^"]+)"[^>]*>', page)
+    }
+
+
+def test_issues_rows_carry_the_issue_values_and_pull_request_rows_only_theirs() -> None:
+    from fr.triage.model import issue_key
+    from fr.triage.render import render_issues
+
+    from tests.unit.triage_board_fixtures import busy
+
+    f, jd = busy()
+    rows = _rows(render_issues(f, jd))
+    prs = {issue_key(p.repo, p.number) for p in f.prs}
+    assert prs and set(rows) >= prs
+    for key, row in rows.items():
+        names = set(re.findall(r"data-f-([a-z]+)=", row))
+        if key in prs:
+            assert names == {"ci", "conflicts"}, key
+        else:
+            assert names == {"stage", "tier", "size", "severity", "theme", "verified"}, key
+        assert 'data-search="' in row
+    unranked = [r for r in rows.values() if 'data-f-tier="unranked"' in r]
+    assert unranked
+    for row in unranked:
+        for dim in ("size", "severity", "theme"):
+            assert f'data-f-{dim}="not-set"' in row
+        assert 'data-f-verified="no"' in row
+
+
+def test_the_bar_stands_before_the_first_section_it_acts_on_outside_every_fold() -> None:
+    from fr.triage.fragments import Entry, Resolved
+    from fr.triage.render import render_issues, render_overview
+
+    from tests.unit.triage_board_fixtures import busy
+
+    issues = render_issues(*busy())
+    assert issues.count('<div class="fbar"') == 1
+    bar_at = issues.index('<div class="fbar"')
+    assert bar_at < issues.index('<details id="backlog-by-tier"')
+    assert issues.index('<details id="possible-duplicates"') < bar_at
+    before = issues[:bar_at]
+    assert before.count("<details") == before.count("</details>"), "outside every fold"
+    overview = render_overview(*busy())
+    assert overview.index('<div class="fbar"') < overview.index('<details id="waves"')
+    none = render_issues(*busy(), resolved=Resolved(order=[Entry("since"), Entry("patterns")]))
+    assert 'class="fbar"' not in none and FILTER_SCRIPT not in none, "nothing to act on"
+
+
+def test_overview_batches_are_items_of_kind_and_stage_and_the_kind_counts_are_text() -> None:
+    from fr.triage.render import render_overview
+
+    from tests.unit.triage_board_fixtures import busy
+
+    page = render_overview(*busy())
+    cards = _rows(page, "batch")
+    assert cards
+    for card in cards.values():
+        assert re.search(r'data-f-kind="[a-z ]+"', card) and 'data-f-stage="' in card
+    wave_rows = re.findall(r'<tr data-batch="([^"]+)" data-item="([^"]+)"', page)
+    assert wave_rows and all(b == i for b, i in wave_rows)
+    assert re.search(
+        r'<p class="tier-desc kind-counts">Open issues by kind: <span data-kind=', page
+    )
+    for gone in ("closing-order", "stage-filter", "kinds-empty", "filter-empty"):
+        assert gone not in page, gone
+
+
+def test_the_four_older_filters_are_gone_from_the_code_and_the_pages() -> None:
+    from fr.triage import origins, render
+
+    for name in ("SCRIPT", "FILTER_BAR", "STAGE_FILTER_SCRIPT", "KIND_FILTER_SCRIPT", "ISSUES_CSS"):
+        assert not hasattr(render, name), name
+    assert not hasattr(origins, "STATE_FILTER_SCRIPT")
+    from tests.unit.test_triage_shell import six
+
+    for key, page in six().items():
+        assert "fr-triage:view" not in page and 'data-filter="' not in page, key
+
+
+# ---------------------------------------------------------------- the script, under node
+
+HARNESS = """
+const SCRIPT = %s;
+const PAGE = %s;
+function memory(seed) {
+  const data = Object.assign({}, seed || {});
+  return { data: data, getItem: (k) => (k in data ? data[k] : null),
+           setItem: (k, v) => { data[k] = String(v); } };
+}
+function broken() {
+  return { getItem() { throw new Error("denied"); }, setItem() { throw new Error("denied"); } };
+}
+function load(opts) {
+  opts = opts || {};
+  const main = new El("main", {}, fromHtml(opts.html || PAGE));
+  const body = new El("body", { "data-scope": opts.scope || "o/r",
+    "data-page": opts.page || "issues" }, [main].concat(opts.after || []));
+  const p = openPage(body, opts.script || SCRIPT, Object.assign({ storage: memory() }, opts));
+  const bar = body.querySelector("div.fbar");
+  p.bar = bar;
+  p.storage = p.context.localStorage;
+  p.shown = () => body.querySelectorAll("[data-item]").filter((n) => !n.hidden).map((n) => n.id)
+    .sort();
+  p.count = () => bar.querySelector("span.fbar-count").textContent;
+  p.note = () => {
+    const n = bar.querySelector("p.fbar-note");
+    return n.hidden ? "" : n.textContent;
+  };
+  p.chips = () => bar.querySelectorAll("button.fbar-chip-edit").map((b) => b.textContent);
+  p.menu = () => body.querySelector("div.fbar-menu");
+  p.entries = () => p.menu().hidden ? [] : p.menu().querySelectorAll("button")
+    .map((b) => b.textContent);
+  p.pick = (text) => {
+    const b = p.menu().querySelectorAll("button").find((x) => x.textContent === text);
+    assert.ok(b && !p.menu().hidden, "no menu item " + text + " in " + p.entries());
+    p.click(b);
+    return b;
+  };
+  p.esc = () => p.key(p.document.activeElement || body, "Escape");
+  p.add = (dim, values) => {
+    p.click(bar.querySelector("button.fbar-add"));
+    p.pick(dim);
+    values.forEach(p.pick);
+    p.esc();
+  };
+  p.edit = (dim) => p.click(bar.querySelectorAll("button.fbar-chip-edit")
+    .find((b) => b.textContent.indexOf(dim + ":") === 0));
+  p.remove = (dim) => p.click(bar.querySelectorAll("button.fbar-chip-x")
+    .find((b) => b.getAttribute("aria-label") === "Remove the filter " + dim));
+  p.search = (text) => {
+    const q = bar.querySelector("input.fbar-q");
+    q.value = text;
+    q.fire("input", { target: q });
+    p.settle();
+  };
+  p.sortBy = (v) => {
+    const s = bar.querySelector("select.fbar-sort");
+    s.value = v;
+    s.fire("change", { target: s });
+  };
+  p.order = () => body.querySelector("div.rows").children.map((n) => n.id);
+  p.clear = () => p.click(bar.querySelector("button.fbar-clear"));
+  p.views = () => p.click(bar.querySelector("button.fbar-views"));
+  p.save = (name) => {
+    p.views();
+    p.menu().querySelector("input").value = name;
+    p.pick("Save the current view");
+  };
+  p.kept = (key) => {
+    const v = p.storage && p.storage.data ? p.storage.data[key || "fr-triage:o/r:issues:filters"]
+      : undefined;
+    return v === undefined ? null : JSON.parse(v);
+  };
+  p.events = [];
+  p.document.addEventListener("fr:filtered", (e) => p.events.push(e.detail));
+  return p;
+}
+const same = (a, b, why) => (why === undefined
+  ? assert.strictEqual(JSON.stringify(a), JSON.stringify(b))
+  : assert.strictEqual(JSON.stringify(a), JSON.stringify(b), why));
+const ALL = ["card-2", "pr-4", "row-1", "row-2", "row-3"];
+"""
+
+
+def _node(scenario: str, script: str = ADDRESS_SCRIPT + FILTER_SCRIPT) -> None:
+    run_node(DOM + HARNESS % (json.dumps(script), json.dumps(PAGE)) + scenario)
+
+
+@needs_node
+def test_values_of_a_filter_are_alternatives_and_filters_all_apply() -> None:
+    _node("""
+const p = load();
+assert.ok(!p.bar.hidden, "the script shows the bar");
+same(p.shown(), ALL);
+assert.strictEqual(p.count(), "4 of 4 items", "each item once, the card and its row one");
+p.add("Stage", ["backlog", "merged"]);
+same(p.shown(), ["row-1", "row-3"], "any of the values");
+same(p.chips(), ["Stage: backlog, merged"]);
+p.add("Theme", ["the <ui>"]);
+same(p.shown(), ["row-1", "row-3"]);
+p.edit("Stage");
+p.pick("backlog");
+p.esc();
+same(p.shown(), ["row-3"], "all of the filters");
+same(p.chips(), ["Stage: merged", "Theme: the <ui>"]);
+p.remove("Stage");
+p.add("Stage", ["in-progress"]);
+same(p.shown(), [], "no item is both");
+assert.strictEqual(p.count(), "Nothing matches: 0 of 4 items");
+assert.ok(!p.get("list-empty").hidden && !p.get("cards-empty").hidden, "the page says so");
+p.clear();
+p.add("CI", ["failing"]);
+same(p.shown(), ["pr-4"], "an item with no value for a filter never matches it");
+assert.ok(!p.get("cards-empty").hidden && p.get("list-empty").hidden);
+same(p.events[p.events.length - 1], { shown: 1, total: 4 }, "fr:filtered says what it shows");
+""")
+
+
+@needs_node
+def test_the_search_goes_with_the_filters_and_the_four_orders_sort_the_lists() -> None:
+    _node("""
+const p = load();
+p.search("BETA");
+same(p.shown(), ["card-2", "row-2"]);
+assert.strictEqual(p.count(), "1 of 4 items");
+p.add("Stage", ["backlog"]);
+same(p.shown(), [], "the search and the filters both apply");
+p.clear();
+same(p.shown(), ALL, "Clear removes the filters and the search");
+assert.strictEqual(p.bar.querySelector("input.fbar-q").value, "");
+same(p.order(), ["row-2", "row-3", "row-1", "pr-4"], "priority on load");
+p.sortBy("cheap");
+same(p.order(), ["row-1", "pr-4", "row-2", "row-3"]);
+p.sortBy("oldest");
+same(p.order(), ["pr-4", "row-2", "row-3", "row-1"]);
+p.sortBy("number");
+same(p.order(), ["row-1", "row-2", "row-3", "pr-4"]);
+""")
+
+
+@needs_node
+def test_a_menu_lists_the_held_values_and_esc_closes_it_before_anything_else() -> None:
+    _node("""
+const p = load();
+p.click(p.bar.querySelector("button.fbar-add"));
+same(p.entries(), ["Stage", "Size", "Theme", "CI"]);
+p.pick("Stage");
+same(p.entries(), ["backlog", "in-progress", "merged"], "only what the page holds");
+same(p.chips(), ["Stage: choose"], "a new chip filters nothing yet");
+same(p.shown(), ALL);
+const e = p.esc();
+assert.ok(e.defaultPrevented && p.menu().hidden, "Esc closes the menu");
+same(p.chips(), [], "a filter left with no value goes");
+p.add("Stage", ["merged"]);
+p.click(p.bar.querySelector("button.fbar-add"));
+same(p.entries(), ["Size", "Theme", "CI"], "a filter in use is not offered again");
+p.click(p.get("elsewhere"));
+assert.ok(p.menu().hidden, "a click elsewhere closes it");
+""")
+
+
+@needs_node
+def test_overview_merge_order_follows_the_cards_and_origins_counts_its_groups() -> None:
+    _node(
+        """
+const order = '<ol class="merge-order"><li data-batch="b1">one</li><li data-batch="b2">two</li>' +
+  '</ol>';
+const html = PAGE.replace('<h2 id="elsewhere">', '<div class="merge-plan" id="plan">' + order +
+  '</div><details id="batch-b1" class="batch" data-item="b1" data-search="b1" ' +
+  'data-f-stage="merged"></details><details id="batch-b2" class="batch" data-item="b2" ' +
+  'data-search="b2" data-f-stage="backlog"></details><h2 id="elsewhere">');
+const p = load({ html: html, script: SCRIPT });
+const steps = () => p.document.querySelectorAll("ol.merge-order li").filter((l) => !l.hidden)
+  .map((l) => l.getAttribute("data-batch"));
+same(steps(), ["b1", "b2"]);
+p.add("Stage", ["merged"]);
+same(steps(), ["b1"]);
+p.edit("Stage"); p.pick("merged"); p.pick("in-progress"); p.esc();
+assert.ok(p.get("plan").hidden, "no step shows, the plan goes");
+""",
+        script=ADDRESS_SCRIPT + MERGE_ORDER_SCRIPT + FILTER_SCRIPT,
+    )
+    _node(
+        """
+const group = '<section id="issue-table"><details id="issue-group-a" class="fold"><summary>a ' +
+  '<span class="count">2</span></summary><table><tbody>' +
+  '<tr id="o1" data-item="o1" data-search="o1" data-f-stage="merged"></tr>' +
+  '<tr id="o2" data-item="o2" data-search="o2" data-f-stage="backlog"></tr>' +
+  '<tr class="none" id="none-a" data-f-empty hidden></tr></tbody></table></details></section>';
+const o = load({ html: PAGE.replace('<h2 id="elsewhere">', group + '<h2 id="elsewhere">'),
+  page: "origins" });
+const n = () => o.get("issue-group-a").querySelector("summary .count").textContent;
+assert.strictEqual(n(), "2");
+o.add("Stage", ["merged"]);
+assert.strictEqual(n(), "1");
+o.clear(); o.add("Stage", ["in-progress"]);
+assert.strictEqual(n(), "0");
+assert.ok(!o.get("none-a").hidden, "the group says so");
+""",
+        script=ADDRESS_SCRIPT + GROUP_COUNT_SCRIPT + FILTER_SCRIPT,
+    )
+
+
+# ---------------------------------------------------------------- views, memory, the address
+
+
+@needs_node
+def test_views_are_saved_applied_replaced_and_deleted_and_the_built_in_ones_stay() -> None:
+    _node("""
+const p = load();
+p.views();
+same(p.entries(), ["Done", "Red CI", "Save the current view"], "no saved view yet");
+assert.ok(p.menu().textContent.indexOf("No saved views.") >= 0);
+p.esc();
+p.add("Stage", ["backlog"]);
+p.search("alp");
+p.sortBy("number");
+p.save("Mine <b>");
+assert.ok(p.note().indexOf("Saved the view Mine <b>") === 0);
+const kept = JSON.parse(p.storage.data["fr-triage:o/r:issues:views"]);
+same(kept, [{ name: "Mine <b>", f: { stage: ["backlog"] }, q: "alp", sort: "number" }]);
+p.views();
+p.pick("Done");
+same(p.chips(), ["Stage: merged, closed"], "a built-in view selects what its chip did");
+same(p.shown(), ["row-3"]);
+assert.strictEqual(p.bar.querySelector("input.fbar-q").value, "", "and replaces the search");
+assert.strictEqual(p.bar.querySelector("select.fbar-sort").value, "priority", "and the sort");
+p.views();
+const labels = p.menu().querySelectorAll("button").map((b) => b.getAttribute("aria-label"));
+assert.ok(labels.indexOf("Delete the view Done") < 0, "a built-in view cannot be deleted");
+p.pick("Mine <b>");
+same(p.chips(), ["Stage: backlog"]);
+same(p.shown(), ["row-1"]);
+assert.strictEqual(p.bar.querySelector("select.fbar-sort").value, "number");
+p.add("Theme", ["the <ui>"]);
+p.views();
+p.pick("Replace");
+same(JSON.parse(p.storage.data["fr-triage:o/r:issues:views"])[0].f,
+  { stage: ["backlog"], theme: ["ui"] });
+p.views();
+p.pick("Delete");
+same(JSON.parse(p.storage.data["fr-triage:o/r:issues:views"]), []);
+p.views();
+same(p.entries(), ["Done", "Red CI", "Save the current view"]);
+""")
+
+
+@needs_node
+def test_filters_and_sort_come_back_the_search_does_not_and_scopes_and_pages_share_nothing() -> (
+    None
+):
+    _node("""
+const storage = memory();
+const p = load({ storage: storage });
+p.add("Stage", ["merged"]);
+p.sortBy("oldest");
+p.search("gam");
+same(p.kept(), { f: { stage: ["merged"] }, sort: "oldest" }, "never the search");
+const again = load({ storage: storage });
+same(again.chips(), ["Stage: merged"]);
+assert.strictEqual(again.bar.querySelector("select.fbar-sort").value, "oldest");
+assert.strictEqual(again.bar.querySelector("input.fbar-q").value, "");
+assert.strictEqual(again.location.hash, "", "what is remembered is not written to the address");
+for (const other of [{ scope: "o/s" }, { page: "overview" }]) {
+  const q = load(Object.assign({ storage: storage }, other));
+  same(q.chips(), [], JSON.stringify(other));
+}
+""")
+
+
+@needs_node
+def test_an_address_with_filters_wins_and_is_remembered_once_the_reader_changes_something() -> None:
+    _node("""
+const storage = memory({ "fr-triage:o/r:issues:filters": JSON.stringify(
+  { f: { stage: ["merged"] }, sort: "oldest" }) });
+const p = load({ storage: storage, hash: "#stage=backlog&size=XS,S&q=al&sort=number" });
+same(p.chips(), ["Stage: backlog", "Size: XS, S"]);
+same(p.shown(), ["row-1"]);
+same(p.kept(), { f: { stage: ["merged"] }, sort: "oldest" }, "what is remembered stays");
+p.remove("Size");
+same(p.kept(), { f: { stage: ["backlog"] }, sort: "number" });
+assert.strictEqual(p.location.hash, "#stage=backlog&q=al&sort=number");
+p.clear();
+assert.strictEqual(p.location.hash, "#sort=number&filter=none", "none left: filter=none");
+const back = load({ storage: memory({ "fr-triage:o/r:issues:filters": JSON.stringify(
+  { f: { stage: ["merged"] }, sort: "oldest" }) }), hash: "#sort=number&filter=none" });
+same(back.chips(), [], "filter=none wins over what is remembered");
+assert.strictEqual(back.bar.querySelector("select.fbar-sort").value, "number");
+""")
+
+
+@needs_node
+def test_names_and_values_the_page_lacks_are_left_out_and_named_and_stored_text_is_text() -> None:
+    _node("""
+const p = load({ hash: "#colour=red&stage=merged,shipped&sort=random" });
+same(p.chips(), ["Stage: merged"]);
+assert.strictEqual(p.note(),
+  "Left out what this page does not have, from the address: colour, Stage shipped, sort random.");
+p.add("Theme", ["the <ui>"]);
+assert.strictEqual(p.note(), "", "a change of the reader's clears the note");
+assert.strictEqual(p.location.hash, "#stage=merged&sort=priority&theme=ui",
+  "the names the page lacks leave the address");
+const odd = load({ storage: memory({
+  "fr-triage:o/r:issues:filters": JSON.stringify({ f: { stage: ["<img src=x>", "backlog"],
+    nope: ["1"] }, sort: 5 }),
+  "fr-triage:o/r:issues:views": JSON.stringify([{ name: "<i>x</i>", f: { size: ["XXL"] } },
+    { name: 7 }, "junk"]),
+}) });
+same(odd.chips(), ["Stage: backlog"]);
+assert.ok(odd.note().indexOf("Stage <img src=x>") > 0 && odd.note().indexOf("nope") > 0);
+odd.views();
+same(odd.entries().slice(0, 3), ["Done", "Red CI", "<i>x</i>"], "a stored name is text");
+assert.strictEqual(odd.menu().querySelectorAll("i").length, 0, "never markup");
+odd.pick("<i>x</i>");
+same(odd.chips(), []);
+assert.ok(odd.note().indexOf("from the view <i>x</i>: Size XXL") > 0);
+""")
+
+
+@needs_node
+def test_a_link_to_a_target_the_filters_hide_clears_them_first_and_stores_nothing() -> None:
+    _node("""
+const storage = memory();
+const p = load({ storage: storage });
+p.add("Stage", ["backlog"]);
+const kept = p.kept();
+p.go("#row-3");
+same(p.shown(), ALL, "the filters and the search are cleared");
+assert.ok(p.note().indexOf("cleared to show the link's target") >= 0);
+same(p.kept(), kept, "what is remembered does not change");
+assert.strictEqual(p.location.hash, "#row-3&sort=priority&filter=none", "the anchor stays");
+p.add("Stage", ["merged"]);
+p.go("#row-3");
+same(p.chips(), ["Stage: merged"], "a target that shows clears nothing");
+const visit = load({ storage: storage, hash: "#row-1" });
+same(visit.shown(), ALL, "on a visit too, before the page scrolls");
+""")
+
+
+@needs_node
+def test_back_after_a_filter_change_keeps_the_filter() -> None:
+    _node(
+        """
+const p = load({ after: [] });
+p.click(p.get("row-2").querySelector("a.num"));
+assert.strictEqual(p.location.hash, "#inspect=o%2Fr%232");
+p.add("Stage", ["merged"]);
+assert.ok(p.get("row-2").hidden && p.get("row-2").classList.contains("inspected"),
+  "the inspected issue a filter hides stays open and marked");
+assert.strictEqual(p.document.querySelector("span.insp-pos").textContent, "not in the list");
+p.back();
+assert.ok(p.document.querySelector("aside.inspector").hidden, "Back closes the inspector");
+same(p.chips(), ["Stage: merged"], "and keeps the filter");
+assert.strictEqual(p.location.hash, "#stage=merged&sort=priority");
+const q = load({ hash: "#inspect=o%2Fr%231&stage=merged" });
+assert.ok(!q.document.querySelector("aside.inspector").hidden, "it opens under the filter");
+same(q.chips(), ["Stage: merged"], "and the filters stay");
+""",
+        script=ADDRESS_SCRIPT + FILTER_SCRIPT + INSPECT_SCRIPT,
+    )
+
+
+@needs_node
+def test_saving_a_view_where_storage_throws_says_why_and_the_bar_still_filters() -> None:
+    _node("""
+const p = load({ storage: broken() });
+p.add("Stage", ["merged"]);
+same(p.shown(), ["row-3"]);
+p.views();
+assert.ok(p.menu().textContent.indexOf("does not let the page keep views") >= 0);
+p.esc();
+p.save("x");
+assert.strictEqual(p.note(),
+  "Views cannot be saved: this browser does not let the page keep anything.");
+""")
+
+
+@pytest.mark.parametrize("text", ["</script>", "<img src=x onerror=1>"])
+def test_no_page_text_reaches_the_script(text: str) -> None:
+    bar = filter_bar(
+        (Dimension("theme", text, ((text.replace(" ", "-"), text),)),),
+        body=item_attrs(text, text, {"theme": [text.replace(" ", "-")]}).join(("<p ", ">")),
+        noun=text,
+    )
+    assert text not in bar and text not in FILTER_SCRIPT

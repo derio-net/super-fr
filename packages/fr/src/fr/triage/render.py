@@ -7,11 +7,12 @@ constants, `html.escape` on every forge-sourced string.
   derived `Issue.stage`; stage is never stored in `facts.json`, so a renderer
   reading raw JSON would find none (review r-p2-render-model).
 - **Rows are rendered here**, grouped by tier with Unranked first, carrying the
-  filter and sort keys as `data-*` attributes. `SCRIPT` only shows, hides and
-  reorders them; the page is complete with JavaScript off.
+  filter and sort keys as `data-*` attributes. The filter bar's script
+  (`filters.FILTER_SCRIPT`) only shows, hides and reorders them; the page is
+  complete with JavaScript off.
 - **Untrusted text is inert.** Titles, bodies, labels and URLs come from anyone
   who can file an issue. Every one is escaped, and no facts text is ever placed
-  inside the `<script>` element — `SCRIPT` is a constant.
+  inside a `<script>` element: every script is a constant.
 - **Deterministic.** No clock is read: the only timestamps shown are
   `collected_at` and `ranked_at`, which are data. Same inputs, same bytes.
 """
@@ -45,6 +46,18 @@ from fr.triage.debt import digest_for, issue_figures, untrusted_for
 from fr.triage.drive_limits import Record
 from fr.triage.driver_record import DriverView
 from fr.triage.epics import EpicRelationships, UnmetNeed
+from fr.triage.filters import (
+    FILTER_CSS,
+    FILTER_SCRIPT,
+    NOT_SET,
+    Dimension,
+    View,
+    filter_bar,
+    item_attrs,
+    noting,
+    place,
+    value_id,
+)
 from fr.triage.fragments import Entry, Resolved, moved_notes, splice
 from fr.triage.merge_stops import MergeStop
 from fr.triage.mergeability import conflicting
@@ -63,7 +76,7 @@ from fr.triage.records import (
 )
 from fr.triage.sets import is_set_apart
 from fr.triage.shell import Source, page_shell
-from fr.triage.stage import IN_FLIGHT
+from fr.triage.stage import IN_FLIGHT, STAGES
 from fr.triage.views import (
     CX_RANK,
     NEED_LABELS,
@@ -108,29 +121,11 @@ CSS = (
 code, .mono { font-family: var(--mono); font-size: .92em; }
 code { background: var(--ground); border: 1px solid var(--line); border-radius: 4px;
   padding: 0 4px; overflow-wrap: anywhere; }
-button.count { font: inherit; font-size: .85rem; color: var(--ink); cursor: pointer; }
-button.count[aria-pressed="false"] { color: var(--muted); background: transparent;
-  border-style: dashed; }
-button.count[aria-pressed="true"] { border-color: var(--accent); }
-button.count:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tag.wave a { color: inherit; }
-/* The Issues filter sticks below the top bar, one line high at every width: what does not
-   fit scrolls sideways (spec 2026-12-batch-triage-shell R2). Its height is `--local`. */
-.bar { position: sticky; top: var(--bar); z-index: 2; height: var(--local);
-  background: var(--ground); border-bottom: 1px solid var(--line); display: flex;
-  flex-wrap: nowrap; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: thin; }
-.bar > * { flex: 0 0 auto; }
-.bar input, .bar select { font: inherit; color: var(--ink); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0; }
-.bar input { flex: 1 0 180px; }
-.chip { white-space: nowrap; }
-.chip { font: inherit; font-size: .82rem; color: var(--muted); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
-.chip[aria-pressed="true"] { color: var(--surface); background: var(--accent);
-  border-color: var(--accent); }
 section.tier { margin: 0 0 8px; }
 details.fold details.fold { margin-top: 10px; }
-details.fold > .bar { margin-top: 0; }
+.kind-counts span { white-space: nowrap; }
+.kind-counts b { font-family: var(--mono); font-weight: 500; }
 .tier-desc { margin: 2px 0 10px; color: var(--muted); font-size: .9rem; }
 .unranked .tier-desc { color: var(--ink); }
 .empty { color: var(--muted); font-size: .9rem; }
@@ -167,10 +162,6 @@ details.row > summary::-webkit-details-marker { display: none; }
 .possible-duplicates p, .possible-duplicates li, .detail ul.dupes li { overflow-wrap: anywhere; }
 .possible-duplicates ul.dupes, .detail ul.dupes { margin: 4px 0 8px; padding-left: 20px; }
 .batches p { margin: 4px 0; font-size: .9rem; overflow-wrap: anywhere; }
-fieldset.stage-filter { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 8px;
-  padding: 4px 10px 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .88rem; }
-fieldset.stage-filter legend { color: var(--muted); font-size: .8rem; padding: 0 4px; }
-fieldset.stage-filter label { display: inline-flex; gap: 6px; align-items: center; }
 details.batch { background: var(--surface); border: 1px solid var(--line);
   border-left: 4px solid var(--live); border-radius: 6px; margin: 6px 0; }
 details.batch > summary { cursor: pointer; padding: 8px 12px; display: flex; flex-wrap: wrap;
@@ -217,6 +208,7 @@ details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .
 """
     + GRID_CSS
     + PILL_CSS
+    + FILTER_CSS
     + """
 @media (max-width: 480px) {
   .title { flex-basis: 100%; }
@@ -224,191 +216,96 @@ details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .
 """
 )
 
-ISSUES_CSS = ":root { --local: 52px; }\n"
-"""The Issues page's own sticky bar, the filter, is `--local` high."""
-
-# The viewer's script: shows, hides and reorders rows by their data-*
-# attributes. A constant — no facts text ever reaches a <script> element.
-# localStorage holds only the viewer's own chips and sort, inside try/catch.
-SCRIPT = """
+# Overview's own listener (spec 2026-12-batch-triage-interactions R15): the planned merge order
+# follows the cards the filter bar shows, and goes when none of its steps shows. A constant.
+MERGE_ORDER_SCRIPT = """
 (function () {
-  var KEY = "fr-triage:view";
-  var q = document.getElementById("q"), sort = document.getElementById("sort");
-  if (!q || !sort) return;
-  var chips = Array.prototype.slice.call(document.querySelectorAll(".chip"));
-  var rows = Array.prototype.slice.call(document.querySelectorAll("details.row"));
-  var TESTS = {
-    inflight: function (r) { return r.dataset.inflight === "1"; },
-    untouched: function (r) { return r.dataset.untouched === "1"; },
-    verified: function (r) { return r.dataset.verified === "1"; },
-    small: function (r) { return r.dataset.cx === "XS" || r.dataset.cx === "S"; },
-    done: function (r) { return r.dataset.done === "1"; }
-    ,redci: function (r) { return r.dataset.redci === "1"; }
-    ,conflicts: function (r) { return r.dataset.conflicts === "1"; }
-  };
-  var ORDERS = {
-    priority: function (a, b) { return a.dataset.order - b.dataset.order; },
-    cheap: function (a, b) {
-      return (a.dataset.cxrank - b.dataset.cxrank) || (a.dataset.order - b.dataset.order);
-    },
-    oldest: function (a, b) {
-      return a.dataset.filed < b.dataset.filed ? -1 : a.dataset.filed > b.dataset.filed ? 1
-        : a.dataset.num - b.dataset.num;
-    },
-    number: function (a, b) { return a.dataset.num - b.dataset.num; }
-  };
-  function active() {
-    return chips.filter(function (c) { return c.getAttribute("aria-pressed") === "true"; })
-      .map(function (c) { return c.dataset.filter; });
-  }
-  function save() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ sort: sort.value, chips: active() }));
-    } catch (e) { /* storage unavailable: the view is simply not remembered */ }
-  }
-  function load() {
-    try {
-      var v = JSON.parse(localStorage.getItem(KEY) || "{}");
-      if (v.sort && ORDERS[v.sort]) { sort.value = v.sort; }
-      (v.chips || []).forEach(function (f) {
-        chips.forEach(function (c) {
-          if (c.dataset.filter === f) { c.setAttribute("aria-pressed", "true"); }
-        });
-      });
-    } catch (e) { /* a bad or blocked store falls back to the defaults */ }
-  }
-  function apply() {
-    var needle = q.value.trim().toLowerCase(), on = active();
-    rows.forEach(function (r) {
-      var show = (!needle || r.dataset.search.indexOf(needle) !== -1) &&
-        on.every(function (f) { return TESTS[f](r); });
-      r.hidden = !show;
+  document.addEventListener("fr:filtered", function () {
+    var any = false;
+    Array.prototype.forEach.call(document.querySelectorAll("ol.merge-order li"), function (li) {
+      var card = document.getElementById("batch-" + li.getAttribute("data-batch"));
+      li.hidden = !card || card.hidden;
+      any = any || !li.hidden;
     });
-    Array.prototype.forEach.call(document.querySelectorAll(".rows"), function (list) {
-      var mine = Array.prototype.slice.call(list.children);
-      mine.sort(ORDERS[sort.value] || ORDERS.priority);
-      mine.forEach(function (r) { list.appendChild(r); });
-    });
-  }
-  chips.forEach(function (c) {
-    c.addEventListener("click", function () {
-      c.setAttribute("aria-pressed", c.getAttribute("aria-pressed") === "true" ? "false" : "true");
-      save(); apply();
-    });
+    var plan = document.querySelector("div.merge-plan");
+    if (plan) { plan.hidden = !any; }
   });
-  q.addEventListener("input", apply);
-  sort.addEventListener("change", function () { save(); apply(); });
-  load(); apply();
 })();
 """
 
-# The Batches section's script (R5): toggles cards by `data-stage`, and switches a card's stage on
-# when an anchor the address announces names it (the fold script opens and scrolls). A constant.
-STAGE_FILTER_SCRIPT = """
-(function () {
-  var boxes = Array.prototype.slice.call(document.querySelectorAll("input[data-stage-filter]"));
-  var cards = Array.prototype.slice.call(document.querySelectorAll("details.batch"));
-  var filter = document.querySelector("fieldset.stage-filter");
-  var empty = document.querySelector("p.filter-empty");
-  var steps = Array.prototype.slice.call(document.querySelectorAll("ol.merge-order li"));
-  var plan = document.querySelector("div.merge-plan");
-  function apply() {
-    var on = {}, shown = {}, any = false;
-    boxes.forEach(function (b) { on[b.value] = b.checked; });
-    cards.forEach(function (c) {
-      c.hidden = !on[c.dataset.stage];
-      if (!c.hidden) { any = true; shown[c.id.slice(6)] = true; }
-    });
-    // A merge step follows its batch's card; an empty selection says so (review p2-r1, p2-r3).
-    var anyStep = false;
-    steps.forEach(function (li) {
-      li.hidden = !shown[li.dataset.batch];
-      anyStep = anyStep || !li.hidden;
-    });
-    if (plan) { plan.hidden = !anyStep; }
-    if (empty) { empty.hidden = any || !cards.length; }
-  }
-  // An anchor naming a card of a stage that is switched off switches that stage on, so the
-  // card is there for the fold script, which hears the anchor after this one and opens what
-  // is around it and scrolls (review p2-r3).
-  document.addEventListener("fr:anchor", function (e) {
-    var target = document.getElementById(e.detail.id);
-    if (!target || !target.dataset.stage) { return; }
-    boxes.forEach(function (b) {
-      if (target.dataset.stage === b.value) { b.checked = true; }
-    });
-    apply();
-  });
-  boxes.forEach(function (b) { b.addEventListener("change", apply); });
-  if (filter) { filter.hidden = false; }
-  apply();
-})();
-"""
+ISSUES_SORTS = (
+    ("priority", "priority"),
+    ("cheap", "cheapest first"),
+    ("oldest", "oldest"),
+    ("number", "number"),
+)
+"""The Issues page's four sort orders (R15), the first the default."""
 
-# The kind filter (R13; spec 2026-12-batch-triage-shell R14): each toggle in the kind toolbar
-# (`#closing-order`) shows or hides the rows whose `data-kinds` include its kind, several at
-# once, in the wave blocks of both Active waves and Other unfinished waves; a block with every
-# row hidden shows its message. A constant: no page text reaches it.
-KIND_FILTER_SCRIPT = """
-(function () {
-  var bar = document.querySelector('#closing-order [role="toolbar"]');
-  if (!bar) { return; }
-  var buttons = Array.prototype.slice.call(bar.querySelectorAll("button[data-kind]"));
-  function apply() {
-    var on = buttons.filter(function (b) { return b.getAttribute("aria-pressed") === "true"; })
-      .map(function (b) { return b.dataset.kind; });
-    Array.prototype.forEach.call(document.querySelectorAll("#waves .wave, #other-waves .wave"),
-      function (panel) {
-        var rows = Array.prototype.slice.call(panel.querySelectorAll("tr[data-kinds]"));
-        var shown = 0;
-        rows.forEach(function (r) {
-          var show = r.dataset.kinds.split(" ").some(function (k) { return on.indexOf(k) !== -1; });
-          r.hidden = !show;
-          if (show) { shown += 1; }
-        });
-        var empty = panel.querySelector("p.kinds-empty");
-        if (empty) { empty.hidden = shown > 0 || rows.length === 0; }
-      });
-  }
-  buttons.forEach(function (b) {
-    b.addEventListener("click", function () {
-      b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
-      apply();
-    });
-  });
-  apply();
-})();
-"""
+ISSUES_VIEWS = (
+    View("In flight", (("stage", tuple(s for s in STAGES if s in IN_FLIGHT)),)),
+    View("Untouched", (("stage", tuple(s for s in STAGES if s in UNTOUCHED)),)),
+    View("Verified", (("verified", ("yes",)),)),
+    View("XS and S", (("size", ("XS", "S")),)),
+    View("Done", (("stage", tuple(s for s in STAGES if s in DONE)),)),
+    View("Red CI", (("ci", ("fail",)),)),
+    View("Conflicts", (("conflicts", ("yes",)),)),
+)
+"""The Issues page's built-in views (R16): each selects what the chip of its name selected."""
 
-FILTER_BAR = """<div class="bar" role="toolbar" aria-label="Filter and sort">
-<input id="q" type="search" placeholder="Search number, title, theme" aria-label="Search">
-<select id="sort" aria-label="Sort">
-<option value="priority">priority</option>
-<option value="cheap">cheapest first</option>
-<option value="oldest">oldest</option>
-<option value="number">number</option>
-</select>
-<button class="chip" type="button" data-filter="inflight" aria-pressed="false">in-flight</button>
-<button class="chip" type="button" data-filter="untouched" aria-pressed="false">untouched</button>
-<button class="chip" type="button" data-filter="verified" aria-pressed="false">verified</button>
-<button class="chip" type="button" data-filter="small" aria-pressed="false">XS&amp;S only</button>
-<button class="chip" type="button" data-filter="done" aria-pressed="false">done</button>
-<button class="chip" type="button" data-filter="redci" aria-pressed="false">red CI</button>
-<button class="chip" type="button" data-filter="conflicts" aria-pressed="false">conflicts</button>
-</div>"""
+SIZES = ("XS", "S", "S-M", "M", "L")
+SEVERITY_ORDER = ("high", "med", "low")
+CI_VALUES = (("pass", "passing"), ("pending", "pending"), ("fail", "failing"))
+
+ISSUES_ACTS = ("backlog", "awaiting-live", "prs")
+OVERVIEW_ACTS = ("waves", "other-waves", "batches")
+"""The sections the bar acts on (R15): it stands before the first one the page shows."""
+
+
+def _issues_dims(judgements: Judgements) -> tuple[Dimension, ...]:
+    """The Issues page's filters (R15): stage, tier, size, severity, theme and verified for
+    issues, CI and merge conflicts for pull requests."""
+    themes = sorted({j.theme for j in judgements.issues.values() if j.theme}, key=str.lower)
+    return (
+        Dimension("stage", "Stage", tuple((s, s) for s in STAGES)),
+        Dimension(
+            "tier", "Tier",
+            (
+                ("unranked", "unranked"),
+                *((str(t.n), f"Tier {t.n} · {t.title}") for t in sorted(
+                    judgements.tiers, key=lambda t: t.n
+                )),
+            ),
+        ),
+        Dimension("size", "Size", (*((s, s) for s in SIZES), NOT_SET)),
+        Dimension("severity", "Severity", (*((s, s) for s in SEVERITY_ORDER), NOT_SET)),
+        Dimension("theme", "Theme", (*((value_id(t), t) for t in themes), NOT_SET)),
+        Dimension("verified", "Verified", (("yes", "verified in code"), ("no", "not verified"))),
+        Dimension("ci", "CI", CI_VALUES),
+        Dimension("conflicts", "Merge conflicts", (("yes", "conflicts"), ("no", "no conflicts"))),
+    )  # fmt: skip
+
+
+OVERVIEW_DIMS = (
+    Dimension("kind", "Issue kind", (
+        ("defect", "defect"), ("feature", "feature"), ("parked", "parked"),
+        ("unkinded", "no kind"),
+    )),
+    Dimension("stage", "Batch stage", tuple((s, s) for s in BATCH_STAGES)),
+)  # fmt: skip
+"""Overview's filters (R15): the kinds of a batch's issues and the batch's stage."""
 
 OVERVIEW_GENERATED = ("needs", "waves", "next-up", "other-waves", "since", "batches")
 """Overview's generated sections, the decisions, in default order (spec
 2026-12-batch-triage-shell R11): Needs you now, Active waves, Next up, Other unfinished
 waves, Since last report, All batches. The masthead and nav sit outside the manifest, always
-first; the kind toolbar belongs to `waves`, the stage filter to `batches`."""
+first. The filter bar stands before the first of `OVERVIEW_ACTS` the page shows."""
 
 ISSUES_GENERATED = (
     "possible-duplicates", "backlog", "features", "parked", "awaiting-live",
     "closed-in-progress", "patterns", "debt", "prs",
 )  # fmt: skip
-"""The Issues page's generated sections, the lists, in default order (R4); `FILTER_BAR`
-belongs to `backlog` (Backlog by tier)."""
+"""The Issues page's generated sections, the lists, in default order (R4). The filter bar
+stands before the first of `ISSUES_ACTS` the page shows."""
 
 OVERVIEW_MOVED = dict.fromkeys(ISSUES_GENERATED, "issues")
 """The sections an Overview manifest may name that the Issues page owns (page keys)."""
@@ -504,13 +401,16 @@ def _row(
 ) -> str:
     """An issue's row (R4, R8): its summary, then its *record* (`records.issue_record`),
     which expands in place with scripts off and opens in the inspector with them (spec
-    2026-12-batch-triage-interactions R1, R2). Its number is a link to the forge."""
+    2026-12-batch-triage-interactions R1, R2). Its number is a link to the forge. It is an
+    item of the filter bar (R15): its stage, its tier or `unranked`, its size, severity and
+    theme or `not-set`, and whether it was verified."""
     stage = issue.stage
     cx = judgement.cx if judgement else "-"
     theme = judgement.theme if judgement else ""
     verified = bool(judgement and judgement.verified)
     filed = (issue.created_at or "")[:10]
     label = issue.key if show_repo else f"#{issue.number}"
+    severity = judgement.severity if judgement else None
     attrs = {
         "data-key": issue.key,
         "data-tier": tier,
@@ -521,13 +421,18 @@ def _row(
         "data-num": str(issue.number),
         "data-filed": filed,
         "data-order": str(order),
-        "data-verified": "1" if verified else "0",
-        "data-inflight": "1" if stage in IN_FLIGHT else "0",
-        "data-untouched": "1" if stage in UNTOUCHED else "0",
         "data-done": "1" if stage in DONE else "0",
-        "data-search": f"{issue.key} #{issue.number} {issue.title} {theme}".lower(),
         "data-inspect": issue.key,
     }
+    values = {
+        "stage": [stage],
+        "tier": [str(judgement.tier) if judgement else "unranked"],
+        "size": [cx if cx != "-" else NOT_SET[0]],
+        "severity": [severity or NOT_SET[0]],
+        "theme": [value_id(theme) if theme else NOT_SET[0]],
+        "verified": ["yes" if verified else "no"],
+    }
+    search = f"{issue.key} #{issue.number} {issue.title} {theme}"
     tags: list[str] = [_sev_pill(judgement.severity if judgement else None)]
     if theme:
         tags.append(f'<span class="tag">{esc(theme)}</span>')
@@ -542,7 +447,7 @@ def _row(
     attr_s = " ".join(f'{k}="{esc(v)}"' for k, v in attrs.items())
     cx_chip = f'<span class="cx">{esc(cx)}</span>' if judgement else ""
     return (
-        f'<details class="row" {attr_s}>'
+        f'<details class="row" {attr_s} {item_attrs(issue.key, search, values)}>'
         f"<summary>{_num(label, issue.url, issue.key)}"
         f'<span class="title">{issue_title(issue.title)}</span>'
         f'<span class="tags">{"".join(tags)}</span>{cx_chip}'
@@ -569,7 +474,7 @@ def _section(
     are its issues'."""
     extra = " unranked" if tier == "unranked" else ""
     body = (
-        f'<div class="rows">{"".join(rows)}</div>'
+        _rows(rows, "issue of this tier")
         if rows
         else '<p class="empty">No issues in this tier.</p>'
     )
@@ -580,6 +485,15 @@ def _section(
     return fold(f"backlog-tier-{tier}", title, len(rows), inner, items=keys)
 
 
+def _rows(rows: Sequence[str], what: str) -> str:
+    """A list of rows the bar's sort orders (`data-f-sort`), and the message that shows when
+    the filters hide every one (R14)."""
+    return (
+        f'<div class="rows" data-f-sort>{"".join(rows)}</div>'
+        f'<p class="empty" data-f-empty hidden>No {what} matches the filters.</p>'
+    )
+
+
 def _pr_row(
     pr: PullRequest,
     judgement: Judgement | None,
@@ -588,27 +502,27 @@ def _pr_row(
     linker: Linker,
 ) -> str:
     """Render an open PR with the forge's status, never an inferred status; the row opens in
-    the inspector (spec 2026-12-batch-triage-interactions R2), marked on the row itself."""
+    the inspector (spec 2026-12-batch-triage-interactions R2), marked on the row itself. It
+    is an item of the filter bar with its CI and whether it conflicts, and no issue value
+    (R15)."""
     ci_class, ci_symbol, ci_label = ci_of(pr)
     merge = pr.merge_state or "UNKNOWN"
     conflict = conflicting(pr.mergeable, merge)  # BLOCKED is branch protection (gh#1197)
     delivery = judgement.delivery if judgement and judgement.delivery else "unranked"
+    key = issue_key(pr.repo, pr.number)
     attrs = {
-        "data-key": issue_key(pr.repo, pr.number),
+        "data-key": key,
         "data-num": str(pr.number),
         "data-order": str(order),
-        "data-search": f"{pr.repo} {pr.number} {pr.title}".lower(),
-        "data-redci": "1" if ci_class == "fail" else "0",
-        "data-conflicts": "1" if conflict else "0",
         "data-cxrank": "0",
         "data-filed": "",
-        "data-stage": "pr-ready",
-        "data-cx": "-",
-        "data-inspect": issue_key(pr.repo, pr.number),
+        "data-inspect": key,
     }
     attr_s = " ".join(f'{k}="{esc(v)}"' for k, v in attrs.items())
+    values = {"ci": [ci_class], "conflicts": ["yes" if conflict else "no"]}
+    search = f"{pr.repo} {pr.number} {pr.title}"
     return (
-        f'<details class="row" {attr_s}>'
+        f'<details class="row" {attr_s} {item_attrs(key, search, values)}>'
         f"<summary>{_num(issue_key(pr.repo, pr.number), pr.url, None)}"
         f'<span class="title">{issue_title(pr.title)}</span><span class="pr-meta">'
         f'<span class="badge {ci_class}">{ci_symbol} CI {ci_label}</span>'
@@ -630,10 +544,10 @@ def _prs_section(
     for offset, pr in enumerate(prs):
         key = issue_key(pr.repo, pr.number)
         rows.append(_pr_row(pr, judgements.issues.get(key), start + offset, collected_at, linker))
-    body = "".join(rows) if rows else '<p class="empty">No open pull requests.</p>'
+    body = _rows(rows, "pull request") if rows else '<p class="empty">No open pull requests.</p>'
     inner = (
         '<section class="prs"><p class="tier-desc">Open pull requests, with their '
-        f'implementation anchor and delivery verdict.</p><div class="rows">{body}</div></section>'
+        f"implementation anchor and delivery verdict.</p>{body}</section>"
     )
     return fold(
         "prs", "PRs", len(prs), inner, heading="h2", items=[f"{p.repo}#{p.number}" for p in prs]
@@ -685,14 +599,22 @@ def epic_order_warning(warnings: Sequence[UnmetNeed]) -> str:
     )
 
 
+def _batch_item(batch: Batch, stage: str, judgements: Judgements) -> str:
+    """A batch as an item of Overview's filter bar (spec 2026-12-batch-triage-interactions
+    R15): its stage and the kinds of its issues, its id, title and issue keys to search."""
+    search = " ".join([batch.id, batch.title, *batch.ids])
+    kinds = _kinds_of(batch.ids, judgements).split()
+    return item_attrs(batch.id, search, {"kind": kinds, "stage": [stage]})
+
+
 def _batch_card(
     batch: Batch,
     facts: Facts,
+    judgements: Judgements,
     linker: Linker | None = None,
     warnings: Sequence[UnmetNeed] = (),
 ) -> str:
-    """A closed `details` the board's links open (R5); `data-stage` is what the stage
-    filter toggles."""
+    """A closed `details` the board's links open (R5), an item of the filter bar."""
     stage = derive_batch_stage(batch, facts)
     event = last_dispatch(batch)
     pr = find_batch_pr(batch, facts)
@@ -715,7 +637,8 @@ def _batch_card(
         lines.append(f'<p>{link} <span class="mono">{esc(pr.state.lower())}</span></p>')
     return (
         f'<details class="batch" data-batch="{esc(batch.id)}" id="batch-{esc(batch.id)}" '
-        f'data-stage="{stage}"><summary><span class="mono">{esc(batch.id)}</span> '
+        f'data-stage="{stage}" {_batch_item(batch, stage, judgements)}>'
+        f'<summary><span class="mono">{esc(batch.id)}</span> '
         f'{esc(batch.title)} <span class="pill bstage-{stage}">{stage}</span></summary>'
         f'{epic_order_warning(warnings)}<div class="detail">{"".join(lines)}</div></details>'
     )
@@ -731,31 +654,20 @@ def _merge_step(step: MergeStep) -> str:
     return f'<li data-batch="{esc(step.batch.id)}">{" · ".join(parts)}</li>'
 
 
-def _stage_filter(judgements: Judgements, facts: Facts) -> str:
-    """One checkbox per derived batch stage present, all on. Rendered `hidden`:
-    `STAGE_FILTER_SCRIPT` shows it, so without JavaScript there is no control that does nothing."""
-    present = {derive_batch_stage(b, facts) for b in judgements.batches}
-    boxes = "".join(
-        f'<label><input type="checkbox" data-stage-filter value="{s}" checked> {s}</label>'
-        for s in BATCH_STAGES
-        if s in present
-    )
-    return f'<fieldset class="stage-filter" hidden><legend>Show stages</legend>{boxes}</fieldset>'
-
-
 def _batches(
     judgements: Judgements, facts: Facts, *, board: bool = False, linker: Linker | None = None
 ) -> str:
     """All batches (spec 2026-09-25-triage-batches §3.G, 2026-12-batch-triage-shell R15): the
-    cards, the stage filter and the planned merge order in a closed fold; empty with no
-    batches."""
+    cards and the planned merge order in a closed fold; empty with no batches. The filter bar
+    shows the message below the cards when it hides every one."""
     if not judgements.batches:
         return ""
     warnings = EpicRelationships(facts).batch_warnings(judgements.batches)
     cards = "".join(
-        _batch_card(b, facts, linker, warnings.get(b.id, ())) for b in judgements.batches
+        _batch_card(b, facts, judgements, linker, warnings.get(b.id, ()))
+        for b in judgements.batches
     )
-    cards += '<p class="filter-empty" hidden>No batches match the selected stages.</p>'
+    cards += '<p class="empty" data-f-empty hidden>No batch matches the filters.</p>'
     steps = planned_merge_order(judgements.batches, facts, judgements.issues)
     order = (
         '<div class="merge-plan"><p class="tier-desc">Planned merge order of the open batch '
@@ -775,7 +687,7 @@ def _batches(
     inner = (
         '<section class="batches"><p class="tier-desc">Groups of judged issues delivered as '
         f"one run. Members also appear in their tiers, with a batch chip.</p>{link}"
-        f"{_stage_filter(judgements, facts)}{cards}{order}</section>"
+        f"{cards}{order}</section>"
     )
     return fold(
         "batches", "All batches", len(judgements.batches), inner, heading="h2",
@@ -953,11 +865,12 @@ def _next_section(
 
 
 KINDS = ("defect", "feature", "parked", "unkinded")
-"""The issue kinds, in the order the kind toolbar lists them; `unkinded` is no kind."""
+"""The issue kinds, in the order Active waves counts them; `unkinded` is no kind."""
 
 
 def _kinds_of(ids: Sequence[str], judgements: Judgements) -> str:
-    """The space-separated kinds of a batch's issues, in `KINDS` order (R13)."""
+    """The space-separated kinds of a batch's issues, in `KINDS` order: what the filter bar's
+    kind filter reads (spec 2026-12-batch-triage-interactions R15)."""
     found = {
         (
             j.kind
@@ -988,11 +901,12 @@ def wave_table(
     *,
     linker: Linker | None = None,
     prs: Mapping[str, PullRequest | None] | None = None,
+    items: bool = False,
 ) -> str:
     """One wave's table; *href_prefix* is put before each batch link's `#batch-<id>`, so the
-    history page (another file) links to the board's cards. Each row carries `data-kinds`
-    for the kind filter (R13). *prs*, when given, adds a PR column: each batch's PR by
-    batch id, None for none (R16)."""
+    history page (another file) links to the board's cards. *items* makes each row an item
+    of Overview's filter bar (spec 2026-12-batch-triage-interactions R15). *prs*, when
+    given, adds a PR column: each batch's PR by batch id, None for none (R16)."""
     cols = ["Batch", "Tier", "Skill", "Issues", "Why", "Size", "Depends on", "Stage"]
     if prs is not None:
         cols.append("PR")
@@ -1020,9 +934,8 @@ def wave_table(
             f'<td{attrs} data-label="{label}">{body}</td>'
             for label, (attrs, body) in zip(cols, cells, strict=True)
         )
-        rows.append(
-            f'<tr data-batch="{esc(b.id)}" data-kinds="{_kinds_of(b.ids, judgements)}">{tds}</tr>'
-        )
+        item = f" {_batch_item(b, stage, judgements)}" if items else ""
+        rows.append(f'<tr data-batch="{esc(b.id)}"{item}>{tds}</tr>')
     head = "".join(f"<th>{c}</th>" for c in cols)
     return (
         f'<div class="tablewrap"><table class="grid stack"><thead><tr>{head}</tr></thead>'
@@ -1145,13 +1058,13 @@ def _wave_blocks(
     linker: Linker | None,
 ) -> str:
     """One block per wave, `wave-panel-<key>` (the id `wave_href` links), with its summary and
-    its batch table; the kind filter's message stays hidden until every row is."""
-    empty = '<p class="quiet kinds-empty" hidden>No batch of the selected kinds.</p>'
+    its batch table; the filter bar's message stays hidden until it hides every row."""
+    empty = '<p class="quiet" data-f-empty hidden>No batch of this wave matches the filters.</p>'
     return "".join(
         f'<div class="wave" id="wave-panel-{esc(key)}" data-wave="{esc(key)}">'
         f"<h3>{'No wave' if key == UNWAVED else f'Wave {esc(key)}'}</h3>"
         f'<p class="wave-sum">{_wave_summary(batches, w)}</p>'
-        f"{wave_table(batches, facts, judgements, linker=linker)}{empty}</div>"
+        f"{wave_table(batches, facts, judgements, linker=linker, items=True)}{empty}</div>"
         for key, batches in grouped.items()
     )
 
@@ -1164,21 +1077,13 @@ def _waves_section(
     facts: Facts, judgements: Judgements, w: _Waves, linker: Linker | None = None
 ) -> str:
     """Active waves (R13): each unfinished wave with a dispatched batch, highest first, under
-    the kind toolbar, which stays when no wave is active."""
+    the number of open issues of each kind (spec 2026-12-batch-triage-interactions R15), which
+    stays when no wave is active."""
     counts = kind_counts(facts, judgements)
-    # One toggle per kind (R13), all on; `KIND_FILTER_SCRIPT` hides the rows of no pressed
-    # kind. `data-kind` stays the last attribute, the counts' own hook.
-    chips = "".join(
-        f'<button type="button" class="count" aria-pressed="true" data-kind="{k}">'
-        f"<b>{n}</b> {k}</button>"
-        for k, n in counts.items()
-    )
     head = (
-        '<div id="closing-order"><h3>Show batches by issue kind</h3>'
-        '<p class="tier-desc">Each button shows or hides the batches with issues of its kind, '
-        "in Active waves and Other unfinished waves. The numbers count open issues.</p>"
-        f'<div class="counts" role="toolbar" aria-label="Show batches with issues of kind">'
-        f"{chips}</div></div>"
+        '<p class="tier-desc kind-counts">Open issues by kind: '
+        + ", ".join(f'<span data-kind="{k}"><b>{n}</b> {k}</span>' for k, n in counts.items())
+        + ".</p>"
     )
 
     def finished(keys: Sequence[str]) -> str:
@@ -1342,13 +1247,12 @@ def _awaiting_live(
     """The awaiting-live issues as a closed group of their own, out of every tier."""
     if not issues:
         return ""
+    rows = [row(i, judgements.issues.get(i.key), "awaiting-live") for i in issues]
     inner = (
         '<section class="tier awaiting-live" data-tier="awaiting-live">'
         '<p class="tier-desc">Merged, and a post-merge acceptance row still awaits its live '
         "walk. Not ranked or proposed as work; the walk's close command frees each one.</p>"
-        '<div class="rows">'
-        + "".join(row(i, judgements.issues.get(i.key), "awaiting-live") for i in issues)
-        + "</div></section>"
+        f"{_rows(rows, 'issue awaiting its live walk')}</section>"
     )
     return fold(
         "awaiting-live", "Awaiting live", len(issues), inner, heading="h2",
@@ -1481,7 +1385,7 @@ def _sections(
             desc = inline(tier.description, linker)
             folds.append(_section(str(tier.n), sev, title, desc, rows, [k for k, _ in tiered]))
         return fold(
-            "backlog-by-tier", "Backlog by tier", len(keys), FILTER_BAR + "".join(folds),
+            "backlog-by-tier", "Backlog by tier", len(keys), "".join(folds),
             heading="h2", items=keys,
         )  # fmt: skip
 
@@ -1531,10 +1435,24 @@ def _page(
     notes: Sequence[str],
     present: Sequence[str],
     rendered_at: Moment | None,
-    script: str,
 ) -> str:
-    owned = OVERVIEW_GENERATED if key == "overview" else ISSUES_GENERATED
-    body = [s for s in splice(resolved, {n: sections.builders[n] for n in owned}) if s]
+    overview = key == "overview"
+    owned = OVERVIEW_GENERATED if overview else ISSUES_GENERATED
+    builders, acted = noting(
+        {n: sections.builders[n] for n in owned}, OVERVIEW_ACTS if overview else ISSUES_ACTS
+    )
+    body = [s for s in splice(resolved, builders) if s]
+    # The filter bar (spec 2026-12-batch-triage-interactions R13-R16) over the items of the
+    # sections it acts on, before the first of them the page shows.
+    bar = (
+        filter_bar(OVERVIEW_DIMS, body="".join(acted), noun="batches")
+        if overview
+        else filter_bar(
+            _issues_dims(judgements), body="".join(acted), noun="items",
+            sorts=ISSUES_SORTS, views=ISSUES_VIEWS,
+        )
+    )  # fmt: skip
+    body = place(body, acted, bar)
     counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved_notes(resolved)])
     rowed = set(sections.rowed)
     # Issues opens every issue of the facts (R5): a row's record is in the row, without the
@@ -1558,8 +1476,8 @@ def _page(
         counts=counts,
         notes=lines,
         banner=skew_banner(facts),
-        css=CSS if key == "overview" else CSS + ISSUES_CSS,
-        script=script,
+        css=CSS,
+        script=((MERGE_ORDER_SCRIPT if overview else "") + FILTER_SCRIPT) if bar else "",
         footer="<p>Stages are derived from the forge; re-run <code>fr triage collect</code> "
         "to refresh.</p>",
         records=records,
@@ -1621,7 +1539,6 @@ def render_overview(
         "overview", facts, judgements, sections,
         resolved or Resolved(order=[Entry(g) for g in OVERVIEW_GENERATED]),
         notes=notes, present=present, rendered_at=rendered_at,
-        script=STAGE_FILTER_SCRIPT + KIND_FILTER_SCRIPT,
     )  # fmt: skip
 
 
@@ -1645,5 +1562,5 @@ def render_issues(
     return _page(
         "issues", facts, judgements, sections,
         resolved or Resolved(order=[Entry(g) for g in ISSUES_GENERATED]),
-        notes=notes, present=present, rendered_at=rendered_at, script=SCRIPT,
+        notes=notes, present=present, rendered_at=rendered_at,
     )  # fmt: skip

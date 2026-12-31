@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Rows triage-inspect-issue, triage-inspect-content, triage-inspect-keys,
-# triage-inspect-phone and triage-interactions-offline (spec 2026-12-batch-triage-interactions
-# R1-R12, R20-R22), the files their pages carry: the installed fr writes the six pages from one
+# triage-inspect-phone, triage-filter-bar and triage-interactions-offline (spec
+# 2026-12-batch-triage-interactions R1-R15, R20-R22), the files their pages carry: the
+# installed fr writes the six pages from one
 # fixture state of two repositories of different names that share an issue number, with a
 # withheld title, an unranked issue, a duplicate, a parked issue, an open pull request and a
 # published Batches copy. Checked here: which keys are marked, one template per marked key (on
 # Issues one per issue of the facts with no row), the records' text, a batch's stage worded as
 # the batch's, the link to Issues only where it can open, the kept anchors, the address script
 # first on every page, nothing from the network, no template or marker in the published copy,
-# and equal bytes from a second render. How the scripts behave is unit-tested under node and
-# seen in the browser evidence; the filter bar's checks are phase 2's.
+# the filter bar of Issues, Overview and Origins with the values each item carries and the
+# values the bar offers, and equal bytes from a second render. How the scripts behave is
+# unit-tested under node and seen in the browser evidence.
 # Facts are fixtures/cancelled-terminal-facts.json (repo example-org/widgets, issues 1-4),
 # here an org scope with example-org/gears#1 beside them and issues 5-8 and PR 30 added.
 # Nothing reaches a forge or a runner.
@@ -110,7 +112,7 @@ want="$(grep -vxF -f <(printf '%s\n' "$rows") <<< "$facts_keys" || true)"
 [ "$(templates "$state/issues.html")" = "$want" ] \
   || fail "Issues' templates are '$(templates "$state/issues.html" | tr '\n' ' ')', not the issues with no row '$(tr '\n' ' ' <<< "$want")'"
 expect_grep '<a class="num" href="https://github.com/example-org/widgets/issues/1" rel="noopener noreferrer" data-inspect="widgets#1">widgets#1</a>' "$issues" "a row's number is a marked link to the forge"
-expect_grep '<details class="row" data-key="widgets#30"[^>]* data-inspect="widgets#30">' "$issues" "an open pull request's row carries its own marker"
+expect_grep '<details class="row" data-key="widgets#30"[^>]* data-inspect="widgets#30" data-item="widgets#30"' "$issues" "an open pull request's row carries its own marker"
 expect_grep '<dt>Merge state</dt><dd><span class="badge merge">CLEAN</span></dd>' "$issues" "the pull request's record shows what its row shows"
 
 # two repositories, one number: each reference keeps its own repository
@@ -152,6 +154,39 @@ expect_grep 'data-inspect="widgets#1"' "$(cat "$state/batches.html")" "a Batches
 expect_grep '<details class="batch" data-batch="live-one" id="batch-live-one"' "$overview" "the batch card keeps its anchor"
 expect_grep 'id="wave-panel-2"' "$overview" "the wave block keeps its anchor"
 expect_grep 'href="overview.html#batch-live-one"' "$overview" "links to the card are kept"
+
+# triage-filter-bar: one bar on Issues, Overview and Origins, hidden until its script shows it,
+# before the first section it acts on and outside every fold; none on the other pages.
+for p in issues overview origins; do
+  [ "$(grep -o '<div class="fbar"' "$state/$p.html" | wc -l | tr -d ' ')" = 1 ] || fail "$p.html has not one filter bar"
+  expect_grep '<div class="fbar" role="search" aria-label="Filter the [a-z]+" data-noun="[a-z]+" hidden>' "$(cat "$state/$p.html")" "$p.html's bar is hidden until its script runs"
+done
+for p in batches architecture history; do
+  refuse_grep 'class="fbar"' "$(cat "$state/$p.html")" "$p.html has no filter bar"
+done
+before_bar() { sed -n '/<div class="fbar"/q;p' "$1" | tr -d '\n'; }
+expect_grep '<details id="possible-duplicates"' "$(before_bar "$state/issues.html")" "Issues' bar comes after the duplicates"
+refuse_grep 'id="backlog-by-tier"' "$(before_bar "$state/issues.html")" "and before the backlog"
+refuse_grep 'id="waves"' "$(before_bar "$state/overview.html")" "Overview's bar comes before Active waves"
+refuse_grep 'id="issue-table"' "$(before_bar "$state/origins.html")" "Origins' bar comes before Every issue"
+opened="$(before_bar "$state/issues.html" | grep -o '<details' | wc -l | tr -d ' ')"
+closed="$(before_bar "$state/issues.html" | grep -o '</details>' | wc -l | tr -d ' ')"
+[ "$opened" = "$closed" ] || fail "Issues' bar is inside a fold ($opened open, $closed closed)"
+# the values each item carries
+expect_grep 'data-key="widgets#1"[^>]* data-item="widgets#1" data-search="[^"]*" data-f-stage="backlog" data-f-tier="1" data-f-size="S" data-f-severity="high" data-f-theme="core" data-f-verified="no"' "$issues" "a ranked row carries its values"
+expect_grep 'data-key="widgets#6"[^>]* data-f-tier="unranked" data-f-size="not-set" data-f-severity="not-set" data-f-theme="not-set" data-f-verified="no"' "$issues" "an unranked row carries not set"
+expect_grep 'data-item="widgets#30" data-search="example-org/widgets 30 pull 30" data-f-ci="pass" data-f-conflicts="no">' "$issues" "a pull request row carries its CI and conflicts, and no issue value"
+expect_grep '<details class="batch" data-batch="live-one" id="batch-live-one" data-stage="dispatched" data-item="live-one" data-search="[^"]*" data-f-kind="defect" data-f-stage="dispatched">' "$overview" "a batch card carries its kinds and stage"
+expect_grep '<tr data-batch="live-one" data-item="live-one" data-search="[^"]*" data-f-kind="defect" data-f-stage="dispatched">' "$overview" "and so does its wave row"
+expect_grep 'id="origin-widgets#1" data-item="widgets#1" data-search="[^"]*" data-f-state="open" data-f-category="unclassified">' "$origins" "an Origins row carries its state and category"
+# the values the bar offers are the ones the page holds, with their names
+expect_grep '<li data-dim="tier" data-name="Tier"><ul><li data-value="unranked" data-held>unranked</li><li data-value="1" data-held>Tier 1 · Now</li><li data-value="2" data-held>Tier 2 · Later</li></ul></li>' "$issues" "Issues' tiers, each named"
+expect_grep '<li data-view data-f-stage="pr-ready pr-draft in-progress">In flight</li>' "$issues" "Issues' built-in views"
+expect_grep '<option value="priority">priority</option><option value="cheap">cheapest first</option><option value="oldest">oldest</option><option value="number">number</option>' "$issues" "Issues keeps its four sort orders"
+expect_grep '<li data-dim="kind" data-name="Issue kind"><ul><li data-value="defect" data-held>defect</li><li data-value="feature">feature</li>' "$overview" "Overview's kinds"
+expect_grep '<li data-dim="state" data-name="State"><ul><li data-value="open" data-held>open</li><li data-value="closed">closed</li></ul></li>' "$origins" "Origins' states"
+expect_grep '<p class="tier-desc kind-counts">Open issues by kind: ' "$overview" "the open issues of each kind stay readable"
+refuse_grep 'closing-order|stage-filter|data-state-filter|data-filter=' "$overview$issues$origins" "the four older filters are gone"
 
 # triage-interactions-offline: the published Batches copy carries no inspector content
 [ -f "$state/published.html" ] || fail "the publish command wrote no copy"

@@ -45,6 +45,15 @@ from fr.triage.collect import (
 )
 from fr.triage.components import REPORT_CSS, Linker, fold, page, stamp_text
 from fr.triage.errors import ForgeError, TriageError
+from fr.triage.filters import (
+    FILTER_CSS,
+    FILTER_SCRIPT,
+    Dimension,
+    filter_bar,
+    item_attrs,
+    noting,
+    place,
+)
 from fr.triage.fragments import Entry, Resolved, splice
 from fr.triage.intake import _admitted_otherwise, intake_trusted
 from fr.triage.logins import matches, record_is_bot, typed_login
@@ -570,11 +579,6 @@ CSS = (
 .lede { font-size: .9rem; }
 table { min-width: 760px; }
 td.wrap, th.wrap { overflow-wrap: break-word; min-width: 180px; }
-.bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.btn { font: inherit; font-size: .82rem; color: var(--muted); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
-.btn[aria-pressed="true"] { color: var(--surface); background: var(--accent);
-  border-color: var(--accent); }
 .cause { background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
   padding: 10px 14px; margin: 10px 0; }
 .cause h3 { margin: 0 0 4px; }
@@ -582,39 +586,32 @@ td.wrap, th.wrap { overflow-wrap: break-word; min-width: 180px; }
 .sev-high { color: var(--sev-1); } .sev-med { color: var(--sev-2); }
 .sev-low { color: var(--muted); }
 """
+    + FILTER_CSS
 )
 
-# The state filter (R14): hides the rows of the other state in every group fold and rewrites
-# each fold's count to the rows shown. A constant: no page text reaches it.
-STATE_FILTER_SCRIPT = """
+# Origins' own listener (spec 2026-12-batch-triage-interactions R15): each group fold of "Every
+# issue" counts the rows the filter bar shows. A constant: no page text reaches it.
+GROUP_COUNT_SCRIPT = """
 (function () {
-  var bar = document.querySelector("[data-state-filter]");
-  if (!bar) { return; }
-  var buttons = Array.prototype.slice.call(bar.querySelectorAll("button[data-state]"));
-  function apply(want) {
-    buttons.forEach(function (b) {
-      b.setAttribute("aria-pressed", b.dataset.state === want ? "true" : "false");
-    });
+  document.addEventListener("fr:filtered", function () {
     Array.prototype.forEach.call(document.querySelectorAll("#issue-table details.fold"),
       function (fold) {
         var shown = 0;
-        Array.prototype.forEach.call(fold.querySelectorAll("tr[data-state]"), function (row) {
-          var show = want === "all" || row.dataset.state === want;
-          row.hidden = !show;
-          if (show) { shown += 1; }
+        Array.prototype.forEach.call(fold.querySelectorAll("tr[data-item]"), function (row) {
+          if (!row.hidden) { shown += 1; }
         });
-        var none = fold.querySelector("tr.none");
-        if (none) { none.hidden = shown > 0; }
         var count = fold.querySelector("summary .count");
         if (count) { count.textContent = String(shown); }
       });
-  }
-  buttons.forEach(function (b) {
-    b.addEventListener("click", function () { apply(b.dataset.state); });
   });
-  bar.hidden = false;
 })();
 """
+
+ORIGINS_DIMS = (
+    Dimension("state", "State", (("open", "open"), ("closed", "closed"))),
+    Dimension("category", "Category", tuple((c, c) for c in (*CATEGORIES, "unclassified"))),
+)
+"""The Origins page's filters (R15): an issue's state and its category."""
 
 _PR_REF = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)$")
 
@@ -809,9 +806,8 @@ ISSUE_HEAD = (
     '<thead><tr><th>Issue</th><th class="wrap">Title</th><th>Category</th><th>Source</th>'
     '<th>Severity</th><th>Related PR</th><th>Ended</th><th class="wrap">Why</th></tr></thead>'
 )
-STATES = ("open", "closed", "all")
-# Shown by the state filter when it hides every row of a group; absent from the count.
-NONE_ROW = '<tr class="none" hidden><td colspan="8">No issue.</td></tr>'
+# Shown by the filter bar when it hides every row of a group; absent from the count.
+NONE_ROW = '<tr class="none" data-f-empty hidden><td colspan="8">No issue.</td></tr>'
 
 
 def _closing_link(pr: ClosingPr, linker: Linker) -> str:
@@ -903,9 +899,10 @@ def _issue_row(
         if o
         else DASH
     )
+    item = item_attrs(i.key, f"{i.key} {i.title} {cat}", {"state": [i.state], "category": [cat]})
     return (
         f'<tr data-category="{cat}" data-state="{i.state}" data-key="{esc(i.key)}" '
-        f'id="origin-{esc(i.key)}">'
+        f'id="origin-{esc(i.key)}" {item}>'
         f"<td>{linker.key_link(i.key, url=i.url)}</td>"
         f'<td class="wrap">{issue_title(i.title)}</td><td>{cat_cell}</td>'
         f"<td>{o.source if o else DASH}</td>"
@@ -916,8 +913,9 @@ def _issue_row(
 
 
 def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
-    """ "Every issue" (R14): a plain section holding the state filter and one closed fold per
-    origin group, in `CATEGORIES` order and then unclassified, each with its count."""
+    """ "Every issue" (R14): a plain section holding one closed fold per origin group, in
+    `CATEGORIES` order and then unclassified, each with its count. The filter bar stands
+    before it (spec 2026-12-batch-triage-interactions R15)."""
     held = {i.key: i for i in facts.issues}
     groups: dict[str, list[str]] = {c: [] for c in (*CATEGORIES, "unclassified")}
     keys: dict[str, list[str]] = {c: [] for c in groups}
@@ -925,11 +923,6 @@ def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
         o = origins.issues.get(i.key)
         groups[o.category if o else "unclassified"].append(_issue_row(i, o, held, linker))
         keys[o.category if o else "unclassified"].append(i.key)
-    buttons = "".join(
-        f'<button type="button" class="btn" data-state="{v}" '
-        f'aria-pressed="{"true" if v == "all" else "false"}">{v}</button>'
-        for v in STATES
-    )
     folds = "".join(
         fold(
             f"issue-group-{cat}",
@@ -945,11 +938,7 @@ def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
         )
         for cat, rows in groups.items()
     )
-    return (
-        '<section id="issue-table"><h2>Every issue</h2>'
-        f'<div class="bar" role="toolbar" aria-label="Show issues that are" '
-        f"data-state-filter hidden>{buttons}</div>{folds}</section>"
-    )
+    return f'<section id="issue-table"><h2>Every issue</h2>{folds}</section>'
 
 
 def _batch_ref(batch_id: str, titles: Mapping[str, str]) -> str:
@@ -1023,15 +1012,20 @@ def render_origins(
     missing = check_origins(facts, origins)
     linker, records = origin_records(facts, origins, issues=issues, link_issues="issues" in present)
     resolved = resolved or Resolved(order=[Entry(g) for g in GENERATED])
-    generated = {
-        "origin-counts": lambda: _counts(facts, origins),
-        "conclusion": lambda: _conclusion(facts, origins, titles),
-        "filings-per-day": lambda: _chart(facts),
-        "time-to-fix": lambda: _time_to_fix(facts, origins),
-        "leaderboards": lambda: _leaderboards(facts, origins, linker),
-        "issues": lambda: _issue_table(facts, origins, linker),
-    }
+    generated, acted = noting(
+        {
+            "origin-counts": lambda: _counts(facts, origins),
+            "conclusion": lambda: _conclusion(facts, origins, titles),
+            "filings-per-day": lambda: _chart(facts),
+            "time-to-fix": lambda: _time_to_fix(facts, origins),
+            "leaderboards": lambda: _leaderboards(facts, origins, linker),
+            "issues": lambda: _issue_table(facts, origins, linker),
+        },
+        ("issues",),
+    )
     body = splice(resolved, generated)
+    bar = filter_bar(ORIGINS_DIMS, body="".join(acted), noun="issues")
+    body = place(body, acted, bar)
     return page_shell(
         "origins",
         scope=scope,
@@ -1048,6 +1042,6 @@ def render_origins(
         ],
         notes=[*facts.warnings, *notes],
         css=CSS,
-        script=STATE_FILTER_SCRIPT,
+        script=(GROUP_COUNT_SCRIPT + FILTER_SCRIPT) if bar else "",
         records=records,
     )

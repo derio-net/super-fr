@@ -168,7 +168,8 @@ def test_in_progress_is_in_flight_with_its_own_pill() -> None:
     assert "in-progress" in IN_FLIGHT
     html = render_issues(FACTS, JUDGEMENTS)
     row = re.search(r'<details class="row"[^>]*data-key="super-fr#438"[^>]*>', html)
-    assert row and 'data-inflight="1"' in row.group(0)
+    assert row and 'data-f-stage="in-progress"' in row.group(0)
+    assert '<li data-view data-f-stage="pr-ready pr-draft in-progress">In flight</li>' in html
     assert '<span class="pill stage-in-progress">in-progress</span>' in html
     assert ".pill.stage-in-progress" in html
 
@@ -194,51 +195,51 @@ def test_every_card_is_a_closed_details_with_its_stage_and_a_linkable_id() -> No
         assert " open" not in tag
 
 
-def test_the_stage_filter_is_hidden_with_one_checked_box_per_stage_present() -> None:
-    section = _section(render_overview(FACTS, JUDGEMENTS))
-    fieldset = re.search(r"<fieldset[^>]*>.*?</fieldset>", section, re.S)
-    assert fieldset and " hidden" in re.match(r"<fieldset[^>]*>", fieldset.group(0)).group(0)  # type: ignore[union-attr]
-    boxes = re.findall(r"<input[^>]*>", fieldset.group(0))
-    stages = re.findall(r'data-stage="([^"]+)"', section)
-    assert sorted(re.findall(r'value="([^"]+)"', "".join(boxes))) == sorted(set(stages))
-    assert all(b.startswith('<input type="checkbox"') and " checked" in b for b in boxes)
+def test_the_bar_offers_each_batch_stage_the_cards_hold_and_is_hidden_without_scripts() -> None:
+    """Spec 2026-12-batch-triage-interactions R15: the stage boxes left for the bar's batch
+    stage filter, which offers the stages of the cards and starts with none chosen."""
+    page = render_overview(FACTS, JUDGEMENTS)
+    bar = re.search(r'<div class="fbar"[^>]*>', page)
+    assert bar and " hidden" in bar.group(0)
+    dim = re.search(r'<li data-dim="stage" data-name="Batch stage"><ul>(.*?)</ul>', page)
+    assert dim is not None
+    held = re.findall(r'data-value="([^"]+)" data-held>', dim.group(1))
+    stages = re.findall(r'data-f-stage="([^"]+)"', _section(page))
+    assert sorted(held) == sorted(set(stages))
+    assert "<fieldset" not in page
 
 
 def test_no_batches_means_no_filter_and_the_fold_script_ships_once() -> None:
     page = render_overview(FACTS, JUDGEMENTS)
     from fr.triage.components import FOLD_SCRIPT
-    from fr.triage.render import STAGE_FILTER_SCRIPT
+    from fr.triage.filters import FILTER_SCRIPT
 
-    assert page.count(STAGE_FILTER_SCRIPT) == 1 and page.count(FOLD_SCRIPT) == 1
+    assert page.count(FILTER_SCRIPT) == 1 and page.count(FOLD_SCRIPT) == 1
     plain = Judgements.model_validate({"schema": 1, "tiers": [{"n": 1, "title": "Now"}]})
-    assert "<fieldset" not in render_overview(FACTS, plain)
+    assert 'class="fbar"' not in render_overview(FACTS, plain)
 
 
-def test_the_stage_script_only_checks_the_targets_stage_and_leaves_opening_to_the_fold_script() -> (
-    None
-):
+def test_the_bar_clears_what_hides_an_anchor_and_leaves_opening_to_the_fold_script() -> None:
     from fr.triage.components import FOLD_SCRIPT
-    from fr.triage.render import STAGE_FILTER_SCRIPT
+    from fr.triage.filters import FILTER_SCRIPT
 
-    assert "dataset.stage" in STAGE_FILTER_SCRIPT and ".hidden" in STAGE_FILTER_SCRIPT
     # the anchor comes from the address script (spec 2026-12-batch-triage-interactions R19)
-    assert '"fr:anchor"' in STAGE_FILTER_SCRIPT and "location.hash" not in STAGE_FILTER_SCRIPT
+    assert '"fr:anchor"' in FILTER_SCRIPT and "location.hash" not in FILTER_SCRIPT
     # opening every ancestor and scrolling are the shared fold script's job, once (p2-r3)
-    for duplicated in ('tagName === "DETAILS"', "parentElement", "scrollIntoView"):
-        assert duplicated not in STAGE_FILTER_SCRIPT
+    for duplicated in ('tagName === "DETAILS"', "scrollIntoView"):
+        assert duplicated not in FILTER_SCRIPT
         assert duplicated in FOLD_SCRIPT
 
 
 def test_an_empty_filter_says_so_and_the_merge_order_follows_it() -> None:
-    """Review p2-r1, p2-r3: with every stage off the fold says nothing matches, and the
+    """Review p2-r1, p2-r3: with every card hidden the fold says nothing matches, and the
     merge-order rows hide with their batch's card."""
-    from fr.triage.render import STAGE_FILTER_SCRIPT
+    from fr.triage.render import MERGE_ORDER_SCRIPT
 
     section = _section(render_overview(FACTS, JUDGEMENTS))
-    empty = re.search(r'<p class="filter-empty"[^>]*>([^<]*)</p>', section)
-    assert empty and " hidden" in empty.group(0) and "No batches match" in empty.group(1)
-    assert ".filter-empty" in STAGE_FILTER_SCRIPT
-    assert "ol.merge-order li" in STAGE_FILTER_SCRIPT and "dataset.batch" in STAGE_FILTER_SCRIPT
+    empty = re.search(r'<p class="empty" data-f-empty hidden>([^<]*)</p>', section)
+    assert empty and empty.group(1) == "No batch matches the filters."
+    assert "ol.merge-order li" in MERGE_ORDER_SCRIPT and '"data-batch"' in MERGE_ORDER_SCRIPT
 
 
 def test_wide_tables_show_that_they_scroll() -> None:
@@ -253,9 +254,9 @@ def test_wide_tables_show_that_they_scroll() -> None:
 def test_the_merge_plan_hides_whole_when_no_step_is_shown() -> None:
     """Review p2-r5: the plan's intro and list sit in one `.merge-plan` the script hides
     when the filter leaves no step visible, so no intro is orphaned above an empty list."""
-    from fr.triage.render import STAGE_FILTER_SCRIPT
+    from fr.triage.render import MERGE_ORDER_SCRIPT
 
-    assert "div.merge-plan" in STAGE_FILTER_SCRIPT
+    assert "div.merge-plan" in MERGE_ORDER_SCRIPT
     section = _section(render_overview(FACTS, JUDGEMENTS))
     if 'class="merge-order"' in section:
         plan = re.search(r'<div class="merge-plan">(.*?)</div>', section, re.S)

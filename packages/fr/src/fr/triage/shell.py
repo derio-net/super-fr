@@ -116,9 +116,9 @@ header.mast .sources { max-width: none; margin: 8px 0 0; color: var(--muted);
 .sources time { font-family: var(--mono); font-size: .92em; color: var(--ink); }
 header.mast .counts, .decide .counts { display: flex; flex-wrap: wrap; gap: 8px;
   margin-top: 12px; }
-header.mast .count, button.count, .need-group .count { background: var(--surface);
+header.mast .count, .need-group .count { background: var(--surface);
   border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .85rem; }
-header.mast .count b, button.count b { font-family: var(--mono); font-weight: 500; }
+header.mast .count b { font-family: var(--mono); font-weight: 500; }
 header.mast .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem;
   color: var(--sev-2); }
 header.mast .notes li { overflow-wrap: anywhere; }

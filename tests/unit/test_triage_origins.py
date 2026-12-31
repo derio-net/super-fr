@@ -530,7 +530,7 @@ def _folds(section: str) -> list[tuple[str, str, str]]:
     )
 
 
-def test_every_issue_is_a_plain_section_with_a_state_filter_and_a_closed_fold_per_group(
+def test_every_issue_is_a_plain_section_with_a_closed_fold_per_group(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from fr.triage.origins import CATEGORIES
@@ -551,18 +551,21 @@ def test_every_issue_is_a_plain_section_with_a_state_filter_and_a_closed_fold_pe
     assert 'data-filter="' not in page
 
 
-def test_the_state_filter_is_three_toggles_with_all_pressed_and_hidden_without_scripts(
+def test_the_bar_before_every_issue_filters_state_and_category_and_is_hidden_without_scripts(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    section = _section(_page(monkeypatch, tmp_path), "issue-table")
-    bar = re.search(r"<div[^>]*data-state-filter[^>]*>(.*?)</div>", section, re.S)
-    assert bar and re.search(
-        r"<div[^>]*\bhidden\b[^>]*data-state-filter|data-state-filter[^>]*\bhidden\b", section
-    )
-    buttons = re.findall(
-        r'<button[^>]*data-state="([a-z]+)"[^>]*aria-pressed="([a-z]+)"', bar.group(1)
-    )
-    assert buttons == [("open", "false"), ("closed", "false"), ("all", "true")]
+    from fr.triage.origins import CATEGORIES
+
+    page = _page(monkeypatch, tmp_path)
+    section = _section(page, "issue-table")
+    bar = re.search(r'<div class="fbar"[^>]*>.*?</ul></div>', page, re.S)
+    assert bar and " hidden>" in bar.group(0)[:200]
+    assert bar.end() <= page.index('<section id="issue-table">'), "before it, outside it"
+    dims = dict(re.findall(r'<li data-dim="([a-z]+)" data-name="[^"]+"><ul>(.*?)</ul>', bar[0]))
+    assert re.findall(r'data-value="([a-z]+)"', dims["state"]) == ["open", "closed"]
+    assert re.findall(r'data-value="([a-z-]+)"', dims["category"]) == [
+        *CATEGORIES, "unclassified",
+    ]  # fmt: skip
     # with scripts off every row shows
     assert not re.search(r"<tr (?![^>]*class=\"none\")[^>]*\bhidden\b", section)
 
@@ -570,8 +573,6 @@ def test_the_state_filter_is_three_toggles_with_all_pressed_and_hidden_without_s
 def test_each_group_table_holds_a_hidden_placeholder_the_filter_shows_when_no_row_does(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from fr.triage.origins import STATE_FILTER_SCRIPT
-
     section = _section(_page(monkeypatch, tmp_path), "issue-table")
     folds = [(c, b) for c, n, b in _folds(section) if n != "0"]
     assert len(folds) == 6
@@ -579,12 +580,10 @@ def test_each_group_table_holds_a_hidden_placeholder_the_filter_shows_when_no_ro
         placeholder = re.findall(r'<tr class="none"([^>]*)><td colspan="8">([^<]*)</td></tr>', body)
         assert len(placeholder) == 1, category
         attrs, text = placeholder[0]
-        assert "hidden" in attrs.split() and text == "No issue.", category
-        # inside the table body the script toggles, and not a data-state row the filter counts
+        assert attrs.split() == ["data-f-empty", "hidden"] and text == "No issue.", category
+        # inside the table body the bar toggles, and not an item the group counts
         assert body.index('class="none"') > body.index("<tbody>")
-        assert "data-state" not in attrs
-    # the script looks the placeholder up by the class the markup gives it
-    assert "tr.none" in STATE_FILTER_SCRIPT
+        assert "data-item" not in attrs
 
 
 def test_each_row_carries_its_state_for_the_filter_to_read(
@@ -602,16 +601,18 @@ def test_each_row_carries_its_state_for_the_filter_to_read(
     }  # fmt: skip
 
 
-def test_the_state_filter_script_is_the_one_script_beside_the_shared_page_script(
+def test_the_group_counts_and_the_bar_are_the_one_script_beside_the_shared_page_script(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from fr.triage import origins
     from fr.triage.components import PAGE_SCRIPT
+    from fr.triage.filters import FILTER_SCRIPT
 
     page = _page(monkeypatch, tmp_path)
     assert page.count("<script") == 3, "the address script, the page's own, then the shell's"
-    assert not hasattr(origins, "FILTER_SCRIPT")
-    assert f"<script>{origins.STATE_FILTER_SCRIPT}</script>" in page and PAGE_SCRIPT in page
+    assert not hasattr(origins, "STATE_FILTER_SCRIPT")
+    assert f"<script>{origins.GROUP_COUNT_SCRIPT}{FILTER_SCRIPT}</script>" in page
+    assert PAGE_SCRIPT in page
 
 
 def test_render_ends_in_a_conclusion_linking_each_cause_to_its_batch(

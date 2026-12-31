@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 from fr.triage import render as render_mod
+from fr.triage.filters import FILTER_SCRIPT
 from fr.triage.fragments import Entry, Resolved, resolve_manifest
 from fr.triage.render import (
-    FILTER_BAR,
     ISSUES_GENERATED,
     ISSUES_MOVED,
     OVERVIEW_GENERATED,
@@ -42,9 +42,9 @@ def test_overview_holds_the_decisions_only() -> None:
         "debt", "backlog-by-tier", "ranked-features", "parked", "possible-duplicates",
     }]  # fmt: skip
     assert top == list(OVERVIEW_IDS)
-    assert 'class="stage-filter"' in page
-    assert FILTER_BAR not in page
-    assert "STAGE_FILTER_SCRIPT" not in page and render_mod.STAGE_FILTER_SCRIPT in page
+    assert '<div class="fbar" role="search" aria-label="Filter the batches"' in page
+    assert 'class="fbar-sort"' not in page, "no sort on Overview"
+    assert render_mod.MERGE_ORDER_SCRIPT + FILTER_SCRIPT in page
     assert not hasattr(render_mod, "FOLD_SCRIPT") and not hasattr(render_mod, "render")
 
 
@@ -58,7 +58,8 @@ def test_the_issues_page_holds_the_lists_only() -> None:
     for gone in OVERVIEW_IDS:
         assert gone not in ids
     assert "backlog-by-tier" in ids and "prs" in ids and "debt" in ids
-    assert FILTER_BAR in page and 'class="stage-filter"' not in page
+    assert '<div class="fbar" role="search" aria-label="Filter the items"' in page
+    assert 'class="fbar-sort"' in page and render_mod.MERGE_ORDER_SCRIPT not in page
     assert '<a href="issues.html" aria-current="page">Issues</a>' in page
     assert 'class="goal">What is open, and how is it ranked?<' in page
 

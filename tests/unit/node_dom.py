@@ -17,7 +17,11 @@ element that is hidden, and, as in Chrome, `checkVisibility()` is also false ins
 `details` (but for its summary). As in Chrome, a history write made while the page is left
 (`hide()`, `pagehide`) is lost, `history.scrollRestoration` belongs to the current entry and
 an entry added after it takes it over, and a step into an `auto` entry restores the position
-the page was left at there."""
+the page was left at there. A `ResizeObserver` measures what it observes once, when it starts.
+
+`fromHtml(html)` reads markup the renderers write (no script or style in it) into `El`s: tags,
+quoted and bare attributes, the five entities `html.escape` writes, text, and a `template`'s
+children as its `content`."""
 
 from __future__ import annotations
 
@@ -157,6 +161,37 @@ class El {
     return null;
   }
 }
+const VOID = new Set(["input", "br", "meta", "img", "hr", "link", "col", "wbr"]);
+const ENTITY = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'", "#39": "'" };
+const unescape = (s) => s.replace(/&(amp|lt|gt|quot|#x27|#39);/g, (m, e) => ENTITY[e]);
+function fromHtml(html) {
+  const root = new El("#fragment"), stack = [root];
+  const token = new RegExp("<!--[\\s\\S]*?-->|<\\/([a-zA-Z0-9]+)\\s*>|" +
+    "<([a-zA-Z0-9]+)((?:\\s+[^\\s=>\"']+(?:=\"[^\"]*\")?)*)\\s*\\/?>|([^<]+)", "g");
+  let m;
+  while ((m = token.exec(html))) {
+    const top = stack[stack.length - 1];
+    const into = top.tagName === "TEMPLATE" ? top.content : top;
+    if (m[1]) {
+      const tag = m[1].toUpperCase();
+      for (let i = stack.length - 1; i > 0; i -= 1) {
+        if (stack[i].tagName === tag) { stack.length = i; break; }
+      }
+    } else if (m[2]) {
+      const attrs = {}, pair = /([^\s=]+)(?:="([^"]*)")?/g;
+      let a;
+      while ((a = pair.exec(m[3]))) { attrs[a[1]] = a[2] === undefined ? "" : unescape(a[2]); }
+      const e = new El(m[2].toLowerCase(), attrs);
+      into.appendChild(e);
+      if (!VOID.has(m[2].toLowerCase())) { stack.push(e); }
+    } else if (m[4] !== undefined && m[4].trim()) {
+      const t = new El("#text");
+      t._text = unescape(m[4]);
+      into.appendChild(t);
+    }
+  }
+  return root.children.slice();
+}
 function openPage(body, script, opts) {
   opts = opts || {};
   focused = null;
@@ -275,6 +310,8 @@ function openPage(body, script, opts) {
     document: document, window: window, location: location, localStorage: opts.storage,
     history: history, CustomEvent: CustomEvent, setTimeout: setTimeout,
     clearTimeout: clearTimeout,
+    // As in a browser, an observed element is measured once when observing starts.
+    ResizeObserver: class { constructor(f) { this.f = f; } observe() { this.f(); } },
     performance: { getEntriesByType: () => [{ type: navigation }] },
   };
   vm.runInNewContext(script, page.context);
