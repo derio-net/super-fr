@@ -67,14 +67,17 @@ value from someone else and a call before `session_start` ended all end there.
 ### A lone `!cd`
 
 With a prefix set, omp hands a `!` command to a login shell that is not bash, and a `cd` in there
-does not move the session. A lone `!cd` starts no `fr`. So in `user_bash` the extension takes the
-pin off omp's shell config for that command, and puts it back at the next command.
+does not move the session. A lone `!cd` (plain, escaped or quoted words, nothing that the shell runs
+or expands) starts no `fr`. omp reads the prefix once for each command. So in `user_bash` the
+extension makes the next read of the prefix answer the operator's own, and every read after it the
+pin. A command that waits for its approval meanwhile still runs with the pin.
 
 ### Limits
 
 - The run trace that the TUI draws after a command ran shows the export, as before this change. An
   approval card does not.
-- `eval` cells carry no pin, as before.
+- The process of an `eval` cell carries no pin, as before. Its `sh()` commands now do, because omp runs
+  them like `bash` commands.
 
 ### What does not change
 
