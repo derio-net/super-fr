@@ -188,8 +188,10 @@ the checkout, or a pull request to the configuration branch.
 `fr hosts` (2026-12-batch-station-bindings R9, 2026-12-batch-host-capacity) writes no repo file and
 must run on a repo whose artifacts are stale: `check` reads the repo's stations and profile
 declarations and the host's `hosts.yaml`, writes only the model probe cache and starts no session;
-`capacity` and `release` read `hosts.yaml` and write only the host's capacity ledger under
-`~/.cache/fr/host/`."""
+`capacity` and `release` read `hosts.yaml` and `compute.yaml` and write only the host's ledgers
+under `~/.cache/fr/host/`; `run` (2026-12-batch-compute-admission R3) reads `compute.yaml`, writes
+only the host's CPU ledger and then becomes the command it was given, which is the caller's own
+and must run on a stale repo as it would without fr."""
 
 EXEMPT_COMMANDS: Final[frozenset[str]] = frozenset({"migrate", *READ_ONLY_COMMANDS})
 """`fr migrate` cannot require itself — and `fr migrate artifacts` (dry-run by

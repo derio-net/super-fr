@@ -1,5 +1,6 @@
 """`fr hosts capacity` and `fr hosts release`: the host's one count of agent sessions
-(spec 2026-12-batch-host-capacity R9, R10).
+(spec 2026-12-batch-host-capacity R9, R10), and its CPU budget beside it
+(2026-12-batch-compute-admission R11, R12, in `fr.commands.hosts_compute_cmd`).
 
 This module is a sanctioned soft point into `fr_dispatch` (`tests/unit/test_import_direction.py`
 `_SOFT_POINTS`): `load_runner` and `work_item` import it inside a function, behind
@@ -25,6 +26,7 @@ from fr.capacity.host import host_slots, sample_host
 from fr.capacity.ledger import FileHostCapacity, Snapshot, ledger_dir
 from fr.capacity.model import CapacityError, Container, Holder, NoSlot, Unread
 from fr.capacity.sessions import RunnerAnswers, RunnerMissing, server_alive, server_place
+from fr.commands import hosts_compute_cmd as cpu
 
 DISPATCH_INSTALL_HINT = (
     "this requires fr-dispatch — install it "
@@ -271,16 +273,20 @@ def capacity_cmd(
     as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
 ) -> None:
     """Ask the runners, free the slots of absent sessions, then show slots, load, memory,
-    the container runtime, holders and waiters."""
+    the container runtime, holders and waiters; then free the CPUs of ended commands and show
+    the CPU budget, its holders and its waiters."""
     snap = _guarded(_capacity().settle)
+    cpus = _guarded(cpu.compute().settle)
     if as_json:
-        typer.echo(json.dumps(_json(snap), indent=2))
+        typer.echo(json.dumps({**_json(snap), "compute": cpu.data(cpus)}, indent=2))
         return
-    typer.echo("\n".join(_text(snap)))
+    typer.echo("\n".join([*_text(snap), *cpu.text(cpus)]))
 
 
 def release_cmd(
-    item: Annotated[str, typer.Argument(help="The work item id of the session.")],
+    item: Annotated[
+        str, typer.Argument(help="The work item id of the session, or a CPU reservation's id.")
+    ],
     runner: Annotated[
         str | None, typer.Option("--runner", help="The runner, when two hold the item.")
     ] = None,
@@ -288,8 +294,12 @@ def release_cmd(
         bool, typer.Option("--yes", help="Release; without it nothing changes.")
     ] = False,
 ) -> None:
-    """Release a stuck slot after asking its runner again. Refuses a session that is present
-    or that cannot be asked from here."""
+    """Release a stuck slot after asking its runner again, or a CPU reservation fr cannot
+    judge (an id that starts with `cpu-`). Refuses a session that is present or that cannot be
+    asked from here, and a command that still runs or holds reservations nested in it."""
+    if cpu.is_cpu_id(item):
+        _guarded(lambda: cpu.release(item, yes=yes))
+        return
     cap = _capacity()
     snap = _guarded(cap.settle if yes else cap.look)
     mine = [

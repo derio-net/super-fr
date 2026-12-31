@@ -236,20 +236,18 @@ class FileHostCompute:
     # -- the parts of a round, each under the ledger lock --------------------------------------
 
     def _drop_gone(self, ledger: ComputeLedger, now: datetime, keep: str | None) -> ComputeLedger:
-        """*ledger* without the waiters whose lock is free or missing (they hold no CPUs), and
-        with their lock files removed."""
+        """*ledger* without the waiters whose lock is free or missing: they hold no CPUs."""
         gone = {
             w.id
             for w in ledger.waiters
             if w.id != keep and lock_state(self._lock_of(w.id)) != "held"
         }
-        for waiter_id in gone:
-            _unlink_free(self._lock_of(waiter_id))
         return leave(ledger, gone, now)
 
     def _sweep(self, ledger: ComputeLedger) -> None:
-        """Remove lock files no hold or waiter has whose lock is free: those of callers that
-        ended before they wrote themselves in."""
+        """Remove the lock files no hold or waiter of the written *ledger* has and whose lock is
+        free: those of ended holds, of gone waiters, and of callers that ended before they wrote
+        themselves in. A live one's never is."""
         known = {h.id for h in ledger.holds} | {w.id for w in ledger.waiters}
         try:
             names = os.listdir(self._locks)
@@ -281,7 +279,6 @@ class FileHostCompute:
             return ledger, (), alive
         gone = {h.id for h in ended}
         for hold_id in gone:
-            _unlink_free(self._lock_of(hold_id))
             alive.pop(hold_id)
         kept = tuple(h for h in ledger.holds if h.id not in gone)
         return ledger.model_copy(update={"holds": kept}), tuple(ended), alive
@@ -386,8 +383,10 @@ class FileHostCompute:
         return admission
 
     def _write_if(self, ledger: ComputeLedger, current: ComputeLedger) -> None:
+        """Write *ledger* when it is not *current*, then remove the lock files it left."""
         if ledger != current:
             self._store.write(ledger)
+            self._sweep(ledger)
 
     def _ended(self, ask: ComputeAsk, admission: ComputeAdmission, fd: int | None) -> Claimed:
         assert fd is not None
@@ -457,7 +456,7 @@ class FileHostCompute:
             after, freed, alive = self._free(ledger, {h.id: h for h in asked.holds}, readings)
             if write:
                 self._write_if(after, current)
-                self._sweep(after)
+                self._sweep(after)  # also the files of callers that never wrote themselves in
         return ComputeSnapshot(
             taken_at=self._clock(),
             limits=limits,

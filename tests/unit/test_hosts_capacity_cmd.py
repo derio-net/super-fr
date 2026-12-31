@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -332,3 +333,271 @@ def test_a_bad_hosts_yaml_exits_2(world: World) -> None:
     out = world.run("capacity")
     assert out.exit_code == 2 and "hosts.yaml" in out.output
     assert "Traceback" not in out.output
+
+
+# -- the CPUs beside the slots (spec 2026-12-batch-compute-admission R11, R12) ---------------
+
+RUNNING, UNKNOWN, NESTED, BOXED = (f"cpu-{n:016x}" for n in (0xA1, 0xA2, 0xA3, 0xA4))
+W_BOX, W_BUDGET, W_EARLIER, W_OUTER = (f"cpu-{n:016x}" for n in (0xB1, 0xB2, 0xB3, 0xB4))
+
+
+class Cpus:
+    """A CPU ledger written as fr writes it, each live lock held by a descriptor of the test."""
+
+    def __init__(self, world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+        from fr.capacity.compute_config import Budget
+        from fr.capacity.host_compute import FileHostCompute
+        from fr.commands import hosts_compute_cmd
+
+        self.world = world
+        self.fds: list[int] = []
+        self.memory: float | Unread = 0.6
+        self.processes: dict[int, tuple[str, ...]] = {}
+        self.holds: list[dict[str, Any]] = []
+        self.waiters: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            hosts_compute_cmd,
+            "compute",
+            lambda: FileHostCompute(
+                ledger_dir(),
+                budget=lambda: Budget(
+                    9, 5, "`budget` in compute.yaml", "half the budget", Path("/c")
+                ),
+                container=lambda: 2,
+                memory=lambda: self.memory,
+                processes=lambda: self.processes,
+                clock=lambda: world.now,
+                sleep=lambda s: None,
+            ),
+        )
+
+    def _lock(self, item_id: str, live: bool) -> None:
+        import fcntl
+
+        from fr.file_lock import open_lock_file
+
+        fd = open_lock_file(ledger_dir() / "compute" / f"{item_id}.lock")
+        if live:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            self.fds.append(fd)
+        else:
+            os.close(fd)
+
+    def hold(
+        self,
+        item_id: str,
+        granted: int,
+        *,
+        parent: str | None = None,
+        container: bool = False,
+        lock: str = "live",
+        command: str = "uv (pytest)",
+    ) -> None:
+        self.holds.append(
+            {
+                "id": item_id,
+                "parent": parent,
+                "command": command,
+                "tool": "pytest",
+                "directory": "/work/a",
+                "key": item_id,
+                "asked": granted + 3,
+                "least": 1,
+                "granted": granted,
+                "jobs": granted,
+                "container": container,
+                "own": False,
+                "granted_at": (T0 - timedelta(minutes=3)).isoformat(),
+            }
+        )
+        if lock != "missing":
+            self._lock(item_id, lock == "live")
+
+    def wait(self, item_id: str, asked: int, minutes: int, **kw: Any) -> None:
+        self.waiters.append(
+            {
+                "id": item_id,
+                "chain": [],
+                "command": "make",
+                "tool": "make",
+                "directory": "/work/b",
+                "key": item_id,
+                "asked": asked,
+                "least": None,
+                "lowerable": True,
+                "workers": asked,
+                "container": False,
+                "own": False,
+                "outer_cpus": None,
+                "since": (T0 - timedelta(minutes=minutes)).isoformat(),
+                **kw,
+            }
+        )
+        self._lock(item_id, True)
+
+    def write(self) -> None:
+        ledger_dir().mkdir(parents=True, exist_ok=True)
+        (ledger_dir() / "compute.json").write_text(
+            json.dumps({"version": 1, "holds": self.holds, "waiters": self.waiters, "left": []})
+        )
+
+    def close(self) -> None:
+        for fd in self.fds:
+            os.close(fd)
+
+
+@pytest.fixture
+def cpus(world: World, monkeypatch: pytest.MonkeyPatch) -> Any:
+    made = Cpus(world, monkeypatch)
+    yield made
+    made.close()
+
+
+def _every_kind(cpus: Cpus) -> None:
+    cpus.hold(RUNNING, 5)
+    cpus.hold(UNKNOWN, 2, lock="missing")
+    cpus.hold(NESTED, 1, parent=RUNNING)
+    cpus.hold(BOXED, 2, container=True, command="docker")
+    cpus.wait(W_BOX, 2, 9, container=True)
+    cpus.wait(W_BUDGET, 4, 8, lowerable=False)
+    cpus.wait(W_EARLIER, 1, 7)
+    cpus.wait(W_OUTER, 1, 6, chain=[RUNNING])
+    cpus.write()
+
+
+def test_capacity_shows_the_budget_its_holders_and_each_waiter_with_its_cause(
+    world: World, cpus: Cpus
+) -> None:
+    _every_kind(cpus)
+    cpus.processes = {4242: (RUNNING,)}
+    out = world.run("capacity")
+    assert out.exit_code == 0, out.output
+    text = out.output
+    assert "0 of 2 slots held" in text  # the session lines come first, as before
+    assert "CPUs: 9 of 9 granted, 0 free (budget: `budget` in compute.yaml)" in text
+    assert "one command gets at most 5 CPUs (half the budget)" in text
+    assert "apart from the session slots, from a drive's limits and from open pull requests" in text
+    assert "a command started without it is not counted" in text
+    assert f"{RUNNING}  uv (pytest)  /work/a  asked 8, granted 5  3m  running" in text
+    assert "4242" in text
+    assert (
+        f"{UNKNOWN}  uv (pytest)  /work/a  asked 5, granted 2  3m  unknown: its lock file" in text
+    )
+    assert f"release it: fr hosts release {UNKNOWN} --yes" in text
+    assert f"inside {RUNNING}" in text
+    assert f"{BOXED}  docker" in text and "[container]" in text
+    lines = text.splitlines()
+    order = [
+        next(i for i, line in enumerate(lines) if w in line)
+        for w in (W_BOX, W_BUDGET, W_EARLIER, W_OUTER)
+    ]
+    assert order == sorted(order)
+    assert "1. " + W_BOX in text and "the container runtime: 0 of the container runtime's 2" in text
+    assert "the CPU budget: 0 of 9 CPUs are free, and it needs 4" in text
+    assert f"an earlier waiter: waits behind {W_BUDGET}" in text
+    assert f"the outer grant: 0 CPUs of {RUNNING}" in text
+
+
+def test_a_waiter_held_back_by_memory_names_it(world: World, cpus: Cpus) -> None:
+    cpus.hold(RUNNING, 2)
+    cpus.wait(W_BUDGET, 2, 1)
+    cpus.write()
+    cpus.memory = 0.05
+    out = world.run("capacity").output
+    assert "memory: 5% of memory is available, under 15%" in out
+
+
+def test_capacity_json_carries_the_cpus_under_compute_and_every_earlier_key(
+    world: World, cpus: Cpus
+) -> None:
+    _every_kind(cpus)
+    out = world.run("capacity", "--json")
+    assert out.exit_code == 0, out.output
+    data = json.loads(out.output)
+    assert {
+        "slots",
+        "held",
+        "load",
+        "memory",
+        "container",
+        "busy",
+        "counts",
+        "holders",
+        "waiters",
+        "freed",
+        "warning",
+    } <= set(data)
+    assert data["held"] == 0 and data["waiters"] == []
+    compute = data["compute"]
+    assert compute["budget"] == {"cpus": 9, "source": "`budget` in compute.yaml"}
+    assert compute["per_command"]["cpus"] == 5 and compute["granted"] == 9 and compute["free"] == 0
+    states = {h["id"]: h["state"] for h in compute["holds"]}
+    assert states == {RUNNING: "running", UNKNOWN: "unknown", NESTED: "running", BOXED: "running"}
+    unknown = next(h for h in compute["holds"] if h["id"] == UNKNOWN)
+    assert unknown["release"] == f"fr hosts release {UNKNOWN} --yes"
+    assert next(h for h in compute["holds"] if h["id"] == NESTED)["parent"] == RUNNING
+    causes = [(w["id"], w["cause"]) for w in compute["waiters"]]
+    assert causes == [
+        (W_BOX, "container"),
+        (W_BUDGET, "budget"),
+        (W_EARLIER, "earlier"),
+        (W_OUTER, "outer"),
+    ]
+    assert "not counted" in compute["counts"]
+
+
+def test_release_of_a_cpu_id_refuses_a_running_one_with_or_without_yes(
+    world: World, cpus: Cpus
+) -> None:
+    cpus.hold(RUNNING, 2)
+    cpus.write()
+    cpus.processes = {4242: (RUNNING,)}
+    for args in ((), ("--yes",)):
+        out = world.run("release", RUNNING, *args)
+        assert out.exit_code == 1 and "still runs" in out.output and "4242" in out.output
+
+
+def test_release_of_a_cpu_id_refuses_one_with_a_nested_hold(world: World, cpus: Cpus) -> None:
+    cpus.hold(RUNNING, 4, lock="missing")
+    cpus.hold(NESTED, 1, parent=RUNNING)
+    cpus.write()
+    for args in ((), ("--yes",)):
+        out = world.run("release", RUNNING, *args)
+        assert out.exit_code == 1 and f"release {NESTED} first" in out.output
+
+
+def test_release_of_an_unknown_cpu_hold_needs_yes(world: World, cpus: Cpus) -> None:
+    cpus.hold(UNKNOWN, 2, lock="missing")
+    cpus.write()
+    out = world.run("release", UNKNOWN)
+    assert out.exit_code == 0 and "would release the 2 CPUs" in out.output and "--yes" in out.output
+    assert UNKNOWN in (ledger_dir() / "compute.json").read_text()
+    out = world.run("release", UNKNOWN, "--yes")
+    assert out.exit_code == 0 and "released the 2 CPUs" in out.output
+    assert UNKNOWN not in (ledger_dir() / "compute.json").read_text()
+
+
+def test_release_of_an_ended_cpu_hold_says_so(world: World, cpus: Cpus) -> None:
+    cpus.hold(UNKNOWN, 2, lock="free")
+    cpus.write()
+    out = world.run("release", UNKNOWN)
+    assert out.exit_code == 0 and "will be freed" in out.output
+    out = world.run("release", UNKNOWN, "--yes")
+    assert out.exit_code == 0 and "its CPUs are freed" in out.output
+
+
+def test_release_of_an_absent_cpu_id(world: World, cpus: Cpus) -> None:
+    cpus.write()
+    for args in ((), ("--yes",)):
+        out = world.run("release", UNKNOWN, *args)
+        assert out.exit_code == 1 and "no CPU reservation" in out.output
+
+
+def test_a_broken_compute_ledger_exits_2_with_one_line(world: World) -> None:
+    ledger_dir().mkdir(parents=True)
+    (ledger_dir() / "compute.json").write_text("not json")
+    for args in (("capacity",), ("release", RUNNING, "--yes")):
+        out = world.run(*args)
+        assert out.exit_code == 2, out.output
+        assert "compute.json" in out.output and "Traceback" not in out.output
+        assert len(out.output.strip().splitlines()) == 1

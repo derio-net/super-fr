@@ -574,3 +574,17 @@ def test_processes_released_together_race_for_the_last_cpu(root: Path) -> None:
                 p.kill()
                 p.join(10)
         _close(fds)
+
+
+def test_look_leaves_the_ledger_and_every_lock_file_as_they_are(root: Path) -> None:
+    cap = _compute(root)
+    got = cap.claim(_ask(2), wait=0, report=_said([]))
+    assert got.grant is not None
+    os.close(got.grant.fd)  # ended: the next settle frees it
+    lock = root / "compute" / f"{got.grant.hold.id}.lock"
+    before = (root / "compute.json").read_bytes()
+    snap = cap.look()
+    assert [h.id for h in snap.freed] == [got.grant.hold.id]
+    assert (root / "compute.json").read_bytes() == before and lock.exists()
+    assert [h.id for h in cap.settle().freed] == [got.grant.hold.id]
+    assert not lock.exists()
