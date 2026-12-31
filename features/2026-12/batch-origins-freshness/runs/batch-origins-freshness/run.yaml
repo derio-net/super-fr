@@ -608,7 +608,52 @@ steps:
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r11,p2-r12,p2-r10
           fix_checks: 1:CheckTwoA:39ad32f0a2b4..c147dfd25e0a;2:CheckTwoB:c147dfd25e0a..0d6ba94404d9;3:CheckTwoC:0d6ba94404d9..196c9255b3f2
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-31T10:09:25+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-31T10:09:25+00:00'
+          ticket:
+            id: 98cfe83dfc45f53f2d90784268d7fc41a481cc694d00580f158f2555a8d7fe2e
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-origins-freshness
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-origins-freshness--origins-freshness
+              journal:plan: journal:plan:2026-12-batch-origins-freshness--origins-freshness
+            effect: command
+            inputs:
+              plan: 9c60b0270805ea19a73999dd4d6187231ba83c4c7368c15e768aaabbd951635c
+              journal:plan: bb2a1bc6ba8f62731afdb6455fa21b878dd300c9702e3160e45d58910a04ffd7
+            product_head: 196c9255b3f217542b55dead3f1c416c4e52db5a
+            code_tree: 4b240962635578eedeab1f34d20adfe33e6a234647c042b02f00457be164adb3
+            changes: []
+            predecessor: abc12e5f312f1b50afc66b35672381b3830cf219dd61ad1cc323a54d0180fc5f
+            revision: a40fcf15d5edb149c3b3e456a17d430204b8e0d39470ecbf1e6bbc04d842068a
+            transitions: []
   lens-review:
     state: pending
   deliver:
