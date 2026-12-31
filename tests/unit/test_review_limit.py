@@ -395,6 +395,7 @@ def test_without_a_readable_session_one_round_goes_ahead_once_and_nothing_is_mar
         blind.setattr("fr.git_policy.ask.answered_rounds_since", lambda env, since: None)
         _refused(flow, lambda: _open(flow), "it marks nothing", "stays held")
         commit(flow.repo, {"src/fix.py": "fix = 2\n"})
+        _next_second()
         out = _advance(flow, "--redispatch")
         assert out.exit_code == 0, out.output
         assert "warning:" in out.output and "once" in out.output

@@ -18,7 +18,7 @@ from fr.ops.stub import propose_walks, walk_commands
 from fr.verification.resolve import resolve_strategy
 from typer.testing import CliRunner
 
-from tests.unit.acceptance_helpers import write_matrix_fragments
+from tests.unit.acceptance_helpers import FRAGMENTS_REL, write_matrix_fragments
 from tests.unit.test_plan_acceptance_links import _create_plan, _repo
 
 runner = CliRunner()
@@ -116,6 +116,12 @@ def _plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ops: str | None = Non
     return plan_dir
 
 
+def _fragment(root: Path) -> Path:
+    """The fragment that holds `_plan`'s row: the repo has a second one, and a glob gives them
+    in the order of the filesystem."""
+    return root / FRAGMENTS_REL / f"{Path(SPEC_REL).stem}.yaml"
+
+
 def _stub(plan_dir: Path, *extra: str):  # type: ignore[no-untyped-def]
     rel = plan_dir.relative_to(Path.cwd().resolve()) if plan_dir.is_absolute() else plan_dir
     return runner.invoke(app, ["ops", "stub", "--plan", str(rel), *extra])
@@ -181,7 +187,7 @@ def test_the_stub_binds_the_shapes_default_strategy(
     (root / ".fr").mkdir(exist_ok=True)
     (root / ".fr" / "candidate-install").write_text("#!/bin/sh\n")
     (root / ".fr" / "candidate-install").chmod(0o755)
-    frag = next((root / "docs" / "acceptance" / "features").glob("*.yaml"))
+    frag = _fragment(root)
     frag.write_text(frag.read_text().replace("    verify: client-live\n", ""))
     (root / SPEC_REL).write_text(
         (root / SPEC_REL)
@@ -226,7 +232,7 @@ def test_the_stub_names_a_row_whose_strategy_does_not_resolve(
 ) -> None:
     """p1-r16: the stub the refusal points at says what clears it."""
     plan_dir = _plan(tmp_path, monkeypatch)
-    frag = next((Path.cwd() / "docs" / "acceptance" / "features").glob("*.yaml"))
+    frag = _fragment(Path.cwd())
     frag.write_text(frag.read_text().replace("verify: client-live", "verify: client-lvie"))
     shown = _stub(plan_dir.resolve())
     assert shown.exit_code == 0, shown.output
