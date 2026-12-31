@@ -945,7 +945,52 @@ steps:
           findings: p3-r1,p3-r2,spec/2026-12-batch-triage-interactions/first-review-19
           fix_checks: 1:CheckPhase3:c9c4a84e77a0..14d4f2696cfd
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-31T23:10:49+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-31T23:10:49+00:00'
+          ticket:
+            id: 04b3c1f7a845f781455b3f4d7212a87929eb85a95f49bc3d080f9884706509c1
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-interactions
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-triage-interactions--triage-interactions
+              journal:plan: journal:plan:2026-12-batch-triage-interactions--triage-interactions
+            effect: command
+            inputs:
+              plan: d7dc5a422668269d322624d0fa2dbedfdcd59c9c2f7f33e0ddc2c10d464a816f
+              journal:plan: 55813ebcba0dffabc63b37d48d090e3c90899d4ad5853eb55c9be31529908b0e
+            product_head: 14d4f2696cfdc05e88fa5a40e0226fcc547843b2
+            code_tree: ed9f50da8dd72cca7284db076e99e9f627cfdbaa977cc146db7bdc923b5ab8b4
+            changes: []
+            predecessor: 73b4ec315819fbcaff9490f6aec59b8e5dbac50871effac572a8c985a06692b8
+            revision: a542a6d06d83a732b729d54973b628ed7c0c47a9b07131bb865053b2e13c2de7
+            transitions: []
   lens-review:
     state: pending
   deliver:
