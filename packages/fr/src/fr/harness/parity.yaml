@@ -132,7 +132,8 @@ surfaces:
           `bash.patterns` have the command as written. Where omp's shell config does not
           hold it, the extension writes the pin into the command (core pin.ts, R8). A lone
           `!cd` runs without it (it starts no fr, and omp would not move the session). Not
-          pinned: `eval` cells and MCP server children. A command that is, whole, omp's
+          pinned: an `eval` cell's own process (its `sh()` commands are) and MCP server
+          children. A command that is, whole, omp's
           own `resolve`, `reject` or `propose` is never rewritten: omp finalizes a staged
           preview only on exactly that command, and it starts no fr (#2041). Live, on omp
           19.9.1: tests/scenarios/omp-command-visibility.sh.

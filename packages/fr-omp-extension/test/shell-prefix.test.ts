@@ -121,25 +121,26 @@ describe("the operator's own prefix", () => {
 });
 
 describe("the operator's `!` commands", () => {
-  test("a lone cd runs without the pin, so that omp moves the session; the next command has it", async () => {
+  test("a lone cd runs without the pin, so that omp moves the session; anything after it has it", async () => {
     process.env.PI_SHELL_PREFIX = "nice";
     const host = load();
     await start(host);
-    for (const command of ["cd", "cd sub", " cd 'a b' "]) {
+    for (const command of ["cd", "cd sub", " cd 'a $b' ", 'cd "a b"/c', "cd a\\ b", "cd ~/x", "cd -- sub"]) {
       expect(await user(host, command)).toBeUndefined();
-      expect(omp(host)).toBe("nice");
-      expect(await sent(host, "ls")).toBe("ls");
-      expect(omp(host)).toBe(`${PREFIX} nice`);
+      expect(omp(host)).toBe("nice"); // omp's one read for the `!cd`
+      expect(omp(host)).toBe(`${PREFIX} nice`); // a command judged before it and run after it
     }
+    // Not read by omp yet: judging the next command puts the pin back.
     await user(host, "cd sub");
-    await user(host, "fr status");
+    expect(await sent(host, "ls")).toBe("ls");
     expect(omp(host)).toBe(`${PREFIX} nice`);
   });
 
   test("any other command keeps the pin", async () => {
     const host = load();
     await start(host);
-    for (const command of ["fr status", "cd sub && fr status", "cd sub; fr status", "cd sub\nfr status", "cdx"]) {
+    const commands = ["fr status", "cd sub && fr status", "cd sub; fr status", "cd sub\nfr status", "cdx"];
+    for (const command of [...commands, "cd $(fr x)", "cd `fr x`", 'cd "$(fr x)"', "cd <(fr x)", "cd a*", "cd 'open"]) {
       expect(await user(host, command)).toBeUndefined();
       expect(omp(host)).toBe(PREFIX);
     }

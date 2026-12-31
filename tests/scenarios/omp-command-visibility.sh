@@ -39,8 +39,14 @@ walker="$here/omp_acp_walk.py"
 
 world="$(mktemp -d)"
 world="$(cd "$world" && pwd -P)"
+# What the walk started: anything that names this world, and omp's daemon, which only its open
+# files tell apart from the operator's (its command line names no directory).
+walk_pids() {
+  pgrep -f "$world"
+  command -v lsof >/dev/null 2>&1 && lsof -t "$world/home/.omp/run/daemon/daemon.lock" "$world/home/.omp/run/daemon/daemon.db" 2>/dev/null
+}
 cleanup() {
-  pkill -9 -f "$world" 2>/dev/null
+  for pid in $(walk_pids); do kill -9 "$pid" 2>/dev/null; done
   rm -rf "$world"
 }
 trap cleanup EXIT
@@ -50,6 +56,7 @@ for name in $(compgen -e); do
   case "$name" in PI_* | OMP* | FR_* | XDG_* | VIRTUAL_ENV) unset "$name" ;; esac
 done
 real_home="$HOME"
+export OMP_DAEMON_IDLE_GRACE_MS=200 # its daemon ends with the last session
 export HOME="$world/home" FR_SENTINEL_DIR="$world/sentinels"
 mkdir -p "$HOME" "$FR_SENTINEL_DIR" "$world/bin"
 # omp's plugin install may reach bun's cache: the operator's, read-only, rather than a download.
@@ -173,10 +180,8 @@ walk "$proj" '[{"command": "fr probe"}]' no-identity
 expect_eq "$(step 0 ran)" "fr probe" "7: with no identity the command is as written"
 expect_grep "^seen pin=unset harness=omp$" "$(step 0 output)" "7: and the shell has FR_HARNESS=omp"
 
-# Nothing this scenario started is still running.
-if command -v pgrep >/dev/null 2>&1; then
-  for _ in $(seq 1 30); do pgrep -f "$world" >/dev/null || break; sleep 0.1; done
-  ! pgrep -f "$world" >/dev/null || fail "a process of the walk is still running: $(pgrep -fl "$world")"
-fi
+# Nothing this scenario started is still running (omp's daemon ends itself, see above).
+for _ in $(seq 1 100); do [ -z "$(walk_pids)" ] && break; sleep 0.1; done
+[ -z "$(walk_pids)" ] || fail "a process of the walk is still running: $(ps -o pid,command -p "$(walk_pids | paste -sd, -)")"
 
 echo "ok: omp-command-visibility"

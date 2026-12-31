@@ -17,14 +17,15 @@ const LEGACY_PREFIX_ENV = "CLAUDE_CODE_SHELL_PREFIX";
 /** omp's cached shell config, `pi.pi.settings.getShellConfig()`. */
 export type ShellConfig = { prefix?: unknown };
 
-/** A `!cd <dir>` alone, which omp runs in its kept shell to move the session there. */
-const LONE_CD = /^\s*cd(?:[ \t][^;&|<>\n]*)?$/;
+/** A `!cd <dir>` alone, which omp runs in its kept shell to move the session there: `cd` and
+ * plain, escaped or quoted words. Nothing the shell would run or expand, as in omp's own rule. */
+const LONE_CD = /^\s*cd(?:[ \t]+(?:'[^'\n]*'|"[^"$`\n]*"|\\[^\n]|[^\s'"\\$`;&|<>(){}*?[\]])+)*[ \t]*$/;
 
 export class ShellPrefix {
   #config: () => ShellConfig | undefined;
   #own: string | undefined; // the operator's own prefix
   #installed: string | undefined;
-  #lifted = false;
+  #lifted: ShellConfig | undefined; // the config a lone `!cd` has yet to read
 
   /** `config` may throw or answer undefined. */
   constructor(config: () => ShellConfig | undefined) {
@@ -44,29 +45,40 @@ export class ShellPrefix {
   holds(): boolean {
     if (this.#installed === undefined) return false;
     try {
-      const config = this.#config();
-      if (!config) return false;
-      // Put back only what `beforeUserCommand` took off: any other value is not ours to change.
-      if (this.#lifted && config.prefix === this.#own) config.prefix = this.#installed;
-      this.#lifted = false;
+      this.#restore();
       return this.#config()?.prefix === this.#installed;
     } catch {
       return false;
     }
   }
 
-  /** Before an operator's `!` command: under a shell that is not bash, omp runs a prefixed
+  /** Before an operator's `!` command: under a login shell that is not bash, omp runs a prefixed
    * command in a shell of its own, so a lone `!cd` would no longer move the session. It starts no
-   * `fr`, so it runs without the pin; the next command has it again. */
+   * `fr`, so it runs without the pin. omp reads the prefix once per command: that one read
+   * answers the operator's own prefix, and every later one the pin again, so no other command
+   * can run without it. */
   beforeUserCommand(command: string): void {
     if (!this.holds() || !LONE_CD.test(command)) return;
     try {
       const config = this.#config();
       if (!config) return;
-      config.prefix = this.#own;
-      this.#lifted = true;
+      Object.defineProperty(config, "prefix", {
+        configurable: true,
+        enumerable: true,
+        get: () => {
+          this.#restore();
+          return this.#own;
+        },
+      });
+      this.#lifted = config;
     } catch {
       // the `!cd` runs pinned
     }
+  }
+
+  #restore(): void {
+    const config = this.#lifted;
+    this.#lifted = undefined;
+    if (config) Object.defineProperty(config, "prefix", { configurable: true, enumerable: true, writable: true, value: this.#installed });
   }
 }

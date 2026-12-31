@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:9066d9e7ab24b237ee995f58be7926d98b843a9e0a8effcc40e5e7173ea98040 body:f11691471bff4ae6f43fac674de3fe2c6fdf43822bacc7519b597ae43de8cb56
+// fr-omp-extension sha256:ec93ae5b1a1d040f24d16af154615590be64602ddc1f0e0f2f99e401f08683e5 body:d96cfac65a2b4bc84c06f0764df7dfc31998a578b57c10fc9e1dc1498af5bd93
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -2191,13 +2191,13 @@ function astEditScope(base, target, resolve8, left = () => Infinity) {
 // packages/fr-omp-extension/src/shell-prefix.ts
 var PREFIX_ENV = "PI_SHELL_PREFIX";
 var LEGACY_PREFIX_ENV = "CLAUDE_CODE_SHELL_PREFIX";
-var LONE_CD = /^\s*cd(?:[ \t][^;&|<>\n]*)?$/;
+var LONE_CD = /^\s*cd(?:[ \t]+(?:'[^'\n]*'|"[^"$`\n]*"|\\[^\n]|[^\s'"\\$`;&|<>(){}*?[\]])+)*[ \t]*$/;
 
 class ShellPrefix {
   #config;
   #own;
   #installed;
-  #lifted = false;
+  #lifted;
   constructor(config) {
     this.#config = config;
   }
@@ -2211,12 +2211,7 @@ class ShellPrefix {
     if (this.#installed === undefined)
       return false;
     try {
-      const config = this.#config();
-      if (!config)
-        return false;
-      if (this.#lifted && config.prefix === this.#own)
-        config.prefix = this.#installed;
-      this.#lifted = false;
+      this.#restore();
       return this.#config()?.prefix === this.#installed;
     } catch {
       return false;
@@ -2229,9 +2224,22 @@ class ShellPrefix {
       const config = this.#config();
       if (!config)
         return;
-      config.prefix = this.#own;
-      this.#lifted = true;
+      Object.defineProperty(config, "prefix", {
+        configurable: true,
+        enumerable: true,
+        get: () => {
+          this.#restore();
+          return this.#own;
+        }
+      });
+      this.#lifted = config;
     } catch {}
+  }
+  #restore() {
+    const config = this.#lifted;
+    this.#lifted = undefined;
+    if (config)
+      Object.defineProperty(config, "prefix", { configurable: true, enumerable: true, writable: true, value: this.#installed });
   }
 }
 

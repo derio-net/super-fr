@@ -139,14 +139,15 @@ most are these.
   `export FR_HARNESS_FR='…' FR_HARNESS=omp; `. This happens on an omp that does not use the prefix,
   and before session start has ended. After a command ran, the trace in omp's terminal view shows the
   export in every case.
-- **Your own `!` commands.** They carry the pin too. A lone `!cd <dir>` runs without it, because omp
-  moves the session only for a `cd` with no prefix.
+- **Your own `!` commands.** They carry the pin too. A lone `!cd <dir>` runs without it, because with
+  a login shell such as zsh, omp moves the session only for a `cd` with no prefix.
 - **omp's own commands.** The extension never writes the pin into a command that is only `resolve`,
   `reject` or `propose`. After a staged preview, omp accepts only `resolve` or `reject`, with
   nothing before it. The command must be one of those names, then plain words or simply quoted
   words. It must not hold `$`, a backtick, a backslash, `;` or any other shell operator.
-- **What stays unpinned.** `eval` cells carry no pin, and neither do the child processes of an MCP
-  server.
+- **What stays unpinned.** The process of an `eval` cell carries no pin. A command that the cell runs
+  through `sh()` does, because omp runs it like a `bash` command. The child processes of an MCP
+  server carry none.
 - **A pin from the model.** A session from before this change stores each command with its pin. So
   the model can see the pin on its earlier calls, and copy it. The extension takes a copied pin off.
   While a preview is pending, omp refuses a `resolve` or `reject` with a pin in front of it. It does
