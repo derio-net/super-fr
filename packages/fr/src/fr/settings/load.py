@@ -143,10 +143,12 @@ def _unanswered(exc: GitUnavailableError) -> SettingsError:
     return SettingsError(f"cannot read the settings: {exc}")
 
 
-_SHOWN: dict[tuple[str, str], str | None] = {}
-"""(commit sha, path) -> what `_show` read: a commit's tree never changes, and every fr process
-loads the settings several times (#2354). A read that failed is not kept, and a name that is
-no object id (`HEAD`) is asked of git every time."""
+_SHOWN: dict[tuple[str, str, str], str | None] = {}
+"""(directory, commit sha, path) -> what `_show` read: a commit's tree never changes, and every
+fr process loads the settings several times (#2354). The directory is part of the question:
+`git ls-tree` answers relative to where it runs, and another repository may not hold the
+commit. A read that failed is not kept, and a name that is no object id (`HEAD`) is asked of
+git every time."""
 _OBJECT_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
@@ -158,7 +160,7 @@ def _show(root: Path, sha: str, path: str = SETTINGS_PATH) -> str | None:
     """
     if not _OBJECT_ID.fullmatch(sha):
         return _show_from_git(root, sha, path)
-    key = (sha, path)
+    key = (str(Path(root).resolve()), sha, path)
     if key not in _SHOWN:
         _SHOWN[key] = _show_from_git(root, sha, path)
     return _SHOWN[key]

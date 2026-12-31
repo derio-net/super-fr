@@ -368,3 +368,54 @@ def test_the_file_at_one_commit_is_read_from_git_once(
     assert len(shown) == 2, shown  # one ls-tree and one show, for the first load alone
     _land_on_main(repo, "artifacts:\n  gates: on\n")
     assert load_settings(repo).settings.artifacts.gates == "on"
+
+
+def _shown_alike(first: Path, then: Path) -> None:
+    """`_show` from *first* then *then* answers what git answers from each (l-tests-r7)."""
+    import fr.settings.load as load
+
+    sha = _git(then, "rev-parse", "HEAD").strip()
+    load._SHOWN.clear()
+    expected = {d: load._show_from_git(d, sha, ".fr/settings.yaml") for d in (first, then)}
+    load._SHOWN.clear()
+    assert {d: load._show(d, sha) for d in (first, then)} == expected
+
+
+@pytest.mark.parametrize("order", ["subdirectory first", "top first"])
+def test_the_file_read_once_is_the_one_each_directory_reads(repo: Path, order: str) -> None:
+    """`git ls-tree` answers relative to where it runs: a load from a subdirectory never makes
+    the top-level load read another answer, nor the other way round."""
+    _land_on_main(repo, "artifacts:\n  gates: off\n")
+    sub = repo / "sub"
+    sub.mkdir()
+    (sub / "f").write_text("x\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "sub")
+    pair = (sub, repo) if order == "subdirectory first" else (repo, sub)
+    _shown_alike(*pair)
+
+
+def test_one_commit_in_two_repositories_is_read_in_each(tmp_path: Path) -> None:
+    """The same commit id in a clone that holds it and in one that does not: the second is
+    asked of git, which refuses there, and never answered from the first."""
+    import fr.settings.load as load
+
+    (tmp_path / "one").mkdir()
+    (tmp_path / "two").mkdir()
+    one = make_repo(tmp_path / "one")
+    _land_on_main(one, "artifacts:\n  gates: off\n")
+    sha = _git(one, "rev-parse", "HEAD").strip()
+    two = make_repo(tmp_path / "two")
+    load._SHOWN.clear()
+    assert load._show(one, sha) == "artifacts:\n  gates: off\n"
+    with pytest.raises(SettingsError):
+        load._show(two, sha)
+
+
+def test_head_is_asked_of_git_each_time(repo: Path) -> None:
+    import fr.settings.load as load
+
+    _land_on_main(repo, "artifacts:\n  gates: off\n")
+    assert load._show(repo, "HEAD") == "artifacts:\n  gates: off\n"
+    _land_on_main(repo, "artifacts:\n  gates: on\n")
+    assert load._show(repo, "HEAD") == "artifacts:\n  gates: on\n"
