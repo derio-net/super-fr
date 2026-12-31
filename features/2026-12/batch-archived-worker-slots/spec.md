@@ -32,15 +32,15 @@ What the code does today:
 
 | ID | Requirement |
 |---|---|
-| R1 | A batch whose latest close-out event is recorded as archived is closed out for good. No later pass, and no driver started later on the same state, adopts it, closes it out or appends another event for it. This holds whatever became of the PR that the event's branch names. |
+| R1 | A batch whose latest close-out event is recorded as archived is closed out for that landing. No later pass, and no driver started later on the same state, adopts it, closes it out or appends another event for it. This holds whatever became of the PR that the event's branch names. What a batch owes that is dispatched and lands a second time is as today. |
 | R2 | A close-out event that is not recorded as archived and names a collected close-out whose PR was closed unmerged still leaves the batch owed a close-out, as today. Once the archive is found on the default branch, it is adopted once. |
-| R3 | A record that a batch was archived, or that its claims were released, is no sign of a worker. It never makes a batch's worker looked at, nor extends the time it is looked at. The landing, a dispatch, a started close-out, a hand-back, a replacement, a cancel and every other event count as today. |
+| R3 | A record that a batch was archived, or that its claims were released, is no sign of a worker. It never makes a batch's worker looked at, nor extends the time it is looked at. The landing, a dispatch, a close-out that a runner started, a hand-back, a replacement, a cancel and every other event count as today. A close-out made in the driver's own process or by hand starts no session, so its record is only the record of an archive. |
 | R4 | A state that already holds repeated archive records needs no edit: from the first pass on, those batches hold no worker slot because of the records. fr neither rewrites nor removes the old records. |
-| R5 | These keep their slot as today: a batch in flight whose session cannot be read; a batch that landed, was cancelled or had a close-out started in the last 24 hours and whose session cannot be read; a worker that works or is blocked; one started or handed work under 5 minutes ago; and a batch dispatched again after its archive. |
+| R5 | These keep their slot as today: a batch in flight whose session cannot be read; a batch that landed, was cancelled or had a close-out started by a runner in the last 24 hours and whose session cannot be read; a worker that works or is blocked; one started or handed work under 5 minutes ago; and a batch dispatched again after its archive. |
 | R6 | The limits the driver dispatches by, `fr triage drive status`, the Batches page and Overview show the same counts from the same reading. |
-| R7 | Batches and Overview separate warnings from information. A warning is marked as one in words and in colour. The limits and their counts are information, also when a limit is full, and say that no action is needed. |
-| R8 | When a session that the driver looks at (R5) cannot be read, there is a warning. It names each affected batch with its wave, says what that costs (the card shows unknown; the batch keeps a worker slot), and says what to do. It never advises switching the runner or dispatching again, since the session may still work. |
-| R9 | When only sessions that the driver no longer looks at cannot be read, there is no warning. One line of information says that the runner could not be read, that only finished batches used it, and that no action is needed. The batches and the cause are in details that the reader opens. |
+| R7 | Batches and Overview separate warnings from information. A warning is marked as one in words and in colour. The limits and their counts are information, also when a limit is full or no driver has run on this host, and say that no action is needed. A record of the limits that is there and cannot be read is a warning. |
+| R8 | When a session that the driver looks at (R5) cannot be read, there is a warning. It names each affected batch with its wave, says what that costs, and says what to do. The cost: its card shows unknown, and the batch keeps a worker slot while it is in flight or inside the 24 hours. A batch past them that was last seen working or blocked holds no slot, and the warning says that it is read again on the next pass. It never advises switching the runner or dispatching again, since the session may still work. |
+| R9 | When only sessions that the driver no longer looks at cannot be read, there is no warning. One line of information says that the runner could not be read, that only batches that landed or were cancelled over 24 hours ago used it, and that no action is needed. The batches and the cause are in details that the reader opens. |
 | R10 | An underlying error is given once for each distinct text, in details that the reader opens, whatever the number of batches it is about. `fr triage drive status` too gives a repeated cause once, with the batches it is about. |
 | R11 | The note that a page shows the driver's record in place of sessions it could not read appears only when a session of R8 is among them, and is information. |
 | R12 | The other notes of both pages stay as they are, as warnings. The board's layout, cards and columns do not change. |
@@ -79,17 +79,30 @@ A new pure module, `fr/triage/page_notes.py`, holds:
   `drive_limits.page_notes`.
 
 *looked_at* is `drive_limits.candidates` with the page's own facts, judgements and clock, and the
-record's `previous()`: the rule that dispatch uses, not a second one. A batch that is in the record as
-`state unknown` and is still looked at is part of the same warning as one the page itself could not
-read, so one batch is never named by two warnings. A record written before this change may list an
-archived batch; it is not looked at any more, so it gives no warning.
+record's `previous()`: the rule that dispatch uses, not a second one. It also needs each batch's stage
+and landing time, so `_landings` moves from `wave_driver_slots.py` to `drive_limits`, and the driver
+and both pages call it there. `_probes` keeps the batch ids of each item, since the sessions are asked
+by item and one collected close-out's item belongs to several batches.
+
+A batch that is in the record as `state unknown` because of a session read (its runner could not be
+loaded or read, cannot report a status or cannot tell) and is still looked at is part of the same
+warning as one the page itself could not read, so one batch is never named by two warnings. A record
+written before this change may list an archived batch; it is not looked at any more, so it gives no
+warning. The record's two other unknown causes, a repo that is not in the facts and a re-homes ledger
+that cannot be read, are no session reads: each is a warning of its own with its batches, its cause and
+the slot that they keep, without the advice of R8.
 
 A runner that by design cannot report a status is an `Unread` too, with that as its cause.
 A failed read of a runner's own session notes stays a plain warning.
 
-`page_shell` takes `Note` or `str` in `notes`; a `str` is a warning without details, so no other page
-or caller changes. Only that list's markup and its CSS change in `shell.py`: super-fr#2311 edits the
-same file for its inspector.
+Overview asks today only the runners that give notes or observations (`read_sessions(notes_only=True)`),
+so it cannot name an unread session of any other. It asks every runner now, as Batches does, and
+`notes_only` goes: both pages build their notes from the same kind of reading.
+
+`page_shell` takes `Note` or `str` in `notes`; a `str` is a warning without details, so the other pages
+do not change. `render_board` and `render_overview` pass their `notes` on and only widen the type. Only
+that list's markup and its CSS change in `shell.py`: super-fr#2311 edits the same file for its
+inspector.
 
 The board reloads itself. An opened details block of a note stays open over a reload, by the means
 the page already has for its other blocks.
@@ -112,9 +125,13 @@ close-out; any limit's default.
 +   page_notes.py            # pure: Note, Unread, session_notes, limits_notes, notes_html
     session_watch.py         # page_record: the fallback note is information
     shell.py                 # page_shell renders Note
+    kanban_render.py         # render_board: notes may be Note; open details over a reload
+    render.py                # render_overview: notes may be Note
+    wave_driver_slots.py     # calls drive_limits for the landing times
   packages/fr/src/fr/commands/
     triage_kanban_cmd.py     # read_sessions returns Unread; write_board builds the notes
-    triage_cmd.py            # write_overview builds the same notes
+    triage_cmd.py            # write_overview builds the same notes, from every runner
+    triage_drive_cmd.py      # drive status prints the grouped lines
   tests/scenarios/
 +   archived-worker-slots.sh # installed driver, mixed runners, passes and a restart
 ```
@@ -123,7 +140,7 @@ close-out; any limit's default.
 session cannot be read
   driver still looks at the batch?  (in flight, 24 h from a real event, or last seen working)
     yes -> Warning: batches + waves, cost, what to do        > details: each cause once
-    no  -> information: only finished batches, no action     > details: batches, each cause once
+    no  -> information: only batches past the 24 h, no action > details: batches, each cause once
 ```
 
 ## Verification
@@ -134,9 +151,11 @@ strategy: candidate
 `tests/scenarios/archived-worker-slots.sh` runs the installed `fr triage batch drive` on a disposable
 scope with a stub forge, a stub hc and an old `herdr` runner that cannot be read, never a live wave.
 The state holds two archived batches with repeated records and a closed collected PR, beside working
-hc sessions. It walks two passes and a driver started again: no adoption, no new event, the free slots
-used for a new batch, the same counts in `drive status` and on the Batches page, an unread session in
-flight that keeps its slot and gives a warning, and the archived ones that give none.
+hc sessions. Their archive is on the placement branch, so the driver before this change adopts them on
+every pass of the same world. It walks two passes and a driver started again: no adoption, no new event,
+no warning or worker count of a pass that names `herdr` for them, the free slots used for a new batch,
+the same counts in `drive status` and on the Batches page, an unread session in flight that keeps its
+slot and gives a warning, and the archived ones that give none.
 
 ## Test Plan
 

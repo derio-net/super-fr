@@ -15,6 +15,7 @@ phase:
   files:
   - packages/fr/src/fr/triage/batch_drive.py
   - packages/fr/src/fr/triage/drive_limits.py
+  - packages/fr/src/fr/triage/wave_driver_slots.py
   - packages/fr/src/fr/triage/page_notes.py
   - packages/fr/src/fr/triage/session_watch.py
   - packages/fr/src/fr/triage/shell.py
@@ -42,6 +43,9 @@ tasks:
   - id: P1.T1.S2
     text: |-
       Green: `closeout_of` in packages/fr/src/fr/triage/batch_drive.py returns an event whose `archived` is set before it reads the marker. Say so in its docstring. batch_drive.py is a budgeted module (tests/unit/test_tripwire_module_budget.py): keep it within its budget.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: none expected, since this task changes one return; give the reason in the step record.
 - number: 2
   title: Archive and claim records are no sign of a worker (R3-R6)
   steps:
@@ -59,13 +63,13 @@ tasks:
   steps:
   - id: P1.T3.S1
     text: |-
-      Red: tests/unit/test_triage_page_notes.py over the pure module. A live unread session: one warning with each batch, its wave, the cost and what to do, no advice to switch runner or to dispatch again, and the cause once in details. Only batches no longer looked at: one line of information that says no action is needed, with batches and cause in details. Both at once: one of each, and no batch in two warnings. The same cause on many batches is given once; two causes, twice. A batch in the driver's record as `state unknown` and still looked at joins the warning, also when the page read it; an archived one from an older record does not. The limits with room, one full and both full: information, "no action needed". No record: information. An unusable record: a warning. HTML in a cause or a batch id is escaped. Order: warnings first.
+      Red: tests/unit/test_triage_page_notes.py over the pure module. A live unread session: one warning with each batch, its wave, the cost and what to do, no advice to switch runner or to dispatch again, and the cause once in details. Only batches no longer looked at: one line of information that says no action is needed, with batches and cause in details. Both at once: one of each, and no batch in two warnings. The same cause on many batches is given once; two causes, twice. A batch in the driver's record as `state unknown` and still looked at joins the warning, also when the page read it; an archived one from an older record does not. A batch past the 24 hours that the last reading saw working: the warning says that it holds no slot and is read again. A record entry whose repo is not in the facts, or whose re-homes ledger cannot be read: a warning of its own, without the session advice. The limits with room, one full and both full: information, "no action needed". No record: information. An unusable record: a warning. HTML in a cause or a batch id is escaped. Order: warnings first.
   - id: P1.T3.S2
     text: |-
       Green: write packages/fr/src/fr/triage/page_notes.py (`Note`, `Unread`, `session_notes`, `limits_notes`, `notes_html`); no import of a command module, fr_dispatch or typer. Move `drive_limits.page_notes` there.
   - id: P1.T3.S3
     text: |-
-      Red, then green: `read_sessions` returns `SessionReads.unread` and no sentences for a runner that could not be loaded, refused, raised, gave a cause or cannot report a status; `write_board` and `write_overview` build the same notes from it with `drive_limits.candidates` and the record; `page_record`'s fallback note is information and appears only when a session that is still looked at was not read. Update the existing assertions on the old sentences in tests/unit/test_triage_kanban_cmd.py, test_session_activity.py, test_triage_page_writers.py, test_triage_kanban_render.py, test_claude_cloud_status.py, test_triage_drive_limits_record.py and test_triage_render.py.
+      Red, then green: `read_sessions` returns `SessionReads.unread` and no sentences for a runner that could not be loaded, refused, raised, gave a cause or cannot report a status; `_probes` keeps the batch ids of each item; `notes_only` goes, so Overview asks every runner as Batches does; `_landings` moves from wave_driver_slots.py to drive_limits.py; `write_board` and `write_overview` build the same notes with `drive_limits.candidates` and the record; `page_record`'s fallback note is information and appears only when a session that is still looked at was not read. Update the existing assertions on the old sentences in tests/unit/test_triage_kanban_cmd.py, test_session_activity.py, test_triage_page_writers.py, test_triage_kanban_render.py, test_claude_cloud_status.py, test_triage_drive_limits_record.py and test_triage_render.py.
   - id: P1.T3.S4
     text: |-
       Red, then green: `page_shell` renders `Note` and `str` (a `str` is a warning with no details); a warning starts with the word "Warning" and is not told by colour alone; information uses the muted ink; details open and close by keyboard, stay open over the board's own reload, and wrap a long cause at phone width. Keep the change in shell.py small: branch feat/batch-triage-interactions (super-fr#2311) edits the same file, so read `git diff origin/main...origin/feat/batch-triage-interactions -- packages/fr/src/fr/triage/shell.py packages/fr/src/fr/triage/kanban_render.py packages/fr/src/fr/triage/components.py` first and stay off its lines where possible.
@@ -75,12 +79,15 @@ tasks:
   - id: P1.T3.S6
     text: |-
       Capture and open screenshots of each `visual` state and interaction of the row batches-notes-say-what-to-do, from pages that the real `fr triage batches` and `fr triage overview` write on a disposable scope: desktop and phone width, light and dark.
+  - id: P1.T3.S7
+    text: |-
+      Refactor: each sentence of the notes is written once, in page_notes.py; no command module words a note about sessions or limits itself, and nothing that `Unread` replaced is left in `SessionReads`.
 - number: 4
   title: The installed scenario and the page (R6, R13)
   steps:
   - id: P1.T4.S1
     text: |-
-      Write tests/scenarios/archived-worker-slots.sh with its world in tests/scenarios/fixtures/, after the pattern of drive-limits.sh: the installed `fr triage batch drive` with a stub forge, a stub hc and an old `herdr` runner whose reads fail, in scratch directories only. Two archived batches with repeated records and closed, unmerged collected markers, beside working hc sessions. It walks: a first pass, a second one and a driver started again, with no `adopt` line, no new event in judgements.yaml and no read of `herdr`; a new batch that starts in the freed slot at a worker limit the old count would have filled; the same counts in the pass line, `drive status` and batches.html; an unread session in flight that keeps its slot and gives a warning; the archived ones that give only the line of information. Add its test to tests/integration/test_scenarios.py.
+      Write tests/scenarios/archived-worker-slots.sh with its world in tests/scenarios/fixtures/, after the pattern of drive-limits.sh: the installed `fr triage batch drive` with a stub forge, a stub hc and an old `herdr` runner whose reads fail, in scratch directories only. Two archived batches with repeated records and closed, unmerged collected markers, beside working hc sessions. It walks: a first pass, a second one and a driver started again, with no `adopt` line, no new event in judgements.yaml, and no `herdr` for the archived batches in the pass's warnings, its counts or drive-limits.json (the board's own read of `herdr` stays: the line of information needs it). The archive of both batches is on the disposable fr branch as their close-out record, so the driver before this change adopts them on each pass: prove it once by running the walk with the two rules taken back, and say so in the step record; a new batch that starts in the freed slot at a worker limit the old count would have filled; the same counts in the pass line, `drive status` and batches.html; an unread session in flight that keeps its slot and gives a warning; the archived ones that give only the line of information. Add its test to tests/integration/test_scenarios.py.
   - id: P1.T4.S2
     text: |-
       Update docs/explainers/fr-wave-driver.md (which events count for the 24 hours; what a warning and a line of information on the pages mean), and the AGENTS.md paragraph on fr/triage where it names what changed. Run `uv run fr docs check --base origin/main`: edit each page it names, or stamp one that is still true in .docs-reviews/feat-batch-archived-worker-slots.yaml.
