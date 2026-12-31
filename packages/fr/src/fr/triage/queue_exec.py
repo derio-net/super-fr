@@ -1577,8 +1577,12 @@ def read_slots(
             if asked is not None and (asked.kind == "wait" or
                                       (asked.kind == "rerun" and not overdue)):  # fmt: skip
                 verdict, late = SlotCheck("pending", rerun=asked.runs), ()
-        # R35a: the merge-ref trust proves only a slot that carries no release commit
-        if verdict.verdict == "pending" and prove is not None and not combo.release:
+        # R35a: the merge-ref trust proves only a slot that carries no release commit. A
+        # confirmed timeout keeps that proof, as its cancelled-only re-run had it (ci-reliability
+        # R18); one whose evidence is unread is proven by nothing until it is read (R17).
+        provable = verdict.verdict == "pending" and not unread or (
+            judged is not None and judged.kind == "timed-out")  # fmt: skip
+        if provable and prove is not None and not combo.release:
             if (proof := prove(combo)) is not None:
                 verdict, late = SlotCheck("green"), ()
                 if combo.sha not in recorded:  # the audit event is written once (R10)

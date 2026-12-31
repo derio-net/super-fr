@@ -279,6 +279,44 @@ def test_without_yes_no_unread_clock_is_written(tmp_path: Path) -> None:
     assert d.events(QueueWaitEvent) == []
 
 
+def _proving(d: TimeoutDriver) -> list[str]:
+    """A merge-ref proof of every slot's tree, from its PR's own CI: the shas it was asked."""
+    proofs: list[str] = []
+
+    def prove(combo: Combo) -> Proof | None:
+        proofs.append(combo.sha)
+        return Proof(source="m" * 40, tree="t" * 40, since=d.clock, checks=("ci-ok",))
+
+    d.prove = prove
+    return proofs
+
+
+def test_an_unread_timeout_lands_nothing_by_the_merge_ref_proof(tmp_path: Path) -> None:
+    """R17 wins over the proof: while the evidence is unread, no proof is asked for and the
+    slot lands nothing, however long it waits."""
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    _broken(f, [True])
+    proofs = _proving(d)
+    base = d.w.main()
+    _passes(d, 6, minutes=10)
+    assert proofs == [] and d.w.main() == base and not d.events(QueueLandEvent)
+
+
+def test_a_confirmed_timeout_lands_by_the_merge_ref_proof_as_today(tmp_path: Path) -> None:
+    """R18: the merge-ref proof of the same tree is one of today's proofs, and a confirmed
+    timeout keeps it: the slot lands on it, with no retry asked for."""
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    proofs = _proving(d)
+    _passes(d, 2)
+    (land,) = d.events(QueueLandEvent)
+    assert proofs and land.main == d.w.main()
+    assert f.reruns == [] and _timeouts(d) == []
+
+
 def _sequence(tmp_path: Path, *, fresh: bool) -> tuple[list[list[str]], list[str]]:
     tmp_path.mkdir()
     d = _driver(tmp_path, fresh=fresh, prs=2)
@@ -325,21 +363,15 @@ def test_a_timeout_alone_never_lands(tmp_path: Path) -> None:
 
 
 def test_the_merge_ref_proof_still_lands_a_retried_candidate(tmp_path: Path) -> None:
-    """R18: a timed-out slot is failing, so no proof makes it green; its retry is running, so
-    the merge-ref proof of the same tree may, as it may for any pending slot today."""
+    """R18: a candidate whose retry is running is pending, and the merge-ref proof of the same
+    tree lands it, as it may any pending slot today."""
     d = _driver(tmp_path)
     f = d.f
     assert isinstance(f, TimeoutForge)
     f.script = ["timeout", "running"]
-    proofs: list[str] = []
-
-    def prove(combo: Combo) -> Proof | None:
-        proofs.append(combo.sha)
-        return Proof(source="m" * 40, tree="t" * 40, since=d.clock, checks=("ci-ok",))
-
-    d.prove = prove
-    _passes(d, 2)  # built; timed out: the retry is recorded and asked, nothing proven
-    assert proofs == [] and not d.events(QueueLandEvent)
+    _passes(d, 2)  # built; timed out: the retry is recorded and asked
+    assert [e.runs[0].attempt for e in _timeouts(d)] == [1] and not d.events(QueueLandEvent)
+    proofs = _proving(d)
     _passes(d, 2)
     (land,) = d.events(QueueLandEvent)
     assert proofs and land.main == d.w.main()
