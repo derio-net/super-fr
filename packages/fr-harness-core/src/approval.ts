@@ -16,8 +16,8 @@
 // it. `scan` walks the quotes once and cuts the text into simple commands: white space inside quotes
 // is hidden, so quoted text stays one word, and `$(` and a backtick open a command of their own, also
 // inside double quotes. `judge` finds the command word past assignments and wrappers, queues the
-// argument of `sh -c`, `eval` and `fr isolation exec` as a text of its own, and gives a `gh`'s words
-// to a short list of patterns. It is the bash library's awk program, function for function:
+// argument of `sh -c`, `eval`, `fr isolation exec` and `fr hosts run` as a text of its own, and gives
+// a `gh`'s words to a short list of patterns. It is the bash library's awk program, function for function:
 // tests/fixtures/approval-commands.json holds the commands both must answer alike, and
 // test/approval.test.ts runs every one through both.
 //
@@ -94,8 +94,9 @@ function judge(cmd: string, queue: string[]): string | undefined {
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || /^(if|then|elif|else|do|while|until|!|[{])$/.test(word)) continue;
     if (/^(env|command|exec|nohup|time|timeout|sudo|xargs)$/.test(word)) wrapped = true;
     else if (word === "uv" && words[i + 1] === "run") [wrapped, i] = [true, i + 1];
-    else if (word === "fr" && words[i + 1] === "isolation" && words[i + 2] === "exec") [wrapped, alone, i] = [true, true, i + 2];
-    else if (wrapped && /^(-[Iu]|--project|--repo|--branch)$/.test(w)) i += 1;
+    else if (word === "fr" && ((words[i + 1] === "isolation" && words[i + 2] === "exec") || (words[i + 1] === "hosts" && words[i + 2] === "run")))
+      [wrapped, alone, i] = [true, true, i + 2];
+    else if (wrapped && /^(-[Iu]|--project|--repo|--branch|--cpus|--wait)$/.test(w)) i += 1;
     else if (!wrapped || !/^(-|[0-9.]+[smh]?$)/.test(w)) break;
   }
   const rest = words.slice(i + 1);

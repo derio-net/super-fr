@@ -10,6 +10,8 @@ Two halves, kept apart so the pure one can be read without the other:
   and writes the log. It never touches the operator's installed `fr`: every
   child gets `UV_TOOL_DIR` / `UV_TOOL_BIN_DIR` under the prefix, and the
   operator's resolved `fr` is fingerprinted before and after (gh#683's class).
+  From before the install until the last scenario ended it holds up to
+  `WALK_CPUS` CPUs of the host's budget (spec 2026-12-batch-compute-admission R13).
 """
 
 from __future__ import annotations
@@ -28,6 +30,17 @@ from typing import TYPE_CHECKING
 
 import yaml
 
+from fr.capacity.host_compute import (
+    Grant,
+    HostCompute,
+    NotGranted,
+    ask_for,
+    granted_env,
+    host_compute,
+    take,
+    wait_seconds,
+)
+from fr.capacity.model import CapacityError
 from fr.config.space import _REPO, SPACE_DIR, config_relpath, config_space, holds_segment, rel
 from fr.verification.effective import install_path, install_problem
 from fr.verification.model import StrategyManifest
@@ -43,6 +56,7 @@ __all__ = [
     "WalkError",
     "WalkLog",
     "WalkOwed",
+    "WalkPlan",
     "WalkStep",
     "check_walk_log",
     "operator_fr_fingerprint",
@@ -57,12 +71,17 @@ __all__ = [
 WALK_SCHEMA = 1
 CANDIDATE_INSTALL = rel("candidate-install")
 STEP_TIMEOUT_SECONDS = 1800
+WALK_CPUS = 2
+"""The CPUs a walk asks for; it runs with 1 when no more are free."""
 SMOKE_VERSION = "smoke:version"
 SMOKE_STATUS = "smoke:status"
 INSTALL = "install"
 OPERATOR_FR = "operator-fr-unchanged"
 ROW_PREFIX = "row:"
 _SEPARATOR = "---"
+
+
+Say = Callable[[str], None]
 
 
 class WalkError(Exception):
@@ -353,6 +372,90 @@ def _run(name: str, argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> t
     return _Ran(WalkStep(name, code, seconds), shown), out
 
 
+@dataclass(frozen=True)
+class WalkPlan:
+    """What a walk runs and vouches for: the strategy, the rows and the code tree of HEAD."""
+
+    manifest: StrategyManifest
+    rows: tuple[Row, ...]
+    code_tree: str
+
+
+def _check(
+    repo_root: Path, plan: WalkPlan, client: Path | None, forge: object | None
+) -> dict[str, Path]:
+    """Refuse a walk that cannot run; else the scenario of each row."""
+    manifest = plan.manifest
+    _protected(repo_root, manifest, forge, plan.rows)
+    _contract(repo_root, manifest)
+    if manifest.source == "prerelease":
+        raise WalkError(
+            f"strategy {manifest.verification!r} installs from a pre-release, which `walk` "
+            "does not run: the row is walked by its op (`fr ops stub` proposes it with the "
+            "route) through `fr ops gate --run <id> --gate ops-pre`"
+        )
+    scenarios: dict[str, Path] = {}
+    for row in plan.rows:
+        if not row.scenario:
+            raise WalkError(f"row {row.id!r} names no `scenario` — an agent-driven walk needs one")
+        path = repo_root / row.scenario
+        if not path.is_file():
+            raise WalkError(f"row {row.id!r}: scenario {row.scenario!r} does not exist")
+        scenarios[row.id] = path
+    if client is not None and not client.is_dir():
+        raise WalkError(f"--client {client} is not a directory")
+    return scenarios
+
+
+@dataclass(frozen=True)
+class _Prepared:
+    """All that the walk vouches for: its plan, the scenario of each row, and the source and
+    hash of the strategy's manifest."""
+
+    plan: WalkPlan
+    scenarios: dict[str, Path]
+    identity: tuple[str, str]
+
+
+def _same_after_wait(before: _Prepared, prepare: Callable[[], _Prepared]) -> None:
+    """Refuse when what the walk read before it waited for its CPUs is no longer so: it would
+    install and run one code and vouch for another."""
+    changed = "changed while the walk waited for its CPUs, and nothing ran"
+    try:
+        now = prepare()
+    except WalkError as exc:
+        raise WalkError(
+            "the walk could not confirm, after it waited for its CPUs, what it read before, "
+            f"and nothing ran: {exc}"
+        ) from exc
+    if now.plan.code_tree != before.plan.code_tree:
+        raise WalkError(f"the code {changed}: HEAD has another code tree; walk again")
+    if now != before:
+        raise WalkError(f"the strategy or the rows {changed}; walk again")
+
+
+def _take_cpus(
+    cap: HostCompute, argv: Sequence[str], repo_root: Path, env: Mapping[str, str], say: Say
+) -> tuple[Grant, str]:
+    """The walk's CPUs, from the grant it runs inside, else from the host's budget, and the
+    line that says them."""
+    ask = ask_for(
+        argv,
+        env,
+        str(repo_root),
+        command="fr verification walk",
+        tool=None,
+        asked=WALK_CPUS,
+        least=1,
+        lowerable=True,
+        workers=1,
+    )
+    try:
+        return take(cap, ask, wait_seconds(None, env), say)
+    except (CapacityError, NotGranted) as exc:
+        raise WalkError(f"the walk got no CPUs, and nothing ran: {exc}") from exc
+
+
 def _contract(repo_root: Path, manifest: StrategyManifest) -> None:
     """R8: the install template's program must exist in the repo and be
     executable — and a repo without it is told so BY NAME."""
@@ -447,21 +550,26 @@ def run_walk(
     *,
     repo_root: Path,
     run: str,
-    manifest: StrategyManifest,
-    rows: Sequence[Row],
+    read_plan: Callable[[], WalkPlan],
     model: str,
     harness: str,
-    code_tree: str,
     client: Path | None = None,
     env: Mapping[str, str] | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     forge: object | None = None,
+    say: Say = lambda _line: None,
 ) -> tuple[Path, WalkLog]:
     """Install, smoke, scenarios; write the log; return `(path, log)`.
 
+    *read_plan* reads what to walk, and raises `WalkError` when HEAD's code tree is not what
+    is on disk. It is asked before the walk waits for its CPUs, which can take long, and
+    again after: a walk whose plan, code, manifest or checks no longer hold then runs nothing.
+    *say* is told why the walk waits and what it was granted.
+
     Raises `WalkError` before anything runs for a missing contract, scenario or
-    unsupported source, and AFTER the log is written when the install moved the
-    operator's `fr` — that is a failure louder than any step's exit code. The
+    unsupported source, or when it gets no CPUs, and AFTER the log is written
+    when the install moved the operator's `fr` — that is a failure louder than
+    any step's exit code. The
     log says so too (review p3-r3): the operator's `fr` is fingerprinted right
     after the install (a moved one stops the walk there) and again at the end,
     and a change is a failing `operator-fr-unchanged` step, so the log never
@@ -470,10 +578,8 @@ def run_walk(
     from fr.verification.resolve import strategy_identity
 
     base = dict(os.environ if env is None else env)
-    _protected(repo_root, manifest, forge, rows)
-    _contract(repo_root, manifest)
 
-    def current_identity() -> tuple[str, str]:
+    def current_identity(manifest: StrategyManifest) -> tuple[str, str]:
         identity = strategy_identity(manifest.verification, repo_root)
         if manifest._quiet_identity is not None and identity != manifest._quiet_identity:
             raise WalkError(
@@ -481,31 +587,29 @@ def run_walk(
             )
         return identity
 
-    if manifest.source == "prerelease":
-        raise WalkError(
-            f"strategy {manifest.verification!r} installs from a pre-release, which `walk` "
-            "does not run: the row is walked by its op (`fr ops stub` proposes it with the "
-            "route) through `fr ops gate --run <id> --gate ops-pre`"
-        )
-    scenarios: dict[str, Path] = {}
-    for row in rows:
-        if not row.scenario:
-            raise WalkError(f"row {row.id!r} names no `scenario` — an agent-driven walk needs one")
-        path = repo_root / row.scenario
-        if not path.is_file():
-            raise WalkError(f"row {row.id!r}: scenario {row.scenario!r} does not exist")
-        scenarios[row.id] = path
-    if client is not None and not client.is_dir():
-        raise WalkError(f"--client {client} is not a directory")
+    def prepare() -> _Prepared:
+        plan = read_plan()
+        scenarios = _check(repo_root, plan, client, forge)
+        return _Prepared(plan, scenarios, current_identity(plan.manifest))
 
-    before = operator_fr_fingerprint(base)
+    prepared = prepare()
+    plan, scenarios = prepared.plan, prepared.scenarios
+    manifest, rows = plan.manifest, plan.rows
+    manifest_source, manifest_sha256 = prepared.identity
+    cap = host_compute()
+    grant: Grant | None = None
     prefix = Path(tempfile.mkdtemp(prefix="fr-walk-")).resolve()
     # Throwaway (review p3-r8): removed once the log is written and the
     # operator's fr checked — whatever the walk's outcome.
     try:
+        argv = ["fr", "verification", "walk", run, manifest.verification, *scenarios]
+        grant, granted = _take_cpus(cap, argv, repo_root, base, say)
+        say(granted)
+        _same_after_wait(prepared, prepare)
+        before = operator_fr_fingerprint(base)
         bin_dir = prefix / "bin"
         child = {
-            **{k: v for k, v in base.items() if k != "FR_HARNESS_FR"},
+            **{k: v for k, v in granted_env(base, grant).items() if k != "FR_HARNESS_FR"},
             "UV_TOOL_DIR": str(prefix / "uv-tools"),
             "UV_TOOL_BIN_DIR": str(bin_dir),
             "FR_WALK_PREFIX": str(prefix),
@@ -526,9 +630,10 @@ def run_walk(
         guarded = space.placement != _REPO
 
         def record(name: str, argv: Sequence[str], cwd: Path) -> str:
-            if manifest._quiet_identity is not None and name.startswith(ROW_PREFIX):
-                current_identity()
-            if guarded and (name == INSTALL or name.startswith(ROW_PREFIX)):
+            from_config = name == INSTALL or name.startswith(ROW_PREFIX)
+            if manifest._quiet_identity is not None and from_config:
+                current_identity(manifest)
+            if guarded and from_config:
                 from fr.config.tip import check_exports
                 from fr.settings import SettingsError
 
@@ -574,7 +679,6 @@ def run_walk(
 
         assert manifest.install is not None
         install = render_template(manifest.install)
-        manifest_source, manifest_sha256 = current_identity()
         out = record(INSTALL, install, repo_root)
         moved = operator_fr_moved()
         if moved is None and ran[-1].step.exit == 0:
@@ -610,7 +714,7 @@ def run_walk(
         log = WalkLog(
             run=run,
             strategy=manifest.verification,
-            code_tree=code_tree,
+            code_tree=plan.code_tree,
             harness=harness,
             model=model,
             steps=steps,
@@ -629,6 +733,8 @@ def run_walk(
             )
         return path, log
     finally:
+        if grant is not None:
+            cap.end(grant)
         shutil.rmtree(prefix, ignore_errors=True)
 
 

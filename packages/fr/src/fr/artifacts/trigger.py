@@ -87,7 +87,7 @@ from fr.artifacts.runner import (
 )
 from fr.artifacts.view import NewerStamp
 from fr.ci_env import CI_ENV_VARS as CI_ENV_VARS
-from fr.ci_env import ci_truthy
+from fr.ci_env import ci_truthy, omp_shell, on_ci_runner
 from fr.ci_env import in_ci as in_ci
 from fr.config.movers import mover as _mover
 from fr.isolation.marker import valid_workspace
@@ -188,8 +188,10 @@ the checkout, or a pull request to the configuration branch.
 `fr hosts` (2026-12-batch-station-bindings R9, 2026-12-batch-host-capacity) writes no repo file and
 must run on a repo whose artifacts are stale: `check` reads the repo's stations and profile
 declarations and the host's `hosts.yaml`, writes only the model probe cache and starts no session;
-`capacity` and `release` read `hosts.yaml` and write only the host's capacity ledger under
-`~/.cache/fr/host/`."""
+`capacity` and `release` read `hosts.yaml` and `compute.yaml` and write only the host's ledgers
+under `~/.cache/fr/host/`; `run` (2026-12-batch-compute-admission R3) reads `compute.yaml`, writes
+only the host's CPU ledger and then becomes the command it was given, which is the caller's own
+and must run on a stale repo as it would without fr."""
 
 EXEMPT_COMMANDS: Final[frozenset[str]] = frozenset({"migrate", *READ_ONLY_COMMANDS})
 """`fr migrate` cannot require itself — and `fr migrate artifacts` (dry-run by
@@ -458,12 +460,11 @@ def classify(
     # omp sets CI even in a persistent checkout (#2121). It is still CI for
     # validation (e.g. missing refs must refuse), not evidence we can discard
     # this checkout. Only a provider marker overrides that distinction.
-    omp = environ.get("FR_HARNESS") == "omp" or bool(environ.get("OMP_BASH_SESSION"))
-    if any(ci_truthy(environ, name) for name in CI_ENV_VARS if name != "CI" or not omp):
+    if on_ci_runner(environ):
         return "ci"
     if ci_truthy(environ, NON_INTERACTIVE_ENV_VAR):
         return "opt-out"
-    if not omp and is_interactive(env=environ, stdin=stdin, stdout=stdout):
+    if not omp_shell(environ) and is_interactive(env=environ, stdin=stdin, stdout=stdout):
         return "interactive"
     return None
 

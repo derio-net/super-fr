@@ -1,5 +1,6 @@
 """`fr.capacity` is the engine: no console, no command layer, no triage, no runner package
-(spec 2026-12-batch-host-capacity, Design)."""
+(spec 2026-12-batch-host-capacity, Design), the CPU count's modules too (spec
+2026-12-batch-compute-admission, Design)."""
 
 from __future__ import annotations
 
@@ -34,7 +35,16 @@ def _imports(path: Path) -> list[str]:
 def test_no_capacity_module_imports_a_console_a_command_triage_or_a_runner() -> None:
     package = Path(fr.capacity.__file__).parent
     modules = sorted(package.glob("*.py"))
-    assert len(modules) >= 6
+    assert {m.stem for m in modules} >= {
+        "ledger",
+        "admission",
+        "store",
+        "compute_config",
+        "compute",
+        "parallel",
+        "alive",
+        "host_compute",
+    }
     bad = [
         f"{m.name}: {name}"
         for m in modules

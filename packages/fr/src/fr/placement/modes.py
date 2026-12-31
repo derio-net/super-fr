@@ -41,6 +41,7 @@ READS: Final = frozenset(
         "harness parity", "hermes install", "hermes uninstall",
         "hosts capacity", "hosts release",  # The ledger is the host's, under ~/.cache/fr/host.
         "hosts check",
+        "hosts run",  # Writes only the host's ledger, then becomes the caller's own command.
         "init agents", "init scaffold", "init validator-wrapper",
         "journal check", "journal handoff", "journal render",
         "lenses check", "lenses list", "lenses show", "lenses status",

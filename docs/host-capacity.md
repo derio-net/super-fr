@@ -1,13 +1,17 @@
 ---
-title: "Host capacity: one count of agent sessions per host"
+title: "Host capacity: one count of agent sessions and one of CPUs per host"
 tldr: |
   One ledger per host counts the agent sessions that reserved a slot in it, so that two drivers cannot each fill the host. No driver reserves yet.
   `fr hosts capacity` shows who holds a slot, who waits and why; `fr hosts release` frees a stuck one.
+  A second count shares the host's CPUs between tests and builds. `fr hosts run -- <command>` waits for its CPUs and runs with as many workers as it was granted.
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/capacity/**
   - packages/fr/src/fr/commands/hosts_capacity_cmd.py
   - packages/fr/src/fr/commands/hosts_cmd.py
+  - packages/fr/src/fr/commands/hosts_compute_cmd.py
+  - packages/fr/src/fr/commands/hosts_run_cmd.py
+  - packages/fr/src/fr/harness/long_commands.py
   - packages/fr/src/fr/triage/drive_limits.py
 ---
 
@@ -21,8 +25,8 @@ The caller that has waited longest gets the next free slot it can use. A caller 
 container limit holds back is passed over until a container place is free. A caller that has not
 asked again for 15 minutes has left the queue. It joins at the back when it returns.
 
-Nothing reserves in it yet: the Local Router (S4-D) and the wave driver (S4-E) will. Until then
-`fr hosts capacity` shows an empty ledger, and sessions started any other way are not counted.
+No session reserves in it yet: the Local Router (S4-D) and the wave driver (S4-E) will. Until then
+`fr hosts capacity` shows no session, and sessions started any other way are not counted.
 
 The wave driver has two limits of its own ([Why are there two
 limits?](explainers/fr-wave-driver.md#why-are-there-two-limits)). `--max-inflight` counts the
@@ -30,6 +34,9 @@ batches one drive has dispatched and not landed. `--max-workers` counts the acti
 one scope. Both are counts of one driver, not of the host: two drivers on one host each keep
 their own. The ledger is the one count for the whole host. Until the driver reserves in it, set
 `--max-workers` so that the drivers you run together fit the host.
+
+CPUs have a count of their own, which does work today: see
+[CPUs for tests and builds](#cpus-for-tests-and-builds).
 
 ## The four limits
 
@@ -111,6 +118,9 @@ Add `--runner <name>` when two runners hold the same item.
 ## When the ledger cannot be used
 
 fr then reserves nothing and exits 2, so that a broken file never reads as an empty host.
+`fr hosts capacity` still shows the count that it can read, sessions or CPUs, then the error of
+the other one. In `--json` that error is `unreadable`: at the top for the sessions, under
+`compute` for the CPUs.
 
 - **`capacity.json` is broken.** Repair it, or move it aside once the sessions it counts have
   ended. The next reservation starts an empty ledger, so a session that still runs is no longer
@@ -120,3 +130,240 @@ fr then reserves nothing and exits 2, so that a broken file never reads as an em
   directory you own that is not shared. Use the same one for every fr you run on the host: two
   directories are two counts. When the message says that `capacity.lock` is a link or another
   user's file, remove that file.
+
+## CPUs for tests and builds
+
+A session slot says how many agents a host takes. It does not say what each agent starts. Two
+agents that each run a test suite with 8 workers can fill a host with 12 CPUs. So the host has a
+second count, of CPUs, in `~/.cache/fr/host/compute.json`. All repos, worktrees and sessions of
+the host share it. You do not need a reserved session to use it.
+
+Put `fr hosts run --` in front of a command:
+
+```console
+$ fr hosts run -- pytest -n 8
+fr hosts run: cpu-b0e1536c65ea6480: asked 8, least 3: granted 5 of 9 CPUs; lowered: -n 8 -> -n 5
+```
+
+fr asks for CPUs, waits until enough are free, and then becomes the command. The command keeps
+its input, output, directory and exit code. Its CPUs are free again when nothing of it runs any
+more, also after a crash or a kill. You normally do not give them back yourself. The exception is
+[a stuck reservation](#a-stuck-reservation).
+
+A second suite and a build on the same host then look like this:
+
+```console
+$ fr hosts run -- pytest -n 4
+fr hosts run: cpu-b1c0257d839a0234: asked 4, least 2: granted 4 of 9 CPUs
+```
+
+```console
+$ fr hosts run -- make -j4
+fr hosts run: waiting: 0 of 9 CPUs are free, and it needs 2
+fr hosts run: cpu-4c03aeff88bf5c9d: asked 4, least 2: granted 4 of 9 CPUs
+```
+
+### Setting the budget
+
+Without a file the budget is three quarters of the host's CPUs, rounded down, and at least 1. One
+command gets at most half of the budget, rounded up. To set your own numbers, write
+`~/.config/fr/compute.yaml` (`$XDG_CONFIG_HOME/fr/compute.yaml` when that is set):
+
+```yaml
+schema_version: 1
+budget: 8
+per_command: 4
+```
+
+Both are whole numbers of at least 1, and `per_command` is not above `budget`. You can leave out
+either one. With a wrong value fr grants nothing and exits 2 until the file is fixed. The rest of
+the CPUs is room for everything that fr does not count.
+
+### How many CPUs a command gets
+
+fr reads the number of workers from the command:
+
+| Command | What fr reads |
+|---------|---------------|
+| `pytest` | `-n 8`, `-n auto`, `-n logical`, `--numprocesses` |
+| `make`, `gmake` | `-j`, `--jobs`, also in `MAKEFLAGS` |
+| `ninja` | `-j`; without it, every CPU |
+| `cargo` | `-j`, `--jobs`; without it, every CPU |
+
+It also finds them behind `uv run`, `python -m`, `env`, `nice` and `fr isolation exec --`. Any
+other command asks for 1 CPU. Use `--cpus` to ask for another number:
+
+- `--cpus 3` asks for 3. When fr does not know the command, it gets all 3 or waits.
+- `--cpus 2-6` takes from 2 to 6, but never more than one command can get.
+- `{cpus}` in the command becomes the number it was granted, as in
+  `fr hosts run --cpus 2-6 -- ./build.sh --jobs {cpus}`. fr can then lower a single number too.
+
+One command gets at most `per_command`. fr refuses at once, with exit 2, what can never be granted:
+a single number above that limit for a command it does not know, or a lower number of a range
+(`2` in `2-6`) above it.
+
+When fr can lower the number, it first cuts it to the most one command gets. The command starts
+once half of that is free, rounded up, with as many workers as it was granted. With a limit of 5,
+`pytest -n 8` is cut to 5 and starts when 3 are free. The command also finds the number in
+`FR_COMPUTE_CPUS`, and in the variables that pytest-xdist, cargo, uv and Go read.
+
+A command that is started inside another one takes its CPUs from the outer one. The host counts
+them once. There 1 free CPU is enough for a command whose number fr can lower.
+
+One limit is known: in a workspace without a container, `{cpus}` behind
+`fr hosts run -- fr isolation exec -- fr hosts run --cpus N --` is filled in by the outer
+`fr hosts run`, so a command that fr does not know is refused when `N` is above the outer grant.
+
+### Waiting
+
+The command that has waited longest goes first. A command waits at most 30 minutes. Change that
+with `--wait <seconds>` or the variable `FR_COMPUTE_WAIT`; 0 means not at all. fr says why it
+waits, when the reason changes and at least once a minute. When a reservation in the way is
+[stuck](#a-stuck-reservation), it names that one and the command that releases it. A new command
+also waits while less than 15% of the memory is available and another command holds CPUs.
+
+When your tool stops a call after some time, the wait counts toward that time. Run the command in
+the background, or give the call more time. When a waiting command was killed, start the same
+command again from the same directory within 10 minutes: it gets its old place in the queue back.
+A command that you stop with Ctrl-C, or whose wait ran out, gives its place up.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 2 | The request is wrong or can never be granted, or fr cannot use its files. Nothing ran. |
+| 75 | The wait ran out. Nothing ran. Try again later. |
+| 126, 127 | The program cannot be run, or was not found. |
+| 130 | You pressed Ctrl-C before the command started. Nothing ran. |
+| any other | The command's own exit code. The command can also exit with one of the codes above itself: a line from fr says when it was fr. |
+
+### Commands in a container
+
+Processes in a container do not carry the marks by which fr sees that a command still runs. So
+say it with `--container`:
+
+```console
+$ fr hosts run --container -- fr isolation exec -- pytest -n 4
+```
+
+fr then stays until the command returns, and frees the CPUs at that moment. The command counts
+against the budget and also against the CPUs of the container runtime. Run `fr hosts run` on the
+host, not in the container: an fr in a container does not see the host's count.
+
+### What reserves by itself
+
+- `fr verification walk` takes 2 CPUs, or 1 when no more is free. Start it as it is, without
+  `fr hosts run`. It waits like any other command, so give its call the longest time your tool
+  allows. When the wait runs out it exits 2, and nothing ran. When the code or the rows to walk
+  changed while it waited, it stops too: start it again.
+- In the super-fr repo, a `pytest` run with `-n` reserves for itself, except in CI. A run that
+  starts its workers with `--tx` and without `-n` does not. It exits 75 when the wait ran out.
+  `FR_PYTEST_WORKERS` sets how many workers `-n auto` asks for. Behind `fr hosts run` it changes
+  nothing, because fr has already put a number in place of `auto`: use `--cpus` there.
+
+fr tells every agent to start a parallel suite or a build with `fr hosts run --`. It never changes
+a command of your repo.
+
+### Let the fast tests of your repo reserve
+
+A repo that proves its suite in CI can name a command for its fast tests, which an agent runs at
+the end of each phase. Put `fr hosts run --` in front of it in the file `ci.yaml` of the repo's fr
+configuration. All three keys are needed: without the first two, fr does not use `fast_tier`.
+
+```yaml
+gate_checks: [ci-ok]   # the CI checks that must pass
+tests: ci              # CI is the proof of the full suite
+fast_tier: "fr hosts run -- uv run pytest -n 4 -q tests/unit"
+```
+
+`{cpus}` cannot stand in `fast_tier`: fr refuses every placeholder there but `{base}`. You do not
+need it for a command that fr knows, because fr lowers the `-n 4` itself.
+
+Where the file is depends on the placement of the repo:
+
+- `repo`: `.fr/ci.yaml` in the repo, committed like any other file.
+- `quiet`: `.fr/ci.yaml` on the branch `fr-config`.
+- `stealth`: `<target-dir>/.fr/ci.yaml` in the tracking repo, on the branch whose name is your
+  tracking branch and `-config`.
+
+Under `quiet` and `stealth` fr ignores these keys until the forge protects that branch: a change
+needs a pull request with an approving review that a later push cannot keep, and force-pushes and
+deletion are blocked. Under `quiet` an
+[owner grant](merge-protection.md#trust-one-quiet-configuration-commit) for the commit is enough
+too.
+
+This is right only when the fast tests run on the host, in a workspace without a container. An
+agent starts them through `fr isolation exec --`. In a workspace with a devcontainer that puts
+`fr hosts run` in the container, where it reserves from a count of its own. Leave it out of
+`fast_tier` there. Whoever starts the tests from the host wraps the whole command instead:
+
+```console
+$ fr hosts run --container -- fr isolation exec -- uv run pytest -n 4 -q tests/unit
+```
+
+### Who holds the CPUs
+
+`fr hosts capacity` shows the budget, every command that holds CPUs and every one that waits:
+
+```console
+CPUs: 9 of 9 granted, 0 free (budget: three quarters of the host's 12 CPUs (no /tmp/demo-config/fr/compute.yaml))
+one command gets at most 5 CPUs (half the budget, rounded up (no /tmp/demo-config/fr/compute.yaml))
+
+CPU holders:
+  cpu-b0e1536c65ea6480  pytest  /private/tmp/app  asked 8, granted 5  14s  running: a process holds its lock (processes 8116, 8312, 8322, 8332, 8340, 8349)
+  cpu-b1c0257d839a0234  pytest  /private/tmp/web  asked 4, granted 4  9s  running: a process holds its lock (processes 9050, 9301, 9319, 9334, 9343)
+
+CPU waiters, oldest first:
+  1. cpu-4c03aeff88bf5c9d  make  /private/tmp/web  asks 4  4s  the CPU budget: 0 of 9 CPUs are free, and it needs 2
+```
+
+(One line is left out here: it says that this count is apart from the session slots.) `--json` has
+the same under `compute`.
+
+### A stuck reservation
+
+A reservation stays in two cases.
+
+**Something of the command still runs.** The state is `running`. A command can leave a process
+behind, such as a build daemon, and that process keeps the CPUs until it ends. `fr hosts capacity`
+names the processes it can see. Most others hold the lock file of the reservation, and `lsof`
+names those:
+
+```bash
+lsof ~/.cache/fr/host/compute/cpu-b0e1536c65ea6480.lock
+```
+
+When `FR_HOST_CACHE_DIR` is set, the file is in `compute/` in that directory. `fr hosts release`
+prints the right path. A process that closed its files can still have the id in its environment:
+
+```bash
+ps -Eww -axo pid=,command= | grep '[c]pu-b0e1536c65ea6480'    # macOS
+grep -ls cpu-b0e1536c65ea6480 /proc/[0-9]*/environ            # Linux
+```
+
+The brackets keep `grep` from finding itself.
+
+End the process when you do not need it. fr never ends one, and `fr hosts release` refuses while
+one runs.
+
+**fr cannot tell.** The state is `unknown`, for example when the fr of a `--container` command was
+killed. Check that the command is over, then release it:
+
+```console
+$ fr hosts release cpu-cf3647872656ef66 --yes
+released the 2 CPUs of cpu-cf3647872656ef66 (sleep)
+```
+
+Without `--yes` it only says what it would do. When other reservations are inside this one,
+release those first; the message names them.
+
+When `compute.json` itself is broken, fr grants no CPUs and exits 2. Repair the file, or move it
+aside once the commands it counts have ended.
+
+### What is not counted
+
+- A command that was started without `fr hosts run`, except those that reserve by themselves.
+- A command that ignores its number and starts more workers.
+- A worker that closed the files it inherited and whose environment fr cannot read. That is so
+  when the worker cleared its environment, when it is one of macOS's own programs (in `/bin` or
+  `/usr/bin`), or when Linux protects the process. Its CPUs can be freed while it still runs.
+- A container that a command starts and leaves running, as `docker run -d` does.
+- GitHub Actions. Its jobs run on other machines.

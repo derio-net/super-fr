@@ -583,6 +583,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "fr-branch-unconverted",
         "run-found-anywhere",
         "host-capacity",
+        "host-compute",
         "isolation-requires",
         "prerequisite-landings",
         "queue-delivery-evidence",
@@ -1347,6 +1348,13 @@ def test_host_capacity(installed: Path, tmp_path: Path) -> None:
     2026-12-batch-host-capacity R1-R10): the installed fr's ledger against a stub herdr and
     docker, its HOME, config and host cache in scratch directories."""
     _scenario("host-capacity", installed, tmp_path)
+
+
+def test_host_compute(installed: Path, tmp_path: Path) -> None:
+    """Rows host-compute-one-budget, -fits-command, -queue, -ends-with-its-processes and -shown
+    (spec 2026-12-batch-compute-admission R1-R12): the installed fr's `fr hosts run` with real
+    processes, a real make and a stand-in pytest, a scratch ledger and a budget of 9."""
+    _scenario("host-compute", installed, tmp_path)
 
 
 def test_queue_delivery_evidence(installed: Path, tmp_path: Path) -> None:
