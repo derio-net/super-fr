@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 import time
 import tomllib
 from collections.abc import Iterator, Mapping
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.ci_env import on_ci_runner
 
 from tests.unit.fixture_templates import (
     FixtureTemplates,
@@ -1004,10 +1006,6 @@ PYTEST_WORKERS_ENV = "FR_PYTEST_WORKERS"
 MIN_AUTO_WORKERS = 2
 
 
-def _truthy(value: str | None) -> bool:
-    return (value or "").strip().lower() not in {"", "0", "false", "no"}
-
-
 def auto_workers(*, cpus: int, load1: float | None, env: Mapping[str, str]) -> int:
     """`FR_PYTEST_WORKERS` when set; every CPU in CI (a runner belongs to one job);
     else the CPUs the one-minute load leaves free, never fewer than
@@ -1024,7 +1022,7 @@ def auto_workers(*, cpus: int, load1: float | None, env: Mapping[str, str]) -> i
                 f"{PYTEST_WORKERS_ENV}={raw!r}: expected a whole number of workers, 1 or more"
             )
         return n
-    if _truthy(env.get("CI")):
+    if on_ci_runner(env):
         return cpus
     free = cpus - round(load1 or 0.0)
     return max(MIN_AUTO_WORKERS, min(cpus, free))
@@ -1038,6 +1036,7 @@ def _host_load1() -> float | None:
 
 
 _AUTO_WORKERS = pytest.StashKey[int]()
+_SUITE_CPUS = pytest.StashKey[str]()
 
 
 @pytest.hookimpl(optionalhook=True)  # unknown when xdist is not loaded (`-p no:xdist`)
@@ -1049,7 +1048,81 @@ def pytest_xdist_auto_num_workers(config: pytest.Config) -> int:
     return n
 
 
+@pytest.hookimpl(tryfirst=True)  # before xdist's own, which turns the count into its workers
+def pytest_cmdline_main(config: pytest.Config) -> int | None:
+    """Reserve the workers' CPUs from this host's budget and start only as many as were
+    granted (spec 2026-12-batch-compute-admission R14): in the controller, outside CI (an omp
+    shell sets `CI` on the operator's host too, and that alone is not CI), for a run with
+    workers that does more than collect. It waits here, before `pytest_configure`
+    starts the fast tier's deadline. A wait that runs out ends the run with 75; None lets
+    xdist and pytest go on."""
+    option = config.option
+    said = getattr(option, "numprocesses", None)
+    if not said or hasattr(config, "workerinput") or on_ci_runner(os.environ):
+        return None
+    if option.collectonly or option.usepdb:  # xdist starts no worker with either
+        return None
+    from fr.capacity.host_compute import (
+        WAITED_OUT,
+        NotGranted,
+        ask_for,
+        granted_env,
+        host_compute,
+        take,
+        wait_seconds,
+    )
+    from fr.capacity.model import CapacityError
+
+    asked = said
+    if said in ("auto", "logical"):
+        asked = config.hook.pytest_xdist_auto_num_workers(config=config)
+    if option.maxprocesses:
+        asked = min(asked, option.maxprocesses)
+    if asked < 1:  # xdist starts none either
+        return None
+
+    def say(line: str) -> None:
+        print(f"super-fr's pytest: {line}", file=sys.stderr, flush=True)
+
+    args = ["pytest", *map(str, config.invocation_params.args)]
+    env = dict(os.environ)
+    try:
+        cap = host_compute()
+        ask = ask_for(
+            args,
+            env,
+            os.getcwd(),
+            command="pytest",
+            tool="pytest",
+            asked=asked,
+            lowerable=True,
+            workers=None,
+            own=True,
+        )
+        grant, granted = take(cap, ask, wait_seconds(None, env), say)
+    except CapacityError as exc:
+        raise pytest.UsageError(f"no CPUs could be reserved for the workers: {exc}") from exc
+    except NotGranted as exc:
+        if not exc.waited_out:
+            raise pytest.UsageError(f"no CPUs for the workers: {exc}") from exc
+        say(str(exc))
+        return WAITED_OUT
+    config.add_cleanup(lambda: cap.end(grant))
+    os.environ.update(granted_env(env, grant))  # each worker starts with it
+    option.numprocesses = grant.hold.granted
+    config.stash[_SUITE_CPUS] = (
+        f"-n {said}: asked for {asked} workers, granted {grant.hold.granted} "
+        f"({PYTEST_WORKERS_ENV} sets what -n auto asks for; `fr hosts capacity` shows "
+        f"{grant.hold.id}; tests/conftest.py)"
+    )
+    say(granted)
+    return None
+
+
 def pytest_report_header(config: pytest.Config) -> str | None:
+    reserved = config.stash.get(_SUITE_CPUS, None)
+    if reserved is not None:
+        return reserved
     n = config.stash.get(_AUTO_WORKERS, None)
     if n is None:
         return None
