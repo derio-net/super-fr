@@ -41390,6 +41390,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T21:58:27.496644Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -60319,6 +60326,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T21:58:34.044561Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -69992,6 +70006,13 @@ queues:
       kind: final
       version: 11.21.1
     retest_checks:
+    - ci-ok
+  - kind: train_end
+    at: '2026-12-31T21:58:18.553488Z'
+    detail: 'the train ends: landed nothing; release 11.21.1 is at fault (ci-ok failed with it, handback-test-policy
+      is green without it)'
+    release_fault: 11.21.1
+    checks:
     - ci-ok
 queue_requests:
 - kind: queue_add
