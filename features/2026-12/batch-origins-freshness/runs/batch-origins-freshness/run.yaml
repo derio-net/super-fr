@@ -762,7 +762,63 @@ steps:
           lenses: docs-accuracy=31:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14;errors=17:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6;simplicity=20:l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-simplicity-r9,l-simplicity-r10,l-simplicity-r11,l-simplicity-r12,l-simplicity-r13,l-simplicity-r14;tests=31:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9,l-tests-r10,l-tests-r11
           fix_checks: 1:CheckLensA:196c9255b3f2..026e7c8815e2;2:CheckLensB:026e7c8815e2..99b9620a6043
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-31T11:01:14+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-31T11:01:14+00:00'
+          ticket:
+            id: e8b8502103ba2d47c600631913362b4345db17340ae52de1a7e309d0e4ebfc21
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-origins-freshness
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-origins-freshness
+              plan: plan:2026-12-batch-origins-freshness--origins-freshness
+            effect: agent
+            inputs:
+              spec: de55a3616b70015a23c33084973eee857951028458fe44b6bee5897ce77fc723
+              plan: 9c60b0270805ea19a73999dd4d6187231ba83c4c7368c15e768aaabbd951635c
+            product_head: 99b9620a60439e1e752b8e168d2f7a91ab317f75
+            code_tree: b89cf2ef0f5202c85e4bb0c5d5c7e8e52ddd7229dcd13b7efff6e7d84ba30c44
+            changes: []
+            predecessor: c91e74ae6c5a230be5ab15f1237311a589ab3fac418dc712b74ebb53b06a3340
+            revision: f3ab41ed08c6359244d214999c78ca6021689f5f01df720f21bacb3f4d9abb5c
+            transitions: []
+          harness: omp
+          session: 2f151700-4407-4619-88d4-610bfc7b267d
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
