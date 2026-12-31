@@ -507,3 +507,118 @@ the state text has one builder (queue_timeout.hold_text) that the state, the lea
 ### no-refactor-p3-t5 · discovery · no-refactor-because P3.T5 (phase 3)
 
 the scenario's world lives in one helper (_queue_timeouts.py) the .sh drives step by step; the docs are prose edits and the mirrors and CLI tables are generated
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-31T15:44:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · An unread timeout slot can still land by the merge-ref proof (phase 3)
+
+R17 says nothing lands while the evidence is unread; reproduced.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-31T15:44:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · A driver stopped longer than the wait holds the PR without asking for the re-run (phase 3)
+
+The wait ran from the record, not from a request.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-31T15:44:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · A paused release-only train records another hold on every pass (phase 3)
+
+The record grows and each pass counts as having acted.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-31T15:44:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · A hold in a PR train keeps the release fault streak (phase 3)
+
+R19 asks this of a release-only train alone.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-31T15:44:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · The hold text is wrong for a release and for a re-run that never started (phase 3)
+
+R14 needs the right next action.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-31T15:44:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · fr triage queue retry lists and lifts holds that no longer stand (phase 3)
+
+Old release holds, moved heads and closed PRs stayed listed.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-12-31T15:44:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r7 · finding [open] (reviewer: in scope) · The retry budget counts run/attempt pairs, not retries (phase 3)
+
+One retry over two runs spent both.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8 created=2026-12-31T15:44:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r8 · finding [open] (reviewer: in scope) · Only one wording of GitHub's timeout annotation matches (phase 3)
+
+The other wording got a red hand-back.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9 created=2026-12-31T15:44:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r9 · finding [open] (reviewer: in scope) · A hold after a rebuild says "in 1 attempt" when three CI runs timed out (phase 3)
+
+R14 requires the number of attempts.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r10 created=2026-12-31T15:44:06+00:00 phase=3 state=open review_scope=in -->
+### p3-r10 · finding [open] (reviewer: in scope) · replay keeps hold_ends across queue_retry (phase 3)
+
+A later real fault was not counted, or a stale one was kept.
+
+<!-- fr:journal kind=decision scope=plan id=p3-fault-streak-release-only created=2026-12-31T15:44:06+00:00 phase=3 -->
+### p3-fault-streak-release-only · decision · Only a release-only train that ends on its hold keeps the release fault streak (phase 3)
+
+Replaces p3-hold-keeps-fault-streak after review p3-r4: a PR train that lands a release clears the streak and a real fault counts, as before this change.
+
+<!-- fr:journal kind=review scope=plan id=phase-3-review created=2026-12-31T15:44:06+00:00 phase=3 -->
+### phase-3-review · review · Independent review of phase 3: ten findings, all fixed (phase 3)
+
+Reviewer Phase3Review raised p3-r1 to p3-r8. Fix check round 1 closed seven, kept p3-r6 open and raised p3-r9 and p3-r10; round 2 closed the three and raised nothing new. The reviewer found no path that lands a tree no CI tested.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-31T15:44:06+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: An unread timeout slot can still land by the merge-ref proof (phase 3)
+
+No proof is asked for while the evidence is unread; a confirmed timeout keeps it (R18). bbe6b13d0e.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-31T15:44:06+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: A driver stopped longer than the wait holds the PR without asking for the re-run (phase 3)
+
+The wait runs from the first request made; a crash can repeat a request, never skip it. 404c0b3bfe.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-31T15:44:06+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: A paused release-only train records another hold on every pass (phase 3)
+
+A release already held plans only its train end; run through executor and scenario. 404c0b3bfe, 935927b8a7.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-31T15:44:06+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: A hold in a PR train keeps the release fault streak (phase 3)
+
+Only a train that ends on a held release keeps the streak. 404c0b3bfe.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-31T15:44:06+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: The hold text is wrong for a release and for a re-run that never started (phase 3)
+
+The event names its cause and the forge's cleaned refusal; a release has its own ending. 404c0b3bfe.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-31T15:44:06+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: fr triage queue retry lists and lifts holds that no longer stand (phase 3)
+
+Only standing holds are listed; the preview says every count starts again. 404c0b3bfe, f258503f15.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-12-31T15:44:06+00:00 phase=3 state=fixed resolves=p3-r7 -->
+### p3-r7-resolved · finding [fixed] · resolves p3-r7: The retry budget counts run/attempt pairs, not retries (phase 3)
+
+Retries are counted; the pairs only recognise a recorded attempt. 404c0b3bfe.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8-resolved created=2026-12-31T15:44:06+00:00 phase=3 state=fixed resolves=p3-r8 -->
+### p3-r8-resolved · finding [fixed] · resolves p3-r8: Only one wording of GitHub's timeout annotation matches (phase 3)
+
+Both match as a whole. The second is GitHub's documented form, not captured here. deb7e37af9.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9-resolved created=2026-12-31T15:44:06+00:00 phase=3 state=fixed resolves=p3-r9 -->
+### p3-r9-resolved · finding [fixed] · resolves p3-r9: A hold after a rebuild says "in 1 attempt" when three CI runs timed out (phase 3)
+
+Counted from the recorded retries, by one helper for every view. f258503f15.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r10-resolved created=2026-12-31T15:44:06+00:00 phase=3 state=fixed resolves=p3-r10 -->
+### p3-r10-resolved · finding [fixed] · resolves p3-r10: replay keeps hold_ends across queue_retry (phase 3)
+
+queue_retry resets it. f258503f15.
+
+<!-- fr:journal kind=finding scope=plan id=p2-own-artifacts-red-resolved-2 created=2026-12-31T15:44:06+00:00 phase=3 state=refuted resolves=p2-own-artifacts-red -->
+### p2-own-artifacts-red-resolved-2 · finding [refuted] · resolves p2-own-artifacts-red: test_this_repos_own_artifacts_are_structurally_valid fails on origin/fr, with or without this phase (phase 3)
+
+No longer holds, and nothing was fixed here: the test read another feature's plan on origin/fr while that feature was being implemented. Its own session has since completed the plan's step state, and test_this_repos_own_artifacts_are_structurally_valid passes on this branch at f258503f15 against the origin/fr fetched on 2026-12-31 at 16:35.
