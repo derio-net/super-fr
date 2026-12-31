@@ -730,7 +730,10 @@ def continuing(root: Path, branch: str, again: str = AGAIN) -> str | None:
         start = start_of(root, branch)
         name = known_default(root)
     except READ_ERRORS as exc:
-        why = clean_text(_words(exc))
+        if isinstance(exc, MalformedRecordError):  # its command as it is (l-errors-r9)
+            why = f"{clean_text(exc.problem)}; remove it with `{exc.fix}`"
+        else:
+            why = clean_text(_words(exc))
         return f"{branch}'s record of landings or its start cannot be read: {why}"
     if start is None:
         fetch = shlex.join(["git", "-C", str(root), "fetch", "origin"])

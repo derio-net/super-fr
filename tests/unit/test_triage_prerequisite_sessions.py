@@ -94,6 +94,20 @@ def test_a_malformed_record_value_prints_the_one_command_that_removes_it(tmp_pat
     assert _values(o, "feat/x") == [kept] and continuing(o.clone, "feat/x") is None
 
 
+@pytest.mark.parametrize("value", ["abc123  pre", "abc123\tpre"])
+def test_the_printed_command_removes_a_value_whose_spacing_it_keeps(
+    tmp_path: Path, value: str
+) -> None:
+    """l-errors-r9: the command is printed as it is, so two spaces or a tab still match."""
+    o = origin(tmp_path)
+    git(o.clone, "branch", "feat/x")
+    git(o.clone, "config", "--add", "branch.feat/x.fr-requires", value)
+    why = continuing(o.clone, "feat/x")
+    assert why is not None, why
+    _follow(why, "remove it with ")
+    assert _values(o, "feat/x") == [] and continuing(o.clone, "feat/x") is None
+
+
 def test_a_record_with_no_branch_or_workspace_says_how_to_go_on(tmp_path: Path) -> None:
     """l-errors-r6: fetched as printed, origin's branch is the start; a branch origin lacks
     too has a record no branch keeps, and the printed command clears it."""
