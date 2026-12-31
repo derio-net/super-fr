@@ -129,6 +129,22 @@ def test_a_hold_of_a_rerun_never_started_says_so_with_the_forges_refusal() -> No
                           "integration")  # fmt: skip
     assert "fix what stops the re-run" in got and "\x1b" not in got
     assert "read those jobs' logs" not in got
+    assert "also failed" not in got  # it excused nothing
+
+
+def test_a_hold_of_a_rerun_never_started_names_what_it_excused_too() -> None:
+    """l-tests-r10: every hold names the failed checks it excused, one whose re-run never
+    started included, with the advice to read their logs before fixing the re-run."""
+    unstarted = timeout("b", 7, 1, sha="s2", held=True, cause="unstarted", refused="HTTP 403")
+    held = {**unstarted, "excused": ["ci-ok", "test (5)\x1b[31m"]}
+    events = (*HELD[:3], timeout("b", 7, 1, sha="s2"), held, HELD[6])
+    qs = _abc(*events)
+    got = states(qs)["b"]
+    assert "its re-run did not start (HTTP 403); also failed: ci-ok, test (5)" in got
+    assert "next: read the logs of what also failed, then fix what stops the re-run" in got
+    assert "\x1b" not in got
+    (need,) = [a for a in plan_queue(qs).actions if a.kind == "queue-need"]
+    assert "also failed: ci-ok, test (5)" in need.detail
 
 
 def test_queue_list_prints_the_hold(monkeypatch: Any, tmp_path: Path) -> None:

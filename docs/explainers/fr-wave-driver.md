@@ -454,8 +454,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     its own note, "The job has exceeded the maximum execution time" (or "The job running on
     runner … has exceeded the maximum execution time …"). The driver reads those
     notes for the cancelled jobs of a red combination. When every failure is explained by the
-    time limit, the combination has a *confirmed timeout*: no test failed and no job was
-    cancelled for another reason. A failed required check counts as explained only when it is
+    time limit, the combination has a *confirmed timeout*: the checks show no test failure and
+    no job cancelled for another reason. A failed required check counts as explained only when it is
     shown to sum up the cut-off jobs, as `ci-ok` does: it ran in their run and started after
     every one of them had ended. A required ordinary job that failed while they ran, or a check
     whose start or end the forge does not give, keeps the recovery above. The checks cannot
@@ -484,7 +484,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     to do next, and **Needs you now** shows it once.
     After spent re-runs, a change that makes tests hang looks the same, so read the logs of
     the named jobs first. After a re-run that did not start, the hold says what the forge
-    last answered (a missing permission to re-run, say), so fix that first. Then
+    last answered (a missing permission to re-run, say): read the logs of what also failed, if
+    it names any, and fix what stops the re-run. Then
     `fr triage queue retry <owner/repo> --yes` lifts the hold and gives the pull request fresh
     re-runs, and a new push to its branch lifts its own hold. Either way it joins a new
     combination, which needs its own green CI. A timeout is never a pass, but the merge-ref
@@ -499,7 +500,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     `queue.check_wait_minutes` **Needs you now** says why. Under `--yes` the queue's record
     holds when that began, so a driver that runs one process per pass asks too; a read that
     works again ends it, and a later failure counts from its own start. A real test failure,
-    beside a timeout or not, and a job cancelled by hand keep the recovery above.
+    beside a timeout or not, keeps the recovery above, except in a required job that started
+    only after the cut-off jobs ended, which a hold names as said above. A job cancelled by
+    hand keeps the recovery above too.
 
     **How you see the queue.** Each pass prints one line for each repo it reads that has a batch or a pull request you
     added: the base, then each
