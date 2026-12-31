@@ -12,14 +12,13 @@ from fr.cli import app
 from fr.triage.components import Linker
 from fr.triage.kanban import build_board
 from fr.triage.kanban_render import render_board
-from fr.triage.model import Facts, PullRequest, Scope
+from fr.triage.model import Facts, Scope
 from fr.triage.origins import Origin, OriginIssue, Origins, OriginsFacts, render_origins
 from fr.triage.records import (
     TITLE_WITHHELD,
     forge_records,
     inline,
     marked,
-    pr_record,
     published_copy,
 )
 from fr.triage.render import render_issues, render_overview
@@ -175,21 +174,21 @@ def test_hostile_titles_details_and_labels_stay_text() -> None:
         assert "<img" not in r and "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in r
 
 
-def test_a_pull_request_record_holds_what_its_row_shows() -> None:
-    pr = PullRequest(
-        repo=REPO, number=40, title="a fix", state="OPEN", is_draft=False,
-        url="https://github.com/example-org/widgets/pull/40",
-        checks={"pass": 1, "fail": 1, "pending": 0}, merge_state="DIRTY", mergeable="CONFLICTING",
-        anchor_path="src/a.py",
-    )  # fmt: skip
+def test_a_pull_request_row_holds_its_record() -> None:
+    fix = pr(40, "fix/a", title="a fix", checks={"pass": 1, "fail": 1, "pending": 0},
+             merge_state="DIRTY", mergeable="CONFLICTING", anchor_path="src/a.py")  # fmt: skip
     jd = judgements({"widgets#40": j(1, delivery="partial", delivery_note="needs **tests**")})
-    r = pr_record(pr, jd.issues["widgets#40"], "2026-10-02T12:00:00+00:00", Linker({}, {}))
-    assert '<h2 class="record-title">a fix</h2>' in r
+    page = render_issues(facts([], prs=[fix]), jd, present=ALL, rendered_at=AT)
+    row = page.split('<details class="row" data-key="widgets#40"', 1)[1].split("</details>", 1)[0]
+    summary, r = row.split("</summary>", 1)
+    assert '<span class="title">a fix</span>' in summary
+    assert r.startswith('<div class="detail record" data-src="forge facts">'), r
+    assert '<dl class="record-facts in-summary">' in r
     assert _dd(r, "CI") == '<span class="badge fail">✗ CI fail</span>'
     assert _dd(r, "Merge state") == '<span class="badge merge">DIRTY</span>'
     assert (_dd(r, "Conflicts"), _dd(r, "Delivery")) == ("yes", "partial")
     assert "<strong>Anchor:</strong> src/a.py" in r and "needs <strong>tests</strong>" in r
-    assert "Read from the forge facts of 2026-10-02 12:00 UTC." in r
+    assert f'<a href="{URL}/pull/40" rel="noopener noreferrer">PR #40</a>' in r
 
 
 # ------------------------------------------------------------------ the Linker's markers
@@ -214,7 +213,9 @@ def test_two_repositories_with_one_number_stay_apart() -> None:
         kind="org", repos=[REPO, "example-org/gears"],
     )  # fmt: skip
     linker, records = forge_records(f, judgements({}), issues_link=False)
-    assert records.keys == {"widgets#1", "gears#1"}
+    embedded = records.templates(["widgets#1", "gears#1", "widgets#1", "gears#2"])
+    assert re.findall(r'<template data-record="([^"]+)">.*?/example-org/(\w+)/issues/1"',
+                      embedded) == [("widgets#1", "widgets"), ("gears#1", "gears")]  # fmt: skip
     out = linker.prose("example-org/gears#1 then example-org/widgets#1 then #1")
     assert 'gears/issues/1" rel="noopener noreferrer" data-inspect="gears#1">' in out
     assert 'widgets/issues/1" rel="noopener noreferrer" data-inspect="widgets#1">' in out

@@ -36,6 +36,8 @@ import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from fr.triage.records import esc
+
 NOT_SET = ("not-set", "not set")
 """The value an item with no size, severity or theme carries (R14): id and name."""
 
@@ -65,17 +67,13 @@ def value_id(text: str) -> str:
     return vid if vid != NOT_SET[0] else f"named-{vid}"
 
 
-def _esc(s: str) -> str:
-    return html.escape(s, quote=True)
-
-
 def item_attrs(item: str, search: str, values: Mapping[str, Iterable[str]]) -> str:
     """The attributes of an item (R14, R15): `data-item`, `data-search` (lower case) and a
     `data-f-<filter>` for each filter of *values* the item has a value for."""
-    parts = [f'data-item="{_esc(item)}"', f'data-search="{_esc(search.lower())}"']
+    parts = [f'data-item="{esc(item)}"', f'data-search="{esc(search.lower())}"']
     for dim, vals in values.items():
         if joined := " ".join(vals):
-            parts.append(f'data-f-{dim}="{_esc(joined)}"')
+            parts.append(f'data-f-{dim}="{esc(joined)}"')
     return " ".join(parts)
 
 
@@ -115,32 +113,32 @@ def filter_bar(
         return ""
     on_page = held(body)
     dim_html = "".join(
-        f'<li data-dim="{_esc(d.id)}" data-name="{_esc(d.name)}"><ul>'
+        f'<li data-dim="{esc(d.id)}" data-name="{esc(d.name)}"><ul>'
         + "".join(
-            f'<li data-value="{_esc(v)}"{" data-held" if v in on_page.get(d.id, ()) else ""}>'
-            f"{_esc(name)}</li>"
+            f'<li data-value="{esc(v)}"{" data-held" if v in on_page.get(d.id, ()) else ""}>'
+            f"{esc(name)}</li>"
             for v, name in _unique(d.values)
         )
         + "</ul></li>"
         for d in dims
     )
     view_html = "".join(
-        f"<li data-view {' '.join(f'data-f-{d}="{_esc(" ".join(vs))}"' for d, vs in v.filters)}>"
-        f"{_esc(v.name)}</li>"
+        f"<li data-view {' '.join(f'data-f-{d}="{esc(" ".join(vs))}"' for d, vs in v.filters)}>"
+        f"{esc(v.name)}</li>"
         for v in views
     )
     sort_html = (
         '<select class="fbar-sort" aria-label="Sort">'
-        + "".join(f'<option value="{_esc(s)}">{_esc(name)}</option>' for s, name in sorts)
+        + "".join(f'<option value="{esc(s)}">{esc(name)}</option>' for s, name in sorts)
         + "</select>"
         if sorts
         else ""
     )
     return (
-        f'<div class="fbar" role="search" aria-label="Filter the {_esc(noun)}" '
-        f'data-noun="{_esc(noun)}" hidden><div class="fbar-in">'
+        f'<div class="fbar" role="search" aria-label="Filter the {esc(noun)}" '
+        f'data-noun="{esc(noun)}" hidden><div class="fbar-in">'
         f'<input type="search" class="fbar-q" placeholder="Search" '
-        f'aria-label="Search the {_esc(noun)}">'
+        f'aria-label="Search the {esc(noun)}">'
         '<button type="button" class="fbar-add" aria-haspopup="menu" aria-expanded="false">'
         'Add filter</button><span class="fbar-chips"></span>'
         '<button type="button" class="fbar-views" aria-haspopup="menu" aria-expanded="false">'
@@ -270,27 +268,14 @@ padding goes while the field has the focus, so typing does not scroll the page."
 # `data-filed` and `data-num` in each `[data-f-sort]` list; a page without a sort has none.
 FILTER_SCRIPT = """
 (function () {
-  var A = frAddress, bar = document.querySelector("div.fbar");
+  var A = frAddress, each = frDom.each, el = frDom.el, button = frDom.button;
+  var bar = document.querySelector("div.fbar");
   if (!bar) { return; }
   var root = document.documentElement, body = document.body;
   var KEY = "fr-triage:" + (body.getAttribute("data-scope") || "") + ":" +
     (body.getAttribute("data-page") || "") + ":";
   var NOUN = bar.getAttribute("data-noun") || "";
-  function each(list, f) { Array.prototype.forEach.call(list, f); }
   function words(v) { return v ? v.split(" ").filter(function (w) { return w !== ""; }) : []; }
-  function el(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) { n.className = cls; }
-    if (text) { n.textContent = text; }
-    return n;
-  }
-  function button(cls, text, role) {
-    var b = el("button", cls, text);
-    b.type = "button";
-    b.setAttribute("type", "button");
-    if (role) { b.setAttribute("role", role); }
-    return b;
-  }
   var q = bar.querySelector("input.fbar-q"), add = bar.querySelector("button.fbar-add");
   var chipBox = bar.querySelector("span.fbar-chips");
   var viewsButton = bar.querySelector("button.fbar-views");
@@ -358,12 +343,12 @@ FILTER_SCRIPT = """
     Object.keys(f).forEach(function (name) {
       var d = byId[name];
       if (!d) { dropped.push(name); return; }
-      var keep = [];
+      var known = [];
       (Array.isArray(f[name]) ? f[name] : [f[name]]).forEach(function (v) {
-        if (typeof v === "string" && v in d.names) { keep.push(v); }
+        if (typeof v === "string" && v in d.names) { known.push(v); }
         else { dropped.push(d.name + " " + (typeof v === "string" ? v : "(not a text)")); }
       });
-      if (keep.length) { out.f[name] = inOrder(d, keep); }
+      if (known.length) { out.f[name] = inOrder(d, known); }
     });
     if (raw && typeof raw.q === "string") { out.q = raw.q; }
     if (raw && typeof raw.sort === "string" && raw.sort) {
@@ -455,8 +440,7 @@ FILTER_SCRIPT = """
     count.appendChild(el("b", "", String(seen)));
     count.appendChild(document.createTextNode(" of " + total));
     count.appendChild(el("span", "fbar-noun", " " + NOUN));
-    document.dispatchEvent(new CustomEvent("fr:filtered", {
-      detail: { shown: seen, total: total } }));
+    document.dispatchEvent(new CustomEvent("fr:filtered"));
     // Last, once the page has its new height: an open menu is placed again.
     chips();
   }
@@ -480,18 +464,24 @@ FILTER_SCRIPT = """
     return { f: f, sort: st.sort };
   }
   // A change the reader made: shown at once, written and remembered (the search a moment
-  // after the typing stops).
+  // after the typing stops). *keepAnchor*: the address keeps its anchor.
   var typing = 0;
-  function write() {
+  // Drops the search still to be written; whether there was one.
+  function cancelTyping() {
+    var pending = typing !== 0;
     clearTimeout(typing);
     typing = 0;
-    A.write(changes(), "replace");
+    return pending;
+  }
+  function write(keepAnchor) {
+    cancelTyping();
+    A.write(changes(), "replace", keepAnchor);
     keep("filters", remembered());
   }
   function commit(later) {
     apply();
-    clearTimeout(typing);
-    if (later) { typing = setTimeout(write, 300); } else { write(); }
+    cancelTyping();
+    if (later) { typing = setTimeout(function () { write(false); }, 300); } else { write(false); }
   }
 
   // The chips: one per filter in use, in the bar's order, each opening its values and with a
@@ -507,11 +497,9 @@ FILTER_SCRIPT = """
       if (!c) {
         c = { n: el("span", "fbar-chip") };
         c.n.setAttribute("data-chip", d.id);
-        c.edit = button("fbar-chip-edit", "");
-        c.edit.setAttribute("aria-haspopup", "menu");
-        c.edit.setAttribute("aria-expanded", "false");
-        c.x = button("fbar-chip-x", "\\u00d7");
-        c.x.setAttribute("aria-label", "Remove the filter " + d.name);
+        c.edit = button("fbar-chip-edit", "",
+          { "aria-haspopup": "menu", "aria-expanded": "false" });
+        c.x = button("fbar-chip-x", "\\u00d7", { "aria-label": "Remove the filter " + d.name });
         c.edit.addEventListener("click", function () {
           toggle(c.edit, function (m) { valueMenu(m, d); }, dropEmpty);
         });
@@ -627,8 +615,8 @@ FILTER_SCRIPT = """
     d.values.forEach(function (v) {
       var on = (st.f[d.id] || []).indexOf(v) >= 0;
       if (!d.held[v] && !on) { return; }
-      var b = button("", d.names[v], "menuitemcheckbox");
-      b.setAttribute("aria-checked", on ? "true" : "false");
+      var b = button("", d.names[v],
+        { role: "menuitemcheckbox", "aria-checked": on ? "true" : "false" });
       b.addEventListener("click", function () {
         var vals = (st.f[d.id] || []).slice(), at = vals.indexOf(v);
         if (at >= 0) { vals.splice(at, 1); } else { vals.push(v); }
@@ -652,7 +640,7 @@ FILTER_SCRIPT = """
       dims.forEach(function (d) {
         if (d.id in st.f || !Object.keys(d.held).length) { return; }
         any = true;
-        var b = button("", d.name, "menuitem");
+        var b = button("", d.name, { role: "menuitem" });
         b.addEventListener("click", function () {
           closeMenu(false);
           st.f[d.id] = [];
@@ -681,12 +669,17 @@ FILTER_SCRIPT = """
     commit();
   }
   function keepViews(list, done) {
-    if (!store || !keep("views", list)) {
-      say("Views cannot be saved: this browser does not let the page keep anything.");
-      return false;
-    }
-    say(done);
-    return true;
+    say(store && keep("views", list) ? done
+      : "Views cannot be saved: this browser does not let the page keep anything.");
+  }
+  // The current view as *name*, in place of the saved one of that name: the views are read
+  // again, so one saved meanwhile elsewhere stays. *done*: what the bar says it did.
+  function putView(name, done) {
+    var all = saved(), at = -1;
+    all.forEach(function (v, i) { if (v.name === name) { at = i; } });
+    if (at >= 0) { all[at] = current(name); } else { all.push(current(name)); }
+    closeMenu(true);
+    keepViews(all, (done || (at >= 0 ? "Replaced" : "Saved")) + " the view " + name + ".");
   }
   function sortBy(v) {
     st.sort = v;
@@ -698,9 +691,8 @@ FILTER_SCRIPT = """
   function sortGroup(m) {
     heading(m, "Sort");
     each(sorter.querySelectorAll("option"), function (o) {
-      var v = o.getAttribute("value"), b = button("", o.textContent, "menuitemradio");
-      b.setAttribute("aria-label", "Sort: " + o.textContent);
-      b.setAttribute("aria-checked", v === st.sort ? "true" : "false");
+      var v = o.getAttribute("value"), b = button("", o.textContent, { role: "menuitemradio",
+        "aria-label": "Sort: " + o.textContent, "aria-checked": v === st.sort ? "true" : "false" });
       b.addEventListener("click", function () {
         closeMenu(true);
         sortBy(v);
@@ -708,59 +700,50 @@ FILTER_SCRIPT = """
       m.appendChild(b);
     });
   }
+  function viewButton(v) {
+    var b = button("", v.name, { role: "menuitem" });
+    b.addEventListener("click", function () {
+      closeMenu(true);
+      applyView(v, "the view " + v.name);
+    });
+    return b;
+  }
+  // A saved view: apply, replace, delete.
+  function savedRow(v) {
+    var row = el("div", "fbar-saved");
+    var swap = button("", "Replace", { role: "menuitem",
+      "aria-label": "Replace the view " + v.name + " with the current one" });
+    swap.addEventListener("click", function () { putView(v.name, "Replaced"); });
+    var del = button("", "Delete", { role: "menuitem", "aria-label": "Delete the view " + v.name });
+    del.addEventListener("click", function () {
+      closeMenu(true);
+      keepViews(saved().filter(function (x) { return x.name !== v.name; }),
+        "Deleted the view " + v.name + ".");
+    });
+    [viewButton(v), swap, del].forEach(function (b) { row.appendChild(b); });
+    return row;
+  }
   function viewMenu(m) {
     if (sorter && !sorter.getClientRects().length) { sortGroup(m); }
     if (builtin.length) {
       heading(m, "Built-in");
-      builtin.forEach(function (v) {
-        var b = button("", v.name, "menuitem");
-        b.addEventListener("click", function () {
-          closeMenu(true);
-          applyView(v, "the view " + v.name);
-        });
-        m.appendChild(b);
-      });
+      builtin.forEach(function (v) { m.appendChild(viewButton(v)); });
     }
     heading(m, "Saved");
     var list = saved();
     if (!store) { m.appendChild(el("p", "", "This browser does not let the page keep views.")); }
     else if (!list.length) { m.appendChild(el("p", "", "No saved views.")); }
-    list.forEach(function (v) {
-      var row = el("div", "fbar-saved");
-      var use = button("", v.name, "menuitem");
-      use.addEventListener("click", function () {
-        closeMenu(true);
-        applyView(v, "the view " + v.name);
-      });
-      var swap = button("", "Replace", "menuitem");
-      swap.setAttribute("aria-label", "Replace the view " + v.name + " with the current one");
-      // Replace and Delete read the views again, so one saved meanwhile elsewhere stays.
-      swap.addEventListener("click", function () {
-        var all = saved(), at = -1;
-        all.forEach(function (x, j) { if (x.name === v.name) { at = j; } });
-        if (at >= 0) { all[at] = current(v.name); } else { all.push(current(v.name)); }
-        closeMenu(true);
-        keepViews(all, "Replaced the view " + v.name + ".");
-      });
-      var del = button("", "Delete", "menuitem");
-      del.setAttribute("aria-label", "Delete the view " + v.name);
-      del.addEventListener("click", function () {
-        closeMenu(true);
-        keepViews(saved().filter(function (x) { return x.name !== v.name; }),
-          "Deleted the view " + v.name + ".");
-      });
-      row.appendChild(use);
-      row.appendChild(swap);
-      row.appendChild(del);
-      m.appendChild(row);
-    });
+    list.forEach(function (v) { m.appendChild(savedRow(v)); });
+    saveForm(m);
+  }
+  function saveForm(m) {
     var form = el("div", "fbar-save");
     var name = el("input", "");
     name.type = "text";
     name.setAttribute("type", "text");
     name.setAttribute("aria-label", "Name of the view");
     name.setAttribute("placeholder", "Name");
-    var save = button("", "Save the current view", "menuitem");
+    var save = button("", "Save the current view", { role: "menuitem" });
     // Why a name is refused is said here, beside the field, while the menu stays open: a note
     // in the bar would move the page under it.
     var why = el("p", "fbar-why");
@@ -785,11 +768,7 @@ FILTER_SCRIPT = """
         refuse("A built-in view is called " + n + ": choose another name.");
         return;
       }
-      var all = saved(), at = -1;
-      all.forEach(function (v, i) { if (v.name === n) { at = i; } });
-      if (at >= 0) { all[at] = current(n); } else { all.push(current(n)); }
-      closeMenu(true);
-      keepViews(all, (at >= 0 ? "Replaced" : "Saved") + " the view " + n + ".");
+      putView(n);
     }
     save.addEventListener("click", saveAs);
     name.addEventListener("input", function () { refuse(""); });
@@ -881,16 +860,11 @@ FILTER_SCRIPT = """
   // A search still to be written is the reader's: written with the anchor kept, or dropped
   // with the filters the link clears.
   document.addEventListener("fr:anchor", function (e) {
-    var pending = typing;
-    clearTimeout(typing);
-    typing = 0;
+    var pending = cancelTyping();
     closeMenu(false);
     var t = document.getElementById(e.detail.id);
     if (!t || !hides(t)) {
-      if (pending) {
-        A.write(changes(), "replace", true);
-        keep("filters", remembered());
-      }
+      if (pending) { write(true); }
       return;
     }
     st = { f: Object.create(null), q: "", sort: st.sort };
@@ -905,8 +879,7 @@ FILTER_SCRIPT = """
     if (e.detail.how !== "link") { return; }
     var raw = fromAddress();
     if (raw) {
-      clearTimeout(typing);
-      typing = 0;
+      cancelTyping();
       closeMenu(false);
       take(raw, "the address");
       apply();

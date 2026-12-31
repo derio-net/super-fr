@@ -66,6 +66,7 @@ from fr.triage.records import (
     TITLE_WITHHELD,
     Records,
     ci_of,
+    duplicates_of,
     esc,
     forge_records,
     forge_sources,
@@ -80,6 +81,7 @@ from fr.triage.stage import IN_FLIGHT, STAGES
 from fr.triage.views import (
     CX_RANK,
     NEED_LABELS,
+    SEVERITY_RANK,
     UNWAVED,
     Need,
     batch_stages,
@@ -251,8 +253,8 @@ ISSUES_VIEWS = (
 )
 """The Issues page's built-in views (R16): each selects what the chip of its name selected."""
 
-SIZES = ("XS", "S", "S-M", "M", "L")
-SEVERITY_ORDER = ("high", "med", "low")
+SIZES = tuple(s for s in CX_RANK if s != "-")
+SEVERITY_ORDER = tuple(sorted(SEVERITY_RANK, key=SEVERITY_RANK.__getitem__, reverse=True))
 CI_VALUES = (("pass", "passing"), ("pending", "pending"), ("fail", "failing"))
 
 ISSUES_ACTS = ("backlog", "awaiting-live", "prs")
@@ -284,13 +286,13 @@ def _issues_dims(judgements: Judgements) -> tuple[Dimension, ...]:
     )  # fmt: skip
 
 
+KINDS = ("defect", "feature", "parked", "unkinded")
+"""The issue kinds, in the order Active waves counts them; `unkinded` is no kind."""
+
 OVERVIEW_DIMS = (
-    Dimension("kind", "Issue kind", (
-        ("defect", "defect"), ("feature", "feature"), ("parked", "parked"),
-        ("unkinded", "no kind"),
-    )),
+    Dimension("kind", "Issue kind", tuple((k, "no kind" if k == "unkinded" else k) for k in KINDS)),
     Dimension("stage", "Batch stage", tuple((s, s) for s in BATCH_STAGES)),
-)  # fmt: skip
+)
 """Overview's filters (R15): the kinds of a batch's issues and the batch's stage."""
 
 OVERVIEW_GENERATED = ("needs", "waves", "next-up", "other-waves", "since", "batches")
@@ -402,7 +404,6 @@ def _row(
     issue: Issue,
     *,
     judgement: Judgement | None,
-    tier: str,
     order: int,
     show_repo: bool,
     record: str,
@@ -535,7 +536,7 @@ def _pr_row(
         f'<span class="badge merge">merge: {esc(merge)}</span>'
         f'<span class="badge">delivery: {esc(delivery)}</span>'
         f'<span class="tag mono">collected {esc(collected_at)}</span>'
-        f"</span></summary>{pr_record(pr, judgement, collected_at, linker, in_row=True)}</details>"
+        f"</span></summary>{pr_record(pr, judgement, linker)}</details>"
     )
 
 
@@ -868,10 +869,6 @@ def _next_section(
             f'<span class="why">{inline(r.reason, linker)}</span></li>'
         )
     return section(show_all(items, NEXT_UP_SHOWN, "next-up-all"), len(rows))
-
-
-KINDS = ("defect", "feature", "parked", "unkinded")
-"""The issue kinds, in the order Active waves counts them; `unkinded` is no kind."""
 
 
 def _kinds_of(ids: Sequence[str], judgements: Judgements) -> str:
@@ -1247,13 +1244,13 @@ def _debt_panel(facts: Facts, since: SnapshotDiff | None, linker: Linker) -> str
 
 def _awaiting_live(
     issues: list[Issue],
-    row: Callable[[Issue, Judgement | None, str], str],
+    row: Callable[[Issue, Judgement | None], str],
     judgements: Judgements,
 ) -> str:
     """The awaiting-live issues as a closed group of their own, out of every tier."""
     if not issues:
         return ""
-    rows = [row(i, judgements.issues.get(i.key), "awaiting-live") for i in issues]
+    rows = [row(i, judgements.issues.get(i.key)) for i in issues]
     inner = (
         '<section class="tier awaiting-live" data-tier="awaiting-live">'
         '<p class="tier-desc">Merged, and a post-merge acceptance row still awaits its live '
@@ -1341,26 +1338,21 @@ def _sections(
             for key in b.ids:
                 batches_by_key.setdefault(key, []).append(b.id)
     order = 0
-    nested: dict[str, int] = {}  # original key -> how many duplicates its record lists
-    for key, j in judgements.issues.items():
-        original = by_key.get(j.duplicate_of) if j.duplicate_of else None
-        if key in by_key and original is not None:
-            nested[original.key] = nested.get(original.key, 0) + 1
+    duplicates = duplicates_of(facts, judgements)
     rowed: list[str] = []
 
-    def row(issue: Issue, judgement: Judgement | None, tier: str) -> str:
+    def row(issue: Issue, judgement: Judgement | None) -> str:
         nonlocal order
         order += 1
         rowed.append(issue.key)
         return _row(
             issue,
             judgement=judgement,
-            tier=tier,
             order=order,
             show_repo=show_repo,
             record=records.row(issue.key),
             batches=batches_by_key.get(issue.key, []),
-            duplicates=nested.get(issue.key, 0),
+            duplicates=len(duplicates.get(issue.key, ())),
         )
 
     def backlog() -> str:
@@ -1371,7 +1363,7 @@ def _sections(
                 "sev-u",
                 UNRANKED_TITLE,
                 UNRANKED_DESC,
-                [row(i, None, "unranked") for i in result.unranked],
+                [row(i, None) for i in result.unranked],
                 keys,
             )
         ]
@@ -1384,7 +1376,7 @@ def _sections(
                 and not j.duplicate_of
                 and not is_set_apart(by_key[key], facts)
             ]
-            rows = [row(by_key[key], j, str(tier.n)) for key, j in tiered]
+            rows = [row(by_key[key], j) for key, j in tiered]
             keys += [key for key, _ in tiered]
             sev = f"sev-{min(pos + 1, SEVERITIES)}"
             title = f"Tier {tier.n} · {tier.title}"

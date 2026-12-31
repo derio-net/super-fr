@@ -451,6 +451,7 @@ def test_an_address_reveals_its_issue_in_a_closed_section_and_a_reload_keeps_the
     _node("""
 let p = load({ hash: "#inspect=k9" });
 assert.ok(p.get("fold").open && p.links("k9")[0].scrolled && p.shows() === "title k9");
+assert.ok(p.get("fold").hasAttribute("data-revealed"), "marked, as every section fr opens");
 p = load({ hash: "#inspect=k9", navigation: "reload", state: { fr: 1, y: 700 } });
 assert.ok(p.get("fold").open && !p.links("k9")[0].scrolled && p.window.scrollY === 700,
   "a reload opens the section around it and keeps the reader's position");

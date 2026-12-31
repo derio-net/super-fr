@@ -291,8 +291,6 @@ function load(opts) {
       : undefined;
     return v === undefined ? null : JSON.parse(v);
   };
-  p.events = [];
-  p.document.addEventListener("fr:filtered", (e) => p.events.push(e.detail));
   return p;
 }
 const same = (a, b, why) => (why === undefined
@@ -332,7 +330,7 @@ p.clear();
 p.add("CI", ["failing"]);
 same(p.shown(), ["pr-4"], "an item with no value for a filter never matches it");
 assert.ok(!p.get("cards-empty").hidden && p.get("list-empty").hidden);
-same(p.events[p.events.length - 1], { shown: 1, total: 4 }, "fr:filtered says what it shows");
+assert.strictEqual(p.count(), "1 of 4 items");
 """)
 
 
@@ -894,8 +892,8 @@ def test_a_value_ticked_keeps_its_menu_open_when_the_shorter_page_scrolls_by_its
     _node("""
 const p = load();
 p.scroll(300);
-p.document.addEventListener("fr:filtered", (e) => {
-  if (e.detail.shown < e.detail.total) { p.window.scrollY = 120; }
+p.document.addEventListener("fr:filtered", () => {
+  if (p.shown().length < ALL.length) { p.window.scrollY = 120; }
 });
 p.click(p.bar.querySelector("button.fbar-add"));
 p.pick("Stage");

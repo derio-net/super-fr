@@ -15,6 +15,8 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   is left), with the sections that differ from the state the page loaded in, and a return to
   the page (a reload, or a step back to it from another page) restores those sections, then
   the position, revealing nothing again. Only a visit reveals the anchor or the issue.
+  It starts with `frDom`, the three element helpers the inspector and the filter bar build
+  their controls with.
 - **`INSPECT_SCRIPT`** and **`INSPECT_CSS`** are the inspector: one panel at the right edge,
   docked from 900px and covering the window below it; the separator that sets its width; the
   place keeping; the keys and the key list.
@@ -31,7 +33,24 @@ import json
 from fr.triage.components import page
 
 ADDRESS_SCRIPT = """
+var frDom = {
+  each: function (list, f) { Array.prototype.forEach.call(list, f); },
+  el: function (tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) { n.className = cls; }
+    if (text) { n.textContent = text; }
+    return n;
+  },
+  // *attrs* maps an attribute's name to its value.
+  button: function (cls, text, attrs) {
+    var b = frDom.el("button", cls, text);
+    b.setAttribute("type", "button");
+    Object.keys(attrs || {}).forEach(function (name) { b.setAttribute(name, attrs[name]); });
+    return b;
+  }
+};
 var frAddress = (function () {
+  var each = frDom.each;
   function parse(hash) {
     var out = { anchor: "", pairs: [] };
     (hash || "").replace(/^#/, "").split("&").forEach(function (part, i) {
@@ -85,10 +104,8 @@ var frAddress = (function () {
   // waves), open or not.
   function sections() {
     var out = Object.create(null);
-    Array.prototype.forEach.call(document.querySelectorAll("details[id]"), function (d) {
-      out[d.id] = d.open;
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("button[aria-controls]"), function (b) {
+    each(document.querySelectorAll("details[id]"), function (d) { out[d.id] = d.open; });
+    each(document.querySelectorAll("button[aria-controls]"), function (b) {
       var t = document.getElementById(b.getAttribute("aria-controls"));
       if (t && !(t.id in out)) { out[t.id] = !t.hidden; }
     });
@@ -106,18 +123,19 @@ var frAddress = (function () {
     });
     return { o: o, c: c };
   }
-  function setOpen(id, open) {
-    var n = typeof id === "string" ? document.getElementById(id) : null;
-    if (!n) { return; }
+  // How a return (`settle`) and the inspector's reveal open or close a section: a `details`,
+  // or a row through the button that shows it; any other element is left as it is. A
+  // `details` opened here is marked, so a page's own memory does not keep it as one the
+  // reader opened.
+  function setOpen(n, open) {
     if (n.tagName === "DETAILS") {
-      // Marked, so a page's own memory does not keep it as one the reader opened.
       if (open && !n.open) { n.setAttribute("data-revealed", ""); }
       n.open = open;
       return;
     }
-    if (n.hidden !== open) { return; }
-    Array.prototype.forEach.call(document.querySelectorAll("button[aria-controls]"), function (b) {
-      if (b.getAttribute("aria-controls") === id && n.hidden === open) { b.click(); }
+    if (!n.id || n.hidden !== open) { return; }
+    each(document.querySelectorAll("button[aria-controls]"), function (b) {
+      if (b.getAttribute("aria-controls") === n.id && n.hidden === open) { b.click(); }
     });
   }
   // A return whose entry holds a set restores it over the page's own state (one winner);
@@ -127,10 +145,13 @@ var frAddress = (function () {
   function settle() {
     if (loaded) { return; }
     loaded = sections();
-    if (kept) {
-      entry.s.o.forEach(function (id) { setOpen(id, true); });
-      entry.s.c.forEach(function (id) { setOpen(id, false); });
-    }
+    if (!kept) { return; }
+    [[entry.s.o, true], [entry.s.c, false]].forEach(function (set) {
+      set[0].forEach(function (id) {
+        var n = typeof id === "string" ? document.getElementById(id) : null;
+        if (n) { setOpen(n, set[1]); }
+      });
+    });
   }
   // A step through the history moves nothing (R8): the browser restores no position (a
   // setting each later entry of the page takes over). The entry keeps the position it shows
@@ -175,9 +196,9 @@ var frAddress = (function () {
     var state = history.state;
     var was = first(cur.pairs, "inspect");
     if (marked(state)) {
-      var kept = cur.pairs.filter(function (p) { return p[0] !== "inspect"; });
+      var others = cur.pairs.filter(function (p) { return p[0] !== "inspect"; });
       var inspected = find(next.pairs, "inspect");
-      cur = { anchor: next.anchor, pairs: inspected ? [inspected].concat(kept) : kept };
+      cur = { anchor: next.anchor, pairs: inspected ? [inspected].concat(others) : others };
       put(state, false);
       if (first(cur.pairs, "inspect") !== was) { emit("fr:state", { how: "history" }); }
       return;
@@ -238,6 +259,7 @@ var frAddress = (function () {
     returned: returned,
     kept: kept,
     settle: settle,
+    setOpen: setOpen,
     anchor: function () { return cur.anchor; },
     names: function () { return cur.pairs.map(function (p) { return p[0]; }); },
     value: function (name) { return first(cur.pairs, name); },
@@ -275,20 +297,14 @@ var frAddress = (function () {
 # with the letter and symbol keys.
 INSPECT_SCRIPT = """
 (function () {
-  var A = frAddress, body = document.body, ISSUES = ISSUES_FILE;
+  var A = frAddress, each = frDom.each, el = frDom.el, button = frDom.button;
+  var body = document.body, ISSUES = ISSUES_FILE;
   A.settle();
   var NARROW = 900, MIN = 320, STEP = 16, FIRST = 480;
   var scope = body.getAttribute("data-scope") || "";
   var WIDTH_KEY = "fr-triage:" + scope + ":inspector", KEYS_KEY = "fr-triage:keys";
   function read(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
   function keep(key, v) { try { localStorage.setItem(key, v); } catch (e) { /* none */ } }
-  function each(list, f) { Array.prototype.forEach.call(list, f); }
-  function el(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) { n.className = cls; }
-    if (text) { n.textContent = text; }
-    return n;
-  }
   // The records, by key: a row holds its own, every other one is a template.
   var rows = Object.create(null), tpls = Object.create(null);
   each(document.querySelectorAll("details.row[data-inspect]"), function (r) {
@@ -322,22 +338,13 @@ INSPECT_SCRIPT = """
   edge.setAttribute("aria-label", "Inspector width");
   edge.setAttribute("tabindex", "0");
   var bar = el("div", "insp-bar");
-  function button(cls, text, label) {
-    var b = el("button", cls, text);
-    b.type = "button";
-    b.setAttribute("type", "button");
-    if (label) { b.setAttribute("aria-label", label); }
-    bar.appendChild(b);
-    return b;
-  }
-  var back = button("insp-back", "Back", "Back to the list");
-  var prev = button("insp-prev", "Previous", "Previous issue");
-  var next = button("insp-next", "Next", "Next issue");
+  var back = button("insp-back", "Back", { "aria-label": "Back to the list" });
+  var prev = button("insp-prev", "Previous", { "aria-label": "Previous issue" });
+  var next = button("insp-next", "Next", { "aria-label": "Next issue" });
   var pos = el("span", "insp-pos");
-  bar.appendChild(pos);
-  var full = button("insp-full", "Full width", "");
-  full.setAttribute("aria-pressed", "false");
-  var shut = button("insp-close", "Close", "Close the inspector");
+  var full = button("insp-full", "Full width", { "aria-pressed": "false" });
+  var shut = button("insp-close", "Close", { "aria-label": "Close the inspector" });
+  [back, prev, next, pos, full, shut].forEach(function (n) { bar.appendChild(n); });
   var inner = el("div", "insp-body");
   inner.setAttribute("tabindex", "-1");
   // The live region is outside the panel, which is hidden until the first issue is shown.
@@ -373,13 +380,13 @@ INSPECT_SCRIPT = """
   // The elements that open an issue, in page order, rendered and not hidden, one stop per
   // run of the same key (R10); `of` gives the stop of every element of a run.
   function items() {
-    var out = [], last = "";
+    var out = [], lastKey = "";
     out.of = new Map();
     each(document.querySelectorAll("[data-inspect]"), function (n) {
       var k = keyOf(n);
       if (!listed(n) || !has(k) || !shown(n)) { return; }
-      if (k !== last) {
-        last = k;
+      if (k !== lastKey) {
+        lastKey = k;
         out.push(n);
       }
       out.of.set(n, out.length - 1);
@@ -417,13 +424,13 @@ INSPECT_SCRIPT = """
   // The bottom of what sticks at the top of the window: the top bar, and the filter bar while
   // it is stuck below it. Measured each time, so a bar that grew or wrapped counts.
   function barHeight() {
-    var edge = top ? top.getBoundingClientRect().height : 0;
+    var bottom = top ? top.getBoundingClientRect().height : 0;
     var f = document.querySelector("div.fbar");
     if (f && !f.hidden) {
       var r = f.getBoundingClientRect();
-      if (r.top <= edge + 1 && r.top + r.height > edge) { edge = r.top + r.height; }
+      if (r.top <= bottom + 1 && r.top + r.height > bottom) { bottom = r.top + r.height; }
     }
-    return edge;
+    return bottom;
   }
   function inView() {
     var list = items(), edgeTop = barHeight();
@@ -452,26 +459,26 @@ INSPECT_SCRIPT = """
 
   // Place (R3): the used item stays at the same height in the window while the page
   // narrows or widens; if it is hidden by then, or out of the window (an anchor followed
-  // meanwhile), the first item in view takes its part. `anchor` takes the height once and
-  // `settle` corrects against it, so a run of changes does not add up rounding errors.
-  function anchor(item) {
+  // meanwhile), the first item in view takes its part. `hold` takes the height once and
+  // `putBack` corrects against it, so a run of changes does not add up rounding errors.
+  function hold(item) {
     var n = inWindow(item) ? item : inView();
     return n ? { n: n, top: n.getBoundingClientRect().top, edge: barHeight() } : null;
   }
   // A sticky bar that grew meanwhile (the filter bar wrapping beside the docked inspector)
   // keeps the item below it rather than at a height it now covers.
-  function settle(a) {
+  function putBack(a) {
     if (!a) { return; }
-    var now = a.n.getBoundingClientRect().top;
-    var moved = now - (a.top >= a.edge ? Math.max(a.top, barHeight()) : a.top);
+    var at = a.n.getBoundingClientRect().top;
+    var moved = at - (a.top >= a.edge ? Math.max(a.top, barHeight()) : a.top);
     if (moved) { window.scrollBy(0, moved); }
   }
   function place(item, change) {
-    var a = anchor(item);
+    var a = hold(item);
     change();
     // The filter bar lays itself out for its new width before the item is put back.
     document.dispatchEvent(new CustomEvent("fr:layout"));
-    settle(a);
+    putBack(a);
   }
   function setWidth(w) {
     width = clamp(w);
@@ -603,13 +610,13 @@ INSPECT_SCRIPT = """
     var item = used(now.key);
     var wasCovered = covered();
     var focus = panel.contains(document.activeElement) || wasCovered;
-    var shut = function () {
+    var leave = function () {
       now.key = "";
       wide = false;
       mark("");
       layout();
     };
-    if (how === "anchor") { shut(); } else { place(item, shut); }
+    if (how === "anchor") { leave(); } else { place(item, leave); }
     if (wasCovered) { uncover(how === "anchor" || !item ? null : target(item)); }
     if (how !== "history") { A.write({ inspect: null }, "close", how === "anchor"); }
     // The item is where it was: focusing it must not scroll it below the sticky bars.
@@ -619,24 +626,13 @@ INSPECT_SCRIPT = """
   }
   function into() { inner.focus({ preventScroll: true }); }
 
-  // Revealing an issue an address names (R8, R9): the sections around it open for this visit,
-  // on History the wave's row through its button, and a card so opened is marked, so the
-  // Batches script does not keep it as one the reader opened. *scroll*: bring it into view
-  // (a return through the history restores the reader's position instead).
+  // Revealing an issue an address names (R8, R9): the sections around it open for this visit
+  // (`frAddress.setOpen`). *scroll*: bring it into view (a return through the history restores
+  // the reader's position instead).
   function reveal(k, scroll) {
     var n = firstOf(k, false);
     if (!n) { return null; }
-    for (var p = n.parentElement; p; p = p.parentElement) {
-      if (p.tagName === "DETAILS" && !p.open) {
-        p.open = true;
-        if (p.classList.contains("card")) { p.setAttribute("data-revealed", ""); }
-      }
-      if (p.tagName === "TR" && p.hidden && p.id) {
-        each(document.querySelectorAll("button[aria-controls]"), function (b) {
-          if (b.getAttribute("aria-controls") === p.id && p.hidden) { b.click(); }
-        });
-      }
-    }
+    for (var p = n.parentElement; p; p = p.parentElement) { A.setOpen(p, true); }
     if (scroll && n.scrollIntoView) { n.scrollIntoView({ block: "center" }); }
     return n;
   }
@@ -675,10 +671,10 @@ INSPECT_SCRIPT = """
   }
 
   // The key list (R10-R12): a dialog the visible button and `?` open.
-  var list = el("div", "keylist");
-  list.setAttribute("role", "dialog");
-  list.setAttribute("aria-label", "Keys");
-  list.hidden = true;
+  var keyList = el("div", "keylist");
+  keyList.setAttribute("role", "dialog");
+  keyList.setAttribute("aria-label", "Keys");
+  keyList.hidden = true;
   var opener = null;
   function off() { return read(KEYS_KEY) === "off"; }
   function search() { return document.querySelector('input[type="search"]'); }
@@ -690,7 +686,7 @@ INSPECT_SCRIPT = """
       what: "Open the issue in focus; again, move into the inspector", native: true },
     { keys: ["Escape", "Esc"], shown: "Esc", what: "Close the key list, then the inspector",
       run: function () {
-        if (!list.hidden) { closeList(); return true; }
+        if (!keyList.hidden) { closeList(); return true; }
         if (now.key) { close("user"); return true; }
         return false;
       } },
@@ -706,7 +702,7 @@ INSPECT_SCRIPT = """
     { keys: ["?"], shown: "?", what: "List the keys", letter: true,
       run: function () { openList(); } }
   ];
-  list.appendChild(el("h2", "", "Keys"));
+  keyList.appendChild(el("h2", "", "Keys"));
   var table = el("table", "");
   KEYS.forEach(function (k) {
     var tr = el("tr", "");
@@ -716,40 +712,35 @@ INSPECT_SCRIPT = """
     tr.appendChild(el("td", "", k.what));
     table.appendChild(tr);
   });
-  list.appendChild(table);
+  keyList.appendChild(table);
   var label = el("label", "keys-switch");
   var box = el("input", "");
   box.type = "checkbox";
   box.setAttribute("type", "checkbox");
   label.appendChild(box);
   label.appendChild(document.createTextNode(" Letter and symbol keys (j, k, /, ?) on every page"));
-  list.appendChild(label);
-  var done = el("button", "keylist-close", "Close");
-  done.type = "button";
-  done.setAttribute("type", "button");
-  list.appendChild(done);
-  body.appendChild(list);
-  var keysButton = el("button", "keys-btn", "Keys");
-  keysButton.type = "button";
-  keysButton.setAttribute("type", "button");
-  keysButton.setAttribute("aria-haspopup", "dialog");
-  keysButton.setAttribute("aria-expanded", "false");
+  keyList.appendChild(label);
+  var done = button("keylist-close", "Close");
+  keyList.appendChild(done);
+  body.appendChild(keyList);
+  var keysButton = button("keys-btn", "Keys",
+    { "aria-haspopup": "dialog", "aria-expanded": "false" });
   var barIn = document.querySelector(".topbar-in");
   if (barIn) { barIn.appendChild(keysButton); }
   function openList() {
     opener = document.activeElement;
     box.checked = !off();
-    list.hidden = false;
+    keyList.hidden = false;
     keysButton.setAttribute("aria-expanded", "true");
     box.focus();
   }
   function closeList() {
-    list.hidden = true;
+    keyList.hidden = true;
     keysButton.setAttribute("aria-expanded", "false");
     if (opener && opener.focus) { opener.focus(); }
   }
   keysButton.addEventListener("click", function () {
-    if (list.hidden) { openList(); } else { closeList(); }
+    if (keyList.hidden) { openList(); } else { closeList(); }
   });
   done.addEventListener("click", closeList);
   box.addEventListener("change", function () { keep(KEYS_KEY, box.checked ? "on" : "off"); });
@@ -774,7 +765,7 @@ INSPECT_SCRIPT = """
     KEYS.forEach(function (k) { if (k.keys.indexOf(e.key) >= 0) { entry = k; } });
     if (!entry || entry.native) { return; }
     if (inMenu(t)) { return; }
-    if (entry.letter && (off() || (!list.hidden && list.contains(t)))) { return; }
+    if (entry.letter && (off() || (!keyList.hidden && keyList.contains(t)))) { return; }
     if (entry.run() === false) { return; }
     e.preventDefault();
   });
@@ -828,10 +819,10 @@ INSPECT_SCRIPT = """
   // began.
   var held = null, heldAt = 0;
   function resize(w) {
-    if (!held || window.scrollY !== heldAt) { held = anchor(now.item); }
+    if (!held || window.scrollY !== heldAt) { held = hold(now.item); }
     wanted = clamp(w);
     setWidth(wanted);
-    settle(held);
+    putBack(held);
     heldAt = window.scrollY;
   }
   edge.addEventListener("keydown", function (e) {
@@ -892,10 +883,7 @@ INSPECT_SCRIPT = """
   document.addEventListener("DOMContentLoaded", function () { ready = true; });
   setWidth(wanted);
   var start = A.value("inspect");
-  if (start) {
-    var item = A.kept ? firstOf(start, true) : reveal(start, !A.returned);
-    show(start, item, false);
-  }
+  if (start) { show(start, A.kept ? firstOf(start, true) : reveal(start, !A.returned), false); }
 })();
 """.replace("ISSUES_FILE", json.dumps(page("issues").file))
 """The inspector, its keys and its key list (R1-R12), part of the shell's closing script; the

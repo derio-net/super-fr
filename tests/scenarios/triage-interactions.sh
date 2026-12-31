@@ -92,7 +92,7 @@ for p in "${pages[@]}"; do
   # the address script is the first script of every page, before the page's own
   first="$(grep -o '<script>.*' "$state/$p.html" | head -1)"
   [ "$first" = "<script>" ] && first="$(grep -A1 -m1 '<script>' "$state/$p.html" | tail -1)"
-  [ "$first" = "var frAddress = (function () {" ] || fail "$p.html's first script is not the address script: $first"
+  [ "$first" = "var frDom = {" ] || fail "$p.html's first script is not the address script: $first"
   refuse_grep '<link|@import|<(script|img|iframe|source|video|audio|embed)[^>]* src=|url\((["'"'"']?)(https?:)?//' "$html" "$p.html loads nothing from the network"
   [ "$(sed -n '1,/<\/main>/p' "$state/$p.html" | grep -c '<template')" -eq 0 ] || fail "$p.html has a template inside main"
   [ "$(templates "$state/$p.html" | sort | uniq -d)" = "" ] || fail "$p.html has a key's template twice"

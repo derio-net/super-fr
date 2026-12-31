@@ -990,7 +990,7 @@ def test_an_issue_row_with_a_withheld_title_shows_the_key_and_a_quiet_note() -> 
         state="open",
         url="https://github.com/example-org/widgets/issues/4",
     )
-    row = _row(issue, judgement=None, tier="", order=0, show_repo=True, record="")
+    row = _row(issue, judgement=None, order=0, show_repo=True, record="")
     assert TITLE_WITHHELD in row and "widgets#4" in row
     assert issue_title("a <b>") == "a &lt;b&gt;"
 
@@ -1023,7 +1023,8 @@ def test_the_filter_script_runs_without_throwing_when_the_filter_bar_is_absent()
 
     stub = (
         "function boom(){ throw new Error('touched the DOM past the guard'); }\n"
-        "var frAddress = {}; var document = { querySelector: function(){ return null; },"
+        "var frAddress = {}, frDom = {};"
+        " var document = { querySelector: function(){ return null; },"
         " querySelectorAll: boom, addEventListener: boom, documentElement: null };\n"
         "var window = { addEventListener: boom }; var localStorage = { getItem: boom };\n"
     )

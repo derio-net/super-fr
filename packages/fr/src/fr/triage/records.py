@@ -5,10 +5,10 @@ One issue's text, built once for the Issues row and for the inspector of every p
 - **`issue_record`** renders an issue of the forge facts with what the ranking holds of it,
   its patterns, duplicates, parent and batches, and the source it was read from. A value the
   sources do not hold is left out, never guessed; a withheld title or body stays withheld.
-- **`pr_record`** renders an open pull request as its Issues row shows it.
+- **`pr_record`** renders what the Issues row of an open pull request holds.
 - **`Records`** maps the key of each issue a page's sources hold to its record, built on
-  demand, and writes the `<template data-record>` a page embeds after `main`; its keys are
-  what the page's `Linker` marks inspectable (`data-inspect`), never a pull request.
+  demand, and writes the `<template data-record>` a page embeds after `main`. The same keys
+  are what the page's `Linker` marks inspectable (`data-inspect`), never a pull request.
 - The text helpers every renderer shares (`esc`, `inline`, `issue_title`, `safe_url`) live
   here, so any renderer can import this module.
 
@@ -22,15 +22,15 @@ import html
 import re
 import urllib.parse
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING
 
 from fr.issue_relations import QualifiedIssue
-from fr.triage.batch import derive_batch_stage
 from fr.triage.components import NAV_BLOCK, Linker, batch_href, page, stamp_text
 from fr.triage.mergeability import conflicting
-from fr.triage.model import issue_key, normalize_key
+from fr.triage.model import normalize_key
+from fr.triage.views import batch_stages
 
 if TYPE_CHECKING:
     from fr.triage.model import Batch, Facts, Issue, Judgement, Judgements, PullRequest
@@ -42,6 +42,8 @@ _INLINE = re.compile(r"`([^`\n]+)`|\*\*([^*\n]+)\*\*")
 
 EXCERPT = 600  # characters of an unranked issue's body shown on the page
 TITLE_WITHHELD = '<span class="quiet">title withheld</span>'
+FACTS_SOURCE = "forge facts"
+"""The name of the source an open pull request and an unranked issue are read from."""
 
 
 def esc(s: str) -> str:
@@ -136,6 +138,19 @@ def source_line(sources: Sequence[tuple[str, str]]) -> str:
     return f'<p class="record-src">Read from {read}.</p>'
 
 
+def _values(rows: Sequence[tuple[str, str]], cls: str = "record-facts") -> str:
+    """The named values *rows* (HTML) of a record; a value no source holds is not passed."""
+    values = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in rows)
+    return f'<dl class="{cls}">{values}</dl>' if values else ""
+
+
+def row_record(values: str, parts: Sequence[str], source: str) -> str:
+    """The record a row holds: `_values`' *values* and the HTML *parts*, without the heading
+    its summary shows and the source line the page holds once (`Records.lines`), which it
+    names by *source* (`source_id`); the inspector builds both back."""
+    return f'<div class="detail record" data-src="{esc(source)}">{values}{"".join(parts)}</div>'
+
+
 def record(
     key: str,
     title: str,
@@ -145,30 +160,18 @@ def record(
     parts: Sequence[str],
     sources: Sequence[tuple[str, str]],
     issues_link: bool = False,
-    summarised: bool = False,
-    in_row: bool = False,
 ) -> str:
     """One record, of any page (R4, R5): a heading (*key* as a link to the forge at *url*,
     then *title*, withheld when empty), the named values *rows* (HTML; a value the sources do
     not hold is not passed), the HTML *parts*, which *sources* (name, time) it was read from,
-    and, with *issues_link*, the link to the same issue on the Issues page. *in_row*: the
-    record a row holds, which leaves out the heading its summary shows and the source line
-    the page holds once (`Records.lines`), naming it by `data-src`; the inspector builds
-    both back. The CSS hides the values inside a row when *summarised* (they are the
-    summary's badges)."""
-    values = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in rows)
-    dl_class = "record-facts in-summary" if summarised else "record-facts"
-    body = [f'<dl class="{dl_class}">{values}</dl>' if values else "", *parts]
-    if in_row:
-        src = esc(source_id(sources))
-        return f'<div class="detail record" data-src="{src}">{"".join(body)}</div>'
+    and, with *issues_link*, the link to the same issue on the Issues page."""
     href = safe_url(url)
     ref = f'<a href="{href}" rel="noopener noreferrer">{esc(key)}</a>' if href else esc(key)
     head = (
         f'<div class="record-head"><p class="record-key">{ref}</p>'
         f'<h2 class="record-title">{issue_title(title)}</h2></div>'
     )
-    body = [head, *body, source_line(sources)]
+    body = [head, _values(rows), *parts, source_line(sources)]
     if issues_link:
         body.append(
             f'<p class="record-issues"><a href="{esc(inspect_href(key))}">'
@@ -203,7 +206,7 @@ def issue_record(
     excerpt when it is unranked, labels, *parent*, pull requests with their state, *batches*
     with each batch's wave and stage, and the *sources* (name, time) it was read from.
     *issues_link* adds the link to the same issue on the Issues page (R5); *in_row*: as its
-    row holds it (`record`)."""
+    row holds it (`row_record`)."""
     j = judgement
     rows: list[tuple[str, str]] = [("Stage", esc(issue.stage))]
     if j is not None:
@@ -257,9 +260,11 @@ def issue_record(
             )
     if links:
         body.append(f"<p>{' · '.join(links)}</p>")
+    if in_row:
+        return row_record(_values(rows), body, source_id(sources))
     return record(
         issue.key, issue.title, issue.url, rows=rows, parts=body, sources=sources,
-        issues_link=issues_link, in_row=in_row,
+        issues_link=issues_link,
     )  # fmt: skip
 
 
@@ -273,17 +278,10 @@ def ci_of(pr: PullRequest) -> tuple[str, str, str]:
     return "pass", "✓", "pass"
 
 
-def pr_record(
-    pr: PullRequest,
-    judgement: Judgement | None,
-    collected_at: str,
-    linker: Linker,
-    *,
-    in_row: bool = False,
-) -> str:
-    """Open pull request *pr* as its Issues row shows it (R4): title, forge link, CI, merge
-    state, delivery verdict and note, implementation anchor, and the source and its time;
-    *in_row*: as its row holds it (`record`)."""
+def pr_record(pr: PullRequest, judgement: Judgement | None, linker: Linker) -> str:
+    """What the Issues row of open pull request *pr* holds (R4): CI, merge state, delivery
+    verdict and note, implementation anchor, forge link, and the name of its source. The CSS
+    hides the values inside the row: they are its summary's badges."""
     ci_class, ci_symbol, ci_label = ci_of(pr)
     merge = pr.merge_state or "UNKNOWN"
     delivery = judgement.delivery if judgement and judgement.delivery else "unranked"
@@ -303,10 +301,7 @@ def pr_record(
         body.append(f"<p>{inline(note, linker)}</p>")
     if link:
         body.append(f"<p>{link}</p>")
-    return record(
-        issue_key(pr.repo, pr.number), pr.title, pr.url, rows=rows, parts=body,
-        sources=[("forge facts", collected_at)], summarised=True, in_row=in_row,
-    )  # fmt: skip
+    return row_record(_values(rows, "record-facts in-summary"), body, FACTS_SOURCE)
 
 
 @dataclass(frozen=True)
@@ -318,25 +313,14 @@ class Records:
 
     builders: Mapping[str, Callable[[bool], str]]
     lines: Sequence[Sequence[tuple[str, str]]] = ()
-    _made: dict[str, str] = field(default_factory=dict, compare=False, repr=False)
-
-    @property
-    def keys(self) -> frozenset[str]:
-        return frozenset(self.builders)
 
     def record(self, key: str) -> str | None:
         """The record of *key*, or None for a key the sources do not hold."""
-        key = normalize_key(key)
-        if key not in self._made:
-            build = self.builders.get(key)
-            if build is None:
-                return None
-            self._made[key] = build(False)
-        return self._made[key]
+        build = self.builders.get(normalize_key(key))
+        return None if build is None else build(False)
 
     def row(self, key: str) -> str:
-        """The record row *key* holds (`record`'s *in_row*); "" for a key the sources do not
-        hold."""
+        """The record row *key* holds (`row_record`); "" for a key the sources do not hold."""
         build = self.builders.get(normalize_key(key))
         return "" if build is None else build(True)
 
@@ -383,6 +367,17 @@ def parents_of(facts: Facts) -> dict[str, str]:
     return out
 
 
+def duplicates_of(facts: Facts, judgements: Judgements) -> dict[str, list[str]]:
+    """The judged duplicates each original's record lists, both open or closed, by the
+    original's key: a duplicate or an original the facts do not hold is left out."""
+    held = {i.key for i in facts.issues}
+    out: dict[str, list[str]] = {}
+    for key, j in judgements.issues.items():
+        if key in held and j.duplicate_of in held:
+            out.setdefault(j.duplicate_of, []).append(key)
+    return out
+
+
 def forge_records(
     facts: Facts,
     judgements: Judgements,
@@ -406,12 +401,9 @@ def forge_records(
         for key in b.ids:
             batches.setdefault(key, []).append(b)
 
-    stages: dict[str, str] = {}
-
-    def stage(b: Batch) -> str:
-        if b.id not in stages:
-            stages[b.id] = derive_batch_stage(b, facts)
-        return stages[b.id]
+    @cache
+    def stages() -> dict[str, str]:
+        return batch_stages(facts, judgements)
 
     @cache
     def nested() -> dict[str, list[Nested]]:
@@ -420,12 +412,10 @@ def forge_records(
             from fr.triage.check import classify
 
             known = {d.key: d.command for d in classify(facts, judgements).duplicates}
-        out: dict[str, list[Nested]] = {}
-        for key, j in judgements.issues.items():
-            original = by_key.get(j.duplicate_of) if j.duplicate_of else None
-            if key in by_key and original is not None:
-                out.setdefault(original.key, []).append(Nested(by_key[key], known.get(key, "")))
-        return out
+        return {
+            original: [Nested(by_key[k], known.get(k, "")) for k in keys]
+            for original, keys in duplicates_of(facts, judgements).items()
+        }
 
     @cache
     def parents() -> dict[str, str]:
@@ -440,7 +430,7 @@ def forge_records(
                 linker=linker,
                 sources=ranked if j is not None else sources,
                 patterns=patterns.get(issue.key, ()),
-                batches=[BatchOf(b, stage(b)) for b in batches.get(issue.key, ())],
+                batches=[BatchOf(b, stages()[b.id]) for b in batches.get(issue.key, ())],
                 duplicates=nested().get(issue.key, ()),
                 parent=parents().get(str(QualifiedIssue(issue.repo, issue.number))),
                 issues_link=issues_link,
@@ -457,7 +447,7 @@ def forge_sources(
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     """The sources of a record drawn from the forge: the facts alone (an unranked issue, an
     open pull request), and the facts with the ranking (a ranked issue)."""
-    sources = [("forge facts", facts.collected_at)]
+    sources = [(FACTS_SOURCE, facts.collected_at)]
     return sources, [*sources, ("ranking", str(judgements.ranked_at))]
 
 
