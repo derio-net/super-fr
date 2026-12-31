@@ -6,8 +6,8 @@ run: 2026-12-batch-archived-worker-slots
 step: implement-phase
 item: phase/1
 ticket: 42aff7918de161d9d7fa92e7f672c481db3243c7df1ef8a6c43e325654a27e6f
-outcome: blocked         # done | failed | blocked
-ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T3.S4, P1.T3.S5, P1.T3.S7, P1.T4.S1, P1.T4.S2, P1.T4.S3]
+outcome: done            # done | failed | blocked
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T3.S4, P1.T3.S5, P1.T3.S6, P1.T3.S7, P1.T4.S1, P1.T4.S2, P1.T4.S3]
 refactor:
   P1.T1: "closeout_of changed one condition and its docstring; nothing else in batch_drive.py moved, and the module stays within its budget (1,422 of 1,430 lines)"
 journal:
@@ -65,17 +65,44 @@ journal:
       claims._released_keys resets on any other event, so each re-adoption made the claims owed a
       release again. With closeout_of final, a batch adopted once releases its claims once (unit:
       test_a_closed_collected_closeout_not_yet_archived_is_adopted_once).
-  - kind: finding
-    id: x2383-screenshots-owed
+  - kind: discovery
+    id: x2383-shots-fixes
     phase: 1
-    review_scope: in
-    title: "P1.T3.S6 screenshots are not taken: the run's budget ended first"
+    title: "The screenshots showed three faults in the notes, fixed in e791d0f4a6"
     body: |
-      No screenshot of the batches-notes-say-what-to-do visual states was taken. Chrome, Edge,
-      Firefox and Playwright's browsers are on the host (~/Library/Caches/ms-playwright), but no
-      python playwright module. The scenario writes the pages with the real commands; a capture
-      can reuse it with its cleanup trap off (WORLD kept) and render batches.html and
-      overview.html at desktop and phone width, light and dark, with the details opened, closed
-      and reloaded.
+      Amber text on the light page read at low contrast, the notes ran together, and the limits
+      line gave the record's time with microseconds. A warning's text is now in the ink with an
+      amber bar beside it and the word "Warning", information is muted with a grey bar, notes
+      stand 6px apart, and the limits line says `2026-12-31 11:45 UTC`
+      (tests/unit/test_triage_shell.py, test_triage_drive_limits_record.py hold them).
 resolves: []
 evidence: {}
+visual:
+  - row: batches-notes-say-what-to-do
+    script: /tmp/fr-2383-shots/run.sh (runs build.sh, the scenario's world in /tmp/fr-2383-shots/world, pages by the installed `fr triage batches` / `fr triage overview` with --dir), then `uv run --no-project --with playwright python /tmp/fr-2383-shots/capture.py` (host Chrome, served on http://127.0.0.1:8783)
+    shots:
+      - {path: /tmp/fr-2383-shots/shots/room-batches-desktop-light.png, shows: [limits with free room, as information, runner unread with only finished batches]}
+      - {path: /tmp/fr-2383-shots/shots/room-batches-desktop-dark.png, shows: [limits with free room, as information, runner unread with only finished batches]}
+      - {path: /tmp/fr-2383-shots/shots/room-overview-desktop-light.png, shows: [limits with free room, as information, runner unread with only finished batches]}
+      - {path: /tmp/fr-2383-shots/shots/room-overview-desktop-dark.png, shows: [limits with free room, as information, runner unread with only finished batches]}
+      - {path: /tmp/fr-2383-shots/shots/full-batches-desktop-light.png, shows: [worker limit full, as information, runner unread with only finished batches]}
+      - {path: /tmp/fr-2383-shots/shots/full-batches-desktop-dark.png, shows: [worker limit full, as information]}
+      - {path: /tmp/fr-2383-shots/shots/full-overview-desktop-light.png, shows: [worker limit full, as information, runner unread with only finished batches]}
+      - {path: /tmp/fr-2383-shots/shots/full-overview-desktop-dark.png, shows: [worker limit full, as information]}
+      - {path: /tmp/fr-2383-shots/shots/both-batches-desktop-light.png, shows: [live session unread, as a warning with its batches and waves, warning and information together]}
+      - {path: /tmp/fr-2383-shots/shots/both-batches-desktop-dark.png, shows: [live session unread, as a warning with its batches and waves, warning and information together]}
+      - {path: /tmp/fr-2383-shots/shots/both-overview-desktop-light.png, shows: [live session unread, as a warning with its batches and waves, warning and information together]}
+      - {path: /tmp/fr-2383-shots/shots/both-overview-desktop-dark.png, shows: [live session unread, as a warning with its batches and waves, warning and information together]}
+      - {path: /tmp/fr-2383-shots/shots/both-batches-phone-light-closed.png, shows: [warning and information together]}
+      - {path: /tmp/fr-2383-shots/shots/both-batches-phone-light-opened.png, shows: [phone width with a long cause opened]}
+      - {path: /tmp/fr-2383-shots/shots/both-batches-phone-dark-closed.png, shows: [warning and information together]}
+      - {path: /tmp/fr-2383-shots/shots/both-batches-phone-dark-opened.png, shows: [phone width with a long cause opened]}
+      - {path: /tmp/fr-2383-shots/shots/both-overview-phone-light-opened.png, shows: [phone width with a long cause opened]}
+      - {path: /tmp/fr-2383-shots/shots/both-overview-phone-dark-opened.png, shows: [phone width with a long cause opened]}
+      - {path: /tmp/fr-2383-shots/shots/act-1-closed.png, shows: [open a note's details and close them again]}
+      - {path: /tmp/fr-2383-shots/shots/act-2-clicked-open.png, shows: [open a note's details and close them again]}
+      - {path: /tmp/fr-2383-shots/shots/act-3-clicked-closed.png, shows: [open a note's details and close them again]}
+      - {path: /tmp/fr-2383-shots/shots/act-4-enter-open.png, shows: [open a note's details and close them again]}
+      - {path: /tmp/fr-2383-shots/shots/act-5-space-closed.png, shows: [open a note's details and close them again]}
+      - {path: /tmp/fr-2383-shots/shots/act-6-reloaded-open.png, shows: [details stay open over the page's own reload]}
+      - {path: /tmp/fr-2383-shots/shots/act-7-changed-text-open.png, shows: [details stay open over the page's own reload]}
