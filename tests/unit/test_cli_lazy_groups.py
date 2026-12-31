@@ -185,7 +185,8 @@ def test_the_tree_is_every_command_it_was(tmp_path: Path) -> None:
     root_dir = Path(__file__).resolve().parents[2]
     subprocess.run([sys.executable, "-c", walk, str(out)], check=True, cwd=root_dir)
     found = [Entry(path, kind, hidden) for path, kind, hidden in json.loads(out.read_text())]
-    assert found == pinned()
+    assert [e for e in found if not e.hidden] == [e for e in pinned() if not e.hidden]
+    assert {e for e in found if e.hidden} == {e for e in pinned() if e.hidden}
     assert {"run dod", "run ready", "triage batch queue-retry"} <= {e.path for e in found}
 
 

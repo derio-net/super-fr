@@ -18,7 +18,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
   command and group in `_ENTRIES` and loads an entry's module only when the entry is read
   (`_FrGroup.commands` stays a complete mapping, so help, completion, `fr skills` and
   `scripts/sync-readme.py` see the whole tree); a new root entry is one line there, and
-  `tests/fixtures/cli/command_tree.tsv` pins every command path (#2354).
+  the generated tree of `docs/reference/cli.md` pins every command path (`tests/cli_tree.py`, #2354).
   - **Caches of one command** — `fr.git_cache.scope` (every command: git answers, stamped by
     stat), `fr.artifacts.clean_index.one_reading` (read commands and the placement checks: one
     reading of the features per root, and `runner.one_migration`, each text dated and

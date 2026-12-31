@@ -1,5 +1,6 @@
 """Shared pytest fixtures."""
 
+import importlib
 import json
 import os
 import subprocess
@@ -10,13 +11,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-# The command groups that sibling modules extend, registered in the order `fr` registers them.
-# `fr.cli` imports a group only when it is read (#2354), so a test module that imports one
-# sibling first would otherwise reorder that group for every later test of the process (the
-# generated cli.md lists them in that order), or invoke one without its siblings' commands.
-import fr.commands.dod_cmd
-import fr.commands.run_ready_cmd
-import fr.commands.triage  # noqa: F401
 import pytest
 
 from tests.unit.fixture_templates import (
@@ -705,6 +699,14 @@ def _wide_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
 # test_suite_isolation_inherited_columns.
 for _inherited in ("COLUMNS", "LINES", "NO_COLOR", "FORCE_COLOR"):
     os.environ.pop(_inherited, None)
+
+# The command groups that sibling modules extend, registered in the order `fr` registers them.
+# `fr.cli` imports a group only when it is read (#2354), so a test module that imports one
+# sibling first would otherwise reorder that group for every later test of the process (the
+# generated cli.md lists them in that order), or invoke one without its siblings' commands.
+# Only here, once the terminal is unpinned: these modules build their consoles at import.
+for _group in ("fr.commands.dod_cmd", "fr.commands.run_ready_cmd", "fr.commands.triage"):
+    importlib.import_module(_group)
 
 
 def subprocess_timeout(seconds: int, env: Mapping[str, str] = os.environ) -> int:
