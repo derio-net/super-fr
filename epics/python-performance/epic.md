@@ -22,8 +22,8 @@ preserves the same failures and is still true on the next invocation.
   CLI Git reuse and a direct library call have different lifetimes.
 - The placement tree at `5ebbf0ab9ba2` holds 537 features, 294 plans, 282 specs
   and 309 run cursors. Epic status reads even archived cursors for spec links.
-  PR #2338 already tackles repeated reads in epic checks. Measure what remains
-  on the version being changed, not the work that PR removes.
+  PR #2338 has landed. Measure remaining spec and cursor reads on top of
+  that change; do not count the scans it already removed.
 - The YAML example in #1286 is an old, single large matrix. Today's fragments,
   plans and cursors have different sizes and reader contracts. A faster parser
   on one file is not evidence that a command is faster.
@@ -37,6 +37,11 @@ and on repeat. Record revision, placement, sizes, machine load, variability
 and peak memory. Separate Python CPU, Git processes and time, forge calls and
 waiting, files and bytes parsed, and fold counts. Do not add overlapping times.
 Keep network variability out of local comparisons; report live waits separately.
+
+For repeat calls, compare against the best operation-local version, not just
+the original. Include the cost of populating and validating any persistent
+cache. Keep the product commit fixed while changing a placement ref, a local
+edit or a gate result independently. The next answer must reflect each change.
 
 Use the same inputs to compare outputs, ordering, warnings, exit status and
 any writes. Include unreadable inputs and a change between reads. No omitted
@@ -52,6 +57,8 @@ and drop the proposed optimization rather than introducing machinery.
   launches per open plan or spec parses per chart.
 - **Repeat:** another process on the same inputs, not a second call against
   globals left in memory. A batch of library calls is a separate workload.
+- **Operation:** one report or an explicitly fixed batch of reads. A new
+  request, even in the same process, starts a new observation.
 - **Immutable input:** identified by exact content and interpretation, not by
   a branch name or the product HEAD alone. Live gate evidence is not immutable.
 
@@ -59,6 +66,7 @@ and drop the proposed optimization rather than introducing machinery.
 | ID | Decision | Journal |
 |----|----------|---------|
 | D1 | Require a repeatable end-to-end speedup or a regression test proving that total work grows more slowly across increasing input sizes. Report which was demonstrated. In both cases show before/after command timings, equivalent results and failures, and no material regression on small inputs or in peak memory. | speedup-or-scaling |
+| D2 | Share work within one operation first. Only persist immutable derived data if profiles still show a repeat-call bottleneck. Recheck mutable inputs and live gate evidence on every new operation; never reuse an old verdict. | profile-before-persisting |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -68,12 +76,11 @@ and drop the proposed optimization rather than introducing machinery.
 | S3 | debt-history-reads | | S1 | Make `fr debt --offline` spend less time dating plans as the number of open branches grows. Compare activity from local and pushed history, preserving merge ages, unknown dates, stale classifications and ordering. |
 | S4 | epic-read-scaling | | S1 | Reduce remaining spec and cursor work in `fr epic check --offline` and `fr epic status --offline` as charts and runs accumulate. Preserve archived and cross-feature links, every unreadable input and the distinction between absent and unknown. |
 | S5 | yaml-reader-cost | #1286 | S1 | Give readers one policy in `fr.yamlio` and prevent regressions. Use faster parsing where equivalent, preserving duplicate detection, source locations, foreign-input limits, fallback without libyaml and exact writer bytes. Measure real command gains separately. |
-| S6 | acceptance-history-cost | | S1 | Reduce the work inside one acceptance fold in `fr acceptance check` and its readers. Separate immutable history and fragment processing from live admission. Retain merge order, contested and retired rows, local edits, gate changes and failures. |
+| S6 | acceptance-history-cost | | S1 | Reduce work inside one acceptance fold in `fr acceptance check` and its readers. Under D2, distinguish processing fixed history and fragment bytes from deciding which versions and evidence count now. Preserve merge order, contested and retired rows, local edits, gate changes and failures. |
 
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q2 | Should new reuse stop at a single read operation, or may a measured repeat-call bottleneck justify retaining immutable derived data across invocations? | S6 |
 | Q3 | Should this epic own the full reader policy in #1286, or only the measured hot readers, leaving the wider migration with that issue? | S5 |
 
 ## Non-goals
