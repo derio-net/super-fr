@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-compute-admission
 base: 98c0998ed15a94cfe50cb795be8c33db4b43a683
+heads:
+- f534105705df24ab00c0a8d49ab7ece4f60ca510
