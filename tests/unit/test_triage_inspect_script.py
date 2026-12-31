@@ -304,6 +304,46 @@ assert.ok(focused === second, "and the focus goes back to it");
 
 
 @needs_node
+def test_back_reopens_each_issue_from_the_item_last_used_for_it() -> None:
+    _node("""
+const p = load({ extra: [link("k3", 1250), link("k4", 1300)] });
+p.click(p.links("k3")[1]);
+assert.strictEqual(p.pos(), "5 of 6");
+p.go("#fold");  // an anchor followed: the inspector stays open beside the page
+p.key(p.document.body, "j");
+assert.strictEqual(p.shows() + " " + p.pos(), "title k4 6 of 6");
+p.back();
+assert.strictEqual(p.shows() + " " + p.pos(), "title k3 5 of 6", "k3's own last item");
+""")
+
+
+@needs_node
+def test_back_or_forward_moves_the_covered_page_only_after_a_step_or_a_resize() -> None:
+    _node("""
+let p = load({ width: 390, height: 300 });
+const k5 = p.links("k5")[0];
+p.click(k5);
+p.key(p.document.body, "Escape");
+p.settle();
+assert.ok(!k5.scrolled, "Esc with no step: the page does not move");
+p.forward();
+p.back();
+assert.ok(!k5.scrolled && !p.open(), "nor does Back");
+p = load({ width: 390, height: 300 });
+p.click(p.links("k3")[0]);
+p.key(p.document.body, "j");
+p.back();
+assert.ok(p.links("k5")[0].scrolled, "after a step, Back brings the item in");
+p = load({ width: 390, height: 300 });
+const k3 = p.links("k3")[0];
+p.click(k3);
+p.resize(380);
+p.back();
+assert.ok(k3.scrolled, "after a resize too");
+""")
+
+
+@needs_node
 def test_narrowing_the_window_below_900px_moves_the_focus_into_the_inspector() -> None:
     _node("""
 const p = load();

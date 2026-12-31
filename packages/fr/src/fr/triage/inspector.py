@@ -276,8 +276,11 @@ INSPECT_SCRIPT = """
   var main = document.querySelector("main"), top = document.querySelector(".topbar");
 
   // `item`: the element the issue was opened from, which places, steps and closes; the key
-  // stands in only when that element is gone or hidden. `wide`: full width.
-  var now = { key: "", item: null }, wide = false, covering = false;
+  // stands in only when that element is gone or hidden. `last`: the item last used for each
+  // key, which an issue the history reopens comes back to. `wide`: full width. `strayed`:
+  // while the page was covered, the reader moved to another item or the window changed.
+  var now = { key: "", item: null }, last = new Map(), wide = false, covering = false;
+  var strayed = false;
   function narrow() { return window.innerWidth < NARROW; }
   // The page is behind the panel: below 900px, or in full width.
   function covered() { return !!now.key && (narrow() || wide); }
@@ -318,8 +321,8 @@ INSPECT_SCRIPT = """
   // The item last used for key *k* (kept after a close), while it is shown; else the first
   // shown one of the key.
   function used(k) {
-    var n = now.item;
-    return n && keyOf(n) === k && shown(n) ? n : firstOf(k, true);
+    var n = last.get(k);
+    return n && shown(n) ? n : firstOf(k, true);
   }
   // A row's link stands for its row.
   function itemOf(n) {
@@ -349,14 +352,17 @@ INSPECT_SCRIPT = """
     var r = n.getBoundingClientRect();
     return r.top + r.height > barHeight() && r.top < window.innerHeight;
   }
-  // When the covering view ends, the used item may be elsewhere (a step while the page was
-  // covered, a window narrowed): it is brought into the window below the sticky bars.
-  function bringIn(n) {
-    if (!n || !shown(n)) { return; }
-    var r = n.getBoundingClientRect();
-    if (r.top < barHeight() || r.top + r.height > window.innerHeight) {
-      n.scrollIntoView({ block: "nearest" });
+  // When the covering view ends (a close, full width left, the window widened), the page
+  // moves only if the reader strayed meanwhile and the used item is out of the window below
+  // the sticky bars: then it is brought in. *n* null: an anchor shows its own target.
+  function uncover(n) {
+    if (n && strayed && shown(n)) {
+      var r = n.getBoundingClientRect();
+      if (r.top < barHeight() || r.top + r.height > window.innerHeight) {
+        n.scrollIntoView({ block: "nearest" });
+      }
     }
+    strayed = false;
   }
 
   // Place (R3): the used item stays at the same height in the window while the page
@@ -485,6 +491,8 @@ INSPECT_SCRIPT = """
   function show(k, item, write) {
     var opening = !now.key;
     var found = false;
+    if (covered() && item !== now.item) { strayed = true; }
+    if (item && keyOf(item) === k) { last.set(k, item); }
     place(item, function () {
       found = fill(k);
       now.key = k;
@@ -512,7 +520,7 @@ INSPECT_SCRIPT = """
       layout();
     };
     if (how === "anchor") { shut(); } else { place(item, shut); }
-    if (how !== "anchor" && wasCovered && item) { bringIn(target(item)); }
+    if (wasCovered) { uncover(how === "anchor" || !item ? null : target(item)); }
     if (how !== "history") { A.write({ inspect: null }, "close", how === "anchor"); }
     // The item is where it was: focusing it must not scroll it below the sticky bars.
     if (item && how !== "anchor" && (focus || how === "user")) {
@@ -718,7 +726,7 @@ INSPECT_SCRIPT = """
       wide = on;
       layout();
     });
-    if (!on && !anchored) { bringIn(target(used(now.key))); }
+    if (!on) { uncover(anchored ? null : target(used(now.key))); }
   }
   full.addEventListener("click", function () { setFull(!wide); });
 
@@ -766,8 +774,9 @@ INSPECT_SCRIPT = """
     var was = covering;
     setWidth(wanted);
     layout();
+    if (was || covered()) { strayed = true; }
     if (covering && !was && !panel.contains(document.activeElement)) { into(); }
-    if (was && !covered() && now.key) { bringIn(target(used(now.key))); }
+    if (was && !covered() && now.key) { uncover(target(used(now.key))); }
   });
 
   // The address: Back and Forward move nothing; an address followed or typed over brings its
