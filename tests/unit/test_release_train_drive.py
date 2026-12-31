@@ -823,7 +823,7 @@ def test_a_build_refused_for_stall_hours_is_a_need_on_the_page_too(
         judgements = load_judgements(tmp_path / "judgements.yaml")
         reads = read_board(facts, judgements, lambda repo: world, lambda repo: None,
                            told=driver._told)  # fmt: skip
-        snap = drive_snapshot(facts, judgements, max_inflight=4, reads=reads)
+        snap = drive_snapshot(facts, judgements, reads=reads)
         page = drive_pass(replace(snap, now=now))
         return tuple(  # type: ignore[return-value]
             [

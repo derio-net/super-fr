@@ -313,6 +313,17 @@ def renamed_notes(resolved: Resolved) -> list[str]:
     return [f"manifest names `{old}`, now `{new}`" for old, new in resolved.renamed.items()]
 
 
+def appended_notes(resolved: Resolved) -> list[str]:
+    """One note naming every generated section the manifest does not name; none when it names
+    them all."""
+    if not resolved.appended:
+        return []
+    return [
+        f"the manifest does not name {', '.join(resolved.appended)}; they are shown after "
+        "the entries it lists, in the default order"
+    ]
+
+
 def _fragment(entry: Entry, text: str) -> str:
     return (
         f'<section class="fragment" data-fragment="{html.escape(entry.name, quote=True)}">'
@@ -355,13 +366,18 @@ def splice(resolved: Resolved, generated: Mapping[str, Callable[[], str]]) -> li
                         entry.title or "",
                         len(parts),
                         "".join(parts),
+                        heading="h2",
                     )
                 )
         elif entry.name in resolved.fragments:
             section = _fragment(entry, resolved.fragments[entry.name])
             if entry.collapsed:
                 section = fold(
-                    _anchor(entry.name, used_ids), entry.title or entry.name, None, section
+                    _anchor(entry.name, used_ids),
+                    entry.title or entry.name,
+                    None,
+                    section,
+                    heading="h2",
                 )
             out.append(section)
     return out

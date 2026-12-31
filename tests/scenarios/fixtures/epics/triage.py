@@ -15,6 +15,7 @@ from fr.cli import app
 from fr.commands import triage_cmd
 from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 from fr.triage.errors import ForgeError
+from fr.triage.model import FACTS_SCHEMA
 from typer.testing import CliRunner
 
 REPO = "example/payments"
@@ -158,9 +159,9 @@ def run(state, command, *args):
 
 
 def render(state):
-    run(state, "backlog")
+    run(state, "overview")
     run(state, "batches", "--refresh", "0")
-    return ((state / name).read_text() for name in ("issues.html", "backlog.html", "batches.html"))
+    return ((state / name).read_text() for name in ("issues.html", "overview.html", "batches.html"))
 
 
 def main(root):
@@ -203,7 +204,7 @@ def main(root):
         assert forge.details == [1189, 1200, 1300, 1301, 1302, 1303, 1305], forge.details
         forge.details.clear()
         data = json.loads((state / "facts.json").read_text())
-        assert data["schema"] == 28
+        assert data["schema"] == FACTS_SCHEMA
         parent = next(i for i in data["issues"] if i["number"] == 1189)
         assert parent["state"] == "open"
         assert [p["number"] for p in parent["prs"]] == ([1195] if window == 1000 else [])
@@ -219,7 +220,7 @@ def main(root):
             "open epics without a feature",
         ):
             assert name in text, text
-        issues, backlog, batches = render(state)
+        issues, overview, batches = render(state)
         parent_row = re.search(r'<details class="row"[^>]*data-key="payments#1189"[^>]*>', issues)
         assert parent_row and 'data-stage="backlog"' in parent_row[0]
         native_group = issues.split('data-feature="Payment children"', 1)[1].split("</tr>", 1)[0]
@@ -228,12 +229,11 @@ def main(root):
             "epic not collected"
             in issues.split('data-feature="Unavailable group"', 1)[1].split("</tr>", 1)[0]
         )
-        assert (
-            "0 open" in issues.split('data-feature="Known empty group"', 1)[1].split("</tr>", 1)[0]
-        )
+        empty = issues.split('data-feature="Known empty group"', 1)[1].split("</tr>", 1)[0]
+        assert "awaiting design" in empty  # an open epic with no children
         unknown = issues.split('data-feature="Unknown state group"', 1)[1].split("</tr>", 1)[0]
         assert "payments#1306" in unknown and "0 open, 1 unknown" in unknown
-        for page in (backlog, batches):
+        for page in (overview, batches):
             assert page.count("Epic order warning") == 1
             assert f"{REPO}#1192 needs {REPO}#1191 still open" in page
         assert path.read_text() == yaml.safe_dump(judgements)
@@ -244,8 +244,8 @@ def main(root):
     (covered / "facts.json").write_bytes((root / "1000" / "facts.json").read_bytes())
     judgements["batches"][1]["after"] = ["prerequisite"]
     (covered / "judgements.yaml").write_text(yaml.safe_dump(judgements))
-    _, backlog, batches = render(covered)
-    assert "Epic order warning" not in backlog and "Epic order warning" not in batches
+    _, overview, batches = render(covered)
+    assert "Epic order warning" not in overview and "Epic order warning" not in batches
     print(
         f"offline epic triage: {root / '1000' / 'issues.html'} and {root / '1000' / 'batches.html'}"
     )

@@ -204,7 +204,7 @@ def test_every_action_kind_has_a_phrase() -> None:
         ("dispatch", "dispatch next"),
         ("warn", "CI failing"),
         ("closeout-fr", "close-out due: one write to the placement branch"),
-        ("held", "held by the in-flight cap"),
+        ("held", "held"),
         ("adopt", "close-out found; the drive records it"),
         ("foreign", "foreign PR on its branch"),
         ("close", "finished; session to close"),
@@ -266,10 +266,12 @@ def test_a_batch_waiting_on_a_dead_dependency_reads_blocked() -> None:
     assert _hint("d-blocked", f, jd).startswith("blocked: waits on z-cancelled")
 
 
-def test_the_full_in_flight_cap_holds_a_proposed_batch() -> None:
+def test_a_full_limit_holds_a_proposed_batch_and_the_card_names_it() -> None:
+    """batch-worker-capacity R11: with no driver's reading on this host, each worker in flight
+    is unread and counts, so both limits are full at their defaults."""
     running = [batch(f"r{n}", [n], wave=1, events=[dispatch(f"r{n}")]) for n in range(1, 5)]
     f, jd = _world([*running, batch("late", [5], wave=1)], [issue(n) for n in range(1, 6)])
-    assert _hint("late", f, jd) == "held by the in-flight cap"
+    assert _hint("late", f, jd) == "held by the outstanding and worker limits"
 
 
 def test_a_foreign_pr_on_a_batch_branch_is_reported() -> None:

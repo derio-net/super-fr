@@ -56,7 +56,7 @@ SKILLS: list[tuple[str, str, str]] = [
     (
         "fr-wayfinding",
         "Chart an epic's decisions, dependencies, and ready children (skill).",
-        "fr epic {create,check,child,status,edit,save,publish}"
+        "fr epic {create,check,child,links,status,edit,save,publish}"
         "  ·  fr journal {add,render} --scope epic",
     ),
     (

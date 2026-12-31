@@ -36,6 +36,8 @@ import fr.commands.triage_cmd as triage_cmd
 from fr._hosts import without_url_creds
 from fr.commands.triage_cmd import (
     DirOpt,
+    MaxInflightOpt,
+    MaxWorkersOpt,
     OrgOpt,
     QuotaFloorOpt,
     RepoOpt,
@@ -68,6 +70,8 @@ from fr.triage.quota import is_rate_limited
 from fr.triage.scope_config import host_id, scope_id
 from fr.triage.state_ref import local_tree, ref_name
 from fr.triage.wave_driver_reach import ForgeReadError, LeaseTerms
+
+CLOUD_MAX_INFLIGHT = 3  # the cloud driver's outstanding limit (batch-worker-capacity R1)
 
 lease_app = typer.Typer(
     name="lease",
@@ -290,6 +294,7 @@ def _self_update(
     scope_args: list[str],
     state_repo: str | None,
     generation: int,
+    limits: tuple[int, int | None],
 ) -> tuple[dict[str, Any] | None, bool]:
     """§E step 2 (R18): `(the self-re-home request, None to go on; re-execute?)`. The
     driver session's start version is recorded on its first pass that knows the release.
@@ -334,7 +339,7 @@ def _self_update(
             repo_of_state = state_repo or load_durable(target).state_repo
             brief = drift.driver_brief(
                 scope_args=scope_args, state_repo=repo_of_state, host_id=host_id(),
-                release=release, generation=new_generation,
+                release=release, generation=new_generation, limits=limits,
             )  # fmt: skip
             pending = drift.driver_request(release, brief, generation=new_generation)
             drift.save_ledger(target, ledger.with_driver(start=plan.start, pending=pending))
@@ -460,10 +465,8 @@ def drive_pass_command(
     generation: GenerationOpt = 0,
     interval: IntervalOpt = DEFAULT_INTERVAL_MIN,
     routine: RoutineOpt = DEFAULT_ROUTINE_MIN,
-    max_inflight: Annotated[
-        int,
-        typer.Option("--max-inflight", min=1, help="Batches dispatched and unmerged at once."),
-    ] = 3,
+    max_inflight: MaxInflightOpt = CLOUD_MAX_INFLIGHT,
+    max_workers: MaxWorkersOpt = None,
     quota_floor: QuotaFloorOpt = None,
     repo: RepoOpt = None,
     org: OrgOpt = None,
@@ -487,7 +490,7 @@ def drive_pass_command(
 
     Exit codes: 0 acted, everything is done, or superseded; 3 nothing to do but wait, a wake
     that only renewed the lease, or a rate limit; 2 a refusal (another driver's lease included); 1 a
-    forge write failed."""
+    forge write failed, or a runner refused or failed to start a batch."""
     from fr.commands import triage_batch_cmd as batch
     from fr.commands.triage_drive_loop import LEASE_MARGIN
     from fr.commands.triage_kanban_cmd import scope_args, try_load
@@ -567,6 +570,7 @@ def drive_pass_command(
         batch_ids=None,
         checkout=None,
         max_inflight=max_inflight,
+        max_workers=max_workers,
         yes=True,
         scope_args=scope_args(repo, org, dir_override, workspace),  # p4-r9
         adapter=CLOUD,
@@ -605,6 +609,7 @@ def drive_pass_command(
                     scope, target, driver.fr_release,
                     scope_args=scope_args(repo, org, dir_override, workspace),
                     state_repo=state_repo, generation=generation,
+                    limits=(max_inflight, max_workers),
                 )  # fmt: skip
             if newer is None and stop is None and not reexec:
                 acted, summary, _ = batch.one_pass(driver, lease_taken=True)
@@ -960,9 +965,11 @@ def drive_status_command(
     """Whether a driver holds the scope (batch-train-truth R14), read-only.
 
     Exit 0 when a live driver holds it, 3 when none does. A lease another host holds is
-    reported as held elsewhere and never probed: its pid means nothing here. Then what each
-    batch in flight does, from this host's activity record with its age, or where the record
-    is when another host drives (wait-alerts R8, R19)."""
+    reported as held elsewhere and never probed: its pid means nothing here. Then both limits
+    as the last driver here ran with them, with both counts and who is in each
+    (batch-worker-capacity R11), and what each batch in flight does, from this host's activity
+    record with its age; when another host drives, where both records are (wait-alerts R8,
+    R19)."""
     from fr.triage.driver_record import load_record
 
     scope = triage_cmd._scope(repo, org)
@@ -980,7 +987,24 @@ def drive_status_command(
         _driver_lines(record, lease, live_lease=live_lease, elsewhere=elsewhere)
     finally:
         holder = lease.holder if elsewhere and live_lease and lease else None
+        _limits_lines(target, holder)
         _sessions_lines(target, holder, scope_id(scope))
+
+
+def _limits_lines(target: Path, drives_elsewhere: str | None) -> None:
+    """Both limits, both counts and who is in each, from this host's `drive-limits.json`; or
+    that the reading is on the host that drives."""
+    from fr.triage import drive_limits
+
+    if drives_elsewhere is not None:
+        console.print(
+            f"limits: read on the host that drives ({drives_elsewhere})",
+            markup=False, soft_wrap=True,
+        )  # fmt: skip
+        return
+    record, note = drive_limits.load_record(target)
+    for line in drive_limits.record_lines(record, note):
+        console.print(line, markup=False, soft_wrap=True)
 
 
 def _sessions_lines(target: Path, drives_elsewhere: str | None, sid: str) -> None:

@@ -32,7 +32,7 @@ from fr.commands.triage_cmd import (
 from fr.triage import dwell
 from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
 from fr.triage.errors import TriageError
-from fr.triage.fragments import moved_notes, renamed_notes, resolve_manifest
+from fr.triage.fragments import appended_notes, moved_notes, renamed_notes, resolve_manifest
 from fr.triage.history import GENERATED, MOVED, RENAMED, render_history
 from fr.triage.kanban import scope_queues
 from fr.triage.model import Scope
@@ -62,12 +62,7 @@ def write_history(
     folder, _ = fragment_dir(target, "history")
     resolved = resolve_manifest(folder, GENERATED, MOVED, RENAMED)
     notes = [f"manifest entry {name} has no file in {folder.name}/" for name in resolved.missing]
-    notes += moved_notes(resolved) + renamed_notes(resolved)
-    if resolved.appended:
-        notes.append(
-            f"the manifest does not name {', '.join(resolved.appended)}; they are shown after "
-            "the entries it lists, in the default order"
-        )
+    notes += moved_notes(resolved) + renamed_notes(resolved) + appended_notes(resolved)
     ledger, dwell_note = dwell.load(target)
     if dwell_note is not None:
         notes.append(dwell_note)

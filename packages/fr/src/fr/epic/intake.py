@@ -6,19 +6,21 @@ epics (the default branch under `repo`, the placement branch under quiet and ste
 first, not in a checkout that may be behind it or hold an unreviewed edit. Whether the child is
 started or its needs are delivered is read there too, beside the checkout's own specs. A chart
 that cannot be read, or an issue that two rows name, is an `EpicError`: "not a child" is said only
-when every chart was read.
+when every chart was read. A closed chart (an archived one under `repo`) is read too, as the
+target of a relationship only (spec 2026-12-batch-epic-relationships R4).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from fr.artifacts import paths
 from fr.artifacts.layout import layout_for
 from fr.artifacts.view import ArtifactView, view_for
-from fr.epic.model import Epic, EpicError, SubFeature, parse_epic
+from fr.epic.links import Charts, charts_from, held, parse_text
+from fr.epic.model import Epic, EpicError, SubFeature
 from fr.epic.ready import IssueStates, OfflineIssues, State, ready
 from fr.epic.root import closed
 from fr.epic.speclink import (
@@ -107,30 +109,62 @@ def landed_view(root: Path, *, fetch: bool) -> ArtifactView:
     return view
 
 
-def _landed_charts(root: Path, view: ArtifactView) -> dict[str, str]:
-    """Slug -> text of every live epic that landed."""
+@dataclass(frozen=True)
+class Landed:
+    """Every chart that landed, live and closed, by slug; which are closed; and the closed ones
+    that cannot be read, with why (a target only, so only the rows aimed at it are unknown)."""
+
+    texts: dict[str, str]
+    closed: frozenset[str]
+    unread: dict[str, str]
+
+    def charts(self, specs: list[SpecLink], unread: Sequence[UnreadSpec] = ()) -> Charts:
+        """The input of `fr.epic.links`, with *specs* proving delivery; *unread*: the archived
+        specs that cannot be read, any of which may deliver a target with no issue."""
+        files = {slug: (f"epic:{slug}", text) for slug, text in self.texts.items()}
+        return charts_from(
+            files,
+            closed=lambda: self.closed,
+            specs=lambda: specs,
+            unread=self.unread,
+            unread_specs=lambda: unread,
+        )
+
+
+def landed(root: Path, view: ArtifactView) -> Landed:
+    """The charts at *view*: under `repo` the live and the archived ones, under quiet and
+    stealth every chart of the epic root, the closed ones included."""
     if view.ref is None:  # `repo` with no remote branch to land on: the checkout is all there is
-        held = layout_for(root, read_only=True).held("epic")
-        return {slug: path.read_text(errors="surrogateescape") for slug, path in held.items()}
+        layout = layout_for(root, read_only=True)
+        live = layout.held("epic")
+        old = layout.held("epic-archived") if layout.archives else {}
+        texts = {slug: path.read_text(errors="surrogateescape") for slug, path in live.items()}
+        unread: dict[str, str] = {}
+        for slug, path in old.items():
+            if slug in live:
+                continue
+            try:
+                texts[slug] = path.read_text(errors="surrogateescape")
+            except OSError as e:
+                unread[slug] = str(e)
+        return Landed(texts, frozenset({*(set(old) - set(live)), *closed(root)}), unread)
     try:
-        charts = view.epics()
+        texts = view.epics()
+        archived: dict[str, str] = {}
+        if not isinstance(view, PlacementView):
+            archived = {
+                k.removesuffix(".md"): t
+                for k, t in view.files("epic-archived", branch="").items()
+                if k.endswith(".md") and "/" not in k and k.removesuffix(".md") not in texts
+            }
     except SettingsError as e:
         raise EpicError(f"cannot read the charts: {e}") from e
-    shut = closed(root)
-    return {slug: text for slug, text in charts.items() if slug not in shut}
+    return Landed({**archived, **texts}, frozenset({*archived, *closed(root)}), {})
 
 
-def _parsed(text: str) -> Epic:
-    try:
-        text.encode()
-    except UnicodeEncodeError as e:  # a byte that is no UTF-8, kept by the reader as a surrogate
-        raise EpicError("it is not UTF-8 text") from e
-    return parse_epic(text)
-
-
-def child_of(root: Path, issue: str, own: str | None, view: ArtifactView) -> EpicChild | None:
-    """The epic child that *issue* is at *view*, or `None` when every live chart was read and
-    none lists it. *own*: the repository of the checkout, `<owner>/<repo>`."""
+def child_of(root: Path, issue: str, own: str | None, charts: Landed) -> EpicChild | None:
+    """The epic child that *issue* is among the live *charts*, or `None` when every live chart
+    was read and none lists it. *own*: the repository of the checkout, `<owner>/<repo>`."""
     if own is None:
         raise EpicError(f"cannot look up {issue}: origin does not identify a repository")
     wanted = _identity(issue, own)
@@ -141,9 +175,11 @@ def child_of(root: Path, issue: str, own: str | None, view: ArtifactView) -> Epi
             f"look it up in a checkout of {wanted[0]}"
         )
     found: list[EpicChild] = []
-    for slug, text in sorted(_landed_charts(root, view).items()):
+    for slug, text in sorted(charts.texts.items()):
+        if slug in charts.closed:
+            continue  # a target only, never looked up for the issue
         try:
-            epic = _parsed(text)
+            epic = parse_text(text)
             parent = epic.issue is not None and _identity(epic.issue, own) == wanted
             found += [
                 EpicChild(slug, epic, sub)
@@ -171,6 +207,8 @@ class Work:
     links: list[SpecLink]
     live: list[str]
     """The specs that name the child and are not delivered: work to resume."""
+    others: list[SpecLink]
+    """The specs that landed and name another chart: what delivers a target with no issue."""
     elsewhere: dict[str, str]
     """Those of `live` whose feature has not merged -> the branch it is on (quiet, stealth)."""
     unread: list[UnreadSpec]
@@ -240,7 +278,8 @@ def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
     elsewhere = {
         f.id: f.branch for f in features if f.id in live and f.id not in merged and f.branch
     }
-    return Work(links, live, elsewhere, unread)
+    others = [s for s in (there if view.ref is not None else here).links if s.epic != child.slug]
+    return Work(links, live, others, elsewhere, unread)
 
 
 def judged_offline(root: Path, child: EpicChild) -> bool:
@@ -261,7 +300,8 @@ def run_intake(
     own = origin_slug(root)
     try:
         view = landed_view(root, fetch=fetch)
-        child = child_of(root, f"#{number}", own, view)
+        charts = landed(root, view)
+        child = child_of(root, f"#{number}", own, charts)
         if child is None:
             return "", ""
         issues: IssueStates = (
@@ -271,6 +311,12 @@ def run_intake(
         )
         work = work_on(root, child, view)
         reasons = ready(child.epic, child.sub.id, work.links, issues)
+        reasons += held(
+            charts.charts([*work.others, *work.links], work.unread),
+            child.slug,
+            child.sub.id,
+            issues,
+        )
     except (EpicError, SettingsError) as e:
         return str(e), ""
     where = f"#{number} is epic child {child.key}"

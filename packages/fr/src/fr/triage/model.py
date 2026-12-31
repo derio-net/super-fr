@@ -29,6 +29,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PrivateAttr,
+    StrictBool,
     StrictInt,
     ValidationError,
     field_validator,
@@ -141,12 +142,16 @@ from fr.triage.stage import Stage, derive_stage
 # `Facts.passed_cut`; a file
 # below 27 reads a merged batch PR's pass label as not judged, so its gate is unknown, and no
 # pass-label list as cut, until the next collect.
-# 28 adds (2026-12-batch-queue-delivery-evidence R7) `CursorPosition.queue_evidence`, whether
+# 28 adds (2026-12-batch-epic-relationships R10) `EpicIndex.links`, the relationships an epic
+# index discloses: `to_json` dumps it, `[]` included, which a closed-world schema-27 reader
+# rejects; a file below 28 reads it as `[]`, so no prerequisite in another chart warns until
+# the next collect, and one below 28 that holds links is refused.
+# 29 adds (2026-12-batch-queue-delivery-evidence R7) `CursorPosition.queue_evidence`, whether
 # the run's `deliver` evidence relies on the merge queue: `to_json` dumps it, which a
-# closed-world schema-27 reader rejects; a file below 28 reads it as True
-# (`Facts._queue_evidence_before_28`), so such a batch holds until the next collect.
-FACTS_SCHEMA: Final[int] = 28
-QUEUE_EVIDENCE_SCHEMA: Final[int] = 28
+# closed-world schema-28 reader rejects; a file below 29 reads it as True
+# (`Facts._queue_evidence_before_29`), so such a batch holds until the next collect.
+FACTS_SCHEMA: Final[int] = 29
+QUEUE_EVIDENCE_SCHEMA: Final[int] = 29
 _PR_GROUPS: Final = frozenset({"prs", "batch_prs", "judged_prs", "gated_prs", "passed_prs"})
 """The `Facts` lists of collected PRs (an issue's own `prs` beside them)."""
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
@@ -544,15 +549,28 @@ class EpicSubFeature(_Strict):
     needs: list[str]
 
 
+class EpicLink(_Strict):
+    """One relationship as the index discloses it (`fr.epic.index.LinkData`)."""
+
+    id: str
+    kind: str
+    from_: str | None = Field(alias="from")
+    binding: StrictBool
+    epic: str | None
+    child: str | None
+    issue: str | None
+
+
 class EpicIndex(_Strict):
     # A grant can admit this author's index for one pass, never for saved facts.
     _owner_only: bool = PrivateAttr(default=False)
     slug: str
     sub_features: list[EpicSubFeature]
+    links: list[EpicLink] = []
 
     @model_validator(mode="after")
     def _valid_index(self) -> EpicIndex:
-        index_data(self.model_dump(), self.slug)
+        index_data(self.model_dump(by_alias=True), self.slug, facts=True)
         return self
 
 
@@ -1153,7 +1171,7 @@ class Facts(_Strict):
 
     @model_validator(mode="before")
     @classmethod
-    def _queue_evidence_before_28(cls, data: object) -> object:
+    def _queue_evidence_before_29(cls, data: object) -> object:
         """A cursor in a file older than `QUEUE_EVIDENCE_SCHEMA` was collected before fr
         could say whether its evidence relies on the merge queue: what is not known holds
         until it is collected again (R7)."""
@@ -1180,6 +1198,12 @@ class Facts(_Strict):
             out["issues"] = [{**i, "prs": held(i["prs"])} if isinstance(i, dict) and "prs" in i
                              else i for i in issues]  # fmt: skip
         return out
+
+    @model_validator(mode="after")
+    def _links_need_schema_28(self) -> Facts:
+        if self.schema_ < 28 and any(index.links for index in self.epics.values()):
+            raise ValueError("epic index links need facts schema 28")
+        return self
 
     @model_validator(mode="after")
     def _planless_needs_schema_25(self) -> Facts:

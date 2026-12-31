@@ -18,12 +18,12 @@ import yaml
 
 from fr.artifacts.layout import Layout, layout_for
 from fr.artifacts.view import ArtifactView, FileProblem
-from fr.epic.model import EpicError
+from fr.epic.model import SLUG, EpicError
 from fr.placement.view import PlacementView
 
 KEY = "epic"
 _FRONT_MATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
-_VALUE_RE = re.compile(r"^(?P<slug>[^/:#\s]+)#(?P<sub>S[1-9]\d*)$")
+_VALUE_RE = re.compile(rf"^(?P<slug>{SLUG})#(?P<sub>S[1-9]\d*)$")
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,7 @@ R1, R10, R11, R19, R26)."""
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -75,7 +76,8 @@ def test_create_writes_a_valid_empty_epic_and_its_journal(repo: Path) -> None:
     assert result.exit_code == 0, result.output
     epic = repo / f"{ARTIFACT_ROOT}/epics/demo.md"
     text = epic.read_text()
-    assert text.startswith("---\nfr_schema: 1\n---\n# Demo\n")
+    current = ARTIFACT_KINDS["epic"].current_version
+    assert text.startswith(f"---\nfr_schema: {current}\n---\n# Demo\n")
     assert [h for h in text.splitlines() if h.startswith("## ")] == [
         "## Brief",
         "## Vocabulary",
@@ -182,6 +184,14 @@ def test_status_offline_prints_a_dash_for_the_issue_state(repo: Path) -> None:
     assert result.exit_code == 0, result.output
     rows = [ln.split() for ln in result.output.splitlines() if ln.startswith("S")]
     assert [r[:3] for r in rows] == [["S1", "first", "—"], ["S2", "second", "no"]]
+    assert "awaiting design" not in result.output
+
+
+def test_status_of_a_chart_with_no_child_says_awaiting_design(repo: Path) -> None:
+    assert _invoke("create", "demo").exit_code == 0
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 0, result.output
+    assert "no sub-features yet: awaiting design" in result.output
 
 
 @pytest.mark.parametrize(
@@ -395,3 +405,244 @@ def test_close_refuses_while_a_sub_feature_is_undelivered(repo: Path) -> None:
     result = _invoke("close", "demo", "--offline", "--yes")
     assert result.exit_code == 2 and "S1" in result.output
     assert (repo / f"{ARTIFACT_ROOT}/epics/demo.md").exists()
+
+
+def test_check_of_every_live_chart_reads_the_charts_once(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.epic import check
+
+    _full(repo)
+    write_epic(repo, "observe")
+    add_entries(repo, "observe", decision("d1"), decision("d2"))
+    built: list[int] = []
+    real = check.charts_from
+    monkeypatch.setattr(check, "charts_from", lambda *a, **k: built.append(1) or real(*a, **k))
+    result = _invoke("check", "--offline")
+    assert result.exit_code == 0, result.output
+    assert "demo, observe ok" in result.output and built == [1]
+
+
+def test_check_ready_holds_a_child_on_another_chart_and_frees_its_sibling(repo: Path) -> None:
+    from tests.unit.epic_helpers import charted
+
+    free = EPIC.replace("| S2 | second | | S1 |", "| S2 | second | | |")
+    rows = "| L1 | needs | S2 | epic:observe#S2 | Reads its contract. | D1 |\n"
+    write_epic(repo, text=charted(free, rows))
+    add_entries(repo, "demo", decision("d1"), decision("d2"))
+    write_epic(repo, "observe")
+    held = _invoke("check", "demo", "--ready", "S2", "--offline")
+    assert held.exit_code == 1
+    assert "not-ready: L1: S2 needs observe#S2 (Reads its contract.)" in held.output
+    assert _invoke("check", "demo", "--ready", "S1", "--offline").exit_code == 0
+
+
+# --- fr epic links (spec 2026-12-batch-epic-relationships R5, R6) ----------------------------
+
+
+def _titled(title: str, rows: str = "", *, s2: str = "", head: str = "") -> str:
+    from tests.unit.epic_helpers import charted
+
+    text = EPIC.replace("# Demo epic", f"# {title}").replace(
+        "| S2 | second | |", f"| S2 | second | {s2} |"
+    )
+    text = text.replace("fr_schema: 1\n", f"fr_schema: 1\n{head}")
+    return charted(text, rows) if rows else text
+
+
+def _fleet(repo: Path) -> None:
+    """ops, an overview with a parent issue; triage and observe, its parts, triage needing
+    observe#S2 on decision D1."""
+    write_epic(repo, "ops", _titled("Ops", head="issue: org/demo#1\n"))
+    write_epic(
+        repo,
+        "triage",
+        _titled(
+            "Triage",
+            "| L1 | part-of | | epic:ops | The overview explains the split. | |\n"
+            "| L2 | needs | S2 | epic:observe#S2 | Reads its observation contract. | D1 |\n"
+            "| L3 | related | | #1730 | Existing owner. | |\n",
+            s2="#12",
+        ),
+    )
+    write_epic(
+        repo,
+        "observe",
+        _titled(
+            "Observe", "| L1 | part-of | | epic:ops | Observation is one part. | |\n", s2="#22"
+        ),
+    )
+
+
+def _file(slug: str) -> str:
+    return f"{ARTIFACT_ROOT}/epics/{slug}.md"
+
+
+def test_links_shows_each_group_with_its_charts_and_no_empty_one(repo: Path) -> None:
+    _fleet(repo)
+    before = _git_state(repo)
+    result = _invoke("links", "triage", "--offline")
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert lines[0] == f"triage: Triage ({_file('triage')}, no issue)"
+    assert [ln for ln in lines[1:] if not ln.startswith(" ")] == [
+        "overview:",
+        "other charts of ops:",
+        "prerequisites:",
+        "needs within the chart:",
+        "related:",
+    ]
+    assert (
+        "  triage#L2: triage#S2 (#12) needs observe#S2 (#22) [unknown] — Reads its observation "
+        "contract. (decision D1: One.)"
+    ) in lines
+    assert f"    observe: Observe ({_file('observe')}, no issue)" in lines
+    assert f"    ops: Ops ({_file('ops')}, issue org/demo#1)" in lines
+    ops = _invoke("links", "ops", "--offline").stdout.splitlines()
+    assert [ln for ln in ops[1:] if not ln.startswith(" ")] == ["parts:", "needs within the chart:"]
+    observe = _invoke("links", "observe", "--offline").stdout
+    assert "dependents:\n  triage#L2: triage#S2 (#12) needs observe#S2 (#22) [unknown]" in observe
+    assert _git_state(repo) == before
+
+
+def test_links_refuses_an_unknown_or_closed_chart(repo: Path) -> None:
+    _fleet(repo)
+    write_epic(repo, "gone", archived=True)
+    assert _invoke("links", "absent").exit_code == 2
+    closed = _invoke("links", "gone")
+    assert closed.exit_code == 2 and "closed" in closed.output
+
+
+def test_links_without_a_slug_lists_every_live_chart(repo: Path) -> None:
+    _fleet(repo)
+    result = _invoke("links", "--offline")
+    assert result.exit_code == 0, result.output
+    heads = [ln.split(":")[0] for ln in result.stdout.splitlines() if re.match(r"\S+: ", ln)]
+    assert heads == ["observe", "ops", "triage"]
+
+
+def test_links_warns_of_a_chart_it_cannot_read(repo: Path) -> None:
+    _fleet(repo)
+    write_epic(repo, "broken", "no front matter\n")
+    result = _invoke("links", "triage", "--offline")
+    assert result.exit_code == 0, result.output
+    assert "cannot read epic broken" in result.stderr
+    assert "a relationship from it may be missing" in result.stderr
+
+
+def test_links_json_is_the_versioned_contract(repo: Path) -> None:
+    import json
+
+    _fleet(repo)
+    doc = json.loads(_invoke("links", "triage", "--json", "--offline").stdout)
+
+    def end(epic: str | None, child: str | None, issue: str | None) -> dict[str, str | None]:
+        return {"epic": epic, "child": child, "issue": issue}
+
+    def chart(slug: str, title: str, issue: str | None, overview: str | None) -> dict:  # type: ignore[type-arg]
+        return {"slug": slug, "title": title, "file": _file(slug), "issue": issue,
+                "closed": False, "overview": overview}  # fmt: skip
+
+    assert doc == {
+        "schema": 1,
+        "charts": [
+            chart("observe", "Observe", None, "ops"),
+            chart("ops", "Ops", "org/demo#1", None),
+            chart("triage", "Triage", None, "ops"),
+        ],
+        "links": [
+            {"id": "triage#L1", "kind": "part-of", "origin": "relationship",
+             "from": end("triage", None, None), "to": end("ops", None, "org/demo#1"),
+             "state": None, "why": "The overview explains the split.", "decision": None},
+            {"id": "observe#L1", "kind": "part-of", "origin": "relationship",
+             "from": end("observe", None, None), "to": end("ops", None, "org/demo#1"),
+             "state": None, "why": "Observation is one part.", "decision": None},
+            {"id": "triage#L2", "kind": "needs", "origin": "relationship",
+             "from": end("triage", "S2", "#12"), "to": end("observe", "S2", "#22"),
+             "state": "unknown", "why": "Reads its observation contract.",
+             "decision": {"id": "D1", "text": "One.", "journal": "d1"}},
+            {"id": "triage#S2>S1", "kind": "needs", "origin": "needs",
+             "from": end("triage", "S2", "#12"), "to": end("triage", "S1", None),
+             "state": "blocking", "why": None, "decision": None},
+            {"id": "triage#L3", "kind": "related", "origin": "relationship",
+             "from": end("triage", None, None), "to": end(None, None, "#1730"),
+             "state": None, "why": "Existing owner.", "decision": None},
+        ],
+        "unread": [],
+    }  # fmt: skip
+    every = json.loads(_invoke("links", "--json", "--offline").stdout)
+    assert [c["slug"] for c in every["charts"]] == ["observe", "ops", "triage"]
+    assert {link["id"] for link in every["links"]} >= {"observe#S2>S1", "ops#S2>S1"}
+
+
+def test_links_says_that_a_chart_is_closed(repo: Path) -> None:
+    _fleet(repo)
+    write_epic(repo, "observe", _titled("Observe", s2="#22"), archived=True)
+    (repo / _file("observe")).unlink()
+    shown = _invoke("links", "triage", "--offline").stdout
+    assert (
+        f"    observe: Observe ({ARTIFACT_ROOT}/implemented/epics/observe.md, no issue, closed)"
+        in shown
+    )
+
+
+def test_check_reads_the_specs_and_closed_records_as_often_for_one_chart_as_for_three(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Charts without relationships pay for no extra read: the specs are read as often for one
+    chart as for three, and the closed records no more than before relationships (once to list
+    the charts, once to locate each)."""
+    from fr.epic import root as epic_root
+    from fr.epic import speclink
+
+    def reads(*slugs: str) -> tuple[int, int]:
+        for slug in slugs:
+            write_epic(repo, slug)
+            add_entries(repo, slug, decision("d1"), decision("d2"))
+        counted = {"specs": 0, "closed": 0}
+        real_specs, real_closed = speclink.read_specs, epic_root.closed
+
+        def specs(root: Path) -> speclink.Specs:
+            counted["specs"] += 1
+            return real_specs(root)
+
+        def shut(root: Path) -> dict[str, str]:
+            counted["closed"] += 1
+            return real_closed(root)
+
+        with monkeypatch.context() as m:
+            m.setattr(speclink, "read_specs", specs)
+            m.setattr(epic_root, "closed", shut)
+            assert _invoke("check", "--offline").exit_code == 0
+        return counted["specs"], counted["closed"]
+
+    one = reads("a")
+    three = reads("b", "c")
+    assert three[0] == one[0]
+    assert (one[1], three[1]) == (1 + 1, 1 + 3)
+
+
+@pytest.mark.parametrize(("state", "shown"), [("OPEN", "blocking"), ("CLOSED", "satisfied")])
+def test_links_reads_a_prerequisite_through_the_forge(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, state: str, shown: str
+) -> None:
+    import json
+
+    import fr.commands.epic_cmd as epic_cmd
+
+    _fleet(repo)
+    seen: list[tuple[str, int]] = []
+
+    class Client:
+        def view_issue(self, repo_slug: str, number: int) -> dict[str, str]:
+            seen.append((repo_slug, number))
+            return {"state": state}
+
+    monkeypatch.setattr(epic_cmd, "_make_gh_client", lambda: Client())
+    monkeypatch.setattr(epic_cmd, "origin_slug", lambda root: "org/demo")
+    text = _invoke("links", "triage")
+    assert text.exit_code == 0, text.output
+    assert f"needs observe#S2 (#22) [{shown}] — Reads its observation contract." in text.stdout
+    doc = json.loads(_invoke("links", "triage", "--json").stdout)
+    assert next(k["state"] for k in doc["links"] if k["id"] == "triage#L2") == shown
+    assert set(seen) == {("org/demo", 22)}

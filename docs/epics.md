@@ -47,13 +47,15 @@ The slug has no date, because an epic lives for months.
 
 The file starts with front matter. `fr_schema` is the version stamp. `issue` is optional and
 names the epic's issue in this repo, written in full as `<owner>/<repo>#<n>`. Then comes a title, then six sections in this order:
-`Brief`, `Vocabulary`, `Decisions`, `Sub-features`, `Open questions` and `Non-goals`.
+`Brief`, `Vocabulary`, `Decisions`, `Sub-features`, `Open questions` and `Non-goals`. An
+optional seventh, `Relationships`, goes before `Non-goals` (see "Link one epic to another").
 
-Three of the sections hold a table. Every other section is free prose.
+Three of the sections hold a table, and so does `Relationships` when it is there. Every other
+section is free prose.
 
 ```markdown
 ---
-fr_schema: 1
+fr_schema: 2
 ---
 # Payments rework
 
@@ -176,14 +178,125 @@ refuses a child that another branch has started and not merged, and names that b
 A child whose `Issue` cell is empty cannot be found by its number. Name it by its epic and
 `S<n>` id.
 
+## Link one epic to another
+
+A big design can span several charts: an overview chart explains the split, and each part is
+a chart of its own. A chart names the others in one optional table, `## Relationships`,
+between `Open questions` and `Non-goals`:
+
+```markdown
+## Relationships
+| ID | Kind | From | To | Why | Decision |
+|----|------|------|----|-----|----------|
+| L1 | part-of | | epic:operations | The overview explains the split. | |
+| L2 | needs | S2 | epic:observability#S2 | Reads its observation contract. | D4 |
+| L3 | related | | #1730 | The orchestrator owns the queue today. | |
+```
+
+Each row has an id `L<n>`, a kind and a reason in `Why`. `From` is empty for the whole chart,
+or one `S<n>` of this chart. `To` is `epic:<slug>` or `epic:<slug>#S<n>`. A `related` row may
+also name an issue of this repo, `#<n>` or `<owner>/<repo>#<n>`. Everything stays in one
+repository.
+
+The three kinds stay apart:
+
+- `part-of` names the one overview chart this chart belongs to. `From` is empty, and a chart
+  has at most one such row.
+- `needs` names a prerequisite in another chart.
+- `related` names other work. It never holds anything.
+
+Being part of an overview, sharing a wave or importing a decision is no prerequisite. Inside
+one chart, keep using `Needs` and `Blocks`.
+
+A chart has one `Relationships` section. fr refuses a second one, and a table with its header
+under any other heading, such as a misspelt `## Relationship`: it would otherwise skip the rows.
+
+### What binds
+
+A `needs` row binds when its `Decision` cell names a decision `D<n>` of the same chart. The
+journal already proves that the operator answered that decision, or that it was imported.
+`fr epic check` refuses a cell that names no decision or a withdrawn one, but any text in the
+cell holds the child at run start: to free it, clear the cell. A binding row names a child at
+both ends. With an empty `Decision` the row is a suggestion: it is shown with its reason and
+holds nothing. A suggestion may name a whole chart.
+
+`fr epic check --ready S<n>` and `fr run start --issue` hold a child while a binding
+prerequisite of that child is not delivered, by the same rule as inside a chart. A target that
+cannot be read is unknown, and holds too. A target in a closed chart counts as any other. The
+other children of the chart are free. A binding row whose `From` names no child holds every
+child of the chart.
+
+Each `needs` link has a state:
+
+| State | Meaning |
+|-------|---------|
+| `satisfied` | The target child is delivered. |
+| `blocking` | The target child is not delivered. |
+| `unknown` | Its issue or its chart cannot be read, or the child is not there. For a child with no issue, an archived spec that could deliver it cannot be read. Of any kind, the row's `To` names nothing fr can read. |
+| `proposed` | The row is a suggestion. |
+
+`part-of` and `related` links have no state, unless their `To` cannot be read: then they are
+`unknown`, as a suggestion is.
+
+`fr epic check` refuses a row whose chart or child does not exist, whose chart cannot be read,
+that names its own chart or repeats another row. It refuses a cycle of binding prerequisites
+across charts, also one that passes through `Needs`, and a cycle of overviews, and names the
+rows. It also refuses a chart that lacks a child which a row of another chart names, so
+`fr epic save` cannot remove that child first. A chart that cannot be read and is no target is
+not this chart's problem: `fr epic links` names it.
+
+### Read the links
+
+`fr epic links <slug>` prints, from any live chart: its overview, the other charts of that
+overview, the charts that are part of it, its prerequisites, the needs within the chart, its
+dependents and related work. Each link names the other chart's title, file and parent issue,
+and the reason, decision and state, and says when that chart is closed. A row whose `To` names
+nothing fr can read is shown as written, as `unknown`. An empty group is left out. With no slug
+it lists every live chart. It writes nothing, and it works for a chart with no issue under every placement.
+Like `render`, it refuses over stale artifacts and never migrates them: under `repo`, migrate
+any stale artifact first, another chart still at `fr_schema: 1` included.
+A chart it cannot read is named, with the warning that a relationship from it may be missing.
+So is an archived spec it cannot read, when a target with no issue is `unknown` for it.
+`fr epic child <issue>` prints this command when the chart has relationships or another chart
+names it.
+
+`fr epic links --json` prints a versioned contract, for one chart or every live one:
+
+```json
+{"schema": 1, "charts": [], "links": [], "unread": []}
+```
+
+- `charts`: `slug`, `title`, `file`, `issue` (null when there is none), `closed` and
+  `overview`.
+- `links`: `id`, `kind`, `origin` (`relationship` for a row, `needs` for a `Needs` inside a
+  chart), `from` and `to` (each `epic`, `child`, `issue`), `state`, `why` and `decision`
+  (`id`, `text`, `journal`). A `to` that fr cannot read has all three null, and `raw`, the
+  cell as written.
+- `unread`: the `slug` and `why` of each chart that cannot be read.
+
+With a slug, `charts` and `links` are those the text shows. The output names charts that have
+no issue. A tool that writes a page others read, such as a roadmap, must leave out every chart
+whose `issue` is null, every link with an end in such a chart or in one it cannot read, every
+`overview` that names such a chart, and all of `unread`, and say how many it left out.
+
+### The stamp
+
+A chart that holds the table is at `fr_schema: 2`. `fr epic create` writes the current stamp,
+and `fr epic save` raises it when the copy holds the table. Under `repo`, set it yourself. A
+chart at 1 that holds the table is refused, and no migration certifies it.
+
+An older fr fails `fr validate artifacts` on a chart at 2. Its `fr run start` and
+`fr epic check --ready` read no stamp, though: they skip the table and call a held child
+ready. Upgrade fr on every host before a chart gets a binding row.
+
 ## Publish the chart as issues
 
 The file stays authoritative. To see the part of the parent issue that fr owns, run
 `fr epic render payments-rework`. It prints the first paragraph of the brief, a link to
 the file, the decisions, the parts and their dependencies, open questions and non-goals.
 It also prints the machine-readable line. GitLab and Gitea read the project's web URL
-for the link. Neither `render` nor the publication preview migrates stale artifacts:
-migrate them first, then retry.
+for the link. Neither `render`, `links` nor the publication preview migrates stale
+artifacts: migrate them first, then retry.
 
 ```sh
 fr epic check payments-rework --offline
@@ -232,6 +345,30 @@ each commit lands on `fr` immediately.
   reads the parent and compares GitHub's child list, not each child issue. On GitLab
   and Gitea it does not inspect the children's `Part of` lines.
 
+**Relationships in the index.** When the chart has rows in `## Relationships`, the index
+adds a `Relationships` section after the open questions. It shows a row only when its target
+chart has a parent issue, and then by number: the kind, `From`, the target's parent issue, the
+child and its issue (or `no issue yet`), the reason, and for `needs` whether it is a
+prerequisite or a suggestion. A `related` issue is shown by its number. Rows to charts with no
+parent issue are one count, such as `2 relationships to charts with no issue, 1 of them a
+prerequisite`. Their slug, title, child and reason appear nowhere in the block.
+
+The machine line then carries `links`, one entry per row: `id`, `kind`, `from` (an `S<n>` or
+null), `binding`, and the target as the text shows it, `epic` (the parent issue), `child` and
+`issue`. A row the index does not show keeps its `id`, `kind`, `from` and `binding`, with all
+three targets null, so a reader never takes a hidden prerequisite as free. A chart with no
+rows renders exactly as before.
+
+This keeps unpublished charts out of the issue tracker and out of collected facts. It does
+not make them private: under `repo` and quiet, everyone who can read the repository can read
+every chart, under quiet on the `fr` branch. Your own text (the brief, decisions, a `Why`) is
+published as written, so keep the names of unpublished charts out of it, and read the render
+before you publish.
+
+An fr older than this one reads an index with `links` as invalid. Upgrade fr wherever
+issues are read, such as a triage collector, before you publish a chart that has
+relationships.
+
 Write your own notes outside `<!-- fr-epic:payments-rework -->` and `<!-- /fr-epic -->`.
 fr retains them. `check` compares only the block against the checkout and the file on
 the last-fetched default branch (under quiet, fr fetches the `fr` branch).
@@ -244,6 +381,17 @@ version you publish. That is the fetched `fr` branch under quiet and your branch
 `repo`. A block put back to an earlier saved version by hand counts too. Under `repo`, commit
 every version before you publish it, or a later refresh cannot recognize it.
 
+**Refresh after a related chart changes.** The index shows the issue numbers of other
+charts, so it falls behind when one of them is published or a target child gets its issue.
+fr renders each version with the numbers the block itself shows, as long as each target
+chart still holds them, or the child had no issue yet. `check` then reports `index-behind`,
+saying that the index holds an older issue number of a related chart, and `publish`
+refreshes it. A number in the block that the target chart does not hold is an edit, and
+drift. Under quiet, fr fetches `fr` first and reads the other charts there; under `repo`,
+it reads them in your checkout, and refuses to write an index while a chart whose numbers it
+shows has changes that are not committed. A closed epic whose index is behind only gets a
+note: fr publishes no closed epic again.
+
 **Drift.** Any other block is refused, and `--yes` does not override that. The
 likely causes are:
 
@@ -253,6 +401,7 @@ likely causes are:
 - The link in the block changed: the chart's file moved, or someone renamed the repository
   or its default branch.
 - Another fr version rendered it differently.
+- A chart it names changed an issue number the block shows, or lost the child a row names.
 
 To recover:
 
@@ -275,6 +424,43 @@ repair missing links. `check --offline` skips both the index and native link rea
 Under `repo`, closing an epic archives the file without rewriting the issue.
 A named check of an archived epic compares the index using the original live file
 link. Check and repair the index before closing: closed epics cannot be republished.
+
+## Publish a parent before the split
+
+A chart with no sub-feature yet can get its tracking parent, so the work has an issue to
+point at while the design goes on:
+
+```sh
+fr epic render payments-rework
+fr epic publish payments-rework --parent-only
+fr epic publish payments-rework --parent-only --yes
+```
+
+`--parent-only` is the ordinary publication with one refusal in front: a chart with any row
+in `Sub-features`. fr checks it on every run, the preview and `--yes` alike, so a child added
+after the preview stops the approval before anything reaches the forge. An approval of a
+parent alone never creates a child issue. The rest is the same: fr creates the parent,
+commits its number to the chart and writes an index with no children. Stealth still
+refuses, and an interrupted creation is recovered by its marker. With a parent already
+recorded, it only refreshes the index.
+
+After the split, publish without `--parent-only`. The preview lists the children to create
+and attach to the same parent; review and approve it as usual.
+
+`fr epic status` of a chart with no child prints `no sub-features yet: awaiting design`.
+After collection, `fr triage check` lists the parent under open epics without a feature,
+never among parents whose children are all closed. Once you rank it, the board shows
+`awaiting design` while the epic is open, fully read and childless, and its index lists no
+sub-feature. Publishing the parent ranks nothing and makes nothing ready; it
+creates no batch and no run. Ranking it is a judgement of its own.
+
+Keeping the chart unpublished is a choice too: an overview or an early exploration can stay
+a chart only. That does not make it private: under quiet, everyone who can read the
+repository can read it on the `fr` branch. The wayfinding skill offers the parent after the
+review of a saved, valid chart with no children and no parent, never under stealth. It
+records a decline in the epic journal as a `discovery` with the id `parent-unpublished`, and
+does not offer again unless you ask. The decline covers the parent alone: once the chart has
+children, the ordinary publication is open again.
 
 ## Deliver a child, not its parent
 
@@ -310,7 +496,9 @@ features:
 `fr triage collect` reads native GitHub relationships separately from the
 epic index. The group follows the parent's children, including children not
 yet charted. It never writes that list back into the feature. An unavailable
-parent or child list shows `epic not collected`, not a confirmed empty group.
+parent or child list shows `epic not collected`, not a confirmed empty group. An open
+parent whose child list was read in full and is empty shows `awaiting design`, unless its
+index lists sub-features.
 When membership is known but a child's state is not, the group lists the
 child and counts it as `unknown` separately from the open children.
 Recollect after upgrading from facts older than schema 26.
@@ -326,6 +514,14 @@ needs another open issue, the board warns unless the batch explicitly comes
 The warning never schedules work, and `after` does not make an open need
 ready.
 
+A binding prerequisite in another chart counts too, as the index shows it: the warning names
+it while its issue is open. A suggestion never warns. The warning says that a prerequisite in
+another chart cannot be judged from the index when the index has no issue for it, or when its
+issue's state cannot be read. The index has no issue for it when the target chart is not
+published, when the child has no issue yet, or when this chart's index is behind a target
+published since: run `fr epic publish` on this chart, then collect again. Facts keep an index's
+`links` from schema 28. Older facts hold none, so recollect after upgrading.
+
 ## The commands
 
 Run them from a normal checkout. Each verb gets the repo from the current directory.
@@ -335,9 +531,10 @@ Run them from a normal checkout. Each verb gets the repo from the current direct
 | `fr epic create <slug> [--title T]` | Writes an empty epic and its journal. It refuses a slug with a date or a path part, a slug that is taken, a title of more than one line, and a slug that already has a journal. |
 | `fr epic check [<slug>] [--ready S<n>] [--offline]` | Checks one epic, or every live epic with no slug. |
 | `fr epic child <issue> [--no-fetch]` | Prints the sub-feature an issue is, or says it is none. |
+| `fr epic links [<slug>] [--json] [--offline]` | Prints a chart's relationships with other charts, or every live chart's. Writes nothing. |
 | `fr epic render <slug>` | Prints the issue index without writing. |
-| `fr epic publish <slug> [--yes]` | Previews the issues, links and index. With `--yes`, publishes them. |
-| `fr epic status <slug> [--offline]` | Prints each sub-feature's issue state, spec, plan and run. |
+| `fr epic publish <slug> [--yes] [--parent-only]` | Previews the issues, links and index. With `--yes`, publishes them. `--parent-only` publishes the parent alone and refuses a chart with a sub-feature. |
+| `fr epic status <slug> [--offline]` | Prints each sub-feature's issue state, spec, plan and run, or `no sub-features yet: awaiting design`. |
 | `fr epic close <slug> [--yes] [--offline]` | Previews, then with `--yes` closes the epic. Under `repo` it moves the epic and its journal to the archive in one commit. Under quiet and stealth it adds a closed record. |
 | `fr epic edit <slug>` | Quiet and stealth only. Writes a copy of the epic for you to edit, and prints its path. |
 | `fr epic save <slug>` | Quiet and stealth only. Checks the copy, then writes it into the epic root and pushes it. |
@@ -346,7 +543,8 @@ Run them from a normal checkout. Each verb gets the repo from the current direct
 It exits 0 when the epic is clean and 2 for an unknown epic or `--ready` with no slug.
 
 `check --ready S<n>` adds the order rule. It exits 1 while a sub-feature that S<n> needs is
-not delivered, or while an open question blocks S<n>. A sub-feature is delivered when its
+not delivered, while an open question blocks S<n>, or while a binding prerequisite in another
+chart is not delivered (see "Link one epic to another"). A sub-feature is delivered when its
 issue is closed. With no issue, it is delivered when the spec that names it is archived
 under `repo`. Under quiet and stealth, that spec must be closed out (see "Delivered" below). With
 `--offline`, an issue cannot be read. The check then refuses, and says so, for each needed
@@ -442,7 +640,7 @@ is not on the remote. The message names the epic, and the file or the commit. Th
 that change must publish it or take it back. Then run the command again. An unpublished change of a
 different epic refuses nothing.
 
-**What a read shows.** `check`, `status`, `render`, and `fr journal render` and `check` with
+**What a read shows.** `check`, `status`, `render`, `links`, and `fr journal render` and `check` with
 `--scope epic` show an epic as last fetched from the placement branch. So you see a decision
 immediately after you record it, also when the placement worktree is behind. An epic with an
 unpublished change in the placement worktree is shown with that change. These commands read specs
@@ -581,6 +779,9 @@ Then ask again.
 
 An import proves only that its source entry exists. Say in the import who decided it,
 or that the source does not say.
+
+For a chart with no children and no parent, the skill first offers a tracking parent (see
+"Publish a parent before the split").
 
 You can stop at a reviewed offline chart without publishing issues. Under quiet and
 stealth, offline checks skip issue reads, but saving a chart or journal writes to the

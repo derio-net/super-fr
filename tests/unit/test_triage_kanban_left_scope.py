@@ -72,7 +72,7 @@ def test_the_rendered_pages_carry_the_left_scope_pill_rule() -> None:
 
     f, jd = _world(dispatched=True)
     rule = ".pill.bstage-left-scope"
-    assert rule in render.render_backlog(f, jd)
+    assert rule in render.render_overview(f, jd)
     resolved = Resolved(order=[Entry(g) for g in GENERATED], fragments={})
     assert rule in render_history(f, jd, snapshots=[], resolved=resolved)
 

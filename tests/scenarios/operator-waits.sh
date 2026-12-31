@@ -96,7 +96,7 @@ expect_grep "waits for your answer" "$(cat "$drive_state/batches.html")" "the ca
 expect_grep "session blocked: question; fr cannot tell whether a Herdr tab shows it" \
   "$(cat "$drive_state/batches.html")" "the card's hint says the worker may be hidden"
 expect_grep "waits for your answer .*question.* (1[6-9]|2[0-9])m; .*fr cannot tell whether a Herdr tab shows it" \
-  "$(cat "$drive_state/backlog.html")" "one row has the wait's age and the hidden note"
+  "$(cat "$drive_state/overview.html")" "one row has the wait's age and the hidden note"
 expect_grep "^warning: .*batch-asks is not visible in a Herdr tab: no Herdr window is open" "$out" \
   "the drive's own show step ran"
 "$SCENARIO_PY" "$SCENARIO_HELPER" drive-check "$drive_state"

@@ -71,7 +71,7 @@ class ClaudeCloudRunner:
         return None
 
     def slot_budget(self) -> int:
-        # The wave driver's in-flight cap decides; this exists for `tick` compatibility.
+        # The wave driver's two limits decide; this exists for `tick` compatibility.
         return 1
 
     def existing_dispatches(self, items: Sequence[WorkItem]) -> set[str]:
@@ -125,6 +125,10 @@ class ClaudeCloudRunner:
         if session is None:
             raise ValueError(f"{item.id} has no session to message")
         self._box.message(item.id, session, text)
+
+    def rehome_pending(self, item_id: str) -> bool:
+        """`RehomeTracker`: the mailbox holds a re-home of *item_id* that no result recorded."""
+        return self._box.pending(item_id, "rehome") is not None
 
     def rehome(self, item: WorkItem, brief: str) -> str:
         """Ask the agent to move *item*'s session to a new one started with *brief*

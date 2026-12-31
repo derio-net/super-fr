@@ -72,6 +72,7 @@ from fr.triage.path_match import Unread
 from fr.triage.plan_overlap import batch_plans
 from fr.triage.queue_handback import conflict_brief as conflict_brief  # wave-queue-gaps §A
 from fr.triage.queue_handback import renewal
+from fr.triage.runner_ready import RunnerDispatchError, runner_ready
 from fr.triage.session_tabs import showing_after
 from fr.triage.wave_overlap import overlap_brief_lines
 
@@ -486,12 +487,6 @@ class ForgeReadError(Exception):
         self.code = code
 
 
-class RunnerDispatchError(Exception):
-    """A runner's `dispatch` raised, so nothing started and nothing was written
-    (gh#931). `batch dispatch` exits 1 with it; the driver reports it once per cause
-    and dispatches again on a later pass, as it does a refused merge (rg-4)."""
-
-
 def _reservation(
     ports: DriverPorts,
     checkout: Checkout,
@@ -829,7 +824,10 @@ def dispatch_batch(
         ports.fail(str(exc))
     launch = resolved.launch
     runner_name, model = str(launch.runner), str(launch.model)
-    runner = (load or ports.load_runner)(runner_name)  # step 1
+    runner, unloaded = (ports.try_load(runner_name, load or ports.load_runner) if read_errors
+                        else ((load or ports.load_runner)(runner_name), ""))  # step 1  # fmt: skip
+    if runner is None:  # a driver pass goes on to the next batch (batch-worker-capacity R10)
+        raise RunnerDispatchError(f"runner `{runner_name}` could not be loaded ({unloaded})")
     reserved = _reservation(  # step 2
         ports,
         checkout,
@@ -943,13 +941,7 @@ def dispatch_batch(
         target, _after(event), facts, read=judgements.batches, dry_run=True,
         read_errors=read_errors,
     )  # fmt: skip
-    if not runner.can_dispatch(item):
-        ports.fail(f"runner `{runner_name}` does not take run-unit work")
-    refusal = runner.preflight([item])
-    if refusal:
-        ports.fail(f"runner `{runner_name}` refused: {refusal}")
-    if item.id in runner.existing_dispatches([item]):
-        ports.fail(f"runner `{runner_name}` already holds {item.id} live; nothing written")
+    runner_ready(runner, runner_name, item, ports.fail, in_pass=read_errors)
     ports.write(
         target, _after(event), facts, read=judgements.batches, dry_run=True,
         read_errors=read_errors,

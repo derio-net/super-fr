@@ -2,19 +2,21 @@
 
 - **Colour tokens** with a light, a dark (`prefers-color-scheme`) and an explicit
   `:root[data-theme]` variant, generated from ONE pair of dicts so the three can never
-  drift, plus the 16px side gutter at phone width. A page built on `TOKENS_CSS` and
-  `GUTTER_CSS` needs no hand patch afterwards.
-- **`tabs()`**, one tab component: a `tablist` of buttons with roving `tabindex`, one
-  `tabpanel` each, panels toggled with the `hidden` attribute by `TABS_SCRIPT`. The
-  markup is complete with scripts off: no panel carries `hidden` and the tab row is
-  itself `hidden`, so every pane shows; the script hides all but the selected one and
-  reveals the row. The board uses it for waves and the architecture page reuses it.
+  drift. `fr.triage.shell` builds every page's document on them.
+- **`fold()`**, the one section fold, and `FOLD_SCRIPT`, which keeps each fold the reader
+  opened or closed that way and marks a closed one whose items changed.
+- **`TABS_SCRIPT`** and **`TABS_CSS`**, for a tab set an authored fragment writes
+  (`[data-tabs]`: a `tablist` of buttons with roving `tabindex`, one `tabpanel` each). No
+  generated section uses tabs. The markup is complete with scripts off: no panel carries
+  `hidden` and the tab row is itself `hidden`, so every pane shows; the script hides all but
+  the selected one, reveals the row, and selects the tab of a panel a URL hash names.
 
-Untrusted text never reaches `TABS_SCRIPT`, which is a constant.
+Untrusted text never reaches a script: every one is a constant.
 """
 
 from __future__ import annotations
 
+import hashlib
 import html
 import re
 import urllib.parse
@@ -56,12 +58,13 @@ FONT_TOKENS = (
 
 
 class Legacy(NamedTuple):
-    """What a page was called before it had one name (spec 2026-11-18-triage-pages-ux R3):
-    its old file, removed by a render, and its old fragment directory, read when the new
-    one is absent. Either may be None."""
+    """What a page was called before (spec 2026-11-18-triage-pages-ux R3,
+    2026-12-batch-triage-shell R10): its old files, each removed by a render, and its old
+    fragment directories, newest first, the first that exists read when the page's own is
+    absent. Either may be empty."""
 
-    file: str | None
-    dir: str | None
+    files: tuple[str, ...] = ()
+    dirs: tuple[str, ...] = ()
 
 
 class Page(NamedTuple):
@@ -77,12 +80,12 @@ class Page(NamedTuple):
 
 PAGES = (
     Page(
-        "backlog",
-        "backlog.html",
-        "Backlog",
+        "overview",
+        "overview.html",
+        "Overview",
         "What do I do next?",
-        "backlog",
-        Legacy("triage.html", "board"),
+        "overview",
+        Legacy(("backlog.html", "triage.html"), ("backlog", "board")),
     ),
     Page(
         "issues",
@@ -90,7 +93,7 @@ PAGES = (
         "Issues",
         "What is open, and how is it ranked?",
         "issues",
-        Legacy(None, "board"),
+        Legacy(dirs=("board",)),
     ),
     Page(
         "batches",
@@ -98,7 +101,7 @@ PAGES = (
         "Batches",
         "What is running, and what needs me?",
         None,
-        Legacy("board.html", None),
+        Legacy(files=("board.html",)),
     ),
     Page(
         "origins",
@@ -145,16 +148,6 @@ TOKENS_CSS = f"""
 :root[data-theme="dark"] {{ {_vars(DARK)} color-scheme: dark; }}
 """
 
-CHROME_CSS = """
-nav.pages { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 0; font-size: .9rem; }
-nav.pages a { color: var(--muted); text-decoration: none; padding: 2px 0;
-  border-bottom: 2px solid transparent; }
-nav.pages a[aria-current="page"] { color: var(--ink); font-weight: 600;
-  border-bottom-color: var(--accent); }
-.goal { margin: 8px 0 0; font-size: 1.05rem; color: var(--ink); }
-"""
-"""The page chrome every page's CSS includes: nav bar and goal sentence."""
-
 FOLD_CSS = """
 details.fold { margin-top: 20px; background: var(--surface); border: 1px solid var(--line);
   border-radius: 8px; padding: 0 14px; }
@@ -164,33 +157,22 @@ details.fold > summary .count { font: 500 .8rem var(--mono); color: var(--muted)
 details.fold[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 
 details.fold > summary > h2, details.fold > summary > h3 { display: inline; margin: 0;
-  font-size: 1.05rem; font-weight: 600; }
+  font-weight: 600; }
 details.fold > summary > .count { margin-left: 8px; }
 """
 """The shared fold: a section-level `details` with a title and an optional count on its
 summary line (triage-pages-ux R8)."""
 
 
-BASE_CSS = """
-* { box-sizing: border-box; }
-html, body { margin: 0; overflow-x: hidden; }
-body { background: var(--ground); color: var(--ink); font: 15px/1.5 var(--sans); }
-main { max-width: 1040px; margin: 0 auto; padding: 0 16px 48px; }
-a { color: var(--accent); }
-code { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
-header.mast { padding: 28px 0 16px; border-bottom: 2px solid var(--ink); }
-header.mast h1 { margin: 0 0 6px; font-size: 1.6rem; font-weight: 600; overflow-wrap: anywhere; }
-.meta { color: var(--muted); font-size: .88rem; display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem; color: var(--sev-2); }
+REPORT_CSS = """
 section { margin-top: 28px; }
-section > h2 { margin: 0 0 8px; font-size: 1.15rem; font-weight: 600; }
+section > h2 { margin: 0 0 8px; }
 .lede, .src { color: var(--muted); font-size: .85rem; margin: 0 0 10px; }
 .quiet { color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .chip { background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
   padding: 2px 10px; font-size: .85rem; }
 .chip b { font-family: var(--mono); font-weight: 500; }
-.scroll { overflow-x: auto; }
 table { width: 100%; min-width: 560px; border-collapse: collapse; background: var(--surface);
   border: 1px solid var(--line); font-size: .88rem; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line);
@@ -199,13 +181,9 @@ th { color: var(--muted); font-weight: 500; }
 td.n, th.n { text-align: right; font-family: var(--mono); }
 svg.chart { display: block; height: auto; }
 svg.chart text { font-family: var(--mono); font-size: 10px; }
-.stages summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
-.stage-list { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem;
-  margin-top: 6px; }
-.fragment { margin-top: 28px; }
 """
-"""The prelude the architecture and history pages share (theme-built ground, masthead,
-sections, tables); a page adds its own pieces after it."""
+"""What the Origins, Architecture and History pages share after the shell: sections, figures,
+chips, tables and charts."""
 
 GRID_CSS = """
 .tablewrap { overflow-x: auto;
@@ -242,11 +220,24 @@ phone width (a 390px page never scrolls as a whole) instead of wrapping letter b
 whose rows read as records (the wave table, gh#1001): under 480px each row is a card and
 each cell is labelled from its `data-label`, so nothing scrolls at all."""
 
-GUTTER_CSS = """
-@media (max-width: 480px) {
-  main { padding-left: 16px; padding-right: 16px; }
-}
+PILL_CSS = """
+.pill { font-size: .75rem; border-radius: 999px; padding: 1px 9px; color: var(--surface);
+  background: var(--muted); white-space: nowrap; }
+.pill.bstage-dispatched, .pill.bstage-pr-open { background: var(--live); }
+.pill.bstage-merged { background: var(--accent); }
+.pill.bstage-partial { background: var(--sev-2); }
+.pill.bstage-cancelled, .pill.bstage-abandoned, .pill.bstage-obsolete { background: var(--sev-4); }
+.pill.bstage-left-scope { background: var(--muted); }
+.pill.bstage-proposed { background: transparent; color: var(--muted);
+  border: 1px solid var(--line); }
 """
+"""A batch's stage pill (`bstage-<stage>`), on Overview's cards and every wave table."""
+
+WAVE_REPORT_CSS = """
+.wave-scroll { overflow-x: auto; max-width: 100%; }
+.wave-report h3, .wave-report .meta { overflow-wrap: anywhere; }
+"""
+"""A queue report and a wave's time table, on the Batches and History pages."""
 
 TABS_CSS = """
 [hidden] { display: none !important; }
@@ -332,10 +323,92 @@ TABS_SCRIPT = """
 })();
 """
 
-# Opens every `details` around the element the URL hash names (a fold, a card, a row), then
-# scrolls to it, on load and on every hash change. A constant: no page text reaches it.
+# The one script for folds, remembered blocks and hash links (spec 2026-12-batch-triage-shell
+# R7-R9). Every `details.fold` and `details[data-remember]` with an id keeps one entry in
+# localStorage, `fr-triage:<scope>:<page>:fold:<id>`: `open`, written only when the reader
+# activates its summary, and `seen`, the `data-rev` last shown while it and every `details`
+# around it were open (or the one present on the first visit). On load: the stored `open` is
+# applied, then a closed section whose `data-rev` differs from `seen` is marked `changed`,
+# then the element the URL hash names is revealed: every `details` around it opens and it is
+# scrolled to, on load and on every hash change, without touching storage. Every storage
+# access is guarded. A constant: no page text reaches it.
 FOLD_SCRIPT = """
 (function () {
+  var body = document.body;
+  var prefix = "fr-triage:" + ((body && body.getAttribute("data-scope")) || "") + ":" +
+    ((body && body.getAttribute("data-page")) || "") + ":fold:";
+  function read(id) {
+    try {
+      var v = JSON.parse(localStorage.getItem(prefix + id) || "null");
+      return v && typeof v === "object" ? v : null;
+    } catch (e) { return null; }
+  }
+  function write(id, entry) {
+    try { localStorage.setItem(prefix + id, JSON.stringify(entry)); } catch (e) { /* none */ }
+  }
+  function kept(d) {
+    return !!d && d.tagName === "DETAILS" && !!d.id &&
+      (d.classList.contains("fold") || d.hasAttribute("data-remember"));
+  }
+  var folds = Array.prototype.filter.call(document.querySelectorAll("details[id]"), kept);
+  function shown(d) {
+    for (var n = d; n; n = n.parentElement) {
+      if (n.tagName === "DETAILS" && !n.open) { return false; }
+    }
+    return true;
+  }
+  function mark(d, on) {
+    var s = d.firstElementChild;
+    if (!s || s.tagName !== "SUMMARY") { return; }
+    var m = s.querySelector(".changed");
+    if (on && !m) {
+      m = document.createElement("span");
+      m.className = "changed";
+      m.textContent = "changed";
+      s.appendChild(m);
+    } else if (!on && m) { s.removeChild(m); }
+  }
+  function see(d) {
+    var rev = d.getAttribute("data-rev");
+    if (!rev || !shown(d)) { return; }
+    mark(d, false);
+    var entry = read(d.id) || {};
+    if (entry.seen !== rev) { entry.seen = rev; write(d.id, entry); }
+  }
+  function seeInside(d) {
+    folds.forEach(function (x) { if (d.contains(x)) { see(x); } });
+  }
+  folds.forEach(function (d) {
+    var entry = read(d.id);
+    if (entry && typeof entry.open === "boolean") { d.open = entry.open; }
+  });
+  folds.forEach(function (d) {
+    var rev = d.getAttribute("data-rev");
+    if (!rev) { return; }
+    var entry = read(d.id);
+    if (!entry || typeof entry.seen !== "string") {
+      entry = entry || {};
+      entry.seen = rev;
+      write(d.id, entry);
+    } else if (shown(d)) { see(d); }
+    else if (entry.seen !== rev) { mark(d, true); }
+  });
+  document.addEventListener("click", function (e) {
+    if (e.defaultPrevented || !e.target || !e.target.closest) { return; }
+    var s = e.target.closest("summary");
+    var d = s ? s.parentElement : null;
+    if (!kept(d) || d.firstElementChild !== s) { return; }
+    var inner = e.target.closest("a[href], button, input, select, textarea, label");
+    if (inner && s.contains(inner)) { return; }
+    e.preventDefault();
+    // What was open was read; what opens now is read.
+    seeInside(d);
+    d.open = !d.open;
+    var entry = read(d.id) || {};
+    entry.open = d.open;
+    write(d.id, entry);
+    seeInside(d);
+  });
   function reveal() {
     var id = "";
     try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
@@ -358,7 +431,7 @@ FOLD_SCRIPT = """
 """
 
 PAGE_SCRIPT = TABS_SCRIPT + FOLD_SCRIPT
-"""What every page's `<script>` ends with (R17): tabs, then folds, so a hash link selects
+"""What the shell's closing script starts with (R17): tabs, then folds, so a hash link selects
 its tab before the fold script opens what is around it and scrolls."""
 
 
@@ -483,32 +556,6 @@ def card_tone(wave: int | None, index: int, size: int) -> str:
     return f"color-mix(in srgb, {hue}, {other} {share}%)"
 
 
-def tabs(group: str, label: str, panels: Sequence[tuple[str, str, str]], selected: int) -> str:
-    """A tab component: *panels* are `(key, tab label, panel html)`; *selected* is the
-    index shown first. *group* and the keys make the ids (`<group>-tab-<key>`), so
-    they must be slug-like; the labels are escaped here, the panel html is the
-    caller's and must already be safe."""
-    tab_html = []
-    panel_html = []
-    for i, (key, text, body) in enumerate(panels):
-        on = i == selected
-        tab_id, panel_id = f"{group}-tab-{key}", f"{group}-panel-{key}"
-        tab_html.append(
-            f'<button type="button" role="tab" id="{_esc(tab_id)}" data-key="{_esc(key)}" '
-            f'aria-controls="{_esc(panel_id)}" aria-selected="{"true" if on else "false"}" '
-            f'tabindex="{0 if on else -1}">{_esc(text)}</button>'
-        )
-        panel_html.append(
-            f'<div role="tabpanel" id="{_esc(panel_id)}" aria-labelledby="{_esc(tab_id)}" '
-            f'tabindex="0"><h3 class="panel-label">{_esc(text)}</h3>{body}</div>'
-        )
-    return (
-        f'<div class="tabs" data-tabs>'
-        f'<div role="tablist" aria-label="{_esc(label)}" hidden>{"".join(tab_html)}</div>'
-        f"{''.join(panel_html)}</div>"
-    )
-
-
 def pages_present(state_dir: Path, current: str, *also: str) -> tuple[str, ...]:
     """The keys of the pages present in *state_dir* (R9): those whose file exists there,
     plus *current* and *also*, the pages being rendered. Nothing else decides it, so every
@@ -519,15 +566,16 @@ def pages_present(state_dir: Path, current: str, *also: str) -> tuple[str, ...]:
 
 def fragment_dir(state_dir: Path, key: str) -> tuple[Path, str | None]:
     """The directory page *key* reads its manifest and fragments from, and a note when it
-    is the page's old one (triage-pages-ux R3): the page's own directory when it exists,
-    else its legacy directory when that exists, else its own (absent: the default order).
+    is an old one (triage-pages-ux R3): the page's own directory when it exists, else the
+    first of its legacy directories that exists, else its own (absent: the default order).
     A page with no fragment directory raises ValueError."""
     entry = page(key)
     if entry.dir is None:
         raise ValueError(f"the {entry.title} page reads no manifest")
     own = state_dir / entry.dir
-    old = entry.legacy.dir if entry.legacy else None
-    if own.is_dir() or old is None or not (state_dir / old).is_dir():
+    olds = entry.legacy.dirs if entry.legacy else ()
+    old = next((d for d in olds if (state_dir / d).is_dir()), None)
+    if own.is_dir() or old is None:
         return own, None
     note = (
         f"{entry.title}: no {entry.dir}/ directory, so its manifest and fragments are read "
@@ -536,23 +584,18 @@ def fragment_dir(state_dir: Path, key: str) -> tuple[Path, str | None]:
     return state_dir / old, note
 
 
-def remove_legacy(state_dir: Path, key: str) -> Path | None:
-    """Delete page *key*'s old-named file from *state_dir* (triage-pages-ux R3), so no
-    stale copy stays beside the page; the path removed, or None when there was none. A
-    file that cannot be removed raises OSError, which the caller reports."""
+def remove_legacy(state_dir: Path, key: str) -> None:
+    """Delete each of page *key*'s old-named files from *state_dir* (triage-pages-ux R3), so
+    no stale copy stays beside the page. A file that cannot be removed raises OSError, which
+    the caller reports."""
     entry = page(key)
-    if entry.legacy is None or entry.legacy.file is None:
-        return None
-    old = state_dir / entry.legacy.file
-    if not old.is_file():
-        return None
-    old.unlink()
-    return old
+    for name in entry.legacy.files if entry.legacy else ():
+        (state_dir / name).unlink(missing_ok=True)
 
 
 NAV_BLOCK = re.compile(r'<nav class="pages"[^\n>]*>[^\n]*?</nav>')
-"""The one-line nav block `page_header` writes: what `refresh_navs` replaces and the
-publish copy strips. fr's own markup, so it never spans a line."""
+"""The one-line nav block `nav_html` writes into the top bar: what `refresh_navs` replaces and
+the publish copy strips. fr's own markup, so it never spans a line."""
 
 
 def nav_html(current: str, present: Sequence[str]) -> str:
@@ -567,14 +610,6 @@ def nav_html(current: str, present: Sequence[str]) -> str:
     return f'<nav class="pages" aria-label="Triage pages">{links}</nav>'
 
 
-def page_header(current: str, present: Sequence[str]) -> str:
-    """The nav bar linking the *present* pages, *current* marked `aria-current="page"`,
-    then the goal sentence of *current* (spec §A). Every renderer calls it after its
-    masthead."""
-    goal = page(current).goal
-    return f'{nav_html(current, present)}<p class="goal">{_esc(goal)}</p>'
-
-
 def strip_nav(page: str) -> str:
     """*page* without its nav block: the copy `--publish` hands over, whose siblings are
     not published (R10)."""
@@ -585,7 +620,7 @@ def refresh_navs(state_dir: Path, current: str, warn: Callable[[str], None] | No
     """After *current* is written, bring the nav of every other present page into
     agreement (R11): replace its nav block in place, atomically, skipping a page that is
     already current. A page with no nav block is left byte-identical and named to *warn*.
-    The goal sentence is not touched.
+    Nothing around the block is touched, so a page an older fr wrote is refreshed too.
 
     Every block of a page is replaced, the same as `strip_nav` removes every block. A page
     is written only if it still holds what was read: the file is read again just before the
@@ -650,6 +685,13 @@ def skew_banner(facts: Facts) -> str:
     )
 
 
+def rev(items: Iterable[str]) -> str:
+    """A short hash of the set *items*: the same for the same set in any order, with
+    repeats, and different (but for a hash collision) for another set."""
+    text = "\n".join(sorted(set(items)))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
 def fold(
     id_: str,
     title: str,
@@ -658,18 +700,38 @@ def fold(
     *,
     open_: bool = False,
     heading: str | None = None,
+    items: Iterable[str] | None = None,
 ) -> str:
     """A section-level collapsible (triage-pages-ux R8): the title and, when known, an item
     count show on the summary line. It starts open when *open_*. *heading* (`h2`, `h3`)
     keeps the title a heading inside the summary, so the section stays a landmark and its
-    *id_* a link target. *title* is escaped here; *body* is the caller's and must be safe."""
+    *id_* a link target. *items* are the identities of what the section holds: `data-rev`
+    is their `rev`, which `FOLD_SCRIPT` compares with the set the reader last saw (spec
+    2026-12-batch-triage-shell R8); None, a fold that is remembered but never marked.
+    *title* is escaped here; *body* is the caller's and must be safe."""
     if heading is not None and heading not in ("h2", "h3", "h4"):
         raise ValueError(f"a fold heading is h2, h3 or h4, not {heading!r}")
     label = _esc(title) if heading is None else f"<{heading}>{_esc(title)}</{heading}>"
     n = "" if count is None else f' <span class="count">{count}</span>'
+    mark = "" if items is None else f' data-rev="{rev(items)}"'
     return (
-        f'<details id="{_esc(id_)}" class="fold"{" open" if open_ else ""}>'
+        f'<details id="{_esc(id_)}" class="fold"{mark}{" open" if open_ else ""}>'
         f"<summary>{label}{n}</summary>{body}</details>"
+    )
+
+
+def show_all(rows: Sequence[str], shown: int, id_: str) -> str:
+    """A list of *rows* (trusted `<li>` HTML) that shows its first *shown* and keeps the rest
+    behind "Show all <n>", *n* the total: a plain `<details>` with the fixed id *id_*, which
+    `FOLD_SCRIPT` remembers (`data-remember`) and which opens with scripts off. No row is
+    dropped; when the rows fit there is no control (spec 2026-12-batch-triage-shell R12)."""
+    head = '<ul class="cards">' + "".join(rows[:shown]) + "</ul>"
+    if len(rows) <= shown:
+        return head
+    return (
+        f'{head}<details id="{_esc(id_)}" class="show-all" data-remember>'
+        f"<summary>Show all {len(rows)}</summary>"
+        f'<ul class="cards">{"".join(rows[shown:])}</ul></details>'
     )
 
 
@@ -683,13 +745,6 @@ def when(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def rendered_by(moment: datetime | None, command: str) -> str:
-    """The masthead's one render line (triage-pages-ux R5): `rendered <when> by <command>`,
-    or `rendered by <command>` with no moment. *command* is fr's own text, escaped here."""
-    when_ = "" if moment is None else f"{when(moment)} "
-    return f"<span>rendered {when_}by <code>{_esc(command)}</code></span>"
-
-
 def stamp_text(text: str) -> str:
     """A forge timestamp as `when` spells it; *text* itself (unescaped) when unreadable."""
     try:
@@ -700,17 +755,18 @@ def stamp_text(text: str) -> str:
 
 
 def wave_href(key: str, finished: bool) -> str:
-    """Where wave *key* is shown (triage-pages-ux R12): its tab on History when finished,
-    else its tab on the Backlog. The ids are `tabs()`'s: `<group>-panel-<key>`."""
+    """Where wave *key* is shown (triage-pages-ux R12): `history-wave-panel-<key>` on History
+    when finished, else its block on Overview, `wave-panel-<key>` (spec
+    2026-12-batch-triage-shell R15)."""
     frag = urllib.parse.quote(key, safe="-_.")
     if finished:
         return f"{page('history').file}#history-wave-panel-{frag}"
-    return f"{page('backlog').file}#wave-panel-{frag}"
+    return f"{page('overview').file}#wave-panel-{frag}"
 
 
 def batch_href(batch_id: str) -> str:
-    """Where batch *batch_id*'s card is: on the Backlog (R12)."""
-    return f"{page('backlog').file}#batch-{urllib.parse.quote(batch_id, safe='-_.')}"
+    """Where batch *batch_id*'s card is: on Overview (R12)."""
+    return f"{page('overview').file}#batch-{urllib.parse.quote(batch_id, safe='-_.')}"
 
 
 _REF = re.compile(

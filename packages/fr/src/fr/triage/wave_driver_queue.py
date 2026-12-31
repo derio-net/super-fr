@@ -167,7 +167,8 @@ class QueueMixin(DriverState):
         for repo in waiting:
             tries[repo] = tries.get(repo, 0) + 1
         stuck = sorted(r for r, n in tries.items() if n >= RELEASE_TRIES)
-        summary = settle(plan.summary, held=len(self._unstarted))
+        # a start in a failed one's room runs in its place (batch-worker-capacity R10)
+        summary = settle(plan.summary, held=len(self._unstarted) - len(self._substituted))
         return (
             replace(
                 summary,
@@ -744,9 +745,10 @@ class QueueMixin(DriverState):
         return gated
 
     def _dispatch_failed(self, batch: Batch, message: str, cause: BaseException | None) -> str:
-        """A runner failed to start *batch*'s session (gh#931): as a refused merge
-        (rg-4), reported in full once per batch and cause and tried again on a later
-        pass; `--once` exits 1. Nothing was written, so the retry is a fresh start.
+        """A runner refused or failed to start *batch*'s session (gh#931, batch-worker-capacity
+        R10): it holds no slot, the loop goes on, and it is tried again on a later pass;
+        reported in full once per batch and cause, and `--once` exits 1. Nothing was written,
+        so the retry is a fresh start.
 
         The cause is the runner error's `code` when it carries one: each retry opens a
         new tab, so herdr's words name a different pane every pass."""
@@ -754,6 +756,6 @@ class QueueMixin(DriverState):
         code = getattr(cause, "code", None)
         key = f"dispatch\0{batch.id}\0{code if isinstance(code, str) else message}"
         if key in self.reported:
-            return "stopped again: the runner failed to dispatch (reported above)"
+            return "not started again: the runner refused or failed (reported above)"
         self.reported.add(key)
-        return f"stopped: {message}"
+        return f"not started: {message}; it holds no slot and is tried again on a later pass"

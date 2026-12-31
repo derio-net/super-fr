@@ -108,11 +108,12 @@ def _facts(schema: int, cursor: dict[str, Any]) -> Facts:
         "repos": ["derio-net/super-fr"], "issues": [], "batch_prs": [pr]})  # fmt: skip
 
 
-def test_an_older_facts_file_reads_queue_evidence_true() -> None:
+@pytest.mark.parametrize("schema", [27, 28])  # 28 was released without `queue_evidence`
+def test_an_older_facts_file_reads_queue_evidence_true(schema: int) -> None:
     cursor = {"run": "r1", "step": "deliver", "kind": "deliver-done", "pre_ops": False}
-    old = _facts(27, cursor).batch_prs[0].cursor
+    old = _facts(schema, cursor).batch_prs[0].cursor
     assert old is not None and old.queue_evidence is True
-    new = _facts(28, {**cursor, "queue_evidence": False}).batch_prs[0].cursor
+    new = _facts(29, {**cursor, "queue_evidence": False}).batch_prs[0].cursor
     assert new is not None and new.queue_evidence is False
 
 
@@ -650,7 +651,8 @@ def test_an_older_facts_file_holds_a_batch_whose_pr_its_issue_links() -> None:
     assert held.detail.startswith("Approved, held: its evidence relies on the merge queue")
 
 
-def test_an_older_facts_file_holds_its_delivered_batch(tmp_path: Any) -> None:
+@pytest.mark.parametrize("schema", [27, 28])
+def test_an_older_facts_file_holds_its_delivered_batch(tmp_path: Any, schema: int) -> None:
     import json
 
     from fr.triage.batch import QueueEntry
@@ -658,8 +660,8 @@ def test_an_older_facts_file_holds_its_delivered_batch(tmp_path: Any) -> None:
     from fr.triage.readiness import fact_cursors
 
     cursor = {"run": "r1", "step": "deliver", "kind": "deliver-done", "pre_ops": False}
-    doc = _facts(28, cursor).model_dump(mode="json", by_alias=True) | {"schema": 27}
-    del doc["batch_prs"][0]["cursor"]["queue_evidence"]  # a schema-27 writer had no such key
+    doc = _facts(29, cursor).model_dump(mode="json", by_alias=True) | {"schema": schema}
+    del doc["batch_prs"][0]["cursor"]["queue_evidence"]  # an older writer had no such key
     (tmp_path / "facts.json").write_text(json.dumps(doc))
     (loaded,) = load_facts(tmp_path / "facts.json").batch_prs
     b = _batch()

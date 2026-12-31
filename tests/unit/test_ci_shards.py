@@ -1,7 +1,7 @@
 """Pins the CI `test` job's shard layout and partition (spec 2026-09-26
 ci-time-budget §3.A, Test Plan §7.1/§7.8).
 
-(a) `.github/workflows/ci.yml` shape: the `test` job is a 7-way matrix with
+(a) `.github/workflows/ci.yml` shape: the `test` job is a 10-way matrix with
 `fail-fast: false`, its pytest step clears `addopts` and re-adds
 `--strict-markers`, every shard measures coverage (`--cov --cov-report=`,
 one leg on 3.14, #1589), and a `coverage` job (`needs: test`) combines the
@@ -54,7 +54,7 @@ def test_test_job_matrix_shape() -> None:
     test_job = workflow["jobs"]["test"]
 
     strategy = test_job["strategy"]
-    assert strategy["matrix"]["shard"] == [1, 2, 3, 4, 5, 6, 7]
+    assert strategy["matrix"]["shard"] == list(range(1, 11))
     assert strategy["fail-fast"] is False
 
 
@@ -67,7 +67,7 @@ def test_test_job_pytest_step_pins_addopts_and_splitting() -> None:
     run = pytest_steps[0]["run"]
 
     assert '-o addopts="--strict-markers"' in run
-    assert "--splits 7" in run
+    assert "--splits 10" in run
     assert "--group $SHARD" in run
     assert pytest_steps[0]["env"]["SHARD"] == "${{ matrix.shard }}"
     assert "--splitting-algorithm least_duration" in run

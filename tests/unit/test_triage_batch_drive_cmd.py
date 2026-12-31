@@ -807,7 +807,10 @@ def test_once_yes_dispatches_up_to_the_cap_with_one_line_each(
     assert "brief:" not in out  # dispatch_batch's own plan is not echoed
     assert _events(tmp_path, "b1") == ["dispatch"]
     assert _events(tmp_path, "b3") == []
-    assert _summary(out) == "in flight 2 (2 unknown), merged 0, pending 1, closing 0"
+    assert _summary(out) == (
+        "in flight 2 (2 unknown), merged 0, pending 1, closing 0; "
+        "outstanding 2 of 2, workers 2 of 2"
+    )
 
 
 def test_a_driven_dispatch_carries_its_waves_group(
@@ -934,15 +937,21 @@ def test_everything_done_exits_0(
     assert "in flight 0, merged 0, pending 0, closing 0" in out
 
 
-def test_a_runner_preflight_refusal_exits_2_and_is_reported_once(
+def test_a_runner_preflight_refusal_holds_no_slot_and_exits_1(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
+    """batch-worker-capacity R10: a refusal is not a full limit and does not end the driver."""
     _proposed(world, tmp_path, 2)
     runner.refusal = "not inside a herdr session"
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
-    assert code == 2
-    assert out.count("not inside a herdr session") == 1
+    assert code == 1, out
+    assert _lines(out, "dispatch") == [
+        f"dispatch {b}: not started: runner `fake` refused: not inside a herdr session; it "
+        "holds no slot and is tried again on a later pass"
+        for b in ("b1", "b2")
+    ]
     assert runner.dispatched == []
+    assert "limit" not in out
 
 
 # ------------------------------------------------------------- merge (R4)
@@ -1835,10 +1844,12 @@ def _unwaved(bid: str, n: int, *, events: str = "", **kw: Any) -> str:
     )
 
 
-def test_the_cap_counts_batches_outside_the_selection(
+def test_the_worker_limit_counts_workers_outside_the_selection(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
-    """rg-3: `drive b5` with four other batches in flight dispatches nothing."""
+    """rg-3, batch-worker-capacity R2, R3: `drive b5` with four other batches in flight
+    starts nothing while their workers may work (this runner cannot say), though none of
+    them counts against b5's outstanding limit."""
     for n in range(1, 6):
         world.issues[n] = "open"
     others = [_batch(f"o{n}", n, events=_dispatch_event(f"o{n}")) for n in range(1, 5)]
@@ -1847,7 +1858,12 @@ def test_the_cap_counts_batches_outside_the_selection(
     assert code == 3, out
     assert runner.dispatched == []
     # gh#913: the summary counts only the selection, so the held line says why
-    assert _lines(out, "held") == ["held b5: the in-flight cap (4) is full: o1, o2, o3, o4"]
+    unknown = "state unknown: runner `fake` cannot report session status"
+    assert _lines(out, "held") == [
+        "held b5: the worker limit (--max-workers 4) is full: "
+        + ", ".join(f"o{n} ({unknown})" for n in range(1, 5))
+        + "; a slot frees when one of them goes idle, finishes or is gone"
+    ]
 
 
 def test_a_merged_dependency_outside_the_selection_is_not_blocking(
@@ -3137,7 +3153,8 @@ def test_a_runner_that_will_not_load_is_skipped_without_exit_2(
     _finished(world, tmp_path)
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
-    assert out.count("could not be loaded") == 1
+    # once by the worker limit's read, once by the closing (batch-worker-capacity p1-r2)
+    assert out.count("could not be loaded") == 2
 
 
 @pytest.mark.parametrize(
@@ -3158,7 +3175,7 @@ def test_a_runner_whose_load_raises_is_skipped_with_one_warning(
     _finished(world, tmp_path)
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
-    assert out.count("could not be loaded") == 1 and str(error) in out
+    assert out.count("could not be loaded") == 2 and str(error) in out  # two readers (p1-r2)
 
 
 def test_a_runner_load_refusal_prints_one_warning_not_an_error(
@@ -3173,7 +3190,7 @@ def test_a_runner_load_refusal_prints_one_warning_not_an_error(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert "error:" not in out
-    assert out.count("is not installed") == 1
+    assert out.count("is not installed") == 2  # the worker limit's read and the closing (p1-r2)
 
 
 def test_a_preflight_refusal_skips_the_runner_and_is_reported_once(
@@ -3478,9 +3495,9 @@ def test_a_dedupe_action_is_reported_under_yes_and_acts_on_nothing(
     before = (tmp_path / "judgements.yaml").read_text()
 
     outcome = driver._act(Action("dedupe", "", "2 duplicate candidate groups after wave 1"),
-                          world.facts(), 0)  # fmt: skip
+                          world.facts())  # fmt: skip
 
-    assert outcome == ("2 duplicate candidate groups after wave 1", False, 0)
+    assert outcome == ("2 duplicate candidate groups after wave 1", False)
     assert (tmp_path / "judgements.yaml").read_text() == before
     assert runner.dispatched == [] and world.calls == []
 
@@ -4019,7 +4036,10 @@ def test_a_dispatch_dropped_for_a_lost_claim_is_not_counted_in_flight(
     _state(tmp_path, world, _batch("b1", 1), _batch("b2", 2))
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert [i.id for i in runner.dispatched] == [f"{REPO}/run/batch-b2"]
-    assert _summary(out) == "in flight 1 (1 unknown), merged 0, pending 1, closing 0", out
+    assert _summary(out) == (
+        "in flight 1 (1 unknown), merged 0, pending 1, closing 0; "
+        "outstanding 1 of 4, workers 1 of 4"
+    ), out
     assert code == 0
 
 
@@ -6655,8 +6675,8 @@ def test_a_ci_rerun_action_is_routed_to_the_rerun_executor(
             reruns.append((repo, run_id))
 
     driver._clients[REPO] = Client()  # type: ignore[assignment]
-    line, did, _ = driver._act(
-        Action("ci-rerun", "b1", "re-run", pr=7, head="h" * 40, runs=(11, 12)), world.facts(), 0
+    line, did = driver._act(
+        Action("ci-rerun", "b1", "re-run", pr=7, head="h" * 40, runs=(11, 12)), world.facts()
     )
     assert did and line == "re-ran"
     assert reruns == [(REPO, 11), (REPO, 12)]

@@ -51,18 +51,25 @@ uv workspace monorepo, version lockstepped across every manifest (see
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
     (`docs/fr/epics/<slug>.md` under `repo`, the shared epic root's `epics/` on the placement
     branch under quiet and stealth; stamp `fr_schema` in the front matter, born
-    at 1): `model.py` (`parse_epic`, `Epic`, the three tables, `needs_cycle`), its
+    at 1; 2 adds the optional `## Relationships` table, stamp-only hop
+    `fr.artifacts.epic_relationships`): `model.py` (`parse_epic`, `Epic`, the three tables
+    and the optional fourth, `needs_cycle`, the shared reference expressions), its
     structure validator `fr.artifacts.structure.validate_epic` (R3), `check.py`
-    (`check_epic`: the decisions and their journal entries, R6/R7, and the cross-file
-    rules, R9, one function per rule group; `check_spec_links`, the repo-wide spec keys,
-    read once per command; `Problem`), `ready.py` (`IssueStates`, the
+    (`check_epic`: the decisions and their journal entries, R6/R7, the cross-file
+    rules, R9, and the relationships, one function per rule group; `check_spec_links`, the
+    repo-wide spec keys, and `checkout_charts`, every chart, read once per command;
+    `Problem`), `links.py` (relationships across charts, spec
+    `2026-12-batch-epic-relationships`: `Charts` and its one constructor `charts_from`, the
+    states, `held` for readiness, `problems` for check, `view`/`document`/`lines` for
+    `fr epic links`), `ready.py` (`IssueStates`, the
     one port through which an issue's state enters, `OfflineIssues`, `delivered`,
     `undelivered`, `ready`: R10, R19 share them), `status.py` (R11, stores nothing),
     `close.py` (`close_plan`/`apply_close`: R19's offline half), `speclink.py` (the
     spec's `epic: <slug>#S<n>` key, R9), `intake.py` (which child an issue is, read from
     what landed, for `fr epic child` and `fr run start --issue`; `ForgeIssues` adapts the
     forge client to `IssueStates`) and `create.py`. `commands/epic_cmd.py` is the group
-    (`create`, `check`, `child`, `status`, `render`, `publish`, `close`, `edit`, `save`). Under quiet and stealth every epic is in the
+    (`create`, `check`, `child`, `links`, `status`, `render`, `publish`, `close`, `edit`, `save`;
+    `render` and `links` only read, so the trigger refuses them over stale artifacts). Under quiet and stealth every epic is in the
     shared epic root on the placement branch, written through `fr.epic.root` (spec
     `2026-12-09-epics-off-repo`; `edit` and `save` are for these alone): in a private checkout
     of the published tip (`fr.scratch`, `paths.moved_space`), never in the shared worktree,
@@ -262,7 +269,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     file left for an fr below S1 to fail on; restart the driver after upgrading), and a
     one-repo scope may name its state repo as `triage.state_repo` in `.fr/settings.yaml`
     (`schema: 2`, R20): `facts.json` (collect), `judgements.yaml` (the
-    agent's, shape in spec §3.D), the pages (`fr triage backlog` writes Backlog
+    agent's, shape in spec §3.D), the pages (`fr triage overview` writes Overview
     and Issues, `batches` the Batches page; one name each, read from
     `components.PAGES`, spec 2026-11-18-triage-pages-ux). It is never
     committed by default, so it is NOT an artifact kind. This repo keeps a
@@ -307,10 +314,16 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`test_import_direction.py` `_SOFT_POINTS`).
     **The driver, dispatch and adopt live in `fr/triage`, behind one ports object** (2026-11-28
     spec `arch-triage-ports`, #1520): `wave_driver.py` holds `WaveDriver`, the class `batch drive`,
-    `drive pass` and `batch merge` run, composed of eight section mixins, `wave_driver_{reach,
-    snapshot,landing,reads,execute,recovery,queue,archive}.py` (plus `wave_driver_items.py`, the
-    read of a batch's run cursor), each subclassing the `DriverState` protocol so mypy checks it
-    alone. `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
+    `drive pass` and `batch merge` run, composed of nine section mixins, `wave_driver_{reach,
+    snapshot,landing,reads,execute,recovery,queue,archive,slots}.py` (plus `wave_driver_items.py`,
+    the read of a batch's run cursor), each subclassing the `DriverState` protocol so mypy checks
+    it alone. Its two limits (2026-12 spec `batch-worker-capacity`, #2352) are one pure module,
+    `fr/triage/drive_limits.py`: what counts against `--max-inflight` (the drive's selection in
+    flight) and `--max-workers` (every active worker, a state fr cannot read included), their
+    words, the hold line and `drive-limits.json` (0600, host-local); `wave_driver_slots.py` reads
+    the workers through the `observe` port before each plan, counts again before each start
+    from the plan's sets, and writes that record, which the pages and `drive status` read.
+    `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
     effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
     and the structural protocols the moved code types against (`RunnerLike` and the session
     copies). `triage_batch_cmd.command_ports()` is the composition root: it fills each field
@@ -347,16 +360,18 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `session_tabs.batch_sessions` must name the same sessions. `fr_herdr.hc_alert` finds the
     orchestrator and types only into an empty box. The record, the notices and the log hold no
     session's text, nor do the pages for a herdr-core question; a cloud session's **Session
-    blocked** row on the Backlog does hold the text the cloud gives (`session_notes`).
-    **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
-    `preselected_wave` over a driver `Snapshot` built from the facts and, when given, the driver's live answers
-    `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs). `board_reads.read_board` reads
+    blocked** row on Overview does hold the text the cloud gives (`session_notes`).
+    **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`
+    over a driver `Snapshot` built from the facts and, when given, the driver's live answers
+    `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs; `split_unfinished_waves` splits
+    Overview's unfinished waves into active and other). `board_reads.read_board` reads
     those answers at render (a label's adder, for every labelled PR in a repo with an `approvers:` list; a cancelled-only red PR's re-run verdict, a repo held under
     `git.push`/`git.pr: ask`) through the driver's own rules, never writing the forge; every render reads
     them, the driver's pages through its `checkouts`. `issue_ref.parse_issue_ref` is the one parser of an issue
     reference for `fr triage admit` and `fr triage issue show`. `snapshot.py` stores/diffs the per-render
     snapshots (`render.py` reads no clock; the command passes it),
-    `components.py` holds the colour tokens, the phone gutter and the one `tabs()` component. `Judgement.kind` and
+    `shell.py`'s `page_shell` writes every page's document (fonts, top bar, masthead, source dates, page padding);
+    `components.py` holds the colour tokens, the one `fold()` and the tab script authored fragments use (`[data-tabs]`). `Judgement.kind` and
     `Judgements.features` load on any schema; `check` has an `unplaced` set.
     **Timestamps:** `timestamps.py`'s `parse_aware` is the one reader of a forge or fact timestamp
     that must be timezone-aware (`None` for missing, unparseable or naive); a second function with
@@ -500,7 +515,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     approval recorded before schema 13); nothing writes them. The queue works in trains
     (spec 2026-12-09-gates-and-queue R35b, R35d: `train_open`/`train_end` events, judgements
     17; a halt's `refused` keeps it past a move of `main`), and a gated PR of a later wave is on
-    `wave_queue.waiting` (R36a, fed by `fr.triage.gated_merged`), which `cap_occupants` spares;
+    `wave_queue.waiting` (R36a, fed by `fr.triage.gated_merged`), which the outstanding limit
+    (`drive_limits.outstanding`) spares;
     whether an instance holds a final is `fr.gates.holds_final` over `Settings.final_envs()`
     (`environments:`, a mapping `<name>: {holds_final: <bool>}`, settings schema 4, R36b), which
     `fr release status` reads too; the driver and the board read it through the one reader
@@ -884,7 +900,7 @@ uv run --no-project python scripts/bump-version.py --check   # version lockstep
 uv run pytest -m "" -n auto --no-cov --store-durations   # refresh .test_durations (every test, scenarios included)
 ```
 
-The `test` job in CI is sharded 7 ways with pytest-split, balanced by the
+The `test` job in CI is sharded 10 ways with pytest-split, balanced by the
 committed `.test_durations` file. Refresh it with the command above after a
 test file grows or shrinks a lot — a stale file only makes the shards less
 balanced, never wrong; the CI time-budget watcher is what notices when the
@@ -1021,7 +1037,7 @@ running a full suite once drove a 16-thread host to load ~800 (gh#1225).
 holds the rule.
 
 No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
-`plan`, `collect`, `test` (sharded x7), `split-check`, `coverage`, `scoped-tests`,
+`plan`, `collect`, `test` (sharded x10), `split-check`, `coverage`, `scoped-tests`,
 `validate-artifacts`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
 `docs-check`, `site-build`, `ci-ok` jobs) is the single source of truth for the
 gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this

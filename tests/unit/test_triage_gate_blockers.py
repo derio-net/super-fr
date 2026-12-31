@@ -474,11 +474,11 @@ def test_r3_the_executor_says_a_held_gate_once_and_writes_nothing() -> None:
 
     stub: Any = Stub()
     action = Action("gate-held", "", "PR #50: held", pr=50, gate="tester", repo=REPO)
-    first = WaveDriver._act(stub, action, None, 0)  # type: ignore[arg-type]
-    again = WaveDriver._act(stub, action, None, 0)  # type: ignore[arg-type]
-    assert first == ("PR #50: held", False, 0) and again == ("", False, 0)
+    first = WaveDriver._act(stub, action, None)  # type: ignore[arg-type]
+    again = WaveDriver._act(stub, action, None)  # type: ignore[arg-type]
+    assert first == ("PR #50: held", False) and again == ("", False)
     other = Action("gate-held", "", "PR #50: held differently", pr=50, gate="tester", repo=REPO)
-    assert WaveDriver._act(stub, other, None, 0)[0] == "PR #50: held differently"  # type: ignore[arg-type]
+    assert WaveDriver._act(stub, other, None)[0] == "PR #50: held differently"  # type: ignore[arg-type]
 
 
 def test_r3_the_board_has_a_phrase_for_gate_held() -> None:

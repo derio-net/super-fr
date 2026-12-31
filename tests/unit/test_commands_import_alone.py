@@ -38,7 +38,8 @@ def test_command_module_imports_alone(name: str) -> None:
 _TRIAGE_TREE: dict[str, set[str]] = {
     "triage": {
         "admit", "architecture", "backlog", "batch", "batches", "board", "check", "claim",
-        "clean-labels", "collect", "drive", "history", "issue", "lease", "origins", "queue",
+        "clean-labels", "collect", "drive", "history", "issue", "lease", "origins", "overview",
+        "queue",
         "reconcile-closeout", "render", "scope", "state",
     },
     "triage batch": {

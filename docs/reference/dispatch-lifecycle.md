@@ -236,11 +236,12 @@ The exit codes:
 
 ## Optional runner protocols
 
-A runner may implement protocols beside `Runner`: `SessionInspector` (session status),
-`SessionNotes` (why a session is blocked) and `SessionActivity`. `SessionActivity` has one
-method, `session_background(items)`, and returns the ids of the items whose session is idle
-while background work runs. A runner that raises costs the Batches page one note and no
-background reading.
+A runner may implement protocols beside `Runner`: `SessionInspector` (session status) and
+`SessionNotes` (why a session is blocked). The driver and the pages take background work
+from a `SessionObserver`'s observations (below). Both herdr runners implement it. The classic
+herdr runner gives no reason and no time. For an item whose pane cannot be read, it gives the
+cause instead: which herdr command failed and, in short, why. That is herdr's error code, its
+exit status, or that herdr was not found or gave no usable answer. It never holds herdr's output.
 
 Two more serve the driver's session watch (spec 2026-12-batch-operator-wait-alerts):
 
@@ -256,6 +257,12 @@ Two more serve the driver's session watch (spec 2026-12-batch-operator-wait-aler
 - `OrchestratorAlerter`: `alert_orchestrator(scope_id, text)` returns an `AlertDelivery`:
   `delivered`, `undelivered` with a reason, or `uncertain` with a reason. It never raises for
   a refusal.
+
+`RehomeTracker` has one method, `rehome_pending(item_id)`. It returns True while a re-home
+the runner was asked for is not recorded yet, so the new session does not exist yet. The wave
+driver then sends that batch no hand-back, and the batch keeps its worker slot. A runner that
+re-homes at once needs no such method. The claude-cloud runner implements it over its
+mailbox.
 
 `SessionPresenter` has one method, `show_sessions(items)`. It puts each item's live session
 where the operator can see it and returns a `SessionView` for each. The view has the handle,
