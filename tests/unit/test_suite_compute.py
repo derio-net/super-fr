@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -104,12 +105,15 @@ def _run(tree: Path, *args: str, before: list[str] | None = None) -> subprocess.
     )
 
 
+def _until_it_waits(proc: subprocess.Popen, err: Path) -> None:
+    limit = time.monotonic() + subprocess_timeout(120)
+    while "waiting: " not in err.read_text():
+        assert proc.poll() is None and time.monotonic() < limit, err.read_text()
+        time.sleep(0.05)
+
+
 def _seen(tree: Path) -> list[dict]:
     return [json.loads(p.read_text()) for p in sorted((tree.parent / "seen").glob("*.json"))]
-
-
-def _left() -> list[dict]:
-    return json.loads((ledger_dir() / "compute.json").read_text())["holds"]
 
 
 @pytest.mark.parametrize(
@@ -148,7 +152,8 @@ def test_a_parallel_run_starts_as_many_workers_as_it_was_granted_and_leaves_noth
     }
     assert f"-n {args[1]}: asked for {asked} workers, granted {granted}" in done.stdout
     assert f"asked {asked}" in done.stderr and f"granted {granted} of 2 CPUs" in done.stderr
-    assert _left() == [] and list((ledger_dir() / "compute").iterdir()) == []
+    assert host_compute().settle().holds == ()
+    assert list((ledger_dir() / "compute").iterdir()) == []
 
 
 @pytest.mark.parametrize("between", [[], ["env"], ["uv", "run", "--no-project"]])
@@ -233,7 +238,7 @@ def test_a_run_that_gets_no_cpus_stops_with_the_reason_and_runs_nothing(
     waited = _run(tree, "-n", "2")
 
     assert waited.returncode == 75, waited.stdout + waited.stderr
-    assert "waited 0 s" in waited.stderr and "0 of 2 CPUs are free" in waited.stderr
+    assert "waited 0 s" in waited.stderr  # the reason depends on the host's memory
     cap.end(grant)
     (ledger_dir() / "compute.json").write_text("no ledger")
     broken = _run(tree, "-n", "2")
@@ -254,12 +259,68 @@ def test_the_wait_does_not_count_against_the_fast_tiers_deadline(
             stdout=subprocess.DEVNULL,
             stderr=sink,
         )
-        limit = time.monotonic() + subprocess_timeout(120)
-        while "waiting: " not in err.read_text():
-            assert proc.poll() is None and time.monotonic() < limit, err.read_text()
-            time.sleep(0.05)
+        _until_it_waits(proc, err)
         freed_at = time.time()
         cap.end(grant)
         assert proc.wait(timeout=subprocess_timeout(120)) == 0, err.read_text()
     assert len(_seen(tree)) == TESTS
     assert all(s["deadline"] >= freed_at + 600 for s in _seen(tree))
+
+
+@pytest.mark.parametrize(
+    ("option", "shown"),
+    [
+        ("--help", "--numprocesses"),
+        ("--version", "pytest 9"),
+        ("--markers", "@pytest.mark.skip"),
+        ("--fixtures", "tmp_path"),
+        ("--fixtures-per-test", "fixtures used by test_probe"),
+        ("--cache-show", "cachedir"),
+        ("--setup-plan", "test_probe"),
+    ],
+)
+def test_a_run_that_only_prints_starts_no_worker_and_reserves_nothing(
+    tree: Path, option: str, shown: str
+) -> None:
+    """Review p2-r3."""
+    argv = [*PYTEST, "-n", "2", "-v", option]
+    done = subprocess.run(
+        argv, cwd=tree, capture_output=True, text=True, timeout=subprocess_timeout(120)
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert shown in done.stdout
+    assert "2 workers" not in done.stdout and "2/2" not in done.stdout and "[gw" not in done.stdout
+    assert _seen(tree) == [] and not (ledger_dir() / "compute.json").exists()
+
+
+def test_behind_fr_hosts_run_its_cpus_option_sets_what_auto_gets(
+    tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p2-r4: the wrapper puts a number for `auto`, so FR_PYTEST_WORKERS is not asked."""
+    monkeypatch.setenv("FR_PYTEST_WORKERS", "2")
+    done = _run(tree, "-n", "auto", before=[*HOSTS_RUN, "--cpus", "1", "--"])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert {s["PYTEST_XDIST_WORKER"] for s in _seen(tree)} == {"gw0"}
+    assert "behind `fr hosts run`, its --cpus does" in done.stdout
+
+
+def test_ctrl_c_during_the_wait_says_that_nothing_ran(tree: Path, tmp_path: Path) -> None:
+    """Review p2-r7."""
+    cap, grant = held(2)
+    err = tmp_path / "stderr"
+    with err.open("w") as sink:
+        proc = subprocess.Popen(
+            [*PYTEST, "-n", "2"],
+            cwd=tree,
+            stdout=subprocess.DEVNULL,
+            stderr=sink,
+            # a suite started in the background ignores SIGINT, and a child would inherit that
+            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+        )
+        _until_it_waits(proc, err)
+        proc.send_signal(signal.SIGINT)
+        assert proc.wait(timeout=subprocess_timeout(120)) == pytest.ExitCode.INTERRUPTED
+    said = err.read_text()
+    assert "interrupted" in said and "nothing ran" in said and "Traceback" not in said, said
+    assert _seen(tree) == [] and cap.settle().queue == ()
+    cap.end(grant)

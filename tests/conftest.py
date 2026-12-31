@@ -1037,6 +1037,11 @@ def _host_load1() -> float | None:
 
 _AUTO_WORKERS = pytest.StashKey[int]()
 _SUITE_CPUS = pytest.StashKey[str]()
+_PRINTS_ONLY = (
+    *("help", "version", "markers", "showfixtures", "show_fixtures_per_test"),
+    *("cacheshow", "setupplan"),
+)
+"""pytest's options that print something and run no test, by the name its config has."""
 
 
 @pytest.hookimpl(optionalhook=True)  # unknown when xdist is not loaded (`-p no:xdist`)
@@ -1053,14 +1058,17 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
     """Reserve the workers' CPUs from this host's budget and start only as many as were
     granted (spec 2026-12-batch-compute-admission R14): in the controller, outside CI (an omp
     shell sets `CI` on the operator's host too, and that alone is not CI), for a run with
-    workers that does more than collect. It waits here, before `pytest_configure`
-    starts the fast tier's deadline. A wait that runs out ends the run with 75; None lets
-    xdist and pytest go on."""
+    `-n` that does more than collect or print (`--tx` alone reserves nothing). It waits here,
+    before `pytest_configure` starts the fast tier's deadline. A wait that runs out ends the
+    run with 75; None lets xdist and pytest go on."""
     option = config.option
     said = getattr(option, "numprocesses", None)
     if not said or hasattr(config, "workerinput") or on_ci_runner(os.environ):
         return None
     if option.collectonly or option.usepdb:  # xdist starts no worker with either
+        return None
+    if any(getattr(option, name, None) for name in _PRINTS_ONLY):
+        option.numprocesses = 0  # xdist would start workers that run nothing
         return None
     from fr.capacity.host_compute import (
         WAITED_OUT,
@@ -1100,6 +1108,9 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
             own=True,
         )
         grant, granted = take(cap, ask, wait_seconds(None, env), say)
+    except KeyboardInterrupt:
+        say("interrupted before it had its CPUs; nothing ran")
+        return pytest.ExitCode.INTERRUPTED
     except CapacityError as exc:
         raise pytest.UsageError(f"no CPUs could be reserved for the workers: {exc}") from exc
     except NotGranted as exc:
@@ -1112,8 +1123,8 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
     option.numprocesses = grant.hold.granted
     config.stash[_SUITE_CPUS] = (
         f"-n {said}: asked for {asked} workers, granted {grant.hold.granted} "
-        f"({PYTEST_WORKERS_ENV} sets what -n auto asks for; `fr hosts capacity` shows "
-        f"{grant.hold.id}; tests/conftest.py)"
+        f"({PYTEST_WORKERS_ENV} sets what -n auto asks for; behind `fr hosts run`, its --cpus "
+        f"does; `fr hosts capacity` shows {grant.hold.id}; tests/conftest.py)"
     )
     say(granted)
     return None

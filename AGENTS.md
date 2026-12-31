@@ -1063,10 +1063,13 @@ Outside CI, `-n auto` starts only the workers the host's load leaves free (never
 fewer than 2; the header line says how many), because parallel sessions each
 running a full suite once drove a 16-thread host to load ~800 (gh#1225).
 `FR_PYTEST_WORKERS=<n>` sets the count `-n auto` asks for, in CI too; `tests/conftest.py`
-holds the rule. Outside CI every run with workers, `-n <n>` too, then reserves its CPUs from
-the host's budget (`docs/host-capacity.md`) and starts only as many as it was granted. It may
-wait first (`FR_COMPUTE_WAIT` seconds, else 30 minutes) and exits 75 when the wait runs out.
-The `CI=true` that omp sets on your own host is not CI here; a provider's marker is.
+holds the rule. Outside CI every run with `-n`, a number too, then reserves its CPUs from
+the host's budget (`docs/host-capacity.md`) and starts only as many as it was granted;
+xdist's `--tx` without `-n` reserves nothing. Behind `fr hosts run` the wrapper has already
+put a number in place of `auto`, so `FR_PYTEST_WORKERS` changes nothing there: cap the run
+with `fr hosts run --cpus <n> --`. A run may wait first (`FR_COMPUTE_WAIT` seconds, else
+30 minutes) and exits 75 when the wait runs out. The `CI=true` that omp sets on your own host
+is not CI here; a provider's marker is.
 
 No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
 `plan`, `collect`, `test` (sharded x10), `split-check`, `coverage`, `scoped-tests`,
