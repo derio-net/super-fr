@@ -904,7 +904,7 @@ steps:
           fix_checks: 1:LensCheck:f258503f158a..4edc3a14c31f;2:LensCheckB:4edc3a14c31f..fce46e012882;3:LensCheckC:fce46e012882..3a5488ab5831
   deliver:
     state: running
-    at: '2026-12-31T18:11:47+00:00'
+    at: '2026-12-31T18:14:20+00:00'
     units:
       step/deliver:
         attempts:
@@ -957,6 +957,60 @@ steps:
             changes: []
             predecessor: 4551c3379c1e3ae57f6ea323d204e625fc2e0ee93a328daa34ddce762ec335a8
             revision: 25139acbc44e8a2201587916864ec6afe9aed34fb255a92209ef5173310afae1
+            transitions: []
+          harness: omp
+          session: 1470e0cb-2fad-43e0-94ee-b437deba8488
+          returned: '2026-12-31T18:14:20+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-31T18:14:20+00:00'
+          ticket:
+            id: a9748647d61a69d99aa8df8a775fd18d3e5903ed3501ac66a94e48936d569dea
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-ci-reliability
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-ci-reliability
+              plan: plan:2026-12-batch-ci-reliability--ci-reliability
+            effect: agent
+            inputs:
+              spec: 813629bd46a44eee5b75aef5cb244bbf884bf87538986e19a2ce1fcaeeb81e16
+              plan: 5e169a26e25451e80931c876435bdd2fab501863308efb604bd18be6683f5b87
+            product_head: c809917c8049e2deafc6cad660eed042d59212a0
+            code_tree: a1e2c99b4f661b0c8193ee29027395f79a221394c53a7204d169c0942b744484
+            changes: []
+            predecessor: 208d196b4d7d212aa481c2a8f8d2a3930cabd1495302c8a0c974eda44830923f
+            revision: a058ffcb0c6ba1ff401351122982a50b864e600f2a537ef909cedc1090303b68
             transitions: []
           harness: omp
           session: 1470e0cb-2fad-43e0-94ee-b437deba8488
