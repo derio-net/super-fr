@@ -249,8 +249,8 @@ steps:
           reviewer: SpecPlanReview2
           findings: s12,s13,s14,s15,s16
   plan-review:
-    state: failed
-    at: '2026-12-31T10:24:51+00:00'
+    state: running
+    at: '2026-12-31T10:25:12+00:00'
     exit: 124
     stdout: killed by the driver's shell timeout before it returned; no result was
       recorded
@@ -398,6 +398,47 @@ steps:
             reason: command exited 124
           returned: '2026-12-31T10:24:51+00:00'
           outcome: failed
+        - dispatched: '2026-12-31T10:25:12+00:00'
+          ticket:
+            id: ba4fe15a5e06d39414c773df1b84e5d09037fd46ec049d515e31fafaa7279cef
+            number: 4
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-archived-worker-slots
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-archived-worker-slots
+              plan: plan:2026-12-batch-archived-worker-slots--archived-slots
+            effect: command
+            inputs:
+              spec: 010e14fbe7222df5c82da6d81fc5d0dfc11a6a44945bdc6ef33b916ddef6c9d8
+              plan: d715622aadcc2bf10d70cc6c477080745b3c13d94cc353380071f519da805f3d
+            product_head: 6a7d65ebaac1a6a07c8b56ab1429e3ca974ab65f
+            code_tree: 67baf129bf8271b97d23ff7118a710fce74f46b0f2f39bac949cd0d1fa526394
+            changes: []
+            predecessor: bf90ed42cd28d00f04d35e1d8dca8ef4fdd87b53f08d297e298440d1a58b31d9
+            revision: 0403a7bfaac0d2faf0ee8fcabe0048beadf0a6ddd656eaa1662f820e63adf5c9
+            transitions: []
   implement:
     state: pending
     members:
