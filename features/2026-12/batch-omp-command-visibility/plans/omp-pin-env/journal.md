@@ -268,3 +268,128 @@ Open after 4 rounds of review, known open defects, for close-out to file where f
 ### p1-r17-resolved · finding [out-of-scope] · resolves p1-r17: LONE_CD accepts a backslash inside single quotes, so under a fish login shell `!cd '\''(fr x)\'` runs fr without the pin (phase 1)
 
 A known open defect: the operator's answer to review-rounds-feat-batch-omp-command-visibility-1543ca1ba064.
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-12-31T21:45:46+00:00 -->
+### review-lenses · review · lens review: docs-accuracy, security, tests
+
+Reviewers: LensDocsAccuracy (6 findings, 1 out of scope), LensSecurity (1), LensTests (5). Fix check: LensFixChecker, all 11 in-scope findings fixed, nothing new.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · `!` commands and eval `sh()` commands run unpinned on an omp without the prefix, and docs/omp.md does not say so
+
+`!` commands and eval `sh()` commands run unpinned on an omp without the prefix, and docs/omp.md does not say so
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · docs/omp.md never says that with no `fr --identity` answer no other fr is refused for the session
+
+docs/omp.md never says that with no `fr --identity` answer no other fr is refused for the session
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · docs/omp.md says the pin selects the harness's fr, but it only makes a different PATH fr refuse and a venv fr warn
+
+docs/omp.md says the pin selects the harness's fr, but it only makes a different PATH fr refuse and a venv fr warn
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · docs/omp.md says only older sessions store pinned commands, but the fallback still stores them
+
+docs/omp.md says only older sessions store pinned commands, but the fallback still stores them
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · docs/omp.md and parity.yaml say no live omp has shown the sentinel arming, but the scenario does
+
+docs/omp.md and parity.yaml say no live omp has shown the sentinel arming, but the scenario does
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · A model bash call with `pty: true` gets no prefix from omp and can run unpinned without notice
+
+A model bash call with `pty: true` gets no prefix from omp and can run unpinned without notice
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test or scenario step uses `pty: true`, where the pin can be lost
+
+No test or scenario step uses `pty: true`, where the pin can be lost
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · The subagent test reuses the main agent's extension instance, and the scenario starts no subagent
+
+The subagent test reuses the main agent's extension instance, and the scenario starts no subagent
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · The tests compare only input.command, so a rewrite that drops name, ready or timeout passes
+
+The tests compare only input.command, so a rewrite that drops name, ready or timeout passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · When another extension answers a lone !cd, the lifted prefix can reach another command
+
+When another extension answers a lone !cd, the lifted prefix can reach another command
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-31T21:45:46+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · Scenario point 10 accepts 3 of the 4 stored fr probe commands
+
+Scenario point 10 accepts 3 of the 4 stored fr probe commands
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-31T21:45:46+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: out of scope) · docs/omp.md says two gaps wait for a live walk, but other lines and the parity notes name more
+
+docs/omp.md says two gaps wait for a live walk, but other lines and the parity notes name more
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: `!` commands and eval `sh()` commands run unpinned on an omp without the prefix, and docs/omp.md does not say so
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: docs/omp.md never says that with no `fr --identity` answer no other fr is refused for the session
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: docs/omp.md says the pin selects the harness's fr, but it only makes a different PATH fr refuse and a venv fr warn
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: docs/omp.md says only older sessions store pinned commands, but the fallback still stores them
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: docs/omp.md and parity.yaml say no live omp has shown the sentinel arming, but the scenario does
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: A model bash call with `pty: true` gets no prefix from omp and can run unpinned without notice
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test or scenario step uses `pty: true`, where the pin can be lost
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: The subagent test reuses the main agent's extension instance, and the scenario starts no subagent
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: The tests compare only input.command, so a rewrite that drops name, ready or timeout passes
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: When another extension answers a lone !cd, the lifted prefix can reach another command
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-31T21:45:46+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: Scenario point 10 accepts 3 of the 4 stored fr probe commands
+
+Fixed in 5c7b60827e, confirmed by LensFixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-31T21:45:46+00:00 state=open resolves=l-docs-accuracy-r6 out_of_scope=true -->
+### l-docs-accuracy-r6-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r6: docs/omp.md says two gaps wait for a live walk, but other lines and the parity notes name more
+
+The text was there before this change, and the other gaps it leaves out are not about the pin.

@@ -3,7 +3,7 @@ run: 2026-12-batch-omp-command-visibility
 workflow: fr-goal-light@2
 branch: feat/batch-omp-command-visibility
 started: '2026-12-31T17:56:58+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -653,8 +653,8 @@ steps:
           returned: '2026-12-31T21:18:07+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-31T21:18:42+00:00'
+    state: done
+    at: '2026-12-31T21:45:56+00:00'
     units:
       step/lens-review:
         attempts:
@@ -757,7 +757,7 @@ steps:
             code_tree: 66bf1dfb1ec995ec20ca1c353d3b9aa244779a293938c30d9ecf752ccef7fe09
             changes: []
             predecessor: 6ab139aeb77eb7b37a5799d0161f94978c45cea5146569c4e95dfea0b802524e
-            revision: a90ffdab6e640a4563de332243f408f8665c83984b70a1ae47bc57530cd3e49a
+            revision: e1fc5706b12796ee764a99463438b4feb7e9309bd4acecdec117af57db58e0d8
             transitions:
             - predecessor: 8406d4288a57c6e76fe5f2912c179e4a4cb491d879cc88aade899c47245e6d89
               event: fix-check
@@ -769,9 +769,26 @@ steps:
                 findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-security-r1,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5
                 opened: '2026-12-31T21:41:38.477833+00:00'
                 session: cc40bb56-28de-4702-935f-8a35411cadb2
+            - predecessor: a90ffdab6e640a4563de332243f408f8665c83984b70a1ae47bc57530cd3e49a
+              event: fix-checked
+              results:
+                round: '1'
+                checker: LensFixChecker
+                answers: l-docs-accuracy-r1=fixed,l-docs-accuracy-r2=fixed,l-docs-accuracy-r3=fixed,l-docs-accuracy-r4=fixed,l-docs-accuracy-r5=fixed,l-security-r1=fixed,l-tests-r1=fixed,l-tests-r2=fixed,l-tests-r3=fixed,l-tests-r4=fixed,l-tests-r5=fixed
+            receipt: 192e5d5a5e61fb549d8fbd09294c96cb3c088524ea981e17f812a4411e419888
+            results: {}
             journaled: 47
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: cc40bb56-28de-4702-935f-8a35411cadb2
+          returned: '2026-12-31T21:45:55+00:00'
+          outcome: done
+        evidence:
+          review: review-lenses
+          reviewer: docs-accuracy=LensDocsAccuracy,security=LensSecurity,tests=LensTests
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-security-r1,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-docs-accuracy-r6
+          lenses: docs-accuracy=10:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6;security=17:l-security-r1;tests=16:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5
+          fix_checks: 1:LensFixChecker:feec81e55eef..5c7b60827e13
   deliver:
     state: pending
 execution:
