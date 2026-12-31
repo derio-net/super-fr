@@ -422,3 +422,6 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-compute-admission--batch-compute-admission-p2 created=2026-12-31T07:55:15+00:00 -->
+### phase-split-2026-12-batch-compute-admission--batch-compute-admission-p2 · decision · ask: fr's own runs and the operator pages are reviewable apart from the count and its command
