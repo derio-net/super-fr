@@ -625,7 +625,52 @@ steps:
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8
           fix_checks: 1:FixCheckFive:5b24ec26310c..b46873d32e32;2:FixCheckSix:b46873d32e32..0fc708b47337
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-31T13:51:31+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-31T13:51:31+00:00'
+          ticket:
+            id: 0ff02c71659f2978fbaf04676f66e9463fe1da0514324afaa776b8971c795dba
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-compute-admission
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-compute-admission--batch-compute-admission
+              journal:plan: journal:plan:2026-12-batch-compute-admission--batch-compute-admission
+            effect: command
+            inputs:
+              plan: 7ef6bd90ff5876f6a9d3ef3b9df5b158adb766b83f1f8a61840aa65059c4731d
+              journal:plan: de3244de4df52def1267aeac0682cc1c82d6b09d4277d809caba61c574ca843e
+            product_head: 3bfe2a4de8e259a586677e1560bdee943da95975
+            code_tree: 4936b477622a7ab8057a6e5a1f54bfec2907f4930330f47a0b8952c066f6e824
+            changes: []
+            predecessor: 346c785a117aef0de3edc046589c4269e06a32462ac0170dd6fe1c754eacb1f8
+            revision: f13b16f91ceb17775e84367fb28339878478d255df529ee968347e0f85a0f906
+            transitions: []
   lens-review:
     state: pending
   deliver:
