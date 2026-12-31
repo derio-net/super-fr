@@ -3,7 +3,7 @@ run: 2026-12-batch-compute-admission
 workflow: fr-goal@2
 branch: feat/batch-compute-admission
 started: '2026-12-31T05:52:40+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -186,8 +186,12 @@ steps:
           returned: '2026-12-31T07:55:30+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-31T07:55:43+00:00'
+    state: done
+    at: '2026-12-31T07:58:12+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2026-12-batch-compute-admission--batch-compute-admission'\
+      \ is 61 chars \n(>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug (rework\nsuffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -232,6 +236,10 @@ steps:
             predecessor: 0fe6f8c608a4a129d492ef700a0ab605b61e7823564bd95b7b859daa69a00ddd
             revision: d25b1d5fb7f05dc1c01cd44a11d3b34715dde3b17a4c3d5001ee38b1d0b8d88b
             transitions: []
+            receipt: 2e284b8e78de39a4c4bea3f05affc05043e036d7ea9382fbd8ab13fd3b12c295
+            results: {}
+          returned: '2026-12-31T07:58:12+00:00'
+          outcome: done
   implement:
     state: pending
     members:
