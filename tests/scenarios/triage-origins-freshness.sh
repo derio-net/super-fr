@@ -54,7 +54,7 @@ expect_grep '<p class="sources"><span class="source">defect facts <time datetime
 
 # origins-coverage: three figures that differ, the masthead's two counts, the window rule.
 [ "$(counts)" = "12 issues filed since 2026-09-01,11 unclassified,12 not collected yet," ] || fail "the counts are '$(counts)'"
-expect_grep 'classified <b data-coverage="classified">1</b> of 12 <span data-coverage="share">8%</span>' "$page" "1 of 12 classified"
+expect_grep 'classified <b data-coverage="classified">1</b> of 12 \(<span data-coverage="share">8%</span>\)' "$page" "1 of 12 classified"
 expect_grep 'unclassified <b data-coverage="unclassified">11</b>' "$page" "11 unclassified"
 expect_grep 'not collected yet <b data-coverage="not-collected">12</b>' "$page" "12 not collected yet"
 refuse_grep 'data-key="widgets#13"' "$page" "an issue filed before the window is not listed"

@@ -1076,7 +1076,7 @@ def _coverage(
     figure = DASH if later.count is None else str(later.count)
     chips = (
         f'<span class="chip">classified <b data-coverage="classified">{total - loose}</b> of '
-        f'{total} <span data-coverage="share">{_pct(total - loose, total)}</span></span>'
+        f'{total} (<span data-coverage="share">{_pct(total - loose, total)}</span>)</span>'
         f'<span class="chip">unclassified <b data-coverage="unclassified">{loose}</b></span>'
         f'<span class="chip">not collected yet <b data-coverage="not-collected">{figure}</b>'
         "</span>"

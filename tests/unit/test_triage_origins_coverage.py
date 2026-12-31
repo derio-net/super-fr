@@ -199,7 +199,7 @@ def test_an_unreadable_or_other_scope_facts_json_is_plain_text_with_no_time(
 def test_three_figures_that_differ_and_the_masthead_shows_the_last_two(tmp_path: Path) -> None:
     page = _page(_state(tmp_path, forge=_forge()))
     cov = _section(page, "coverage")
-    assert re.search(r'data-coverage="classified">4</b> of 6 <span data-coverage="share">67%', cov)
+    assert 'data-coverage="classified">4</b> of 6 (<span data-coverage="share">67%</span>)' in cov
     assert 'data-coverage="unclassified">2</b>' in cov
     assert 'data-coverage="not-collected">3</b>' in cov
     assert _counts(page) == [
