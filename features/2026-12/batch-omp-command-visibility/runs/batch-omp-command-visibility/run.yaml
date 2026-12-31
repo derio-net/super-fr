@@ -790,7 +790,63 @@ steps:
           lenses: docs-accuracy=10:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6;security=17:l-security-r1;tests=16:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5
           fix_checks: 1:LensFixChecker:feec81e55eef..5c7b60827e13
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-31T21:46:19+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-31T21:46:19+00:00'
+          ticket:
+            id: 9951f9f1e8ee44e98d44e20dd9de6cc5fc6de2360a709c6e3dcc5417554b7f3e
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-omp-command-visibility
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-omp-command-visibility
+              plan: plan:2026-12-batch-omp-command-visibility--omp-pin-env
+            effect: agent
+            inputs:
+              spec: a0c917f68dfaab425d5218a06242902d8171a46ac95a7667238353dc9d06fb6e
+              plan: 5c12e416fb6ededd4c5bd75d2a6c86723e8257d334c93415f36edad395b30123
+            product_head: 5c7b60827e13dc0593981ca10a8d32c588767b79
+            code_tree: 0a4f4384bd7c6a6738abe9f9a38eb53ee13c689361e14291ea471e2fb30c36ed
+            changes: []
+            predecessor: 5d311a289fcbbd425f655ff4de2775ce809a0e1e6f3e0980851861c68f0e4599
+            revision: b4daf86a4be0cdef2cd10da63e4121fc53711d85b15f2c0705503550dc182a8b
+            transitions: []
+          harness: omp
+          session: cc40bb56-28de-4702-935f-8a35411cadb2
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
