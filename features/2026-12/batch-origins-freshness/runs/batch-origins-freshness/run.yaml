@@ -366,7 +366,7 @@ steps:
             code_tree: e7692d0226c7dcc2386c667a358efcf45f738752fb066302ac7f910806af8556
             changes: []
             predecessor: 7676b1a47cec2a74b7bf5dea419544cf9c873f1069b3ba8d182fd4bb470096c4
-            revision: c7b1df70e0b2b2fcfc9022fd4d993dcef5c1f5752ec278bec3c2dcec08845763
+            revision: 3e5a782e288feb745467ce949801437810bdfb5de73ef1706fd1742597ef83ed
             transitions:
             - predecessor: e2a21ac67d93c60d5fd37c548d4994d0e3af07654938edac570232a0a0e1b761
               event: claim
@@ -380,6 +380,23 @@ steps:
                 tree: 2d52dbb3d0ff75bc6117cebb88f7409930f36793f757623affd1f3c61b43370c
                 findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6
                 opened: '2026-12-31T08:57:31.764368+00:00'
+                session: 2f151700-4407-4619-88d4-610bfc7b267d
+            - predecessor: c7b1df70e0b2b2fcfc9022fd4d993dcef5c1f5752ec278bec3c2dcec08845763
+              event: fix-checked
+              results:
+                round: '1'
+                checker: CheckOneA
+                answers: p1-r1=fixed,p1-r2=fixed,p1-r3=fixed,p1-r4=fixed,p1-r5=fixed,p1-r6=fixed
+                raised: p1-r7:in
+            - predecessor: c7b1df70e0b2b2fcfc9022fd4d993dcef5c1f5752ec278bec3c2dcec08845763
+              event: fix-check
+              results:
+                round: '2'
+                from: a030bfe60e31236b2dc7a61320e8d2904f987a1f
+                to: ea28375f29053a668fa3ba0608fc84229bdbb602
+                tree: 29d2fff91b9c88bc6b56bb1e0e31201b1454cca20694ef77f38ebb3a8c0704b4
+                findings: p1-r7
+                opened: '2026-12-31T09:00:09.945179+00:00'
                 session: 2f151700-4407-4619-88d4-610bfc7b267d
             journaled: 6
           agent: ReviewOne
