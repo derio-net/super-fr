@@ -190,7 +190,7 @@ It also finds them behind `uv run`, `python -m`, `env`, `nice` and `fr isolation
 other command asks for 1 CPU. Use `--cpus` to ask for another number:
 
 - `--cpus 4` asks for 4. When fr does not know the command, it gets all 4 or waits.
-- `--cpus 2-6` takes from 2 to 6.
+- `--cpus 2-6` takes from 2 to 6, but never more than one command can get.
 - `{cpus}` in the command becomes the number it was granted, as in
   `fr hosts run --cpus 2-6 -- ./build.sh --jobs {cpus}`.
 

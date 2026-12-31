@@ -1,0 +1,8 @@
+reviewed: 2026-12-31
+pages:
+  docs/explainers/01-fr-goal.md: "still true after fr-goal runs the full local suite behind fr hosts run: the page describes the suite log and its evidence, which are unchanged"
+  docs/explainers/index.md: "still true after fr-goal's one clause about fr hosts run: the index names no suite command"
+  docs/explainers/why-fr.md: "still true after fr-goal's one clause about fr hosts run: the page names no suite command"
+  docs/reference/install.md: "still true after the approval guard also reads the command behind fr hosts run: what is installed and how are unchanged"
+  docs/reference/workflow-shapes.md: "still true after fr reads the program behind fr hosts run as it does behind fr isolation exec: shapes and their evidence are unchanged"
+  docs/stations.md: "still true after fr hosts got the run command: hosts.yaml and fr hosts check are unchanged, as the CPU budget has a file of its own"

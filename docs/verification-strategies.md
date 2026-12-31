@@ -218,6 +218,10 @@ as a whole argument, such as `.fr/x`.
 
 ## What the walk checks
 
+The walk first takes up to 2 CPUs from this host's budget, and waits when none is free. When the
+wait runs out, it stops with an error and has run nothing
+([Host capacity](host-capacity.md#cpus-for-tests-and-builds)).
+
 `fr verification walk --run <run-id> --model <m>` always runs a baseline smoke
 first: the install, the tool's `--version`, and one command in a fresh fixture
 repo. Then it runs the scenario of each row that the run's spec cites, when the row's

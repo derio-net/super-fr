@@ -619,7 +619,7 @@ The guard looks for `gh`, also by its full path, where a command starts:
 - in `$(…)` or backticks;
 - behind variable assignments;
 - behind `env`, `command`, `exec`, `nohup`, `time`, `timeout`, `sudo`, `xargs` or `uv run`;
-- in the command given to `sh -c`, `bash -c`, `zsh -c`, `eval` or `fr isolation exec`;
+- in the command given to `sh -c`, `bash -c`, `zsh -c`, `eval`, `fr isolation exec` or `fr hosts run`;
 - in a heredoc that `sh`, `bash` or `zsh` reads.
 
 These pass:
