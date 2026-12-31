@@ -1,4 +1,4 @@
-"""The host ledger's shape: who holds a slot, who waits, and what the host said."""
+"""The host ledgers' shapes: who holds a slot or CPUs, who waits, and what the host said."""
 
 from __future__ import annotations
 
@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 LEDGER_VERSION: Literal[1] = 1
+COMPUTE_VERSION: Literal[1] = 1
 
 
 class CapacityError(Exception):
@@ -78,6 +79,75 @@ class Ledger(_Frozen):
     version: Literal[1] = LEDGER_VERSION
     holders: tuple[Holder, ...] = ()
     waiters: tuple[Waiter, ...] = ()
+
+
+HoldId = Annotated[str, StringConstraints(pattern=r"^cpu-[0-9a-f]{16}$")]
+"""A CPU reservation: `cpu-` and 16 hex digits, never a `/`, which every work item id holds."""
+Cpus = Annotated[int, Field(strict=True, ge=1)]
+
+
+class ComputeAsk(_Frozen):
+    """What one command asks for. `chain` is the `FR_COMPUTE_HOLD` it was started with,
+    outermost first; `command` its program and recognised `tool`, never its arguments; `key`
+    a hash of its directory and command line. `least` is a minimum the caller set (`--cpus
+    MIN-MAX`), None when fr derives it; `workers` how many workers it runs at most, None when
+    as many as it is granted; `outer_cpus` the grant it was started inside (`FR_COMPUTE_CPUS`)."""
+
+    id: HoldId
+    chain: tuple[HoldId, ...] = ()
+    command: str
+    tool: str | None = None
+    directory: str
+    key: str
+    asked: Cpus
+    least: Cpus | None = None
+    lowerable: bool
+    workers: Cpus | None = 1
+    container: bool = False
+    own: bool = False
+    outer_cpus: Cpus | None = None
+
+
+class ComputeWaiter(ComputeAsk):
+    """A command that waits. `since` is its first ask, or the place it took back."""
+
+    since: Utc
+
+
+class Hold(_Frozen):
+    """CPUs granted to one command. `parent` is the hold it draws from, None on the host's
+    budget; `jobs` the workers it runs itself, 1 when fr knows none."""
+
+    id: HoldId
+    parent: HoldId | None
+    command: str
+    tool: str | None
+    directory: str
+    key: str
+    asked: Cpus
+    least: Cpus
+    granted: Cpus
+    jobs: Cpus
+    container: bool
+    own: bool
+    granted_at: Utc
+
+
+class LeftWaiter(_Frozen):
+    """The place of a waiter whose process is gone, kept for the same command to take back."""
+
+    key: str
+    since: Utc
+    left_at: Utc
+
+
+class ComputeLedger(_Frozen):
+    """`compute.json`: the host's CPU holds, waiters and remembered places."""
+
+    version: Literal[1] = COMPUTE_VERSION
+    holds: tuple[Hold, ...] = ()
+    waiters: tuple[ComputeWaiter, ...] = ()
+    left: tuple[LeftWaiter, ...] = ()
 
 
 @dataclass(frozen=True)
