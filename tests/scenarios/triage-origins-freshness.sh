@@ -44,6 +44,12 @@ classify() {
 }
 render() { run_fr out triage origins render "${scope[@]}"; require_exit 0 "$out"; page="$(cat "$state/origins.html")"; }
 counts() { grep -o '<div class="counts">.*</div>' "$state/origins.html" | grep -o '<b>[^<]*</b> [a-z0-9 -]*' | sed 's/<[^>]*>//g' | tr '\n' ',' ; }
+# What a reader reads: the page's text without its styles and scripts, whose comments are not it.
+calls_no_date_old() {
+  local text; text="$(perl -0pe 's/<(script|style)\b.*?<\/\1>/ /gs; s/<[^>]*>/ /g' "$state/origins.html")"
+  expect_grep 'Not collected yet' "$text" "the page's text is read"
+  refuse_grep '\b([Ss]tale|[Oo]ld|[Oo]lder|[Oo]utdated)\b' "$text" "no text calls a date old"
+}
 later_keys() { grep -o '<h3>Not collected yet</h3>.*<h3>Unclassified</h3>' "$state/origins.html" | grep -o '<li data-key="[^"]*"' | sed 's/.*="//; s/"$//' | tr '\n' ' '; }
 
 # origins-separate-dates: the four sources in order, each date its own.
@@ -84,7 +90,7 @@ while IFS= read -r line; do
   run_fr ran "${@:2}" < /dev/null; require_exit 0 "$ran"
 done <<< "$commands"
 expect_grep 'Rendering only redraws this page from the files it reads: it neither collects nor classifies\.' "$page" "rendering alone does neither"
-refuse_grep '\b([Ss]tale|[Oo]ld|[Oo]lder|[Oo]utdated)\b' "$(sed 's/<[^>]*>/ /g' "$state/origins.html")" "no text calls a date old"
+calls_no_date_old
 
 # check: the classification date and the issues not collected yet, exit 0.
 run_fr out triage origins check "${scope[@]}"; require_exit 0 "$out"
@@ -124,7 +130,7 @@ render
 expect_grep '— Not known: the forge facts were collected before the defect facts, so newer issues cannot be known\.' "$page" "earlier facts.json: newer issues cannot be known"
 [ "$(later_keys)" = "widgets#25 widgets#24 widgets#23 widgets#22 widgets#21 widgets#20 widgets#19 widgets#18 widgets#17 widgets#16 widgets#14 widgets#15 " ] \
   || fail "earlier facts.json lists: $(later_keys)"
-refuse_grep '\b([Ss]tale|[Oo]ld|[Oo]lder|[Oo]utdated)\b' "$(sed 's/<[^>]*>/ /g' "$state/origins.html")" "no text calls a date old"
+calls_no_date_old
 run_fr out triage origins check "${scope[@]}"; require_exit 0 "$out"
 expect_grep 'not known: the forge facts were collected before the defect facts' "$out" "check: newer issues cannot be known"
 expect_grep 'widgets#25  defect 25' "$out" "check still lists what facts.json holds"
