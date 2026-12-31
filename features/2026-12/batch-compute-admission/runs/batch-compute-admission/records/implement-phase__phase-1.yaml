@@ -4,13 +4,123 @@ step: implement-phase
 item: phase/1
 ticket: 27022b4202b86a5a770926c46f130927198d7e84279e5158a6b2729715c16747
 outcome: done
-ticks: [P1.T1.S1, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2]
+ticks: [P1.T1.S1, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2, P1.T6.S1, P1.T6.S2, P1.T6.S3, P1.T7.S1, P1.T7.S2, P1.T8.S1, P1.T8.S2, P1.T9.S1, P1.T9.S2]
 refactor:
   P1.T2: "The move itself was the refactor: `store.py` holds the lock, strict read and atomic write once, and `ledger.py` lost its copies in the same commit; nothing was left to clean."
   P1.T3: "`compute.py` was written over one walk from the start (decide and the shown queue share `_walk`), and `compute_config.py` reuses `fr.yamlio`'s strict loader; no duplication was left."
   P1.T4: "`parallel.py` is one table of tools and one prefix walk (`command_word`) that `asked` and `fitted` share; nothing to merge."
   P1.T5: "The shared judging of a lock file went into `fr.file_lock` (`_open_in`, `_judged`) in the green step, so `alive.py` copies none of it."
+  P1.T7: "The CPU part of capacity and release went into `hosts_compute_cmd.py` from the start, beside the session part it extends; `fr hosts run` reuses `parallel.fit` and the port's builder, so nothing was written twice."
+  P1.T8: "Each matcher gained one alternative on the line that already steps over `fr isolation exec` and two value-taking options; the telemetry reader one helper for the options. No structure to clean."
+  P1.T9: "The scenario's helper verbs are each one bounded wait or one reading; its only rework (background commands started as simple commands, never subshells, so a pid is the command's own) was made while it went green."
 journal:
+  - kind: decision
+    id: p1-judge-before-deciding
+    phase: 1
+    title: "A hold whose lock is free is judged before a claim decides, not only when the claim would wait"
+    body: |
+      The spec's round decides first and reads the processes only "unless a hold's lock is
+      free too". Built that way, the scenario's 8 + 4 case granted `pytest -n 4` only 3 CPUs:
+      a hold of a command that had ended was still in the file, and a count fr can lower takes
+      what is free. Reading never frees CPUs that are in use, so the round now reads the
+      processes (outside the lock, twice) and frees what ended before it decides whenever any
+      hold's lock is free; with every lock held it still takes the ledger lock once. The cost:
+      while a hold keeps a free lock (workers living on, a container command whose fr was
+      killed) every round reads the processes.
+  - kind: decision
+    id: p1-min-max-least-kept
+    phase: 1
+    title: "`--cpus MIN-MAX` keeps MIN: one above the most a command gets is refused, never cut"
+    body: |
+      R5 says both numbers are cut to the share "except a count that cannot be lowered", and
+      that a least above what a command can ever get is refused. Cutting a MIN the caller set
+      would grant fewer CPUs than it declared it needs, so MAX is cut and MIN is kept: a MIN
+      above the share (or the outer grant, or the container runtime) is refused at once with
+      the limit and its key. A count fr derives (half of what was asked, rounded up) is taken
+      after the cut, as the spec's example (8 asks 5, least 3).
+  - kind: decision
+    id: p1-nested-not-boxed
+    phase: 1
+    title: "Only commands on the host's budget count against the container runtime and memory"
+    body: |
+      A nested request draws from its outer grant and is asked neither about memory (R8) nor
+      about the container runtime: its CPUs are already inside a grant that was counted when
+      it was made. Counting a nested container hold again could keep an inner command waiting
+      for CPUs its outer command already holds.
+  - kind: decision
+    id: p1-waiter-without-lock-leaves
+    phase: 1
+    title: "A waiter whose lock file is missing leaves the queue, its place kept for 10 minutes"
+    body: |
+      A waiter holds no CPUs, so dropping one never frees CPUs in use. A live waiter whose lock
+      file was deleted asks again in its next round and takes its remembered place back (by
+      the hash of its directory and command line), so it loses nothing.
+  - kind: decision
+    id: p1-fit-takes-env
+    phase: 1
+    title: "`parallel.fit(argv, env, cpus)` gives the line and the environment together"
+    body: |
+      The design names `fitted(argv, cpus)` and `tool_env(env, cpus)`. `MAKEFLAGS=-j8` is a
+      count fr must lower and it lives in the environment, so `fitted` takes the environment
+      too and `fit` returns the line, the environment (R4's variables included) and the phrases
+      of what was lowered, which `fr hosts run` prints on stderr.
+  - kind: decision
+    id: p1-suite-xdg-config
+    phase: 1
+    title: "The suite's autouse sandbox also removes XDG_CONFIG_HOME and every FR_COMPUTE_* and tool variable"
+    body: |
+      `HOME` was already sandboxed, but an operator's `XDG_CONFIG_HOME` would point a test at
+      the real `compute.yaml`. The fixture that sets `FR_HOST_CACHE_DIR` now also removes
+      `XDG_CONFIG_HOME`, `FR_COMPUTE_HOLD`, `FR_COMPUTE_WAIT` and `parallel.TOOL_VARIABLES`; a
+      test that needs one sets it itself.
+  - kind: discovery
+    id: p1-bundles-rebuilt
+    phase: 1
+    title: "The OpenCode plugin's committed dist embeds approval.ts too, so both bundles were rebuilt"
+    body: |
+      `scripts/build-ts.sh omp` and `scripts/build-ts.sh opencode` (bun 1.3.11, the pinned
+      one); `bun test` green in fr-harness-core (596), fr-omp-extension (377) and
+      fr-opencode-plugin (293), and the bundle tripwires green. The merged-PR push guards match
+      `git push` anywhere in the line and the Hermes approval guard sources the shared matcher,
+      so neither has a prefix rule of its own to extend.
+  - kind: discovery
+    id: p1-subshell-pid
+    phase: 1
+    title: "`( cd d && exec cmd ) &` gives a pid that is not the command's, so a signal sent to it misses"
+    body: |
+      bash forks once more for the subshell; `kill $!` killed the fork and left the command
+      running, which outlived the scenario. The scenario starts every background command as
+      a simple command from its directory (`start`), and its helper never makes the scratch
+      directory again once the scenario removed it.
+  - kind: discovery
+    id: p1-acceptance-refused
+    phase: 1
+    title: "`fr acceptance set-status` refused the rows: the forge cannot be read from this session"
+    body: |
+      `uv run fr acceptance set-status --id host-compute-one-budget --status ci ...` exited with
+      "cannot tell whether feat/batch-compute-admission has merged ... the forge was unreadable
+      (gh: set the GH_TOKEN environment variable); nothing was written". As the brief says,
+      the six rows (host-compute-one-budget, -fits-command, -queue, -ends-with-its-processes,
+      -shown, -guards) are left for a session that can read the forge, with these levels:
+      unit test_compute_rule/host/config/parallel/alive, test_hosts_run_cmd,
+      test_hosts_capacity_cmd, test_hooks_approval_guard, test_run_telemetry_visual and
+      packages/fr-harness-core/test/approval.test.ts; int
+      tests/integration/test_scenarios.py#test_host_compute.
+  - kind: finding
+    id: p1-scenario-keeper-died
+    phase: 1
+    review_scope: in
+    state: open
+    title: "Twice in 13 macOS runs of host-compute.sh the worker that kept the lock was gone after its launcher's SIGKILL"
+    body: |
+      In two early runs the `STUB_SPLIT` worker started with `close_fds=False` (which held the
+      lock, shown by lsof in other runs) was no longer alive right after `kill -KILL` of the
+      stand-in pytest, so the hold read "carries its id" instead of "holds its lock". Eleven
+      later runs, four with signal handlers logging SIGHUP, SIGTERM, SIGPIPE and SIGALRM in that
+      worker, never showed it; no signal was logged. The scenario now asserts both workers live
+      on (`helper wait-live split 2`) before it judges the hold, so a recurrence fails with that
+      name instead of a wrong reading. Three runs in a row then passed in 45-49 s, and the
+      registered test passed against the installed candidate in 56 s, install included.
   - kind: discovery
     id: p1-macos-openat-race
     phase: 1
