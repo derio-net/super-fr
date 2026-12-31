@@ -853,8 +853,18 @@ def _host_capacity_off_the_operators_machine(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Keep the host capacity ledger (`~/.cache/fr/host/`) out of the operator's cache: a test
-    that reserved a slot there would hold it against the real sessions of this host."""
+    that reserved a slot or CPUs there would hold them against the real work of this host.
+
+    A test builds its own ledger, so it inherits nothing of a real CPU reservation (spec
+    2026-12-batch-compute-admission, Nested commands): the suite's own grant would otherwise
+    cap what it asks for, and its own processes would carry the suite's id. `compute.yaml` is
+    read from the sandboxed home, never from an `XDG_CONFIG_HOME` of the operator's. A test of
+    that cap sets the variables itself."""
+    from fr.capacity.parallel import TOOL_VARIABLES
+
     monkeypatch.setenv("FR_HOST_CACHE_DIR", str(tmp_path / "host-cache-sandbox"))
+    for name in ("FR_COMPUTE_HOLD", "FR_COMPUTE_WAIT", "XDG_CONFIG_HOME", *TOOL_VARIABLES):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)
