@@ -76,3 +76,23 @@ generated files and tests only
 ### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
 
 the scenario is evidence; S2 shows it can fail
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-31T19:58:00+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · A naming call that timed out or ran as a service, or any with omp's shell visualization off, never counts as ended, so the prefix stays for the rest of the session (phase 1)
+
+Returned by PhaseOneReviewer to a review that was abandoned (ticket e0df80979ce7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-31T19:58:00+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · The direnv walk uses the path as written while omp uses the real path, so an .envrc above a symlink's target replaces the pin with no prefix (phase 1)
+
+Returned by PhaseOneReviewer to a review that was abandoned (ticket e0df80979ce7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-31T19:58:00+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · LEADING_CD misses escaped or mixed-quoted cd targets that omp reads, so an .envrc there replaces the pin with no prefix (phase 1)
+
+Returned by PhaseOneReviewer to a review that was abandoned (ticket e0df80979ce7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-31T19:58:00+00:00 phase=1 state=open review_scope=out -->
+### p1-r4 · finding [open] (reviewer: out of scope) · operator_fr_fingerprint reads the identity string in FR_HARNESS_FR as a path, so a walk in a pinned shell cannot notice that the operator's fr changed (phase 1)
+
+Returned by PhaseOneReviewer to a review that was abandoned (ticket e0df80979ce7); kept by fr at the abandon.
