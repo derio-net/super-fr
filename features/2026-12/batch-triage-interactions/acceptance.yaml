@@ -151,9 +151,17 @@ rows:
     - spec:2026-12-batch-triage-interactions#R10
     - spec:2026-12-batch-triage-interactions#R11
     - spec:2026-12-batch-triage-interactions#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_inspect_script.py#test_with_the_inspector_open_j_k_previous_next_and_the_position_agree
+      - super-fr:tests/unit/test_triage_inspect_script.py#test_the_keys_do_nothing_in_a_field_in_a_menu_or_with_a_modifier
+      - super-fr:tests/unit/test_triage_inspect_script.py#test_escape_closes_the_key_list_before_the_inspector_and_the_switch_turns_letters_off
+      - super-fr:tests/unit/test_triage_inspect_script.py#test_focus_stays_in_the_list_enter_on_the_item_shown_moves_in_and_close_returns_it
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_interactions
+    status: ci
+    notes: Shipped by super-fr#2311. Scripts run under node in CI and were driven in
+      a browser at desktop and phone width.
     verify: candidate
     visual:
       states:
