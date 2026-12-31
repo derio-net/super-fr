@@ -41069,6 +41069,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T15:56:41.859995Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -59704,6 +59711,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T15:56:48.771479Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -63552,6 +63566,13 @@ batches:
     delivered: session
     handle: derio-net/super-fr/run/batch-archived-worker-slots
     onto: e7ad1a1129f1ae0be9999a6f36d4c07746f614c4
+  - kind: approval
+    at: '2026-12-31T15:54:54.109767Z'
+    pr: 2384
+    head: 0082105ce3e243c9e1ac2d7d11aa661cea19ad3c
+    voided_at: ba796b9e3053fa5ff18a79d31548f19d40547cff
+    patch_id: 6199e4034588c4fe6013db389934f624efa0dfc7
+    fragment: 5fdf354459114d3d3a422ee2ce0622e92b179e44e8002ceed6e57e3bb161a94f
 features:
 - rank: 1
   title: "Triage experience"
