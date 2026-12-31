@@ -30,3 +30,16 @@ operation-only: Record a stricter limit: keep all new reuse within one operation
 hold: Leave Q2 open; do not push.
 
 Operator answer: {"q2":"profile-first"}
+
+<!-- fr:journal kind=decision scope=epic id=measured-yaml-readers created=2026-12-31T07:52:18+00:00 decided_by=operator -->
+### measured-yaml-readers · decision · Optimize only measured YAML readers and leave the wider migration with #1286
+
+Q3. Should this epic own the full reader policy in #1286, or only the measured hot readers, leaving the wider migration with that issue?
+
+Recording Q3 authorizes two pushes to the fr branch: append this decision to the python-performance journal, then save D3, update S5 and remove Q3. No GitHub issues will be created or changed.
+
+hot-readers: Record the recommendation: optimize only YAML readers that command profiles show are costly. Give S5 its own scope and remove #1286 from its Issue cell. Keep #1286 separate for the wider migration and enforcement.
+full-policy: Record the broader scope: keep #1286 as S5 and include the package-wide migration and enforcement, even for readers that do not affect command performance.
+hold: Leave Q3 open; do not push.
+
+Operator answer: {"q3":"hot-readers"}
