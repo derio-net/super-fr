@@ -186,7 +186,52 @@ steps:
           returned: '2026-12-31T07:55:30+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-31T07:55:43+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-31T07:55:43+00:00'
+          ticket:
+            id: 6945a01d9425fef27d609dd9dbc0ec40311309cc7eb00f3113b9e17f0847317f
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-compute-admission
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-compute-admission
+              plan: plan:2026-12-batch-compute-admission--batch-compute-admission
+            effect: command
+            inputs:
+              spec: 7392ea34e64e05a2200fe89ba7faf041a4092510a38f609e8a4e677eb0dff5b8
+              plan: ba98224eca685809cf414d62403b2321bd82628a8a774975006bc50795f25d5f
+            product_head: f534105705df24ab00c0a8d49ab7ece4f60ca510
+            code_tree: 4a9e48d2cebe8db79f0ef7ab27e140f732a8a825c7150a14f8da5adb7f60d08c
+            changes: []
+            predecessor: 0fe6f8c608a4a129d492ef700a0ab605b61e7823564bd95b7b859daa69a00ddd
+            revision: d25b1d5fb7f05dc1c01cd44a11d3b34715dde3b17a4c3d5001ee38b1d0b8d88b
+            transitions: []
   implement:
     state: pending
     members:
