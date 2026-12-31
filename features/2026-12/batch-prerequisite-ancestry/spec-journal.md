@@ -288,3 +288,8 @@ The record with fr-start is written before the branch is made.
 ### review-limit-p2-answered-by-delegate · decision · Phase 2's extra review round was chosen by the operator's orchestrator session, on the operator's delegation
 
 Request review-rounds-feat-batch-prerequisite-ancestry-4d9def8386a6 (open: p2-r24, p2-r25) was answered 'One more round' in the form by the orchestrating agent, not typed by the operator. The delegation was read in that session's transcript: an operator turn of 2026-12-30 22:35 local time says: if session reviewers ask for a 3rd review, you decide based on the context and answer them so they can continue. fr's own record of the form names no delegate; this entry does.
+
+<!-- fr:journal kind=decision scope=spec id=review-limit-lens-answered-by-delegate created=2026-12-31T05:12:29+00:00 -->
+### review-limit-lens-answered-by-delegate · decision · The lens review's extra round was chosen by the operator's orchestrator session, on the operator's delegation
+
+Request review-rounds-feat-batch-prerequisite-ancestry-3883372441c5 (open: l-errors-r9, l-docs-accuracy-r13) was answered 'One more round' in the form by the orchestrating agent, which said so itself; the operator did not type it. It rests on the same delegation as review-limit-p2-answered-by-delegate. fr's own record of the form names no delegate; this entry does.
