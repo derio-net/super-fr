@@ -14,7 +14,7 @@ from fr.triage.batch import save_batches
 from fr.triage.batch_drive import drive_pass
 from fr.triage.check import classify
 from fr.triage.collect import collect_facts, collect_facts_counted
-from fr.triage.epics import EpicRelationships
+from fr.triage.epics import EpicRelationships, UnmetNeed
 from fr.triage.errors import ForgeError
 from fr.triage.intake import stored_reason
 from fr.triage.kanban import build_board
@@ -30,7 +30,7 @@ from fr.triage.model import (
     load_judgements,
 )
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable, guard_state, state_keys
-from fr.triage.render import render_backlog, render_issues
+from fr.triage.render import epic_order_warning, render_issues, render_overview
 from fr.triage.views import drive_snapshot, next_up
 from pydantic import ValidationError
 
@@ -217,8 +217,8 @@ def test_local_epic_order_is_not_shared_but_native_evidence_and_independent_orde
     assert saved.native_parents() == live.native_parents()
     assert saved.native_parents()[PARENT].children == {CHILD: "open", f"{REPO}#12": "open"}
     ranked = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
-    assert "Epic order warning" in render_backlog(live, ranked)
-    assert "Epic order warning" not in render_backlog(saved, ranked)
+    assert "Epic order warning" in render_overview(live, ranked)
+    assert "Epic order warning" not in render_overview(saved, ranked)
 
 
 def test_regular_configured_author_keeps_index_without_an_association(monkeypatch):
@@ -521,7 +521,7 @@ def test_judged_parent_outside_open_window_uses_individual_association(state, mo
     facts = collect_facts(forge, SCOPE, now=NOW, issue_limit=2, judged=["product#10"])
     judged = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
     assert calls == [(REPO, 10)]
-    assert "team/product#12 needs team/product#11" in render_backlog(facts, judged)
+    assert "team/product#12 needs team/product#11" in render_overview(facts, judged)
     assert classify(facts, judged).open_epics_without_feature == (
         [PARENT] if state == "OPEN" else []
     )
@@ -746,7 +746,7 @@ def test_new_judgement_cannot_reuse_a_carried_index_after_a_fresh_view(change):
     )
     first = collect_facts(forge, scope, now=NOW)
     judged = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
-    assert PARENT in first.other_parents and "Epic order warning" in render_backlog(first, judged)
+    assert PARENT in first.other_parents and "Epic order warning" in render_overview(first, judged)
     if change == "untrusted":
         forge.closed[(REPO, 10)] = _raw(
             10, "CLOSED", body=original, author={"login": "outside"}, authorAssociation="NONE"
@@ -758,7 +758,7 @@ def test_new_judgement_cannot_reuse_a_carried_index_after_a_fresh_view(change):
         forge, scope, now=NOW, previous=first, only=[other], judged=["product#10"]
     )
     assert PARENT not in fresh.epics
-    assert "Epic order warning" not in render_backlog(fresh, judged)
+    assert "Epic order warning" not in render_overview(fresh, judged)
 
 
 def test_open_need_known_only_through_independently_viewed_parent_still_warns():
@@ -771,7 +771,7 @@ def test_open_need_known_only_through_independently_viewed_parent_still_warns():
     facts = collect_facts(forge, SCOPE, now=NOW)
     judged = _judged(12, batches=[{"id": "later", "title": "Later", "ids": ["product#12"]}])
     assert CHILD in facts.other_parents
-    assert "team/product#12 needs team/product#11" in render_backlog(facts, judged)
+    assert "team/product#12 needs team/product#11" in render_overview(facts, judged)
 
 
 def test_identical_issue_numbers_never_satisfy_another_repos_epic_need():
@@ -859,7 +859,7 @@ def test_noncanonical_legacy_keys_do_not_cover_a_real_prerequisite(legacy):
         ],
     )
     warning = "team/product#12 needs team/product#11 still open"
-    assert warning in render_backlog(facts, judged)
+    assert warning in render_overview(facts, judged)
     board = build_board(facts, judged, {})
     assert warning in render_board(board, scope_args=(), rendered_at=NOW, refresh=0, notes=())
 
@@ -928,7 +928,7 @@ def test_ranked_groups_share_membership_and_open_batch_warnings():
         "Native <epic>",
         "Manual",
     ]
-    backlog = render_backlog(facts, judgements)
+    overview = render_overview(facts, judgements)
     issues = render_issues(facts, judgements)
     native = issues.split('data-feature="Native &lt;epic&gt;"', 1)[1].split("</tr>", 1)[0]
     assert "product#15" in native and "4 open" in native
@@ -936,8 +936,8 @@ def test_ranked_groups_share_membership_and_open_batch_warnings():
         "epic not collected"
         in issues.split('data-feature="Unavailable"', 1)[1].split("</tr>", 1)[0]
     )
-    assert "0 open" in issues.split('data-feature="Empty"', 1)[1].split("</tr>", 1)[0]
-    assert "team/product#12 needs team/product#11, team/product#13 still open" in backlog
+    assert "awaiting design" in issues.split('data-feature="Empty"', 1)[1].split("</tr>", 1)[0]
+    assert "team/product#12 needs team/product#11, team/product#13 still open" in overview
     board = build_board(facts, judgements, {})
     assert (
         render_board(board, scope_args=(), rendered_at=NOW, refresh=0, notes=()).count(
@@ -970,3 +970,176 @@ def test_epic_only_reference_cannot_leak_to_public_state(tmp_path, visibility, e
         guard_state(
             tmp_path, scope=SCOPE, state_repo="team/state", client_for=lambda repo: Client()
         )
+
+
+# --- relationships across charts in facts (spec 2026-12-batch-epic-relationships R10) -------
+
+
+def _link(lid: str, source: str | None, binding: bool, *target: str | None) -> dict[str, Any]:
+    epic, child, issue = (*target, None, None, None)[:3]
+    return {"id": lid, "kind": "needs", "from": source, "binding": binding,
+            "epic": epic, "child": child, "issue": issue}  # fmt: skip
+
+
+def _linked(slug: str, rows: list[tuple[str, int]], links: list[dict[str, Any]]) -> str:
+    payload: dict[str, Any] = {
+        "slug": slug,
+        "sub_features": [{"id": sid, "issue": f"#{n}", "needs": []} for sid, n in rows],
+    }
+    if links:
+        payload["links"] = links
+    encoded = base64.b64encode(json.dumps(payload).encode()).decode()
+    return f"\n<!-- fr-epic:{slug} -->\n<!-- fr-epic-data: {encoded} -->\n<!-- /fr-epic -->\n"
+
+
+def _cross_chart_facts() -> Facts:
+    """#10's S1 (#11) needs #21 in chart #20, and only suggests #22; S2 (#12) needs a chart
+    with no issue; S3 (#13) needs a child of #20 that had no issue when #10 was published."""
+    body = _linked(
+        "example",
+        [("S1", 11), ("S2", 12), ("S3", 13)],
+        [
+            _link("L1", "S1", True, "#20", "S1", "#21"),
+            _link("L2", "S1", False, "#20", "S2", "#22"),
+            _link("L3", "S2", True),
+            _link("L4", "S3", True, "#20", "S2"),
+        ],
+    )
+    forge = _forge(
+        [
+            _raw(10, nativeChildCount=3, body=body),
+            *(_raw(n) for n in (11, 12, 13, 21, 22)),
+            _raw(20, nativeChildCount=2, body=_linked("other", [("S1", 21), ("S2", 22)], [])),
+        ],
+        sub_issues={
+            (REPO, 10): (_child(11), _child(12), _child(13)),
+            (REPO, 20): (_child(21), _child(22)),
+        },
+    )
+    return collect_facts(forge, SCOPE, now=NOW)
+
+
+def test_facts_28_keep_an_index_s_links_and_older_facts_hold_none():
+    doc = dict(scope=REPO, kind="repo", collected_at="2026-12-20", repos=[REPO], issues=[])
+    index = {"slug": "example", "sub_features": [{"id": "S1", "issue": "#11", "needs": []}]}
+    link = _link("L1", "S1", True, "#20", "S1", "#21")
+    for schema in (26, 27):
+        assert (
+            Facts.model_validate({**doc, "schema": schema, "epics": {PARENT: index}})
+            .epics[PARENT]
+            .links
+            == []
+        )
+        with pytest.raises(ValidationError, match="facts schema 28"):
+            Facts.model_validate(
+                {**doc, "schema": schema, "epics": {PARENT: {**index, "links": [link]}}}
+            )
+    facts = Facts.model_validate({**doc, "epics": {PARENT: {**index, "links": [link]}}})
+    assert facts.to_json()["epics"][PARENT]["links"] == [link]
+    assert Facts.model_validate(facts.to_json()) == facts
+    assert Facts.model_validate({**doc, "epics": {PARENT: {**index, "links": []}}})
+    with pytest.raises(ValidationError, match="no listed sub-feature"):
+        Facts.model_validate(
+            {**doc, "epics": {PARENT: {**index, "links": [{**link, "from": "S9"}]}}}
+        )
+
+
+def test_collection_keeps_the_links_of_an_index():
+    facts = _cross_chart_facts()
+    saved = Facts.model_validate(facts.to_json())
+    assert [link.id for link in saved.epics[PARENT].links] == ["L1", "L2", "L3", "L4"]
+    assert saved.epics[PARENT].links[0].from_ == "S1"
+    assert saved.epics[f"{REPO}#20"].links == []
+
+
+def test_the_order_warning_counts_an_open_prerequisite_in_another_chart():
+    facts = _cross_chart_facts()
+    later = {"id": "later", "title": "Later", "ids": ["product#11", "product#12", "product#13"]}
+    overview = render_overview(facts, _judged(11, 12, 13, 21, batches=[later]))
+    warning = overview.split("Epic order warning", 1)[1].split("</div>", 1)[0]
+    assert "team/product#11 needs team/product#21 still open" in warning
+    assert "#22" not in warning  # a suggestion never warns
+    unjudged = "has a prerequisite in another chart that cannot be judged from the index"
+    assert f"team/product#12 {unjudged}" in warning and f"team/product#13 {unjudged}" in warning
+    early = {"id": "early", "title": "Early", "ids": ["product#21"]}
+    judged = _judged(11, 12, 13, 21, batches=[early, {**later, "after": ["early"]}])
+    warnings = EpicRelationships(facts).batch_warnings(judged.batches)["later"]
+    assert [(str(w.member), w.needs, w.unjudged) for w in warnings] == [
+        (f"{REPO}#12", (), True),
+        (f"{REPO}#13", (), True),
+    ]
+
+
+def test_a_parent_published_before_the_split_awaits_design():
+    forge = _forge(
+        [_raw(30, body=_index()), _raw(31, body=_index()), _raw(32, body=_index(("S1", 33, ())))],
+        sub_issues={(REPO, 30): (), (REPO, 31): ForgeError("failed"), (REPO, 32): ()},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW)
+    checks = EpicRelationships(facts).checks(_judged())
+    assert f"{REPO}#30" in checks.open_epics_without_feature
+    assert f"{REPO}#30" not in checks.parents_with_all_children_closed
+    features = [
+        {"rank": 1, "title": "Empty", "epic": "product#30"},
+        {"rank": 2, "title": "Unread", "epic": "product#31"},
+        {"rank": 3, "title": "Split", "epic": "product#32"},
+    ]
+    issues = render_issues(facts, _judged(features=features))
+
+    def state(title: str) -> str:
+        return issues.split(f'data-feature="{title}"', 1)[1].split("</tr>", 1)[0]
+
+    assert "<td>0 open</td>" in state("Split")  # its index lists a child whose link is gone
+    assert "<td>awaiting design</td>" in state("Empty")
+    assert "epic not collected" in state("Unread")
+
+
+def test_a_prerequisite_in_another_chart_whose_state_is_unknown_cannot_be_judged():
+    body = _linked("example", [("S1", 11)], [_link("L1", "S1", True, "#20", "S1", "#21")])
+    forge = _forge(
+        [
+            _raw(10, nativeChildCount=1, body=body),
+            _raw(11),
+            _raw(20, nativeChildCount=1, body=_linked("other", [("S1", 21)], [])),
+        ],
+        sub_issues={(REPO, 10): (_child(11),), (REPO, 20): (_child(21, "unknown"),)},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW)
+    judged = _judged(11, batches=[{"id": "later", "title": "Later", "ids": ["product#11"]}])
+    warnings = EpicRelationships(facts).batch_warnings(judged.batches)
+    assert [(str(w.member), w.needs, w.unjudged) for w in warnings.get("later", ())] == [
+        (f"{REPO}#11", (), True)
+    ]
+    assert "or its issue's state cannot be read" in render_overview(facts, judged)
+    first = {"id": "first", "title": "First", "ids": ["product#21"]}
+    later = {"id": "later", "title": "Later", "ids": ["product#11"], "after": ["first"]}
+    covered = _judged(11, 21, batches=[first, later])
+    assert "later" not in EpicRelationships(facts).batch_warnings(covered.batches)
+
+
+def test_a_closed_epic_with_no_child_does_not_await_design():
+    forge = _forge(
+        [_raw(30, body=_index())],
+        closed={(REPO, 34): _raw(34, "CLOSED", body=_index())},
+        sub_issues={(REPO, 30): (), (REPO, 34): ()},
+    )
+    facts = collect_facts(forge, SCOPE, now=NOW, ranked_epics=["product#34"])
+    features = [
+        {"rank": 1, "title": "Open", "epic": "product#30"},
+        {"rank": 2, "title": "Closed", "epic": "product#34"},
+    ]
+    issues = render_issues(facts, _judged(features=features))
+
+    def state(title: str) -> str:
+        return issues.split(f'data-feature="{title}"', 1)[1].split("</tr>", 1)[0]
+
+    assert "<td>awaiting design</td>" in state("Open")
+    assert "<td>0 open</td>" in state("Closed")
+
+
+def test_the_order_warning_names_an_open_need_and_an_unjudged_one_of_one_child():
+    warning = epic_order_warning(
+        [UnmetNeed(QualifiedIssue(REPO, 11), (QualifiedIssue(REPO, 21),), True)]
+    )
+    assert "team/product#11 needs team/product#21 still open and has a prerequisite" in warning
+    assert "cannot be judged from the index" in warning

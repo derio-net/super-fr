@@ -825,16 +825,28 @@ def _checkout_of(path: Path) -> Path | None:
 # that read other files (the journal, the specs, a slug a live and an archived epic
 # share) are `fr epic check`'s.
 
-_EPIC_ID_RE = {p: re.compile(rf"^{p}[1-9]\d*$") for p in ("D", "S", "Q")}
-_EPIC_REPO_REF_RE = re.compile(r"^(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#[1-9]\d*$")
-_EPIC_BARE_REF_RE = re.compile(r"^#[1-9]\d*$")
-# A sub-feature slug becomes a spec's slug and an `epic:` anchor's neighbour: the logical
-# reference grammar (`fr.acceptance.logical`), and no leading dot.
-_EPIC_SLUG_RE = re.compile(r"^[^/:#\s.][^/:#\s]*$")
+
+def _epic_slug(path: Path) -> str:
+    """The slug of the chart at *path*: `<slug>/epic.md` in an epic root, else `<slug>.md`."""
+    if path.name == "epic.md" and path.parent.name != "epics":
+        return path.parent.name
+    return path.stem
 
 
 def validate_epic(path: Path) -> list[str]:
-    from fr.epic.model import SECTIONS, EpicError, needs_cycle, parse_epic
+    from fr.epic.model import (
+        BARE_ISSUE_RE,
+        ID_RE,
+        ORDER,
+        RELATIONSHIPS,
+        RELATIONSHIPS_SCHEMA,
+        REPO_ISSUE_RE,
+        SECTIONS,
+        SLUG,
+        EpicError,
+        needs_cycle,
+        parse_epic,
+    )
 
     try:
         epic = parse_epic(path.read_text())
@@ -850,24 +862,30 @@ def validate_epic(path: Path) -> list[str]:
     seen_sections: set[str] = set()
     last = -1
     for name, line in zip(epic.section_order, epic.heading_lines, strict=True):
-        if name not in SECTIONS:
+        if name not in ORDER:
             continue
         if name in seen_sections:
             problems.append(f"line {line}: section `## {name}` appears twice")
             continue
         seen_sections.add(name)
-        index = SECTIONS.index(name)
+        index = ORDER.index(name)
         if index < last:
             problems.append(
                 f"line {line}: section `## {name}` is out of order "
-                f"(the order is {', '.join(SECTIONS)})"
+                f"(the order is {', '.join(ORDER)}; `{RELATIONSHIPS}` is optional)"
             )
         last = max(last, index)
+    if epic.holds_relationships and (epic.schema or 0) < RELATIONSHIPS_SCHEMA:
+        problems.append(
+            f"line {epic.section_lines[RELATIONSHIPS]}: a chart that holds `## {RELATIONSHIPS}` "
+            f"is at schema {RELATIONSHIPS_SCHEMA}, and this one is stamped {epic.schema}: set "
+            f"`fr_schema: {RELATIONSHIPS_SCHEMA}` (an older fr skips the table)"
+        )
 
     def ids(rows: Any, prefix: str, table: str) -> set[str]:
         found: set[str] = set()
         for row in rows:
-            if not _EPIC_ID_RE[prefix].match(row.id):
+            if not ID_RE[prefix].match(row.id):
                 problems.append(
                     f"line {row.line}: malformed {table} id `{row.id}` "
                     f"(expected {prefix}<n>, n from 1)"
@@ -885,7 +903,7 @@ def validate_epic(path: Path) -> list[str]:
     for sub in epic.sub_features:
         if not sub.slug:
             problems.append(f"line {sub.line}: sub-feature {sub.id} has no slug")
-        elif not _EPIC_SLUG_RE.match(sub.slug):
+        elif sub.slug.startswith(".") or not re.fullmatch(SLUG, sub.slug):
             problems.append(
                 f"line {sub.line}: sub-feature {sub.id}'s slug `{sub.slug}` is not a slug "
                 "(no `/`, `:`, `#` or space, no leading dot)"
@@ -923,7 +941,7 @@ def validate_epic(path: Path) -> list[str]:
     own = origin.lower() if origin else None
     repo: str | None = own
     if epic.issue is not None:
-        m = _EPIC_REPO_REF_RE.match(epic.issue)
+        m = REPO_ISSUE_RE.match(epic.issue)
         if m is None:
             problems.append(f"issue: {epic.issue!r} is not <owner>/<repo>#<n>")
         elif own is not None and m.group("repo").lower() != own:
@@ -936,9 +954,9 @@ def validate_epic(path: Path) -> list[str]:
     first_ref: tuple[str, str] | None = None  # (the cell, its repo)
     for sub in epic.sub_features:
         cell = sub.issue
-        if cell is None or _EPIC_BARE_REF_RE.match(cell):
+        if cell is None or BARE_ISSUE_RE.match(cell):
             continue
-        m = _EPIC_REPO_REF_RE.match(cell)
+        m = REPO_ISSUE_RE.match(cell)
         if m is None:
             problems.append(
                 f"line {sub.line}: {sub.id}'s Issue `{cell}` is neither empty nor an issue ref "
@@ -956,6 +974,86 @@ def validate_epic(path: Path) -> list[str]:
             )
         elif first_ref is None:
             first_ref = (cell, m.group("repo").lower())
+    problems += _relationship_problems(epic, _epic_slug(path), repo)
+    return problems
+
+
+_LEGAL_TO = {
+    "part-of": "epic:<slug>",
+    "needs": "epic:<slug> or epic:<slug>#S<n>",
+    "related": "epic:<slug>, epic:<slug>#S<n>, #<n> or <owner>/<repo>#<n>",
+}
+
+
+def _relationship_problems(epic: Any, slug: str, repo: str | None) -> list[str]:
+    """What the `## Relationships` rows of one chart show wrong on their own (spec
+    2026-12-batch-epic-relationships R1-R3); every other chart is `fr epic check`'s."""
+    from fr.epic.model import BARE_ISSUE_RE, EPIC_REF_RE, ID_RE, KINDS, REPO_ISSUE_RE
+
+    problems: list[str] = []
+    subs = {s.id for s in epic.sub_features}
+    decisions = {d.id: d for d in epic.decisions}
+    seen_ids: set[str] = set()
+    ends: dict[tuple[str, str | None, str], str] = {}
+    overviews: list[str] = []
+    for row in epic.relationships:
+        at = f"line {row.line}: {row.id}"
+        if not ID_RE["L"].match(row.id):
+            problems.append(f"line {row.line}: malformed relationship id `{row.id}` (L<n>)")
+        elif row.id in seen_ids:
+            problems.append(f"line {row.line}: duplicate relationship id {row.id}")
+        seen_ids.add(row.id)
+        if row.kind not in KINDS:
+            problems.append(f"{at}'s Kind `{row.kind}` is not part-of, needs or related")
+        if not row.why.strip():
+            problems.append(f"{at} has no Why: a relationship says why it is there")
+        if row.source is not None:
+            if not ID_RE["S"].match(row.source):
+                problems.append(f"{at}'s From `{row.source}` is neither empty nor S<n>")
+            elif row.source not in subs:
+                problems.append(f"{at}'s From names {row.source}, no sub-feature of this epic")
+        m = EPIC_REF_RE.match(row.target)
+        issue = REPO_ISSUE_RE.match(row.target)
+        legal = {
+            "part-of": m is not None and m.group("child") is None,
+            "needs": m is not None,
+            "related": m is not None or issue is not None or bool(BARE_ISSUE_RE.match(row.target)),
+        }.get(row.kind, True)
+        if not legal:
+            problems.append(f"{at}'s To `{row.target}` is not {_LEGAL_TO[row.kind]}")
+        elif issue is not None and repo is not None and issue.group("repo").lower() != repo:
+            problems.append(
+                f"{at}'s To `{row.target}` is in another repo than this chart's ({repo}): "
+                "relationships stay in one repository"
+            )
+        if m is not None and m.group("slug") == slug:
+            problems.append(f"{at} links its own chart: within a chart, use Needs")
+        if row.kind == "part-of":
+            overviews.append(row.id)
+            if row.source is not None:
+                problems.append(f"{at} is part-of: its From must be empty (a whole chart)")
+            if len(overviews) > 1:
+                problems.append(
+                    f"{at}: more than one part-of ({', '.join(overviews)}): "
+                    "a chart is part of one overview"
+                )
+        if row.binding and (row.source is None or m is None or m.group("child") is None):
+            problems.append(
+                f"{at} binds (Decision {row.decision}), so it names a child at both ends: "
+                "From S<n>, To epic:<slug>#S<n>"
+            )
+        key = (row.kind, row.source, row.target)
+        if key in ends:
+            problems.append(f"{at} repeats {ends[key]}: the same Kind, From and To")
+        else:
+            ends[key] = row.id
+        if row.decision is not None:
+            if not ID_RE["D"].match(row.decision):
+                problems.append(f"{at}'s Decision `{row.decision}` is neither empty nor D<n>")
+            elif row.decision not in decisions:
+                problems.append(f"{at}'s Decision names {row.decision}, no decision of this epic")
+            elif decisions[row.decision].text.strip().lower() == "withdrawn":
+                problems.append(f"{at}'s Decision {row.decision} is withdrawn: it can bind nothing")
     return problems
 
 

@@ -101,6 +101,7 @@ from fr.artifacts import config_migration as _config_migration  # noqa: F401  (i
 from fr.artifacts import gate_names as _gate_names  # noqa: F401  (isort: skip)
 from fr.artifacts import journal_same_as as _journal_same_as  # noqa: F401  (isort: skip)
 from fr.artifacts import journal_op_binding as _journal_op_binding  # noqa: F401  (isort: skip)
+from fr.artifacts import epic_relationships as _epic_relationships  # noqa: F401  (isort: skip)
 
 __all__ = [
     "ARTIFACT_KINDS",

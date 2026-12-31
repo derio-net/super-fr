@@ -18,14 +18,16 @@ export GIT_COMMITTER_NAME=scenario GIT_COMMITTER_EMAIL=scenario@example.invalid
 
 fail() { echo "SCENARIO FAIL: $*" >&2; exit 1; }
 
-# expect_grep <pattern> <text> <what>: <text> must match <pattern> (ERE).
+# expect_grep <pattern> <text> <what>: <text> must match <pattern> (ERE). The text is a here
+# string, not a pipe: `grep -q` stops at the first match, so under `pipefail` a page too long
+# for the pipe ended its writer by SIGPIPE and read as no match.
 expect_grep() {
-  printf '%s\n' "$2" | grep -Eq -- "$1" || { printf '%s\n' "$2" >&2; fail "$3 (no match for: $1)"; }
+  grep -Eq -- "$1" <<< "$2" || { printf '%s\n' "$2" >&2; fail "$3 (no match for: $1)"; }
 }
 
 # refuse_grep <pattern> <text> <what>: <text> must NOT match <pattern>.
 refuse_grep() {
-  if printf '%s\n' "$2" | grep -Eq -- "$1"; then printf '%s\n' "$2" >&2; fail "$3 (unexpected: $1)"; fi
+  if grep -Eq -- "$1" <<< "$2"; then printf '%s\n' "$2" >&2; fail "$3 (unexpected: $1)"; fi
 }
 
 # run_fr <var> <args...>: capture combined output into <var>, exit code in RC.

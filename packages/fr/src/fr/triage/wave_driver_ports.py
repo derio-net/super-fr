@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from fr.git_policy.writer import RemoteWriteGate
     from fr.placement.pushlog import PushLog
     from fr.settings.remote import RepoPolicy
+    from fr.triage.activity import Item, Seen
     from fr.triage.approval import ApprovalVerdict, DriverVerdicts, EventWriter, PatchIdOf
     from fr.triage.baseline import Baseline, Unknown
     from fr.triage.batch import BatchStage
@@ -150,11 +151,17 @@ class DriverState(Protocol):
     adapter: Driver
     failed_write: bool
     reported: set[str]
-    _cap_refused: bool
-    _plan_occupants: frozenset[str]
+    _cap_refused: Literal["", "warn", "held"] = ""  # what a start the executor refused reads as
     named: list[str] | None
     yes: bool
     max_inflight: int
+    max_workers: int | None
+    _label_seen: set[str]
+    _substituted: set[str]
+    _pass_workers: Mapping[str, str] | None = None
+    _rehomed: dict[str, datetime]  # item id -> when this driver re-homed it
+    _rehomed_now: frozenset[str] = frozenset()  # per pass: the batches `_drift` re-homed
+    _failed_before: Mapping[str, datetime] = MappingProxyType({})  # per pass: failed starts
     workspace_prefix: str
     keep_sessions: bool
     checkout_paths: dict[str, Path]
@@ -263,7 +270,9 @@ class DriverState(Protocol):
 
     def group_of(self, batch: Batch) -> str: ...
 
-    def _offer(self, name: str, target: Any, brief: str) -> tuple[str | None, str]: ...
+    def _offer(
+        self, name: str, target: Any, brief: str, batch: Batch
+    ) -> tuple[str | None, str]: ...
 
     def runner(self, name: str) -> RunnerLike: ...
 
@@ -391,7 +400,29 @@ class DriverState(Protocol):
 
     def _once(self, key: str, line: str, *, again: str = "") -> str: ...
 
-    def _drift(self, facts: Facts, snap: Snapshot) -> None: ...
+    def _drift(self, facts: Facts, snap: Snapshot) -> frozenset[str]: ...
+
+    def _read_workers(self, facts: Facts, judgements: Judgements) -> dict[str, str]: ...
+
+    def _wake_repos(self) -> frozenset[str]: ...
+
+    def _rehome_pending(self, name: str, item_id: str) -> bool: ...
+
+    def _failed_starts(self, facts: Facts, judgements: Judgements) -> Mapping[str, datetime]: ...
+
+    def _slots_begin(self, plan: Pass, rehomed: Iterable[str]) -> None: ...
+
+    def _not_started(self, batch_id: str) -> None: ...
+
+    def _substitute(self, action: Action, facts: Facts) -> Action: ...
+
+    def _start(
+        self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
+    ) -> tuple[str, bool]: ...
+
+    def _slot_counts(self, plan: Pass) -> str: ...
+
+    def _record_limits(self) -> None: ...
 
     def _archive_conflict(
         self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
@@ -538,14 +569,17 @@ class DriverPorts:
     # -- work the driver starts
     drive_pass: Callable[[Snapshot], Pass]
     plan_paced_pass: Callable[..., PassPlan]
-    act_loose: Callable[[Any, Action, Facts, int], tuple[str, bool, int]]
+    act_loose: Callable[[Any, Action, Facts], tuple[str, bool]]
     loose_ledgers: Callable[[Any, Facts, Judgements, Any], tuple[LooseLedger, ...]]
     probe_item: Callable[..., Any]
     try_load: Callable[..., tuple[RunnerLike | None, str]]
+    # what a runner says of its sessions, as the watch and the pages read it (`activity.Reader`
+    # over the runner): per item a `Seen`, or why it could not be read; raising fails them all
+    observe: Callable[[Any, Sequence[Item]], Mapping[str, Seen | str]]
     write_board: Callable[..., tuple[Path, int]]
     publish: Callable[[Scope, Path, Path, set[str]], bool]
     one_line: Callable[[BaseException], str]
-    write_backlog: Callable[..., Any]
+    write_overview: Callable[..., Any]
     write_origins: Callable[..., Any]
     write_architecture: Callable[..., Any]
     write_history: Callable[..., Any]

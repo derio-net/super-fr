@@ -1615,13 +1615,18 @@ def test_background_work_is_a_working_record_in_an_idle_session(hc: FakeHc) -> N
     item = _item()
     records = _fixture("claude-working-subagent.json")["records"]
     _put(hc, item, "claude-ready.json", records=records)
-    assert HerdrCoreRunner().session_background([item]) == {item.id}
+
+    def background(it: Any) -> bool:
+        seen = HerdrCoreRunner().observe_sessions([it])[it.id]
+        return not isinstance(seen, str) and seen.background
+
+    assert background(item)
     busy = _item(run_id="batch-busy")
     _put(hc, busy, "claude-working-subagent.json")
-    assert HerdrCoreRunner().session_background([busy]) == frozenset()
+    assert not background(busy)
     ended = _item(run_id="batch-ended")  # the same terminal once its subagent ended
     _put(hc, ended, "claude-idle-after-subagent.json")
-    assert HerdrCoreRunner().session_background([ended]) == frozenset()
+    assert not background(ended)
     assert _status_of(hc, ended) == "done"  # the capture: the turn ended with it
 
 

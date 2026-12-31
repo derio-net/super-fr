@@ -226,7 +226,10 @@ class Snapshot:
     live: Mapping[str, LivePr]  # batch id -> its PR as read now
     repos: Mapping[str, str]  # batch id -> OWNER/REPO
     now: datetime
-    max_inflight: int = DEFAULT_MAX_INFLIGHT
+    max_inflight: int = DEFAULT_MAX_INFLIGHT  # the outstanding limit (batch-worker-capacity R1)
+    max_workers: int | None = None  # the worker limit; None: the outstanding limit's number
+    workers: Mapping[str, str] | None = None  # active workers -> why (`drive_limits`); None: unread
+    failed_starts: Mapping[str, datetime] = field(default_factory=dict)  # batch -> last failed
     merged_at: Mapping[str, datetime] = field(default_factory=dict)
     released: frozenset[str] = frozenset()  # merged batches whose release commit landed
     # merged batch id -> its PR's labels, None unread (gates-and-queue R29e: `after` waits
@@ -240,10 +243,11 @@ class Snapshot:
     existing: frozenset[str] = frozenset()  # runner item ids live now
     # What was reported already: a head sha whose CI failed, or a `ForeignPr.key`.
     warned: frozenset[str] = frozenset()
-    # The batches this drive acts on (None: all). The in-flight cap and dependency
-    # resolution always read every batch: a batch outside the selection still holds
-    # a slot, and a dependency outside it is still merged or not (review rg-3).
+    # The batches this drive acts on (None: all). Dependency resolution reads every batch: a
+    # dependency outside it is still merged or not (review rg-3). *drive* is the selection
+    # before the batches of unread repos were left out: the outstanding limit counts it.
     selected: frozenset[str] | None = None
+    drive: frozenset[str] | None = None
     # Landed batches whose merge added run artifacts that are all archived now: closed
     # out already, by hand or by an earlier driver (`is_archived`). A batch merged
     # before the driver existed carries no close-out event, so without this every one
@@ -468,9 +472,10 @@ class Pass:
     # One plan per repo the wave merge queue drives (spec 2026-11-19-wave-merge-queue §A):
     # its report actions are in `actions`, the rest are the queue executor's.
     queues: tuple[QueuePlan, ...] = ()
-    # The batches that held an in-flight slot when this pass planned its dispatches (before
-    # them): the executor counts the cap from this set, never from the stages (R2).
-    occupants: frozenset[str] = frozenset()
+    # Both limits' sets when this pass planned its dispatches (before them), with why each
+    # batch counts: the executor counts from these, never from the stages (`drive_limits`).
+    outstanding: Mapping[str, str] = field(default_factory=dict)
+    workers: Mapping[str, str] = field(default_factory=dict)
     # The batches `summary.in_flight` counts, the dispatches this pass orders included
     in_flight: frozenset[str] = frozenset()
 
@@ -840,6 +845,14 @@ def _dispatch_key(batch: Batch) -> tuple[int, int, int, int, str]:
     return (wave is None, wave or 0, order is None, order or 0, batch.id)
 
 
+def start_order(batches: Iterable[Batch], snap: Snapshot) -> list[Batch]:
+    """*batches* in the order the driver tries to start them: `_dispatch_key`, with a batch
+    whose start failed behind every one that has not, oldest failure first (p1-r12)."""
+    failed = snap.failed_starts
+    return sorted(batches, key=lambda b: (b.id in failed, failed.get(b.id, snap.now),
+                                          _dispatch_key(b)))  # fmt: skip
+
+
 def _probe_action(bid: str, pr: LivePr) -> Action:
     return Action("conflict-probe", bid, f"PR #{pr.number} reads conflicting at {pr.head[:12]}",
                   pr=pr.number, head=pr.head)  # fmt: skip
@@ -1009,19 +1022,6 @@ def _queue_plans(
 
     return [plan_queue(queue_snapshot(snap, repo, held, admitted))
             for repo in sorted(snap.wave_queues) if repo not in refused]  # fmt: skip
-
-
-def cap_occupants(
-    snap: Snapshot, stages: Mapping[str, BatchStage], waiting: Iterable[str] = ()
-) -> frozenset[str]:
-    """The batches holding an in-flight slot: the ONE rule the planner's dispatch cap and
-    the executor's both read (spec 2026-11-30-batch-driver-truth R1). Every batch in flight
-    holds its slot until it lands (gates-and-queue R28), but a gated PR on the waiting list
-    (*waiting*, R36a), whose session has nothing left to do until its wave's gates open."""
-    off = frozenset(waiting)
-    return frozenset(
-        b.id for b in snap.batches if stages.get(b.id) in IN_FLIGHT and b.id not in off
-    )
 
 
 def drive_pass(snap: Snapshot) -> Pass:
@@ -1257,15 +1257,16 @@ def drive_pass(snap: Snapshot) -> Pass:
             _conflict_probes(by_repo[repo], snap, slotted | {k for q in queues for k in q.waiting})
         )
 
-    # 4. Dispatch.
-    # The cap counts every batch in flight, selected or not (review rg-3); the
-    # summary's own figure is the selection's, which is what this drive waits on.
+    # 4. Dispatch, while both limits have room (batch-worker-capacity R1-R3, R8): the
+    # outstanding one counts the drive's selection, the worker one every active worker.
+    from fr.triage import drive_limits
     from fr.triage.wave_queue import operator_work
 
     waiting = {k for q in queues for k in q.waiting}
     waiting.update(bid for bid, repo in snap.repos.items() if repo in refused)
-    occupants = set(cap_occupants(snap, stages, waiting))
-    before = frozenset(occupants)
+    outstanding = drive_limits.outstanding(snap, stages, waiting)
+    workers = drive_limits.workers_of(snap, stages)
+    before = (dict(outstanding), dict(workers))
     driven = {b.id for b in chosen}
     # A refused repo is operator work, not a reason to poll forever.
     in_flight = {b for b in driven
@@ -1281,7 +1282,7 @@ def drive_pass(snap: Snapshot) -> Pass:
     # belt and braces: a ci-rerun's batch is already in flight or closing, which keeps the pass
     # from done and stalled; counting the re-run too keeps that true if either ever changes
     pending += sum(a.kind == "ci-rerun" for a in actions)
-    for batch in sorted(chosen, key=_dispatch_key):
+    for batch in start_order(chosen, snap):
         if stages.get(batch.id) != "proposed" or batch.id in held_ids:
             continue
         if batch.id in snap.awaiting:
@@ -1316,18 +1317,17 @@ def drive_pass(snap: Snapshot) -> Pass:
             pending += 1
             actions.append(Action("held", batch.id, snap.refused[batch.id]))
             continue
-        if len(occupants) >= snap.max_inflight:
-            # The summary counts only the selection, so a cap held by batches
-            # outside it would otherwise read as idle (gh#913).
+        limit = drive_limits.hold(outstanding, workers, max_inflight=snap.max_inflight,
+                                  max_workers=snap.max_workers or snap.max_inflight)  # fmt: skip
+        if limit is not None:  # pending: a worker outside the selection still holds it (gh#913)
             pending += 1
-            actions.append(Action("held", batch.id, f"the in-flight cap ({snap.max_inflight}) "
-                                  f"is full: {', '.join(sorted(occupants))}"))  # fmt: skip
+            actions.append(Action("held", batch.id, limit))
             continue
         if snap.dispatch_held is not None:
             pending += 1
             actions.append(Action("held", batch.id, snap.dispatch_held))
             continue
-        occupants.add(batch.id)
+        outstanding[batch.id] = workers[batch.id] = drive_limits.JUST_STARTED
         in_flight.add(batch.id)
         actions.append(
             Action("dispatch", batch.id, f"wave {batch.wave if batch.wave is not None else '-'}")
@@ -1387,7 +1387,8 @@ def drive_pass(snap: Snapshot) -> Pass:
             held=len(held_by),
             gated=gated,
         ),
-        occupants=before,
+        outstanding=before[0],
+        workers=before[1],
         in_flight=frozenset(in_flight),
         awaiting=frozenset(awaiting),
         ready=frozenset(ready_members),

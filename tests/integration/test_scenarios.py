@@ -154,6 +154,14 @@ def test_operator_waits(installed: Path, tmp_path: Path) -> None:
     _scenario("operator-waits", installed, tmp_path)
 
 
+def test_drive_limits(installed: Path, tmp_path: Path) -> None:
+    """The installed driver's two limits against a stub forge and a stub hc: wave 40's mix,
+    each limit alone, a worker outside the selection, an unread session, a restart after a
+    dispatch, a refused start, a red hand-back and a quiet pass after a worker went idle
+    (spec 2026-12-batch-worker-capacity)."""
+    _scenario("drive-limits", installed, tmp_path)
+
+
 def test_operator_waits_live_is_owed_with_no_hc(tmp_path: Path) -> None:
     """The live walk itself runs on a host with hc and omp, before the merge; here only its
     refusal: with no hc it exits non-zero, says the walk is owed, and passes nothing."""
@@ -420,6 +428,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "herdr-visible-live",
         "operator-waits",
         "operator-waits-live",
+        "drive-limits",
         "omp-stamps",
         "omp-extension",
         "omp-install",
@@ -467,6 +476,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "epics",
         "epics-quiet",
         "epics-pending",
+        "epic-links",
+        "epic-parent-only",
         "wayfinding",
         "placement-merged-status",
         "quiet-closeout",
@@ -563,6 +574,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "fr-branch-unconverted",
         "run-found-anywhere",
         "host-capacity",
+        "triage-shell",
     }
     assert on_disk == here
 
@@ -734,6 +746,18 @@ def test_epics_pending(installed: Path, tmp_path: Path) -> None:
     """An epic is written, and read back at once, beside another session's unpublished work,
     which that session then publishes itself (spec 2026-12-batch-epic-write-isolation)."""
     _scenario("epics-pending", installed, tmp_path)
+
+
+def test_epic_links(installed: Path, tmp_path: Path) -> None:
+    """Relationships across charts, and the published index that discloses them (spec
+    2026-12-batch-epic-relationships)."""
+    _scenario("epic-links", installed, tmp_path)
+
+
+def test_epic_parent_only(installed: Path, tmp_path: Path) -> None:
+    """A tracking parent published before the split, and the ordinary publication after it
+    (spec 2026-12-batch-epic-relationships R12-R15)."""
+    _scenario("epic-parent-only", installed, tmp_path)
 
 
 def test_wayfinding(installed: Path, tmp_path: Path) -> None:
@@ -1294,6 +1318,14 @@ def test_host_capacity(installed: Path, tmp_path: Path) -> None:
     2026-12-batch-host-capacity R1-R10): the installed fr's ledger against a stub herdr and
     docker, its HOME, config and host cache in scratch directories."""
     _scenario("host-capacity", installed, tmp_path)
+
+
+def test_triage_shell(installed: Path, tmp_path: Path) -> None:
+    """Rows triage-shell-one-frame, -offline, -source-dates and triage-folds-remembered (spec
+    2026-12-batch-triage-shell R1-R9): the six pages the installed fr writes from one fixture
+    state share one bar, date their sources, embed their fonts, load nothing and carry the
+    fold attributes."""
+    _scenario("triage-shell", installed, tmp_path)
 
 
 for _name, _fn in list(globals().items()):

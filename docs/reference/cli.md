@@ -201,7 +201,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr triage collect`: Read the forge and write facts.json for the scope.
   - `fr triage check`: Report unranked issues and PRs, settled, orphaned, unreachable, stale, unplaced, duplicate candidates, duplicates, awaiting live and more.
   - `fr triage clean-labels`: Remove `fr:in-progress` and `fr:claimed` from closed issues that still carry them.
-  - `fr triage backlog`: Write the Backlog and Issues pages from facts.json and judgements.yaml.
+  - `fr triage overview`: Write the Overview and Issues pages from facts.json and judgements.yaml.
   - `fr triage admit`: Admit an outside author's issue for batching: label it ready-fr and pin its content.
   - `fr triage batches`: Write the Batches page: one card per batch in its lifecycle column (`fr.triage.kanban.COLUMN_TITLES`), with live session status and a jump command.
   - `fr triage reconcile-closeout`: Preview or record the outcome of one legacy collected close-out holding a move.
@@ -216,7 +216,7 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage batch dispatch`: Hand a batch to a runner as one fr-goal or fr-debugging run, and mark its issues taken.
     - `fr triage batch adopt`: Put a running session under the wave driver as an existing batch; launches nothing.
     - `fr triage batch merge`: Merge pr-open batch PRs through the wave merge queue, in the foreground.
-    - `fr triage batch drive`: Drive batches to completion: merge what is ready, close out what merged, dispatch what may start (wave order, then merge order, then id).
+    - `fr triage batch drive`: Drive batches to completion: merge what is ready, close out what merged, dispatch what may start (wave order, then merge order, then id) while both limits have room: --max-inflight counts this drive's batches dispatched and not landed, --max-workers every active worker of the scope.
   - `fr triage architecture`: The architecture page: measured sections plus authored fragments.
     - `fr triage architecture render`: Write the Architecture page: the summary, subsystem cards and size table, with the authored fragments `architecture/manifest.yaml` places among them.
   - `fr triage scope`: This triage scope's identity and config.
@@ -289,12 +289,13 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr hosts check`: Name every binding and fallback on this host that cannot staff its station (exit 1).
 - `fr change`: Change fragments: the bump and release note of a feature.
   - `fr change add`: Add or replace this feature's change fragment where the placement keeps it.
-- `fr epic`: Epics: a charted design with decisions and sub-features (create, check, child, status, render, publish, close, edit, save).
+- `fr epic`: Epics: a charted design with decisions and sub-features (create, check, child, links, status, render, publish, close, edit, save).
   - `fr epic create`: Write an empty epic file and its journal.
   - `fr epic render`: Print the epic's issue index without writing it.
   - `fr epic publish`: Preview issue creation, links and index updates; publish only with --yes.
   - `fr epic check`: Fail (exit 1) when an epic has a problem.
   - `fr epic child`: Print the epic child an issue is, from the charts that landed.
+  - `fr epic links`: Show an epic's relationships with other epics, in both directions.
   - `fr epic status`: Print each sub-feature's issue, spec, plan and run.
   - `fr epic edit`: Copy an epic outside every checkout to edit it (quiet and stealth).
   - `fr epic save`: Check an edited copy and land it in one pushed commit (quiet and stealth).

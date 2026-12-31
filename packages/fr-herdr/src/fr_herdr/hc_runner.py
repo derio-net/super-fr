@@ -603,12 +603,6 @@ class HerdrCoreRunner:
         starts, stops or kills a terminal, or touches a descriptor (R5, R6)."""
         return hc_visible.show([(i.id, hc_visible.tab_name(i.id, i.payload)) for i in items])
 
-    def session_background(self, items: Sequence[WorkItem]) -> frozenset[str]:
-        """The items idle (or done) while a `records` entry (a Claude subagent) works."""
-        return frozenset(
-            item.id for item in items if observation_of(find_terminal(item.id)).background
-        )
-
     def observe_sessions(self, items: Sequence[WorkItem]) -> dict[str, SessionObservation | str]:
         """One `hc get` per item, read by `observation_of`; an item hc could not be asked
         about has its cause instead, so the others stay (spec
@@ -771,7 +765,6 @@ if TYPE_CHECKING:
     from fr_dispatch.protocols import (
         OrchestratorAlerter,
         Runner,
-        SessionActivity,
         SessionAdopter,
         SessionCloser,
         SessionInspector,
@@ -789,7 +782,6 @@ if TYPE_CHECKING:
     _closes: SessionCloser = HerdrCoreRunner()
     _inspects: SessionInspector = HerdrCoreRunner()
     _notes: SessionNotes = HerdrCoreRunner()
-    _activity: SessionActivity = HerdrCoreRunner()
     _messages: SessionMessenger = HerdrCoreRunner()
     _observes: SessionObserver = HerdrCoreRunner()
     _alerts: OrchestratorAlerter = HerdrCoreRunner()

@@ -226,3 +226,128 @@ def test_a_qualified_cell_is_checked_against_the_checkout_with_no_issue_key(
     text = VALID.replace("issue: derio-net/super-fr#1652\n", "")
     (problem,) = _problems(root, text)
     assert "S2's Issue `derio-net/super-fr#1654` is in another repo than this one" in problem
+
+
+# --- the optional Relationships table (spec 2026-12-batch-epic-relationships R1-R3) --------
+
+from tests.unit.epic_helpers import charted  # noqa: E402
+
+ROWS = """\
+| L1 | part-of | | epic:ops | The overview explains the split. | |
+| L2 | needs | S2 | epic:observe#S2 | Reads its observation contract. | D1 |
+| L3 | related | S1 | #1730 | Existing owner. | |
+"""
+
+
+def _charted(
+    tmp_path: Path, rows: str, *, stamp: int = 2, text: str = VALID
+) -> tuple[str, list[str]]:
+    full = charted(text, rows, stamp=stamp)
+    path = tmp_path / "demo.md"
+    path.write_text(full)
+    return full, validate_epic(path)
+
+
+def test_a_chart_with_a_valid_table_has_no_problems(tmp_path: Path) -> None:
+    assert _charted(tmp_path, ROWS)[1] == []
+    assert _problems(tmp_path, VALID.replace("fr_schema: 1", "fr_schema: 2")) == []
+
+
+@pytest.mark.parametrize(
+    ("row", "needle"),
+    [
+        ("| X1 | related | | #5 | Why. | |", "malformed relationship id `X1`"),
+        ("| L3 | related | | #5 | Why. | |", "duplicate relationship id L3"),
+        ("| L4 | blocks | | #5 | Why. | |", "L4's Kind `blocks` is not part-of, needs or related"),
+        ("| L4 | related | | #5 | | |", "L4 has no Why"),
+        ("| L4 | related | S9 | #5 | Why. | |", "L4's From names S9, no sub-feature of this epic"),
+        ("| L4 | related | first | #5 | Why. | |", "L4's From `first` is neither empty nor S<n>"),
+        ("| L4 | needs | S1 | observe#S2 | Why. | |", "L4's To `observe#S2`"),
+        ("| L4 | needs | S1 | #5 | Why. | |", "L4's To `#5`"),
+        ("| L4 | related | | epic:a/b | Why. | |", "L4's To `epic:a/b`"),
+        ("| L4 | part-of | | epic:ops#S1 | Why. | |", "L4's To `epic:ops#S1`"),
+        ("| L4 | part-of | S1 | epic:top | Why. | |", "L4 is part-of: its From must be empty"),
+        ("| L4 | part-of | | epic:top | Why. | |", "more than one part-of (L1, L4)"),
+        ("| L4 | needs | | epic:observe#S2 | Why. | D1 |", "L4 binds"),
+        ("| L4 | needs | S1 | epic:observe | Why. | D1 |", "L4 binds"),
+        ("| L4 | related | S1 | #1730 | Again. | |", "L4 repeats L3"),
+        ("| L4 | related | | epic:demo | Why. | |", "L4 links its own chart"),
+        ("| L4 | needs | S1 | epic:observe#S1 | Why. | D7 |", "L4's Decision names D7"),
+        ("| L4 | needs | S1 | epic:observe#S1 | Why. | one |", "L4's Decision `one`"),
+    ],
+)
+def test_each_refusal_of_the_table_names_its_line(tmp_path: Path, row: str, needle: str) -> None:
+    full, problems = _charted(tmp_path, ROWS + row + "\n")
+    line = _line(full, row)
+    assert any(p.startswith(f"line {line}:") and needle in p for p in problems), problems
+
+
+def test_a_withdrawn_decision_cannot_bind(tmp_path: Path) -> None:
+    text = VALID.replace("| D1 | One. | d1 |", "| D1 | withdrawn | d1 |")
+    full, problems = _charted(tmp_path, ROWS, text=text)
+    line = _line(full, "| L2 |")
+    assert any(p.startswith(f"line {line}:") and "D1 is withdrawn" in p for p in problems)
+
+
+def test_the_table_after_non_goals_is_out_of_order(tmp_path: Path) -> None:
+    text = charted(VALID, ROWS)
+    head, table, tail = text.partition("## Relationships")
+    table, _, non_goals = (table + tail).partition("## Non-goals")
+    moved = head + "## Non-goals" + non_goals.rstrip("\n") + "\n\n" + table
+    (tmp_path / "demo.md").write_text(moved)
+    line = _line(moved, "## Relationships")
+    problems = validate_epic(tmp_path / "demo.md")
+    assert any(p.startswith(f"line {line}:") and "out of order" in p for p in problems), problems
+
+
+def test_a_stamp_one_chart_that_holds_the_table_is_refused(tmp_path: Path) -> None:
+    full, problems = _charted(tmp_path, ROWS, stamp=1)
+    line = _line(full, "## Relationships")
+    assert any(p.startswith(f"line {line}:") and "set `fr_schema: 2`" in p for p in problems)
+
+
+def test_a_related_issue_of_another_repository_is_refused(tmp_path: Path) -> None:
+    root = _checkout(tmp_path, "derio-net/super-fr")
+    rows = ROWS + "| L4 | related | | example-org/other#5 | Why. | |\n"
+    full = charted(VALID, rows)
+    (root / "demo.md").write_text(full)
+    problems = validate_epic(root / "demo.md")
+    line = _line(full, "| L4 |")
+    assert any(p.startswith(f"line {line}:") and "another repo" in p for p in problems)
+    rows = ROWS + "| L4 | related | | Derio-Net/Super-FR#5 | Why. | |\n"
+    (root / "demo.md").write_text(charted(VALID, rows))
+    assert validate_epic(root / "demo.md") == []
+
+
+def test_a_misspelt_relationships_heading_is_refused(tmp_path: Path) -> None:
+    full = charted(VALID, ROWS).replace("## Relationships", "## Relationship")
+    (problem,) = _charted_text(tmp_path, full)
+    assert "a Relationships table under `## Relationship`" in problem
+
+
+def _charted_text(tmp_path: Path, text: str) -> list[str]:
+    path = tmp_path / "demo.md"
+    path.write_text(text)
+    return validate_epic(path)
+
+
+LEGAL = """\
+| L4 | needs | | epic:observe | A whole chart, suggested. | |
+| L5 | needs | S1 | epic:observe | To a whole chart, suggested. | |
+| L6 | needs | | epic:observe#S1 | From the whole chart, suggested. | |
+| L7 | related | | epic:observe#S2 | A child of another chart. | |
+"""
+
+
+def test_every_legal_form_of_a_row_has_no_problems(tmp_path: Path) -> None:
+    assert _charted(tmp_path, ROWS + LEGAL)[1] == []
+
+
+def test_a_chart_in_an_epic_root_names_its_own_slug_by_its_directory(tmp_path: Path) -> None:
+    path = tmp_path / "demo" / "epic.md"
+    path.parent.mkdir()
+    full = charted(VALID, ROWS + "| L4 | related | | epic:demo | Why. | |\n")
+    path.write_text(full)
+    line = _line(full, "| L4 |")
+    problems = validate_epic(path)
+    assert any(p.startswith(f"line {line}:") and "L4 links its own chart" in p for p in problems)

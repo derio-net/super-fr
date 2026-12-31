@@ -53,7 +53,12 @@ class InspectingRunner(FakeRunner):
 @pytest.fixture(autouse=True)
 def _idle_probe_reads_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     """What the runner is asked here is the idle probe's alone: the session watch, which reads
-    every session in flight at the pass's end (test_session_watch_drive.py), reads none."""
+    every session in flight at the pass's end (test_session_watch_drive.py), reads none, and
+    neither does the worker limit's reading before each plan (test_triage_driver_cap.py)."""
+    monkeypatch.setattr(
+        triage_batch_cmd, "observe", lambda runner, items: dict.fromkeys((i.id for i in items),
+                                                                          "not read here")
+    )  # fmt: skip
 
     def watch(driver: object, target: Path, yes: bool) -> SessionWatch:
         return SessionWatch(
@@ -196,9 +201,11 @@ def test_a_raising_runner_reports_nothing_idle_and_the_failure_once(
     assert text.count("cannot report session status: tab list failed") == 1
 
 
-def test_a_runner_that_will_not_load_says_the_idle_probe_is_lost_not_closing(
+def test_a_runner_that_will_not_load_says_what_is_lost_not_closing(
     tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Each reader says what it loses: the worker limit, which tries the runner again every
+    pass (batch-worker-capacity p1-r2), and the idle probe."""
     import typer
 
     def refuse(name: str) -> Any:
@@ -209,6 +216,7 @@ def test_a_runner_that_will_not_load_says_the_idle_probe_is_lost_not_closing(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code in (0, 3), out
     assert "idle sessions are not reported" in out
+    assert "its workers are not read, so each keeps its slot" in out
     assert "sessions are not closed" not in out
 
 

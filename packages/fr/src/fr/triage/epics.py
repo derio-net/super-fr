@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from fr.issue_relations import QualifiedIssue
 from fr.triage.batch import is_open
-from fr.triage.model import Batch, Facts, Feature, Issue, Judgements, NativeParent, issue_key
+from fr.triage.model import (
+    Batch,
+    EpicIndex,
+    Facts,
+    Feature,
+    Issue,
+    Judgements,
+    NativeParent,
+    issue_key,
+)
 from fr.triage.sets import is_set_apart
 
 
@@ -16,6 +25,19 @@ from fr.triage.sets import is_set_apart
 class Members:
     keys: Sequence[str]
     native: NativeParent | None = None
+    charted: bool = False
+    """The epic's collected index lists sub-features, whatever the native links say."""
+
+    @property
+    def awaiting_design(self) -> bool:
+        """An open epic with no child yet: `native` is only ever a complete read."""
+        native = self.native
+        return (
+            native is not None
+            and native.state == "open"
+            and not native.children
+            and not self.charted
+        )
 
     def actionable(self, issue: Issue, facts: Facts) -> bool:
         if self.native is None:
@@ -52,6 +74,23 @@ class RelationshipChecks:
 class UnmetNeed:
     member: QualifiedIssue
     needs: tuple[QualifiedIssue, ...]
+    unjudged: bool = False
+    """A binding prerequisite in another chart cannot be judged: the index has no issue for it
+    (the chart is not published or the child has no issue yet), or its state cannot be read."""
+
+
+def _prerequisites(
+    index: EpicIndex, repo: str, indexed: Mapping[str, QualifiedIssue]
+) -> Iterator[tuple[str, QualifiedIssue | None, bool]]:
+    """(child, the issue it needs, whether in another chart) for each prerequisite the index
+    records: a Needs within the chart whose child has an issue, and a binding link to another
+    chart, whose issue is `None` when the index has none to give."""
+    for row in index.sub_features:
+        yield from ((row.id, indexed[b], False) for b in row.needs if b in indexed)
+    for link in index.links:
+        if link.binding and link.from_ is not None:
+            issue = QualifiedIssue.parse(link.issue, repo=repo) if link.issue else None
+            yield link.from_, issue, True
 
 
 class EpicRelationships:
@@ -89,7 +128,8 @@ class EpicRelationships:
                 return None  # never show a partial group as complete
             key = issue_key(child.repo, child.number)
             keys.append(key if self._identity(key) == child else str(child))
-        return Members(keys, native)
+        index = self.facts.epics.get(str(parent))
+        return Members(keys, native, charted=index is not None and bool(index.sub_features))
 
     def checks(self, judgements: Judgements) -> RelationshipChecks:
         ranked = {self._identity(f.epic) for f in judgements.features if f.epic is not None}
@@ -121,12 +161,15 @@ class EpicRelationships:
             QualifiedIssue(i.repo, i.number): i.state for i in self.facts.issues
         }
         native_states: dict[QualifiedIssue, str] = {}
+        unread: set[QualifiedIssue] = set()
 
         def observe(key: str, state: str) -> None:
-            if state == "unknown":
-                return
             issue = QualifiedIssue.parse(key)
-            if issue.repo in self.visible and native_states.get(issue) != "open":
+            if issue.repo not in self.visible:
+                return
+            if state == "unknown":
+                unread.add(issue)
+            elif native_states.get(issue) != "open":
                 native_states[issue] = state
 
         for ref, parent in self.parents.items():
@@ -135,7 +178,10 @@ class EpicRelationships:
                 observe(key, state)
         # The reconciled native list may be newer than an untouched repo's issue list.
         states.update(native_states)
+        unread -= states.keys()  # an issue whose only observed state is unknown
         needs: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
+        unjudged: set[QualifiedIssue] = set()
+        unknown: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
         for key, index in self.facts.epics.items():
             repo = QualifiedIssue.parse(key).repo
             if repo not in self.visible:
@@ -145,30 +191,32 @@ class EpicRelationships:
                 for row in index.sub_features
                 if row.issue is not None
             }
-            for row in index.sub_features:
-                member = indexed.get(row.id)
+            for sid, need, cross in _prerequisites(index, repo, indexed):
+                member = indexed.get(sid)
                 if member is None or states.get(member) != "open":
                     continue
-                for before in row.needs:
-                    need = indexed.get(before)
-                    if need is not None and states.get(need) == "open":
-                        needs[member].add(need)
+                if need is None:
+                    unjudged.add(member)
+                elif cross and need in unread:
+                    unknown[member].add(need)
+                elif states.get(need) == "open":
+                    needs[member].add(need)
         batch_members = {
             batch.id: {item for k in batch.ids if (item := self._identity(k)) is not None}
             for batch in batches
         }
         out = {}
         for batch in batches:
-            if not (members := batch_members[batch.id].intersection(needs)) or not is_open(
-                batch, self.facts
-            ):
+            members = batch_members[batch.id].intersection({*needs, *unjudged, *unknown})
+            if not members or not is_open(batch, self.facts):
                 continue
             covered = set().union(*(batch_members[d] for d in batch.after if d in batch_members))
-            warnings = tuple(
-                UnmetNeed(member, tuple(sorted(unmet)))
-                for member in sorted(members)
-                if (unmet := needs[member] - covered)
-            )
+            warnings = []
+            for member in sorted(members):
+                unmet = needs.get(member, set()) - covered
+                doubt = member in unjudged or bool(unknown.get(member, set()) - covered)
+                if unmet or doubt:
+                    warnings.append(UnmetNeed(member, tuple(sorted(unmet)), doubt))
             if warnings:
-                out[batch.id] = warnings
+                out[batch.id] = tuple(warnings)
         return out

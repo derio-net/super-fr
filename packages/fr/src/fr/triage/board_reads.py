@@ -1,6 +1,6 @@
 """The board's live answers (spec 2026-12-batch-triage-board-fixes R1-R5).
 
-The Batches page, the Backlog's "Needs you now" and `fr triage queue list` are drawn from
+The Batches page, Overview's "Needs you now" and `fr triage queue list` are drawn from
 the collected facts, and three of the driver's decisions need a live read the facts do not
 hold: whether an `approved-fr` label counts (who added it, and at which head), whether a red PR
 failed only on cancelled jobs, and whether a repo's git settings ask. `read_board` reads

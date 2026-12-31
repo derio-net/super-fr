@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Row board-agrees-with-the-driver (spec 2026-12-batch-triage-board-fixes R1-R5). The Batches
-# page, the Backlog and `fr triage queue list` of the installed fr, over collected facts
+# page, Overview and `fr triage queue list` of the installed fr, over collected facts
 # (fixtures/triage-board-truth: batch x's PR #20 labelled approved-fr, batch y's PR #21 red),
 # with the live answers read from a fake REST forge (fixtures/triage-board-truth/bin/gh, its
 # world in $FAKE_FORGE) and this clone's settings. Two reads:
@@ -40,9 +40,9 @@ cp "$here/fixtures/triage-board-truth/facts.json" "$here/fixtures/triage-board-t
 forge() { printf '{"adder": "carol", "permission": "%s"}\n' "$1" > "$FAKE_FORGE"; }
 pages() {
   run_fr out triage batches --repo "$repo" --dir "$state"; require_exit 0 "$out"
-  run_fr out triage backlog --repo "$repo" --dir "$state"; require_exit 0 "$out"
+  run_fr out triage overview --repo "$repo" --dir "$state"; require_exit 0 "$out"
   batches="$(tr '\n' ' ' < "$state/batches.html")"
-  backlog="$(tr '\n' ' ' < "$state/backlog.html")"
+  overview="$(tr '\n' ' ' < "$state/overview.html")"
 }
 
 # 1. A label from an account that may not approve, a cancelled-only red PR, settings on ask.
@@ -50,9 +50,9 @@ forge triage
 settings ask
 pages
 expect_grep "label not counted" "$batches" "the card does not count the label"
-expect_grep 'data-need="approve-pr" data-ref="x"' "$backlog" "Needs you now asks for the label"
-expect_grep "label does not count" "$backlog" "the ask says why the label does not count"
-refuse_grep 'data-need="failing-ci"' "$backlog" "a cancelled-only red PR is no Failing CI row"
+expect_grep 'data-need="approve-pr" data-ref="x"' "$overview" "Needs you now asks for the label"
+expect_grep "label does not count" "$overview" "the ask says why the label does not count"
+refuse_grep 'data-need="failing-ci"' "$overview" "a cancelled-only red PR is no Failing CI row"
 expect_grep "re-run CI" "$batches" "its card says CI is to be re-run"
 expect_grep "held \(git.push: ask" "$batches" "the queue line says why it is held"
 expect_grep "git.push: ask" "$batches" "with the driver's reason"
@@ -67,7 +67,7 @@ forge write
 settings auto
 pages
 refuse_grep "label not counted" "$batches" "a label from a writer counts"
-refuse_grep 'data-need="approve-pr" data-ref="x"' "$backlog" "an approved PR is not asked for"
+refuse_grep 'data-need="approve-pr" data-ref="x"' "$overview" "an approved PR is not asked for"
 refuse_grep "held \(git" "$batches" "auto settings hold nothing"
 expect_grep "<dt>Approval</dt><dd>recorded" "$batches" "the card reads the approval as recorded"
 echo "ok: triage-board-truth"

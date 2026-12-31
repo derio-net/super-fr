@@ -150,13 +150,13 @@ def test_the_boards_offline_pass_judges_no_placement_and_shows_its_own_needs() -
 
 
 def test_a_healthy_board_needs_nothing_with_the_refusal_on() -> None:
-    """End to end on the board: `fr triage backlog` reads no clone, so no placement Need."""
-    from fr.triage.render import render_backlog
+    """End to end on the board: `fr triage overview` reads no clone, so no placement Need."""
+    from fr.triage.render import render_overview
 
     from tests.unit.test_triage_board_views import _needs as board_needs
     from tests.unit.triage_board_fixtures import healthy
 
-    assert board_needs(render_backlog(*healthy())) == []
+    assert board_needs(render_overview(*healthy())) == []
 
 
 def test_a_scope_drives_its_quiet_repo_and_shows_one_need_for_the_repo_one() -> None:

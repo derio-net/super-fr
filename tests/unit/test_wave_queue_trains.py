@@ -300,13 +300,13 @@ def test_an_instance_that_does_not_hold_a_final_is_not_counted() -> None:
     assert set(plan.entries) == {"g3", "g4", "u4"}
 
 
-def test_a_waiting_pr_holds_no_session_slot() -> None:
-    from fr.triage.batch_drive import cap_occupants
+def test_a_waiting_pr_holds_no_outstanding_slot() -> None:
+    from fr.triage.drive_limits import outstanding
 
     from tests.unit.test_triage_driver_cap import _wave28_snapshot
 
     snap, ids = _wave28_snapshot()
-    assert cap_occupants(snap, snap.stages, waiting={"w28a"}) == frozenset(ids) - {"w28a"}
+    assert set(outstanding(snap, snap.stages, waiting={"w28a"})) == set(ids) - {"w28a"}
 
 
 def test_a_waiting_prs_conflict_is_shown_and_not_handed_back() -> None:

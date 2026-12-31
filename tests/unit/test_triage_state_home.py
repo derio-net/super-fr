@@ -700,7 +700,7 @@ def test_p6_r1_rule_5_carries_every_file_the_cache_lacks(
     }
     copy = _old_copy(
         clone,
-        {"judgements.yaml": JUDGED, "facts.json": b"{old: 1}\n", "backlog.html": b"old",
+        {"judgements.yaml": JUDGED, "facts.json": b"{old: 1}\n", "overview.html": b"old",
          **host_files},
     )  # fmt: skip
     (copy / "closeout-wait" / "empty").mkdir()
@@ -796,7 +796,7 @@ def test_p6_r2_the_real_hosts_shape_migrates_safely(tmp_path: Path, cache: Path)
     live = {
         "judgements.yaml": b"live: november\n", "scope-durable.yaml": b"state_repo: o/r\n",
         "drive.log": b"pass 1\n", "drive.log.lock": b"", "lease.yaml": b"x: 1\n",
-        "history/1.json": b"{}\n", "backlog.html": b"<html>",
+        "history/1.json": b"{}\n", "overview.html": b"<html>",
     }  # fmt: skip
     copy = _old_copy(clone, live)
     _git(clone, "worktree", "add", "--quiet", "--detach", str(copy / "merge" / "w1"))
