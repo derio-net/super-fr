@@ -1,0 +1,40 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-handback-test-policy
+repo: derio-net/super-fr
+rows:
+  - id: handback-test-policy-brief
+    capability: wave driver hand-backs
+    acceptance: When the wave driver hands back a pull request for a conflict, a dropped
+      queue combination or red CI, the message asks for the checks that this pull request's
+      repo declares. In a repo that leaves the full suite to CI the worker is told to
+      run covering tests and the repo's fast tier, if it has one, and not the full suite.
+      In any other repo the message is unchanged.
+    origin:
+    - spec:2026-12-batch-handback-test-policy#R1
+    - spec:2026-12-batch-handback-test-policy#R2
+    - spec:2026-12-batch-handback-test-policy#R3
+    - spec:2026-12-batch-handback-test-policy#R4
+    - spec:2026-12-batch-handback-test-policy#R5
+    - spec:2026-12-batch-handback-test-policy#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/handback-test-policy.sh
+  - id: handback-test-policy-unread
+    capability: wave driver hand-backs
+    acceptance: When the wave driver cannot read a repo's test policy it sends that
+      repo's worker nothing, uses up no hand-back, says why once, and hands the pull
+      request back on a later pass once the policy can be read.
+    origin:
+    - spec:2026-12-batch-handback-test-policy#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/handback-test-policy.sh
