@@ -1,0 +1,80 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-ci-reliability
+repo: derio-net/super-fr
+rows:
+  - id: ci-timings-handoff
+    capability: CI shard timings
+    acceptance: Timings a green queue run measured become the shard plan of later runs
+      without running a test again; incomplete, invalid, untrusted or older timings
+      never replace good ones, and each plan names its source and age.
+    origin:
+    - spec:2026-12-batch-ci-reliability#R1
+    - spec:2026-12-batch-ci-reliability#R2
+    - spec:2026-12-batch-ci-reliability#R3
+    - spec:2026-12-batch-ci-reliability#R4
+    - spec:2026-12-batch-ci-reliability#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/ci-timings-handoff.sh
+    issues:
+    - derio-net/super-fr#2354
+  - id: ci-slow-scenarios-halved
+    capability: CI shard timings
+    acceptance: The real-copy conversion test takes at most half its former time on
+      CI and the stealth, quiet and cutover walks at least a quarter less, with every
+      assertion kept.
+    origin:
+    - spec:2026-12-batch-ci-reliability#R6
+    - spec:2026-12-batch-ci-reliability#R7
+    - spec:2026-12-batch-ci-reliability#R8
+    - spec:2026-12-batch-ci-reliability#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+    issues:
+    - derio-net/super-fr#2354
+  - id: ci-timings-live
+    capability: CI shard timings
+    acceptance: After a real landing through the merge queue, a later CI run plans its
+      shards from that queue run's timings.
+    origin:
+    - spec:2026-12-batch-ci-reliability#R2
+    - spec:2026-12-batch-ci-reliability#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
+    issues:
+    - derio-net/super-fr#2354
+  - id: queue-ci-timeout-hold
+    capability: Merge queue recovery
+    acceptance: A candidate whose CI only timed out is retried on the same commit at
+      most twice, across driver restarts, and is then set aside as an infrastructure
+      hold the operator can lift; a real failure keeps its normal recovery and a timeout
+      never lands anything.
+    origin:
+    - spec:2026-12-batch-ci-reliability#R10
+    - spec:2026-12-batch-ci-reliability#R11
+    - spec:2026-12-batch-ci-reliability#R12
+    - spec:2026-12-batch-ci-reliability#R13
+    - spec:2026-12-batch-ci-reliability#R14
+    - spec:2026-12-batch-ci-reliability#R15
+    - spec:2026-12-batch-ci-reliability#R16
+    - spec:2026-12-batch-ci-reliability#R17
+    - spec:2026-12-batch-ci-reliability#R18
+    - spec:2026-12-batch-ci-reliability#R19
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/queue-ci-timeouts.sh
+    issues:
+    - derio-net/super-fr#2354

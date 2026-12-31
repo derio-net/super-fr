@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2026-12-batch-ci-reliability
+captures:
+- host: h-466bf5ab
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-31T07:39:03+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 1470e0cb-2fad-43e0-94ee-b437deba8488
+    unavailable: reader failed
