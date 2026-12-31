@@ -275,7 +275,11 @@ rows:
       the filters and the saved views
     origin:
     - spec:2026-12-batch-triage-interactions#R23
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_opencode_skills_sync.py
+      - super-fr:tests/unit/test_triage_skill_docs.py#test_fr_triage_skill_documents_pages_and_history
+    status: ci
+    notes: Shipped by super-fr#2311. fr docs check runs in CI on the guides; the mirror
+      tripwires pin the skill's copies.
     verify: none
