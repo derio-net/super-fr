@@ -494,8 +494,8 @@ PR): the landing its typed obligations are read at."""
 
 
 def typed(client: FakeGhClient, number: int, *, passed: bool, repo: str = REPO) -> None:
-    """*repo*'s PR #*number*'s trusted markers: `ops-post@prod` owed (spec 2026-12-batch-workflow-solo
-    §D), and passed at the PR's head when *passed*."""
+    """*repo*'s PR #*number*'s trusted markers: `ops-post@prod` owed (spec
+    2026-12-batch-workflow-solo §D), and passed at the PR's head when *passed*."""
     from fr.verification.labels import Qualifier, gate_pass_comment
     from fr.verification.lifecycle import Owed, owed_marker
 
