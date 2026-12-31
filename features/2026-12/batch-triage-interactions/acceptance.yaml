@@ -113,9 +113,17 @@ rows:
     - spec:2026-12-batch-triage-interactions#R9
     - spec:2026-12-batch-triage-interactions#R17
     - spec:2026-12-batch-triage-interactions#R19
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_address_script.py#test_back_and_forward_take_only_the_inspected_issue_and_keep_the_filters
+      - super-fr:tests/unit/test_triage_inspect_script.py#test_a_return_restores_the_sections_the_entry_kept_and_reveals_nothing_again
+      - super-fr:tests/unit/test_triage_filters.py#test_an_address_with_filters_wins_and_is_remembered_once_the_reader_changes_something
+      - super-fr:tests/unit/test_triage_filters.py#test_a_link_to_a_target_the_filters_hide_clears_them_first_and_stores_nothing
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_interactions
+    status: ci
+    notes: Shipped by super-fr#2311. Scripts run under node in CI and were driven in
+      a browser at desktop and phone width.
     verify: candidate
     visual:
       states:
