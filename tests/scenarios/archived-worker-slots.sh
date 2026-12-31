@@ -8,7 +8,9 @@
 # whose archive is on the placement branch, beside a working hc session. It walks:
 #   1. a pass, a second one and a driver started again: no `adopt`, no new event, and no
 #      `herdr` in the warnings, the counts or drive-limits.json; the new batch starts in the
-#      slot the archived batches held, at a worker limit their old count filled;
+#      slot the archived batches held, at a worker limit their old count filled; and a batch
+#      whose close-out of that closed pull request is not yet archived is adopted once when its
+#      archive is found, and stays owed while there is none;
 #   2. the same counts in the pass line, `drive status`, Batches and Overview, where the
 #      archived batches' unread runner is one line of information and no warning;
 #   3. a session in flight on `herdr` that cannot be read keeps its slot and is a warning that
@@ -58,7 +60,7 @@ counts() { grep -oE 'workers [0-9]+ of [0-9]+' <<< "$1" | head -1; }
 
 helper world "$state"
 # Their archive is on the placement branch, as each feature's close-out record.
-for b in a1 a2; do
+for b in a1 a2 late; do
   fr_branch_put "features/2026-11/batch-$b/feature.yaml" "fr_schema: 1
 branch: feat/batch-$b
 "
@@ -67,12 +69,20 @@ branch: feat/batch-$b
 "
 done
 events() { helper events "$state" "$1"; }
-before_a1="$(events a1)" before_a2="$(events a2)"
+before_a1="$(events a1)" before_a2="$(events a2)" before_owed="$(events owed)"
 
 # 1. A pass, a second one, and a driver started again.
 for n in 1 2 3; do
   act
-  refuse_grep "^adopt " "$out" "pass $n adopts an archived batch again"
+  refuse_grep "^adopt (a1|a2|owed)" "$out" "pass $n adopts an archived or an owed batch"
+  if [ "$n" -eq 1 ]; then
+    expect_grep "^adopt late: archived on the default branch already" "$out" \
+      "a close-out not yet archived is adopted when its archive is found"
+  else
+    refuse_grep "^adopt late" "$out" "pass $n adopts it a second time"
+  fi
+  [ "$(events late | grep -c '^closeout')" -eq 2 ] || fail "pass $n: $(events late)"
+  [ "$(events owed)" = "$before_owed" ] || fail "pass $n settles a close-out that is still owed"
   [ "$(events a1)" = "$before_a1" ] && [ "$(events a2)" = "$before_a2" ] \
     || fail "pass $n appended an event to an archived batch"
   refuse_grep "runner .herdr." "$out" "pass $n reads or warns of the archived batches' runner"
@@ -112,7 +122,8 @@ pages
 for p in batches.html overview.html; do
   expect_grep "live \(wave 40\)" "$(warnings "$p")" "$p warns of the session in flight"
   refuse_grep "a1|a2" "$(warnings "$p")" "$p warns of the archived batches"
-  expect_grep 'only for 2 batches out of flight' "$(informs "$p")" \
+  expect_grep 'Runner `herdr` also could not be read for 2 batches out of flight' "$(informs "$p")" \
     "$p keeps the archived batches as information"
+  [ "$(grep -o 'no server is running' "$state/$p" | wc -l)" -eq 1 ] || fail "$p repeats the error"
 done
 echo "ok: archived-worker-slots"

@@ -470,11 +470,15 @@ def session_page_notes(
     previous = limits.previous() if limits is not None else frozenset[str]()
     looks = drive_limits.looked_at(batches, stages, drive_limits.landings(batches, facts),
                                    previous, now)  # fmt: skip
-    archived = frozenset(
-        b.id for b in batches if (e := closeout_event(b)) is not None and e.archived is not None
+    archived = frozenset(b.id for b in batches if drive_limits.landing_archived(b))
+    shown = frozenset(
+        b.id
+        for b in batches
+        if (repo := batch_repo(b, facts)) is not None
+        and batch_item_id(repo, b.id) in reads.statuses
     )
     waves = {b.id: b.wave for b in batches}
-    notes = page_notes.session_notes(reads.unread, looks, waves, limits, archived)
+    notes = page_notes.session_notes(reads.unread, looks, waves, limits, archived, shown)
     missed = any(page_notes.warns(b, looks, archived) for u in reads.unread for b in u.batches)
     return notes, missed
 
@@ -741,7 +745,10 @@ def write_board(
         target, facts, judgements, sessions.observed, prefix=prefix, now=rendered_at,
         missed=missed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
     )  # fmt: skip
-    notes += [*unread_notes, *record_notes, *page_notes.limits_notes(limits, unusable)]
+    # a session to act on comes before the routine notes, after a driver that stopped
+    first = 1 if refusal is not None else 0
+    notes[first:first] = unread_notes
+    notes += [*record_notes, *page_notes.limits_notes(limits, unusable, unread_notes)]
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
         limits=limits,

@@ -353,6 +353,48 @@ def test_both_pages_warn_of_a_live_unread_session_and_inform_of_a_finished_one(
         assert [k for k, _ in notes] == sorted(k for k, _ in notes)[::-1], "warnings first"
 
 
+def test_the_session_warning_comes_before_the_routine_notes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r7: on both pages, however many routine warnings there are."""
+    _mixed(tmp_path, monkeypatch, live=True)
+    monkeypatch.setattr(triage_kanban_cmd, "local_ci_none", lambda f: (frozenset(), ["routine"]))
+    for name, page in _both_pages(tmp_path).items():
+        warned = [t for k, t in _notes(page) if k == "warn"]
+        assert "b2 (wave 40)" in warned[0], name
+    assert len([t for k, t in _notes(_both_pages(tmp_path)["batches"]) if k == "warn"]) > 1
+
+
+def test_a_batch_dispatched_again_after_its_archive_keeps_its_warning_while_watched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r4: its second landing was never archived, so an unread session of it, last seen
+    working, is a warning; with the archive after the last dispatch it is information."""
+    from fr.triage.drive_limits import WORKING, Record, save_record
+
+    from tests.unit.test_triage_batch_drive_cmd import NOW
+
+    def started(at: str) -> str:
+        return (f"      - {{kind: dispatch, at: {at}, runner: fake, handle: h, "
+                "branch: feat/batch-b1}\n")  # fmt: skip
+
+    archive = ("      - {kind: closeout, at: 2026-09-12T10:00:00Z, runner: hand, handle: archived, "
+               "archived: 0}\n")  # fmt: skip
+    before, after = started("2026-09-10T10:00:00Z"), started("2026-09-20T10:00:00Z")
+    save_record(tmp_path, Record(at=NOW, max_inflight=4, max_workers=4, outstanding={},
+                                 workers={"b1": WORKING}))  # fmt: skip
+    monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: _Raises())
+    for events, kind in ((before + archive + after, "warn"), (before + archive, "info")):
+        world = World()
+        world.issues[1] = "closed"
+        world.pr(101, "feat/batch-b1", [1], state="MERGED",
+                 merged_at=(NOW - timedelta(days=3)).isoformat())  # fmt: skip
+        _state(tmp_path, world, _batch("b1", 1, wave=40, events=events))
+        page = _both_pages(tmp_path)["batches"]
+        about = [k for k, t in _notes(page) if "`fake`" in t]
+        assert about == [kind], events
+
+
 def test_only_finished_batches_on_an_unread_runner_give_no_warning_and_no_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

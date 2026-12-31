@@ -1,6 +1,7 @@
 """The notes Batches and Overview show under their title (spec
 2026-12-batch-archived-worker-slots R7-R12): a warning is something to act on, information
-needs no action. Each cause behind a note is given once, in details the reader opens.
+needs no action. Each cause behind a note is given once on the page, in details the reader
+opens.
 
 Every sentence the pages say of the sessions they could not read and of the limits is written
 here, once: `session_notes`, `limits_notes`, `fallback_note`, `lost_notes`. `notes_html` is their
@@ -14,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC
+from datetime import UTC, datetime
 from html import escape
 from typing import Literal
 
@@ -26,6 +27,7 @@ from fr.triage.drive_limits import (
     Record,
     counts_line,
     record_lines,
+    unknown_words,
 )
 
 NoteKind = Literal["warning", "info"]
@@ -42,6 +44,7 @@ _REMARK = (
     "A runner's own words are quoted as it said them: any advice in them is for new work and "
     "does not move a running session."
 )
+_GIVEN = "the cause is in a note above"
 
 
 @dataclass(frozen=True)
@@ -66,10 +69,6 @@ class Unread:
     said: str | None = None
 
 
-def _plural(n: int, word: str) -> str:
-    return f"{n} {word}" if n == 1 else f"{n} {word}{'es' if word.endswith('ch') else 's'}"
-
-
 def _named(batches: Iterable[str], waves: Mapping[str, int | None]) -> str:
     """`b1 (wave 40), b2 (no wave)`."""
 
@@ -84,16 +83,14 @@ def _runners(names: Iterable[str]) -> str:
     return " and ".join(f"`{n}`" for n in sorted(set(names)))
 
 
+def _when(at: datetime) -> str:
+    return f"{at.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
+
+
 def _cause_line(unread: Unread) -> str:
     """One cause: fr's words, then the runner's own, quoted as its own."""
     line = f"runner `{unread.runner}` {unread.cause}"
     return f"{line}; it said: “{unread.said}”" if unread.said else line
-
-
-def _causes(lines: Iterable[str], quoted: bool) -> tuple[str, ...]:
-    """Each distinct cause once, in the order met, and the remark when a runner is quoted."""
-    out = tuple(dict.fromkeys(lines))
-    return (*out, _REMARK) if quoted else out
 
 
 def warns(batch: str, looked_at: Mapping[str, Look], archived: Collection[str]) -> bool:
@@ -102,115 +99,164 @@ def warns(batch: str, looked_at: Mapping[str, Look], archived: Collection[str]) 
     return batch in looked_at and not (batch in archived and looked_at[batch] == "watched")
 
 
+def _causes(unread: Iterable[Unread], driver: Iterable[str]) -> tuple[str, ...]:
+    """Each distinct error once: what the *driver*'s last reading gave, and what the runners
+    answered this page, but for an answer the driver's line already holds; then the remark
+    when a runner is quoted."""
+    lines = dict.fromkeys(f"the driver's last reading: {why}" for why in driver)
+    asked = dict.fromkeys(
+        _cause_line(u) for u in unread if not (u.said and any(u.said in d for d in lines))
+    )
+    quoted = any(u.said for u in unread)
+    return (*asked, *lines, _REMARK) if quoted else (*asked, *lines)
+
+
 def session_notes(
     unread: Sequence[Unread],
     looked_at: Mapping[str, Look],
     waves: Mapping[str, int | None],
     limits: Record | None,
     archived: Collection[str] = frozenset(),
+    shown: Collection[str] = frozenset(),
 ) -> list[Note]:
     """What a page says of the sessions it could not read (R8-R10) and of those the driver's
     last reading (*limits*) left `state unknown`.
 
     A batch the driver still looks at (*looked_at*, `drive_limits.looked_at`) is in the one
     warning, with its wave, what it costs and what to do; an archived batch past its 24 hours
-    is not, also while the record watches it. The rest are one line of information. A record
-    entry of a batch no longer looked at gives nothing; one whose repo is not in the facts, or
-    whose re-homes ledger cannot be read, is a warning of its own, with no advice."""
+    is not, also while the record watches it. *shown* are the batches whose card shows the
+    status of their own session, so nothing is said of their card. The rest are one line of
+    information. A record entry of a batch no longer looked at gives nothing; one whose repo is
+    not in the facts, or whose re-homes ledger cannot be read, is a warning of its own, with no
+    advice, unless the one warning names the batch already."""
 
     def live(b: str) -> bool:
         return warns(b, looked_at, archived)
 
-    warned: dict[str, None] = {}
-    warned_causes: list[str] = []
-    told: dict[str, None] = {}
-    told_causes: list[str] = []
-    runners: set[str] = set()
-    quoted = told_quoted = False
-    for u in unread:
-        if hits := [b for b in u.batches if live(b)]:
-            warned.update(dict.fromkeys(hits))
-            warned_causes.append(_cause_line(u))
-            runners.add(u.runner)
-            quoted |= bool(u.said)
-        if rest := [b for b in u.batches if not live(b)]:
-            told.update(dict.fromkeys(rest))
-            told_causes.append(_cause_line(u))
-            told_quoted |= bool(u.said)
-    own: dict[str, list[str]] = {NO_REPO: [], NO_LEDGER: []}
-    for b, words in sorted((limits.workers if limits is not None else {}).items()):
-        why = words.removeprefix(f"{UNKNOWN}: ")
-        if why == words or not live(b):
-            continue
-        if why in own:
-            own[why].append(b)
-        else:
-            warned[b] = None
-            warned_causes.append(f"the driver's last reading: {why}")
-    for b in warned:
-        told.pop(b, None)
+    hot = [u for u in unread if any(live(b) for b in u.batches)]
+    cold = [u for u in unread if not all(live(b) for b in u.batches)]
+    missed = list(dict.fromkeys(b for u in hot for b in u.batches if live(b)))
+    left = {  # the batches the driver's last reading left unknown, each with why
+        b: words.removeprefix(f"{UNKNOWN}: ")
+        for b, words in sorted((limits.workers if limits is not None else {}).items())
+        if words.startswith(UNKNOWN) and live(b)
+    }
+    own = {
+        why: [b for b, w in left.items() if w == why and b not in missed]
+        for why in (NO_REPO, NO_LEDGER)
+    }
+    lost = [b for b in left if b not in missed and b not in own[NO_REPO] + own[NO_LEDGER]]
     notes = []
-    if warned:
-        notes.append(_warning(list(warned), looked_at, waves, runners,
-                              _causes(warned_causes, quoted)))  # fmt: skip
-    for why, key in ((NO_REPO, NO_REPO_KEY), (NO_LEDGER, NO_LEDGER_KEY)):
-        if own[why]:
-            notes.append(Note(key, "warning", (
-                f"The driver could not read the session of {_named(own[why], waves)}: {why}. "
-                "Each keeps a worker slot while it is in flight."
-            )))  # fmt: skip
+    if missed or lost:
+        named = {*missed, *lost}
+        causes = _causes(hot, (why for b, why in left.items() if b in named))
+        notes.append(_warning(missed, lost, looked_at, waves, limits, shown,
+                              {u.runner for u in hot}, causes))  # fmt: skip
+    if repo := own[NO_REPO]:
+        notes.append(Note(NO_REPO_KEY, "warning", (
+            f"The driver could not look for the session of {_named(repo, waves)}: {NO_REPO}. "
+            f"{'It keeps' if len(repo) == 1 else 'Each keeps'} a worker slot while in flight."
+        )))  # fmt: skip
+    if ledger := own[NO_LEDGER]:
+        notes.append(Note(NO_LEDGER_KEY, "warning", (
+            f"Because {NO_LEDGER}, {_named(ledger, waves)} "
+            f"{'keeps' if len(ledger) == 1 else 'each keep'} a worker slot while in flight."
+        )))  # fmt: skip
+    told = list(dict.fromkeys(b for u in cold for b in u.batches if not live(b)))
     if told:
-        notes.append(Note(FINISHED, "info", (
-            f"Runner {_runners(u.runner for u in unread if set(u.batches) & told.keys())} could "
-            f"not be read, only for {_plural(len(told), 'batch')} out of flight for over 24 "
-            "hours: they hold no worker slot. No action is needed."
-        ), (f"Batches: {_named(told, waves)}.", *_causes(told_causes, told_quoted))))  # fmt: skip
+        notes.append(_information(told, cold, {u.runner for u in hot}, waves, notes))
     return notes
 
 
 def _warning(
-    batches: list[str],
+    missed: list[str],
+    lost: list[str],
     looked_at: Mapping[str, Look],
     waves: Mapping[str, int | None],
+    limits: Record | None,
+    shown: Collection[str],
     runners: set[str],
     details: tuple[str, ...],
 ) -> Note:
-    keep = [b for b in batches if looked_at.get(b) != "watched"]
-    watched = [b for b in batches if looked_at.get(b) == "watched"]
-    one = len(batches) == 1
-    parts = [
-        f"fr could not read the session of {_plural(len(batches), 'batch')} the driver still "
-        f"looks at: {_named(batches, waves)}. {'Its card shows' if one else 'Their cards show'} "
-        "unknown."
-    ]
-    both = bool(keep and watched)  # name each group only when they differ
-
-    def lead(group: list[str], one: str, many: str) -> str:
-        word = one if len(group) == 1 else many
-        return f"{_named(group, waves)}: {word.lower()}" if both else word.capitalize()
-
-    if keep:
+    """The one warning (R8): the batches this page *missed* and those only the driver *lost*;
+    what the cards show; which batches hold a worker slot, by the driver's own record when
+    there is one; and what to do."""
+    batches = [*missed, *lost]
+    parts = []
+    if missed:
+        parts.append(f"This page could not read the session of {_named(missed, waves)}.")
+    if lost:
+        assert limits is not None  # only a record leaves a batch unknown
         parts.append(
-            f"{lead(keep, 'it keeps', 'each keeps')} a worker slot while in flight, and for 24 "
-            "hours after it lands, is cancelled or last moves."
+            f"The driver could not read the session of {_named(lost, waves)} at its last pass, "
+            f"{_when(limits.at)}."
         )
-    if watched:
+    if blank := [b for b in missed if b not in shown]:
+        one = len(blank) == 1
+        whose = "" if blank == batches else f" of {', '.join(blank)}"
         parts.append(
-            f"{lead(watched, 'it was', 'each was')} last seen working or blocked, past its 24 "
-            "hours: it holds no worker slot now, and the next pass reads it again."
+            f"The {'card' if one else 'cards'}{whose} {'shows' if one else 'show'} unknown."
         )
-    where = f"runner {_runners(runners)}" if runners else "the runner"
+    watched = [b for b in batches if looked_at[b] == "watched"]
+    free = [b for b in batches if b not in watched and limits is not None
+            and b not in limits.workers]  # fmt: skip
+    keep = [b for b in batches if b not in watched and b not in free]
+    for group, one_, many in (
+        (keep, "keeps a worker slot while in flight, and for 24 hours after it lands, is "
+               "cancelled or last moves",
+               "each keep a worker slot while in flight, and for 24 hours after they land, are "
+               "cancelled or last move"),
+        (free, "held no worker slot at the driver's last pass",
+               "held no worker slot at the driver's last pass"),
+        (watched, "was last seen working or blocked and is past its 24 hours: it holds no "
+                  "worker slot, and the next pass reads it again",
+                  "were last seen working or blocked and are past their 24 hours: they hold no "
+                  "worker slot, and the next pass reads them again"),
+    ):  # fmt: skip
+        if group:
+            parts.append(f"{', '.join(group)} {one_ if len(group) == 1 else many}.")
+    where = f"runner {_runners(runners)}" if runners else "the runner named in the details"
     parts.append(
         f"What to do: check that {where} can be reached from this host. Leave the "
-        f"{'batch' if one else 'batches'} as {'it is' if one else 'they are'}: a session may "
+        f"{'batch as it is' if len(batches) == 1 else 'batches as they are'}: a session may "
         "still work."
     )
     return Note(SESSIONS, "warning", " ".join(parts), details)
 
 
-def limits_notes(record: Record | None, unusable: str | None) -> list[Note]:
+def _information(
+    told: list[str],
+    cold: Sequence[Unread],
+    warned: Collection[str],
+    waves: Mapping[str, int | None],
+    above: Sequence[Note],
+) -> Note:
+    """The line for the batches the driver no longer looks at (R9). A cause a note *above*
+    gives is not repeated; a runner the warning names too was *warned* of."""
+    runners = {u.runner for u in cold}
+    also = bool(runners & set(warned))
+    one = len(told) == 1
+    count = f"{len(told)} {'batch' if one else 'batches'} out of flight for over 24 hours"
+    verb = "also could not be read for" if also else "could not be read, only for"
+    text = (
+        f"Runner {_runners(runners)} {verb} {count}. {'It holds' if one else 'They hold'} no "
+        f"worker slot. No action is needed{(' for it' if one else ' for them') if also else ''}."
+    )
+    given = [d for n in above for d in n.details]
+    fresh = [u for u in cold if not any((u.said or _cause_line(u)) in d for d in given)]
+    causes = _causes(fresh, ())
+    if len(fresh) < len(cold):
+        causes = (*causes, f"For runner {_runners(u.runner for u in cold if u not in fresh)}, "
+                  f"{_GIVEN}.")  # fmt: skip
+    return Note(FINISHED, "info", text, (f"Batches: {_named(told, waves)}.", *causes))
+
+
+def limits_notes(
+    record: Record | None, unusable: str | None, above: Sequence[Note] = ()
+) -> list[Note]:
     """What a page says of the limits (R7): the last driver's counts on this host, or that
-    there is none, as information; a record that is there and cannot be read, as a warning."""
+    there is none, as information; a record that is there and cannot be read, as a warning. A
+    cause that a note *above* gives is not repeated in the details (R10)."""
     if record is None:
         (line,) = record_lines(None, unusable)
         text = line.replace("limits: ", "Limits: ", 1) + "."
@@ -229,16 +275,22 @@ def limits_notes(record: Record | None, unusable: str | None) -> list[Note]:
         )
         if n >= limit
     ]
-    state = (
-        "; both limits are full" if len(full) == 2 else f"; the {full[0]} limit is full" if full
-        else ""
-    )  # fmt: skip
-    text = (
-        f"Limits as the driver ran at {record.at.astimezone(UTC):%Y-%m-%d %H:%M} UTC: "
-        f"{counts}{state}. No action is needed: the driver starts the next batch when a slot "
-        "frees."
-    )
-    return [Note(LIMITS, "info", text, tuple(x.strip() for x in record_lines(record)))]
+    end = "No action is needed."
+    if full:
+        which = "both limits are full" if len(full) == 2 else f"the {full[0]} limit is full"
+        counts += f"; {which}"
+        end = "No action is needed: the driver starts the next batch when a slot frees."
+    given = [line for n in above for line in (n.text, *n.details)]
+
+    def said(words: str) -> str:
+        why = words.removeprefix(f"{UNKNOWN}: ")
+        there = why != words and any(why in line for line in given)
+        return unknown_words(_GIVEN) if there else words
+
+    workers = {b: said(words) for b, words in record.workers.items()}
+    lines = record_lines(record.model_copy(update={"workers": workers}))
+    return [Note(LIMITS, "info", f"Limits as the driver ran at {_when(record.at)}: {counts}. {end}",
+                 tuple(x.strip() for x in lines))]  # fmt: skip
 
 
 def lost_notes(runner: str, why: str) -> str:

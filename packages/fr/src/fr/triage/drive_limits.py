@@ -149,6 +149,17 @@ def is_record(event: BatchEvent) -> bool:
     )
 
 
+def landing_archived(batch: Batch) -> bool:
+    """Whether the landing of *batch*'s latest dispatch is recorded as archived: a batch
+    dispatched again after its archive is not, until that landing is."""
+    for event in reversed(batch.events):
+        if isinstance(event, DispatchEvent):
+            return False
+        if isinstance(event, CloseoutEvent):
+            return event.archived is not None
+    return False
+
+
 def landings(batches: Iterable[Batch], facts: Facts) -> dict[str, datetime]:
     """When each batch's PR merged, where the facts say: the landing its 24 hours count from.
     The driver and both pages read it here."""

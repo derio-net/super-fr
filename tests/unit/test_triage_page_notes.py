@@ -10,6 +10,7 @@ from typing import Any
 
 from fr.triage import page_notes
 from fr.triage.drive_limits import NO_LEDGER, NO_REPO, WORKING, Record, unknown_words
+from fr.triage.page_notes import LIMITS as LIMITS_KEY
 from fr.triage.page_notes import (
     Note,
     Unread,
@@ -146,6 +147,82 @@ def test_a_repo_not_in_the_facts_and_an_unread_ledger_are_warnings_of_their_own(
     assert "What to do" not in repo.text + ledger.text
 
 
+def test_a_session_only_the_driver_missed_says_so_and_nothing_of_its_card() -> None:
+    """p1-r1: this page read b3, so its card is not unknown; the driver's last pass did not."""
+    words = unknown_words("runner `hc` could not be read (hc timed out)")
+    record = _record(workers={"b3": words})
+    (note,) = session_notes([], {"b3": "in flight"}, WAVES, record, shown={"b3"})
+    assert "The driver could not read the session of b3 (wave 39) at its last pass" in note.text
+    assert "2026-12-30 11:59 UTC" in note.text
+    assert "card" not in note.text and "This page" not in note.text
+    assert "b3 keeps a worker slot" in note.text
+
+
+def test_a_batch_whose_own_session_was_read_says_nothing_of_its_card() -> None:
+    """p1-r1: dispatched again; only its old close-out's session is unread."""
+    unread = [Unread("herdr", "refused to report sessions", ("b1", "b2"), HERDR)]
+    looked = {"b1": "in flight", "b2": "in flight"}
+    (one,) = session_notes(unread, looked, WAVES, None, shown={"b1"})
+    assert "The card of b2 shows unknown." in one.text
+    (none,) = session_notes(unread, looked, WAVES, None, shown={"b1", "b2"})
+    assert "card" not in none.text
+
+
+def test_a_batch_the_drivers_record_does_not_count_is_not_said_to_keep_a_slot() -> None:
+    """p1-r1: the page was refused; the driver read the session as idle."""
+    unread = [Unread("hc", "refused to report sessions", ("b1", "b2"), "no terminal")]
+    record = _record(workers={"b2": WORKING})
+    looked = {"b1": "in flight", "b2": "in flight"}
+    (note,) = session_notes(unread, looked, WAVES, record)
+    assert "b1 held no worker slot at the driver's last pass." in note.text
+    assert "b2 keeps a worker slot" in note.text
+
+
+def test_an_error_is_on_the_page_once_whatever_notes_it_is_behind() -> None:
+    """p1-r2 (R10): one runner with live and finished batches, and the driver's own reading of
+    it, which quotes the same error."""
+    why = f"runner `herdr` could not be read ({HERDR})"
+    record = _record(workers={"b1": unknown_words(why), "b2": unknown_words(why)})
+    unread = [Unread("herdr", "failed to report sessions", ("a1", "b1"), said=HERDR)]
+    looked = {"b1": "in flight", "b2": "in flight"}
+    notes = session_notes(unread, looked, WAVES, record, archived={"a1"})
+    notes += limits_notes(record, None, notes)
+    assert [n.key for n in notes] == [page_notes.SESSIONS, page_notes.FINISHED, LIMITS_KEY]
+    assert " ".join(map(_all_text, notes)).count(HERDR) == 1
+    assert HERDR in _all_text(notes[0]) and "does not move a running session" in _all_text(notes[0])
+    assert "in a note above" in _all_text(notes[1])
+    (counted,) = [d for d in notes[2].details if d.startswith("workers")]
+    assert counted == (
+        "workers 2 of 4: b1, b2 (state unknown: the cause is in a note above)"
+    )  # fmt: skip
+
+
+def test_a_runner_the_warning_names_is_also_unread_for_the_finished_batches() -> None:
+    """p1-r3: "only for" would deny the warning above it; one batch is `it`."""
+    unread = [Unread("herdr", "refused to report sessions", ("a1", "b1"), HERDR)]
+    _, info = session_notes(unread, {"b1": "in flight"}, WAVES, None)
+    assert info.text == (
+        "Runner `herdr` also could not be read for 1 batch out of flight for over 24 hours. "
+        "It holds no worker slot. No action is needed for it."
+    )
+    (alone,) = session_notes([Unread("herdr", "x", ("a1", "a2"), HERDR)], {}, WAVES, None)
+    assert alone.text == (
+        "Runner `herdr` could not be read, only for 2 batches out of flight for over 24 hours. "
+        "They hold no worker slot. No action is needed."
+    )
+
+
+def test_an_unread_ledger_blames_no_session_and_names_no_batch_of_the_warning() -> None:
+    """p1-r6: b1 is unread here too, so the one warning has it, with both causes."""
+    record = _record(workers=dict.fromkeys(("b1", "b2"), unknown_words(NO_LEDGER)))
+    looked = {"b1": "in flight", "b2": "in flight"}
+    unread = [Unread("hc", "could not read the session", ("b1",), "timeout")]
+    warning, ledger = session_notes(unread, looked, WAVES, record)
+    assert "b1" in warning.text and any(NO_LEDGER in d for d in warning.details)
+    assert "b1" not in ledger.text and "b2 (wave 40) keeps a worker slot" in ledger.text
+    assert "session" not in ledger.text
+
+
 def test_nothing_unread_is_no_note() -> None:
     assert session_notes([], {"b1": "in flight"}, WAVES, _record(workers={"b1": WORKING})) == []
 
@@ -157,7 +234,8 @@ def test_the_limits_with_room_are_information() -> None:
     (note,) = limits_notes(_record(outstanding={"b1": "its PR is open"}), None)
     assert (note.kind, note.key) == ("info", page_notes.LIMITS)
     assert "outstanding 1 of 4, workers 0 of 4" in note.text
-    assert "No action is needed" in note.text and "full" not in note.text
+    assert note.text.endswith("No action is needed."), "no wait is told while slots are free"
+    assert "full" not in note.text and "frees" not in note.text
     assert any("--max-inflight 4, --max-workers 4" in d for d in note.details)
 
 
@@ -165,7 +243,7 @@ def test_a_full_limit_and_both_full_are_still_information() -> None:
     four = dict.fromkeys(("b1", "b2", "b3", "b4"), WORKING)
     (one,) = limits_notes(_record(workers=four), None)
     assert one.kind == "info" and "the worker limit is full" in one.text
-    assert "No action is needed" in one.text
+    assert "No action is needed: the driver starts the next batch when a slot frees" in one.text
     (both,) = limits_notes(_record(workers=four, outstanding=four), None)
     assert both.kind == "info" and "both limits are full" in both.text
     assert any("b1 (working)" in d for d in both.details)

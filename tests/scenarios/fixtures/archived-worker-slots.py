@@ -12,8 +12,10 @@ Wave 40 as the driver met it: `a1` (wave 20) and `a2` (wave 28) were dispatched 
 `herdr` runner weeks ago and merged; their collected close-out's pull request was closed
 unmerged, and their archive reached the placement branch another way, so the driver before
 this change adopted them on every pass: each holds 40 `closeout` events recorded as archived,
-the last a minute ago, and as many claim releases. `work` works on herdr-core; `new` waits to
-start.
+the last a minute ago, and as many claim releases. `late` and `owed` (wave 30) ran on herdr-core;
+each has one close-out event of that closed pull request, not archived. The scenario puts the
+archive of `late` on the placement branch and not that of `owed`. `work` works on herdr-core;
+`new` waits to start.
 """
 
 from __future__ import annotations
@@ -33,6 +35,8 @@ RECORDS = 40
 WORLD: dict[str, tuple[int, int, str, int | None, tuple[str, str] | None]] = {
     "a1": (20, 1201, "herdr", 1101, None),
     "a2": (28, 1202, "herdr", 1102, None),
+    "late": (30, 1204, "herdr-core", 1104, None),
+    "owed": (30, 1205, "herdr-core", 1105, None),
     "work": (40, 1075, "herdr-core", None, ("t12", "working")),
     "new": (40, 1079, "herdr-core", None, None),
 }
@@ -51,6 +55,12 @@ def _events(bid: str, runner: str, n: int, now: datetime) -> str:
         f"    events:\n      - {{kind: dispatch, at: '{dispatched}', runner: {runner}, "
         f"handle: {bid}, branch: feat/batch-{bid}}}\n"
     )
+    if bid in ("late", "owed"):
+        at = _stamp(now - timedelta(days=29))
+        return out + (
+            f"      - {{kind: closeout, at: '{at}', runner: herdr-core, handle: c-{bid}, "
+            f"archive: {COLLECTED}}}\n"
+        )
     if runner != "herdr":
         return out
     for i in range(RECORDS, 0, -1):
