@@ -15,6 +15,8 @@ from typer.testing import CliRunner
 
 from tests.cli_tree import pinned
 
+pytestmark = pytest.mark.own_artifacts
+
 _BOX = str.maketrans("", "", "│╭╮╰╯─")
 _BRACKET = re.compile(r"\[[^\[\]]*\]")
 
