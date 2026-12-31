@@ -185,6 +185,54 @@ def test_the_fresh_start_of_a_recovery_session_is_refused_with_the_reason(tmp_pa
     assert not did and line.startswith("conflict; no fresh session: prerequisite pre")
 
 
+def _here(monkeypatch: pytest.MonkeyPatch, cwd: Path) -> Any:
+    """A driver given no `--checkout`, run in *cwd*: its clone is the working directory's."""
+    monkeypatch.chdir(cwd)
+    ports = SimpleNamespace(make_checkout=Checkout.at, is_refusal=lambda exc: False)
+    return SimpleNamespace(path_of=lambda repo: None, ports=ports)
+
+
+@pytest.fixture
+def unreadable(tmp_path: Path) -> Any:
+    """A clone whose git configuration git cannot read: not "no clone", a failure."""
+    o = origin(tmp_path)
+    config = o.clone / ".git" / "config"
+    config.chmod(0)
+    yield o
+    config.chmod(0o644)
+
+
+def test_a_working_directory_clone_git_cannot_read_is_a_reason_not_a_pass(
+    unreadable: Origin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r5: only "not a clone" or another origin means the driver dispatched nothing
+    here; a clone git cannot read refuses the restart or fresh start, with git's words."""
+    why = RecoveryMixin._continuing(_here(monkeypatch, unreadable.clone), REPO, "feat/x")
+    assert why is not None and "Permission denied" in why, why
+
+
+def test_a_working_directory_that_is_no_clone_continues(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert RecoveryMixin._continuing(_here(monkeypatch, plain), REPO, "feat/x") is None
+
+
+def test_a_proofs_clone_git_cannot_read_holds_with_gits_words(
+    unreadable: Origin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r5: the proof's clone is not "no `--checkout`" when git cannot read it."""
+    from fr.triage.gitseam import GitError
+    from fr.triage.prerequisites import NoCloneError
+    from fr.triage.wave_driver_reads import ReadsMixin
+
+    with pytest.raises(GitError) as raised:
+        ReadsMixin._proof_clone(_here(monkeypatch, unreadable.clone), REPO)
+    assert not isinstance(raised.value, NoCloneError)
+    assert "Permission denied" in str(raised.value)
+
+
 # ------------------------------------------------------------------ adopt
 
 

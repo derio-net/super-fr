@@ -56,7 +56,7 @@ from fr.triage.ci_rerun import gates_for, read_verdict
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure, classify
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import Typed
-from fr.triage.gitseam import Checkout, GitError
+from fr.triage.gitseam import Checkout, GitError, NotAClone
 from fr.triage.model import (
     Batch,
     CloseoutEvent,
@@ -286,11 +286,12 @@ class ReadsMixin(DriverState):
         """*repo*'s fetched clone for a proof (2026-12-batch-prerequisite-ancestry p2a-r1): with
         no `--checkout` for it, the working directory's clone only when its origin is *repo*,
         never another repository's; a checkout the command refuses is a `TriageError`, so it
-        holds that batch alone and never ends the pass."""
+        holds that batch alone and never ends the pass. A working directory in no clone is no
+        clone here; one git cannot read raises git's words (l-errors-r5)."""
         if self.path_of(repo) is None:
             try:
                 here = self.ports.make_checkout(None).origin_repo()
-            except TriageError:
+            except NotAClone:
                 here = None
             if (here or "").lower() != repo.lower():
                 raise NoCloneError(repo, "the driver was given no `--checkout` for it")

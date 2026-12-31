@@ -33,7 +33,7 @@ from fr.triage.drive_limits import REHOMING
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
 from fr.triage.fresh_sessions import handles_of
-from fr.triage.gitseam import GitError
+from fr.triage.gitseam import GitError, NotAClone
 from fr.triage.handback_rules import (
     ConflictDecision,
     conflict_decision,
@@ -445,15 +445,19 @@ class RecoveryMixin(DriverState):
     def _continuing(self, repo: str, branch: str) -> str | None:
         """`prerequisites.continuing` in *repo*'s clone: why a session of *branch* is not
         restarted or started afresh (R14); a clone that cannot be read is a reason too, for that
-        session alone. With no `--checkout` for *repo* and a working directory that is not its
-        clone, this driver dispatched nothing there with a record: None (R15)."""
+        session alone. With no `--checkout` for *repo* and a working directory that is in no clone,
+        or in another repository's, this driver dispatched nothing there with a record: None
+        (R15); a working-directory clone git cannot read is a reason, in git's words."""
         path = self.path_of(repo)
         if path is None:
             try:
                 here = self.ports.make_checkout(None)
-                if (here.origin_repo() or "").lower() != repo.lower():
-                    return None
-            except TriageError:
+                origin = here.origin_repo()
+            except NotAClone:
+                return None
+            except READ_ERRORS as exc:
+                return f"the working directory's clone cannot be read: {clean_text(str(exc))}"
+            if (origin or "").lower() != repo.lower():
                 return None
         try:
             root = (here if path is None else self.ports.make_checkout(path)).main_worktree()
