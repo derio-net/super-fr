@@ -104,6 +104,10 @@ state:
       state: ' '
       ticked_at: null
       note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
     P1.T2.S1:
       state: ' '
       ticked_at: null
@@ -137,6 +141,10 @@ state:
       ticked_at: null
       note: null
     P1.T3.S6:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S7:
       state: ' '
       ticked_at: null
       note: null
