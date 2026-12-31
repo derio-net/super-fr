@@ -18,9 +18,16 @@ rows:
     - spec:2026-12-batch-compute-admission#R3
     - spec:2026-12-batch-compute-admission#R5
     - spec:2026-12-batch-compute-admission#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_compute_rule.py
+      - super-fr:tests/unit/test_compute_config.py
+      - super-fr:tests/unit/test_compute_host.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_compute
+    status: ci
+    notes: the rule and its property test, a race of real processes, and the scenario
+      with 8 + 4 + make from two repos and two worktrees
     verify: candidate
     scenario: tests/scenarios/host-compute.sh
   - id: host-compute-fits-command
