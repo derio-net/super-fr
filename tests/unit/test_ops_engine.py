@@ -419,3 +419,65 @@ def test_a_todo_check_is_a_stub_and_the_runner_is_never_called() -> None:
     row = _one(_lo(check="TODO"), runner)
     assert row.state == "UNVERIFIABLE" and row.reason == "a stub: write a real probe"
     assert runner.calls == []
+
+
+# --- a proof of an op that names rows is bound to the head and the op's text (R15) ------------
+
+
+def _bound(lo: LoadedOp, **over: str | None) -> dict[str, str | None]:
+    from fr.ops.trust import op_text
+
+    return {"head": "a" * 40, "text": op_text(lo.op), **over}
+
+
+@pytest.mark.parametrize("result", ["proof", "attested"])
+@pytest.mark.parametrize(
+    ("over", "counts"),
+    [({}, True), ({"text": "0" * 64}, False), ({"text": None}, False), ({"head": None}, False)],
+)
+def test_a_record_of_an_op_that_names_rows_counts_only_bound_to_its_text(
+    result: str, over: dict[str, str | None], counts: bool
+) -> None:
+    from fr.ops.evidence import recorded_close
+
+    lo = _lo(rows=("r1",), check="proof" if result == "proof" else None)
+    fields = {k: v for k, v in _bound(lo, **over).items() if v is not None}
+    ev = _ev(result, attested_by="operator", **fields)
+    row = _one(lo, journal=FakeJournal({"a": ev}))
+    assert (row.state == "DONE") is counts, row
+    assert (recorded_close(lo, ev) is not None) is counts
+    if not counts:
+        assert "record it again" in (row.reason or "")
+
+
+@pytest.mark.parametrize("result", ["proof", "attested"])
+def test_an_op_that_names_no_row_keeps_todays_rule(result: str) -> None:
+    from fr.ops.evidence import recorded_close
+
+    lo = _lo(check="proof" if result == "proof" else None)
+    ev = _ev(result, attested_by="operator")
+    assert _one(lo, journal=FakeJournal({"a": ev})).state == "DONE"
+    assert recorded_close(lo, ev) is not None
+
+
+def test_a_check_closing_an_op_that_names_rows_is_bound_to_nothing() -> None:
+    from fr.ops.evidence import recorded_close
+
+    lo = _lo(rows=("r1",), check="probe")
+    assert recorded_close(lo, _ev("done")) == "DONE (checked)"
+    assert _one(lo, FakeRunner({"probe": (0, "")})).state == "DONE"
+
+
+def test_the_fold_reads_the_four_binding_lines(tmp_path: Path) -> None:
+    slug = "p"
+    path = journal_path(tmp_path, "plan", slug)
+    entry = JournalEntry(
+        kind="op", scope="plan", id="op-a-1", created="2026-12-30T10:00:00+00:00",
+        title="op a: proof",
+        body=op_body(op="a", result="proof", head="h" * 40, text="t", harness="claude-code",
+                     model="opus"),
+    )  # fmt: skip
+    append_journal_entry(path, slug, entry)
+    ev = fold([entry])["a"]
+    assert (ev.head, ev.text, ev.harness, ev.model) == ("h" * 40, "t", "claude-code", "opus")
+    assert path.read_text().startswith("<!-- fr:journal-schema=8 -->")

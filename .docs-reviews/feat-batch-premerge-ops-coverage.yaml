@@ -1,0 +1,6 @@
+reviewed: 2026-12-30
+pages:
+  docs/explainers/fr-triage.md: "still true after gitseam's replay of the ops workspace onto a moved PR head; the page does not describe the DevOps stage's git work"
+  docs/explainers/fr-brainstorming-and-plan.md: "still true after both skills gained the paragraph on answering a manual step with its op; the page's brainstorm and plan steps are unchanged"
+  docs/explainers/index.md: "still true after fr-goal's skill gained its paragraph on answering a manual step with its op; the front page's flow is unchanged"
+  docs/explainers/why-fr.md: "still true after fr-goal's skill gained its paragraph on answering a manual step with its op; the essay's claims are unchanged"

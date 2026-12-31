@@ -30,7 +30,9 @@ operations and tester steps, or give a reason why none are needed. The shape dec
 it: `debug` emits `followup`, and `review` and `deliver` list it in `needs`. So review
 checks that declaration alongside the fix, and delivery carries its reviewed digest. A
 human check due before merge must pass before
-delivery. A pre-merge operation holds the merge instead. After merge, each required
+delivery. A pre-merge operation holds the merge instead. A row the fix adds that a person
+walks before the merge needs an op that names it, or a reason: the `debug` resolve refuses
+the declaration without one. After merge, each required
 environment needs its own pass.
 
 ## Who does a step?
@@ -306,7 +308,8 @@ checks and draft PR creation. A later `--base` cannot contradict that target.
 
 `deliver` derives its `settle` witness after every other witness. It also comes after
 every `deliver` gate on the PR: placement, acceptance, the run's own leftovers, unaccounted
-items, the PR body and the exit guard. It runs before the label sync. Only the check for emits that were not given
+items, the rows a person walks before the merge (each needs an op or a written reason, for a
+planned and a debug run alike), the PR body and the exit guard. It runs before the label sync. Only the check for emits that were not given
 comes after it. It reads the
 conflict state and the CI state of the PR under the `git.settle` modes, and it does not
 wait. Under `fix`, a failing state refuses the resolve. A state that is not known yet

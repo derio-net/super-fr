@@ -201,7 +201,26 @@ def _body(root: Path) -> str:
     return render_pr_body(root, load_run_state(root, RUN))
 
 
-def test_the_body_lists_each_operator_row_with_its_exact_walk_command(tmp_path: Path) -> None:
+def _with_ops(root: Path, ops: str) -> None:
+    """The run's plan, holding *ops* as its `ops.yaml`."""
+    from fr.artifacts.paths import ARTIFACT_ROOT
+    from fr.run.model import StepRecord, save_run_state
+
+    plan = f"{ARTIFACT_ROOT}/plans/p"
+    (root / plan).mkdir(parents=True)
+    (root / plan / "ops.yaml").write_text(ops)
+    state = load_run_state(root, RUN)
+    steps = {**state.steps, "plan": StepRecord(state="done", emitted={"plan": plan})}
+    save_run_state(root, state.model_copy(update={"steps": steps}))
+
+
+def _pre(root: Path) -> str:
+    return _body(root).split("## Pre-merge verification owed")[1].split("## Post-merge")[0]
+
+
+def test_a_covered_row_names_its_ops_and_the_one_gate_command(tmp_path: Path) -> None:
+    """Spec 2026-12-batch-premerge-ops-coverage R23: no hand-assembled walk or install line,
+    and no checkbox: the op walks the row, and `fr ops gate` runs the op."""
     root = _repo(tmp_path)
     _matrix(
         root,
@@ -211,53 +230,35 @@ def test_the_body_lists_each_operator_row_with_its_exact_walk_command(tmp_path: 
             {"id": "after", "verify": "live"},
         ],
     )
+    _with_ops(
+        root,
+        "schema_version: 4\nops:\n"
+        "  - {id: walk-client-row, summary: Walk it, phase: pre-merge, check: proof,"
+        " rows: [client-row]}\n",
+    )
 
     body = _body(root)
 
     pre = body.split("## Pre-merge verification owed")[1].split("## Post-merge")[0]
-    assert (
-        f"`fr verification walk --run {RUN} --model <model> --strategy client-live "
-        "--client <client-repo> --row client-row`" in pre
-    )
+    assert "`client-row` (client-live)" in pre and "`walk-client-row`" in pre
+    assert f"`fr ops gate --run {RUN} --gate ops-pre`" in pre
+    assert "fr verification walk" not in pre and "candidate-install" not in pre
+    assert "- [ ]" not in pre
     assert "scripted" not in pre and "`after`" not in pre  # agent-driven / post-merge
-    assert "- [ ] Ready" in pre
     post = body.split("## Post-merge verification owed")[1].split("## Proportionality")[0]
     assert "`after`" in post and "no reason recorded (legacy)" in post
 
 
-def test_a_prerelease_row_prints_the_manual_route_and_it_runs_as_written(
-    tmp_path: Path,
-) -> None:
-    """Review p3-r5: `walk` refuses a `source: prerelease` strategy, so the body
-    must not print a walk command for one. It prints the route instead — cut
-    the rc, install it into a throwaway prefix through the repo's contract, run
-    the scenario in the client repo — and that text runs as written once its
-    two `<…>` placeholders are filled."""
-    import subprocess
+def test_a_row_left_out_says_it_is_not_walked_and_why(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _matrix(root, [{"id": "pr-row", "verify": "prerelease"}])
+    _with_ops(root, "schema_version: 4\nrows_without_op: {pr-row: only a lab can walk it}\n")
 
-    root = _repo(
-        tmp_path, rows={"pr-row": 'echo "scenario ran in $(pwd) with $(fakefr --version)"'}
-    )
-    _matrix(root, [{"id": "pr-row", "verify": "prerelease", "scenario": "scenarios/pr-row.sh"}])
+    pre = _pre(root)
 
-    pre = _body(root).split("## Pre-merge verification owed")[1].split("## Post-merge")[0]
-
-    assert "fr verification walk" not in pre
-    assert "`fr verification prerelease --branch b`" in pre
-    [route] = [
-        part.strip("`")
-        for line in pre.splitlines()
-        if "pr-row" in line
-        for part in line.split(" then ")
-        if "candidate-install" in part
-    ]
-    client = tmp_path / "client"
-    client.mkdir()
-    command = route.replace("<source>", str(root)).replace("<client-repo>", str(client))
-    out = subprocess.run(
-        ["sh", "-c", command], cwd=root, capture_output=True, text=True, check=True
-    ).stdout
-    assert f"scenario ran in {client.resolve()} with fakefr 1.2.3" in out
+    assert "`pr-row` (prerelease)" in pre
+    assert "not walked before this merge: only a lab can walk it" in pre
+    assert "fr ops gate" not in pre and "- [ ]" not in pre
 
 
 def test_a_run_with_no_operator_row_renders_none(tmp_path: Path) -> None:
@@ -352,3 +353,32 @@ def test_a_url_on_another_host_does_not_normalise_when_the_host_is_given(
     normalised to this repo's issue. Given the forge host, a URL on another host (or
     any URL, when the host is unknown) names no issue here."""
     assert normalize_issue_ref(written, IDENTITY, host=host) == want
+
+
+def test_with_gates_off_the_body_still_lists_the_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r2: R8 turns off the refusals, never the row's trace in the body."""
+    root = _repo(tmp_path)
+    _matrix(root, [{"id": "client-row", "verify": "client-live"}])
+    monkeypatch.setattr("fr.settings.disabled", lambda r, f: f == "gates")
+    pre = _pre(root)
+    assert "`client-row` (client-live)" in pre and "artifacts.gates: off" in pre
+
+
+def test_a_strategy_that_does_not_resolve_is_printed(tmp_path: Path) -> None:
+    """p1-r4: a misspelled strategy is said, never `None.`."""
+    root = _repo(tmp_path)
+    _matrix(root, [{"id": "typo", "verify": "client-lvie"}])
+    pre = _pre(root)
+    assert "`typo` (client-lvie)" in pre and "does not resolve" in pre
+
+
+def test_a_walked_row_with_a_reason_reads_as_walked() -> None:
+    """p1-r9: a reason on a walked row never makes the body say it was not walked."""
+    from fr.ops.coverage import OwedRow, coverage
+    from fr.record.pr_body import pre_merge_rows_lines
+
+    walked = OwedRow("done", "prerelease", walked=True, acceptance="it holds")
+    (line,) = pre_merge_rows_lines(coverage([walked], [], {"done": "a lab walked it"}, None), "r")
+    assert "— walked" in line and "not walked" not in line

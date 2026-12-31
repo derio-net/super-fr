@@ -41,13 +41,13 @@ if TYPE_CHECKING:
     from fr.ghclient import GhClient
     from fr.issue_relations import CloseVerdict, QualifiedIssue
     from fr.lenses.accumulate import LensEntry
+    from fr.ops.coverage import Coverage
     from fr.ops.model import Op
     from fr.run.cost import PhaseRow, Summary
     from fr.run.model import RunState
     from fr.settings.model import Settings
     from fr.usage.file import SessionEntry
     from fr.verification.exit import Exit
-    from fr.verification.model import StrategyManifest
     from fr.verification.rows import SpecVerification
 
 __all__ = [
@@ -75,14 +75,14 @@ __all__ = [
     "durable_pr_body_path",
     "fr_markers",
     "handwritten_after_merge",
+    "handwritten_before_merge",
     "held_issues",
     "holds_open_for_run",
     "issue_refs",
     "missing_sections",
     "normalize_issue_ref",
-    "pre_merge_owed_lines",
+    "pre_merge_rows_lines",
     "premature_closes",
-    "prerelease_route",
     "referenced_refs",
     "render_out_of_scope",
     "render_owed_discharged",
@@ -92,7 +92,6 @@ __all__ = [
     "run_narrowings",
     "shared_closing_keywords",
     "unaccounted",
-    "walk_command",
 ]
 
 PR_BODY_NAME = "pr-body.md"
@@ -129,7 +128,7 @@ in the render but are not required. `Post-merge
 verification owed` (spec 2026-09-28 §F) lists the acceptance rows only a live
 run after merge can move; `Pre-merge verification owed` (spec
 2026-10-06-verification-strategies §D, R12) the operator-driven ones to walk
-before it, each with its exact walk command; `Manual operations` (spec
+before it, each with its ops and their gate command or why it has none; `Manual operations` (spec
 2026-10-22-fr-ops R13) the plan's ops with their recorded state, `None.` when
 it has none; `PR settle` (spec 2026-11-23-pr-readiness-wait R7) each `git.settle` key's
 effective mode, its source and an override's reason; `Shape of the change` (spec
@@ -268,6 +267,19 @@ def handwritten_after_merge(body: str, *, minimal: bool) -> list[str]:
         if text is not None and names_step(text, PR_BODY_STEP_WORDS):
             found.append(line)
     return found
+
+
+def handwritten_before_merge(body: str, *, minimal: bool) -> list[str]:
+    """The lines of a live PR body that open a hand-written section of a person's work before
+    the merge holding a command (spec 2026-12-batch-premerge-ops-coverage R24): a heading or a
+    bold lead naming it (`fr.ops.prose.PRE_MERGE_STEP_WORDS`), with a command under it that is
+    not an `fr ops` or `fr tester` call. fr's own rendered headings are allowed; under
+    `forge.pr_body: full` only the part above fr's render marker is searched, under `minimal`
+    the whole body."""
+    from fr.ops.prose import pr_body_pre_merge_prose
+
+    scanned = body if minimal else body.split(_RENDER_MARKER, 1)[0]
+    return [s.heading for s in pr_body_pre_merge_prose(scanned, _rendered_headings())]
 
 
 def _one_ref_per_link(match: re.Match[str]) -> str:
@@ -1324,118 +1336,54 @@ def post_merge_owed_lines(
     return lines
 
 
-def walk_command(run: str, strategy: str, row_id: str) -> str:
-    """The exact walk an operator runs for one operator-driven row (R12)."""
-    return (
-        f"fr verification walk --run {run} --model <model> --strategy {strategy} "
-        f"--client <client-repo> --row {row_id}"
-    )
-
-
-def prerelease_route(manifest: StrategyManifest, branch: str, scenario: str | None) -> str:
-    """What an operator runs, from the repo root, for one row on a `source:
-    prerelease` strategy — which `fr verification walk` refuses (review p3-r5).
-    Cut the rc (`fr verification prerelease` prints its `<source>`), then ONE
-    shell line: install it into a throwaway prefix through the repo's install
-    contract (`UV_TOOL_*` inside the prefix, as the walk does, so the
-    operator's own `fr` is untouched) and run the scenario in the client repo
-    with the prefix first on PATH. Runs as written once `<source>` and
-    `<client-repo>` are filled."""
-    from fr.verification.walk import render_argv
-
-    values = {
-        "prefix": "$prefix",
-        "bin": "$prefix/bin",
-        "source": "<source>",
-        "repo": "$repo",
-        "worktree": "$repo",
-        "client": "<client-repo>",
-        "fixture": "<client-repo>",
-        "scenario": f"$repo/{scenario or '<scenario>'}",
-    }
-
-    def shell(argv: list[str]) -> str:
-        return " ".join(f'"{a}"' if "$" in a else a for a in argv)
-
-    install = shell(render_argv(manifest.install or (), values))
-    run = shell(["sh", *render_argv(manifest.scenario or ("{scenario}",), values)])
-    return (
-        f"`fr verification prerelease --branch {branch}` prints the rc's `<source>`; then "
-        f'`repo=$(pwd) prefix=$(mktemp -d) && UV_TOOL_DIR="$prefix/uv-tools" '
-        f'UV_TOOL_BIN_DIR="$prefix/bin" {install} && cd <client-repo> && '
-        f'PATH="$prefix/bin:$PATH" {run}`'
-    )
-
-
-def pre_merge_owed_lines(
-    matrix: Matrix,
-    spec_ref: str,
-    verification: SpecVerification,
-    run: str,
-    branch: str = "<branch>",
-) -> list[str]:
-    """One line per row citing the spec whose effective strategy is
-    operator-driven and pre-merge (spec §D, R12), each with its walk command —
-    or, for a `source: prerelease` strategy the walk refuses, its manual route
-    (`prerelease_route`); a strategy that does not resolve is listed with the
-    error, never dropped."""
-    from fr.requirements import rows_citing
-    from fr.verification.model import StrategyError
-    from fr.verification.resolve import resolve_strategy
-
+def pre_merge_rows_lines(found: Coverage, run: str) -> list[str]:
+    """One line per acceptance row a person walks before the merge (spec
+    2026-12-batch-premerge-ops-coverage R23): a covered row names the ops that prove it and
+    the one command that walks them, `fr ops gate --run <id> --gate ops-pre`; a row left out
+    says it is not walked before this merge, and why; a row with neither says so and names the
+    stub (`deliver` refuses it); a walked row says it is walked."""
+    gate = f"`fr ops gate --run {run} --gate ops-pre`"
     lines: list[str] = []
-    for r in rows_citing(matrix, spec_ref):
-        name = verification.strategy(r)
-        if name is None or name == "none":
-            continue
-        try:
-            manifest = resolve_strategy(name, verification.repo_root)
-        except StrategyError as e:
-            lines.append(f"- `{r.id}` — {r.acceptance} — strategy does not resolve: {e}")
-            continue
-        if manifest.when != "pre-merge" or manifest.driver != "operator":
-            continue
-        if manifest.source == "prerelease":
-            route = prerelease_route(manifest, branch, r.scenario)
-            lines.append(f"- `{r.id}` — {r.acceptance} — {route}")
+    for row in found.rows:
+        head = f"- `{row.id}` ({row.strategy}) — {row.acceptance}"
+        ops = found.covered.get(row.id)
+        if row.error is not None:
+            lines.append(f"{head} — strategy does not resolve: {row.error}")
+        elif ops:
+            named = ", ".join(f"`{o}`" for o in ops)
+            lines.append(f"{head} — walked by op {named}: {gate}")
+        elif row.walked:
+            lines.append(f"{head} — walked")
+        elif row.id in found.left_out:
+            lines.append(f"{head} — not walked before this merge: {found.left_out[row.id]}")
+        elif not found.enforced:
+            lines.append(f"{head} — no op names this row (not checked: `artifacts.gates: off`)")
         else:
-            lines.append(f"- `{r.id}` — {r.acceptance} — `{walk_command(run, name, r.id)}`")
+            lines.append(f"{head} — no op names this row: `{found.stub}` proposes one")
     return lines
 
 
 def _pre_merge_owed(repo_root: Path, state: RunState) -> str:
-    """Every operator-driven pre-merge row citing the run's spec with its walk
-    command, then the Ready-checklist line the operator ticks after the walk —
-    or `None.` (spec §D, R12). `deliver` does not wait for the walk."""
+    """Every acceptance row of the run a person walks before the merge, with the op and the
+    gate command that walk it or the reason it is left out (`pre_merge_rows_lines`), or
+    `None.` (spec 2026-12-batch-premerge-ops-coverage R23)."""
     from fr.settings import disabled, disabled_because
 
     if disabled(repo_root, "acceptance"):
         return disabled_because("acceptance", "no acceptance rows") + "."
+    return "\n".join(_pre_merge_rows(repo_root, state)) or "None."
 
-    from fr.acceptance.amend import feature_flag
-    from fr.acceptance.fold import has_fragments
-    from fr.acceptance.model import AcceptanceError
-    from fr.requirements import load_spec_matrix, run_spec
-    from fr.verification.rows import shape_default, spec_verification
-    from fr.verification.spec_section import SectionError
 
-    spec_rel = run_spec(state)
-    if spec_rel is None or not has_fragments(repo_root):
-        return "None."
+def _pre_merge_rows(repo_root: Path, state: RunState) -> list[str]:
+    """`pre_merge_rows_lines` for run *state*; one `Not available` line when an input cannot
+    be read; none under `artifacts.acceptance: off` or `gates: off`."""
+    from fr.ops.coverage import CoverageError, run_coverage
+
     try:
-        matrix, spec_ref = load_spec_matrix(repo_root, spec_rel)
-        verification = spec_verification(repo_root, spec_rel, shape_default(repo_root, state))
-    except (AcceptanceError, SectionError) as e:
-        return _unavailable(repo_root, e)
-    lines = pre_merge_owed_lines(matrix, spec_ref, verification, state.run, state.branch)
-    if not lines:
-        return "None."
-    lines.append(
-        "- [ ] Ready: the walk above is run and recorded (`fr acceptance set-status "
-        "--walk <log> --harness <h> --model <m> --strategy <s> --notes ... "
-        f"{feature_flag(repo_root, spec=spec_rel)}`)"
-    )
-    return "\n".join(lines)
+        found = run_coverage(repo_root, state)
+    except CoverageError as e:
+        return [_unavailable(repo_root, e)]
+    return pre_merge_rows_lines(found, state.run) if found is not None else []
 
 
 def holds_open_for_run(
@@ -2248,18 +2196,17 @@ def _obligation_sections(root: Path, state: RunState) -> tuple[str, str, str]:
     except (OSError, ValueError, SettingsError) as exc:
         raise PrBodyRefused(f"Cannot render debug followup: {exc}") from exc
     assert data
+    rows = "\n".join(_pre_merge_rows(root, state))  # the feature's (premerge-ops-coverage R23)
     if data.none:
-        return "None.", "None.", f"No follow-up: {data.none}"
+        return rows or "None.", "None.", f"No follow-up: {data.none}"
 
     def human(phase: str) -> str:
-        return (
-            "\n".join(
-                f"- `{s.id}` [{s.env or 'unscoped'}] {s.action} — expect {s.expect}"
-                for s in data.tester
-                if s.phase == phase
-            )
-            or "None."
-        )
+        steps = [
+            f"- `{s.id}` [{s.env or 'unscoped'}] {s.action} — expect {s.expect}"
+            for s in data.tester
+            if s.phase == phase
+        ]
+        return "\n".join([*steps, *([rows] if rows and phase == "pre-merge" else [])]) or "None."
 
     manual = "\n".join(
         f"- `{op.id}` [{op.phase}, {op.env or 'unscoped'}] {op.summary} — "

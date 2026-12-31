@@ -30,7 +30,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     records folds to exactly what it did before `resolve` existed. fr-goal &
     fr-debugging write it as they run. The matrix's counterpart verb is
     `fr acceptance set-status` (in-place, beside `add`): a registry of CURRENT
-    state, deliberately not a log. The `journal` kind is at version 7: `owed` (2),
+    state, deliberately not a log. The `journal` kind is at version 8: `owed` (2),
     `op` (3) and `lens` (4, spec `2026-11-12-review-lenses` §3.B) are entry kinds a
     lower stamp cannot hold, so the write that appends one stamps the journal. A
     `lens` entry (`lens=<id>`, `step=<step>` when a step record added it, title = the
@@ -47,7 +47,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     them in the same write. Version 7 (spec `2026-12-batch-review-convergence` R16) adds the
     header token `same-as=<id>` on a finding that came back as a later one; a write carrying
     it stamps the journal, and `fr.journal.model.superseded` is the one reader of the link
-    (stamp-only hop `fr.artifacts.journal_same_as`).
+    (stamp-only hop `fr.artifacts.journal_same_as`). Version 8 (spec
+    `2026-12-batch-premerge-ops-coverage` R11, R15) adds the `op` entry's body lines `head`,
+    `text`, `harness` and `model`: what a proof or an attestation of an op that names rows is
+    bound to (`fr.ops.binding`); `fr.ops.evidence.unbound` is the one predicate that says whether
+    it still counts (stamp-only hop `fr.artifacts.journal_op_binding`).
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
     (`docs/fr/epics/<slug>.md` under `repo`, the shared epic root's `epics/` on the placement
     branch under quiet and stealth; stamp `fr_schema` in the front matter, born
@@ -597,11 +601,15 @@ uv workspace monorepo, version lockstepped across every manifest (see
     moved here from `fr plan self-review`). CLI: `fr run resolve --record`;
     `fr journal add/resolve`, `fr plan edit --tick/--complete-phase` and
     `fr acceptance add/set-status` build one-entry records through the same
-    engine. The `record` kind is at version 15: 12 added the `lens` journal item
+    engine. The `record` kind is at version 16: 12 added the `lens` journal item
     (`{kind: lens, lens: <id>, title: <why>}`; `apply.py` checks the lens is
     effective, assigns the id and stamps `step`/`phase`), migration
     `fr.artifacts.record_lens`, stamp only; 15 adds `same_as` on a finding item
-    (`fr.artifacts.record_same_as`, stamp only).
+    (`fr.artifacts.record_same_as`, stamp only); 16 lets the debug step's record embed the
+    `followup` declaration at its version 2, with `rows_without_op:` (spec
+    `2026-12-batch-premerge-ops-coverage`, stamp only). The `ops` kind is at version 4 (an
+    op's `rows:`, the file's `rows_without_op:`) and the `followup` kind at version 2 (the
+    same two keys); each hop only moves the stamp (`fr.artifacts.ops_rows`).
   - **`fr.artifacts.layout`** (spec `2026-12-12-fr-branch-layout` R13) — the one module that
     says where each artifact is and what a path names. A `Layout` answers which file an id is
     and which id a file is, which features there are, who owns a row, and what merged features
@@ -804,16 +812,27 @@ uv workspace monorepo, version lockstepped across every manifest (see
     holds an ops gate, by recorded evidence) and `gate.py`, the DevOps stage's
     sequencer: eight stages as data over host/workspace/forge/prompt ports, its state
     host-side (`HostGateState`); the ops workspace is PR-controlled, so an op closes
-    there only by its live status and a journal closure or Test Plan outcome only when
-    added on the ops branch after the recorded head. Every `apply`/`attest`/`prove`/`trust`
+    there only by its live status, and what a PR head the host state knows carries closes
+    nothing. Under `repo` an op record or a pre-merge row's walk counts only when
+    `own_records.py` noted it, in the clone's git directory, as made by `fr ops` on the ops
+    branch. Every `apply`/`attest`/`prove`/`trust`
     record is committed by the command that writes it (`record_commit.py`; never a journal that
     was already dirty; under quiet a post-merge record is pushed), and the gate commits what is
     left on the host before an op, before its rebase and on a stop (`keep_partial`). Under quiet and stealth its writes go
     through `placement_writes.py` (evidence and the close-out on the placement branch), and
     `product_pr.py` (spec `2026-12-03-metadata-off-product-branch` R8a) pushes the ops branch
     as a code PR at stage 8, before the close-out, only when the ops committed product files
-    the default branch lacks. CLI:
-    `fr ops {status,apply,attest,trust,seal,secret,clip,scratch,gate}`
+    the default branch lacks. `publish.py` (spec `2026-12-batch-premerge-ops-coverage`
+    R17-R20) is `fr ops publish --run <id>`: a delivered run's changed ops reach its open PR
+    through `publish_obligations` and `sync_exit_labels`, with no new delivery. It checks
+    everything before its first write and never adds a pass. The obligations marker goes first
+    (a new digest voids the old pass at once), then the `ops-pre` hold, then a stale pass comes
+    off; a failed write says how the PR reads now. A schema-1 run has no marker, so it reads as
+    passed until its pass is off. What the pass left open is read by the gate's own reader
+    (`fr.ops.gate.recorded_open`), under `repo` on the ops branch, on the PR's live head and only
+    where this host's gate state records the unit at the head the pass marker names.
+    CLI:
+    `fr ops {status,apply,attest,prove,trust,seal,secret,clip,scratch,stub,publish,gate}`
     (`commands/ops_cmd.py`, `commands/ops_gate_cmd.py`); the whole group is gated by the
     artifact trigger. Every `python -m fr` fr starts runs with `-P` (no cwd on sys.path). Driver skill:
     `fr-devops-gate`; author doc: `docs/ops.md`.
@@ -911,9 +930,12 @@ suite, merge the stored durations of a green CI run's shards instead (each uploa
 
 **Tiers** (spec `2026-11-19-local-suite-cost` R5–R8). `pyproject.toml`'s `addopts`
 carries `-m "not scenario"`: the `scenario` marker (every test of
-`tests/integration/test_install_sh.py`, and every test of
+`tests/integration/test_install_sh.py`, every test of
 `tests/integration/test_scenarios.py` but its cheap
-`test_every_scenario_script_has_a_test_here` tripwire) is deselected from a plain
+`test_every_scenario_script_has_a_test_here` tripwire, the slow drift test of
+`tests/unit/test_ops_pre_unit_quiet.py`, the slow publish tests of
+`tests/unit/test_ops_publish.py` and `tests/unit/test_ops_publish_quiet.py`, and the rarer
+routes of `tests/unit/test_ops_moved_head.py`) is deselected from a plain
 local run. `-m ""` runs the whole suite. CI's `collect` and `test` jobs replace
 `addopts`, so they run every test;
 `tests/unit/test_scenario_tier_commands.py` pins each command line. `--fr-scope

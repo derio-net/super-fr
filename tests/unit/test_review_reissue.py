@@ -698,8 +698,8 @@ def test_a_review_held_over_an_older_journal_resolves_after_the_hop(
     flow.abandon()
     journal = _journal_file(flow)
     text = journal.read_text()
-    assert "journal-schema=7" in text
-    journal.write_text(text.replace("journal-schema=7", "journal-schema=6"))
+    assert "journal-schema=8" in text
+    journal.write_text(text.replace("journal-schema=8", "journal-schema=6"))
     _commit_journal(flow)
     _next_second()
     _ok(flow.advance())
@@ -716,4 +716,4 @@ def test_a_review_held_over_an_older_journal_resolves_after_the_hop(
         _ok(flow.resolve(findings=_fixed(flow)))
     else:
         _ok(flow.resolve())
-    assert "journal-schema=7" in journal.read_text()
+    assert "journal-schema=8" in journal.read_text()

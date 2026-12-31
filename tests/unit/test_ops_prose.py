@@ -181,3 +181,53 @@ def test_a_spec_that_is_not_utf8_or_cannot_be_opened_is_refused_naming_why(
 
 def test_a_missing_spec_is_left_to_the_other_validators(tmp_path: Path) -> None:
     assert spec_prose_refusal("docs/missing.md", tmp_path / "missing.md") is None
+
+
+# --- a person's work before the merge (spec 2026-12-batch-premerge-ops-coverage R24) -------
+
+
+@pytest.mark.parametrize(
+    "heading", ["### Before merging", "## Operator walk", "## Pre-merge steps", "## Manual steps"]
+)
+def test_a_pre_merge_heading_with_a_command_is_refused(tmp_path: Path, heading: str) -> None:
+    from fr.ops.prose import pre_merge_prose
+
+    text = _spec(heading, "", _FENCE + "sh", "gh api repos/o/r --jq .visibility", _FENCE)
+    (step,) = pre_merge_prose(text)
+    assert step.heading == heading and step.commands == ("gh api repos/o/r --jq .visibility",)
+    spec = tmp_path / "s.md"
+    spec.write_text(text)
+    msg = spec_prose_refusal("docs/s.md", spec)
+    assert msg is not None and "before the merge" in msg and "rows:" in msg
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        ["## Before merging", "", "Read the release notes first."],
+        ["## Operator walk", "", "Run `fr ops gate --run r1 --gate ops-pre`."],
+        ["## Manual steps", _FENCE, "fr ops prove walk-live --run r1 --note ok", _FENCE],
+        ["## Before merging", _FENCE, "uv run fr tester gate --run r1 --yes", _FENCE],
+    ],
+)
+def test_no_command_or_only_fr_ops_and_tester_calls_is_allowed(body: list[str]) -> None:
+    from fr.ops.prose import pre_merge_prose
+
+    assert pre_merge_prose(_spec(*body)) == []
+
+
+def test_the_post_merge_words_behave_as_before_beside_them() -> None:
+    from fr.ops.prose import pre_merge_prose
+
+    text = _spec("## Rollout", "", "`fr ops apply x --yes`")
+    assert [s.commands for s in post_merge_prose(text)] == [("fr ops apply x --yes",)]
+    assert pre_merge_prose(text) == []
+
+
+def test_a_spec_command_chained_after_a_tracked_call_is_refused() -> None:
+    """p1-r7: the spec and the PR body share the reader."""
+    from fr.ops.prose import pre_merge_prose
+
+    text = _spec("## Before merging", _FENCE, "fr ops status && kubectl delete ns prod", _FENCE)
+    (step,) = pre_merge_prose(text)
+    assert step.commands == ("fr ops status && kubectl delete ns prod",)

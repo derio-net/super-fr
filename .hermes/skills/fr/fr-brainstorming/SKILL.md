@@ -62,10 +62,8 @@ fr isolation up --branch <feature-branch> [--profile <name>]
 
 Run `superpowers:brainstorming` as usual — understand the context and goal, explore the codebase (in the worktree), propose approaches, refine into a design.
 
-Before exploring, record the operator's brief **verbatim** as a spec-journal entry, for
-the record: the goal text as typed, or the issue's title and body plus any
-comments pointed at. Redact per `.claude/rules/third-party-privacy.md` first —
-a third-party host, org, repo or person becomes an RFC 2606 name
+Before exploring, record the operator's brief **verbatim** as a spec-journal entry, for the record: the goal text as typed, or the issue's title and body plus any
+comments pointed at. Redact per `.claude/rules/third-party-privacy.md` first — a third-party host, org, repo or person becomes an RFC 2606 name
 (`example.com`, `.invalid`, …) keeping the shape. Standalone: `fr journal add
 --scope spec --kind discovery --input …`; under fr-goal: `journal: [{kind:
 discovery, input: true, id, title, body}]` on the brainstorm record. Nothing
@@ -76,6 +74,8 @@ after brainstorm reads it: the spec is the contract.
 - **Under fr-goal:** the sized-round contract applies instead — collect every
   operator-owned decision into one round, rarely two (fr-goal's rules win
   while it drives).
+
+**Asked how to do a manual step?** Answer with its op and the `fr ops` command that runs or records it (`fr ops apply`, `prove` or `attest`; `docs/ops.md`). A row a person walks before the merge gets an op that names it in `rows:`, or a written reason. When the op is wrong, correct the op (in `ops.yaml`, or a debug run's `followup`), commit and push it; once the run is delivered, `fr ops publish --run <id>` puts it on the PR. Never hand over loose commands.
 
 **The standing verification question.** Every brainstorm asks it once: *how will this be verified before it merges?* Run `fr verification list` (repo-authored strategies first, then the shipped `candidate`, `client-live`, `prerelease`, `live`), recommend one, and record the answer in the spec's `## Verification` section: an optional `strategy: <name>` line (default: the workflow shape's, unless the repo cannot run its install program, e.g. no executable `.fr/candidate-install`; an explicit unrunnable one fails `fr plan self-review`), then one `- <row-id>: <strategy|none> — <reason>` line per overridden row. The reason is required when a line's strategy is post-merge (`live`) or `none` (post-merge: why no pre-merge strategy applies; `none`: what verifies the row instead) and optional otherwise; prose alone counts as no section. A row on an agent-driven pre-merge strategy needs a `scenario:` (`fr acceptance set-status --scenario`), and any strategy that installs a build needs the repo's executable `.fr/candidate-install` — if it has none, say so rather than choosing `candidate`. Only behaviour a released build alone can show goes to the Test Plan as a post-merge row. The same question settles the gate: who must act once it merges (`tester` or `ops-post` hold the close-out; `developer`, `reviewer`, `owner`, `security` hold nothing). A `live` strategy defaults to `tester`; set the run's with a `gate: <gate>` line and one row's with `gate: <row-id>=<gate>`, then check it with `fr verification exit --spec <path>`. Authoring a strategy: `docs/verification-strategies.md`. **Read the repo's settings first.** Run `fr settings show --json` and write the spec to match what the repo turned off (`artifacts.*`, read from the default branch): under `acceptance: off` present no rows (§3 does not apply) and write no row-level `gate: <row>=<gate>` line; under `test_plan: off` write no `## Test Plan`; under `gates: off` write no `gate:` line. `fr run resolve` refuses a spec that breaks one, naming the setting.
 

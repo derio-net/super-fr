@@ -421,6 +421,65 @@ def _working_fragments(layout: Layout) -> dict[str, str]:
     }
 
 
+def _base_fragments(root: Path) -> dict[str, Fragment]:
+    """The fragments at the merge base of HEAD and the default ref, by repo path; no merge base
+    is a `FoldError` naming the fetch."""
+    run = git_runner(root)
+    ref, _ = _merged_ref(root, None)
+    found = run(["merge-base", "HEAD", ref], None)
+    if found.returncode != 0:
+        raise FoldError(
+            f"no common history with {ref}, so this branch's rows cannot be told from the merged "
+            "ones: fetch its history (`git fetch --unshallow`) and try again"
+        )
+    return _tip_fragments(run, found.stdout.decode().strip())
+
+
+def _since(now: Fragment, then: Fragment | None) -> tuple[Amendment, ...]:
+    """The amendments *now* holds beyond *then*, the same fragment at the merge base."""
+    return now.amendments[len(then.amendments) if then else 0 :]
+
+
+def amending_features(root: Path, layout: Layout, row_id: str) -> list[str]:
+    """Under `repo`, the feature of each fragment that this checkout's branch amended row
+    *row_id* in since the merge base with the default ref, as `branch_row_ids` reads it. Every
+    failure is an `AcceptanceError` naming the read."""
+    working = [(rel, parse_fragment(text, source=rel))
+               for rel, text in _working_fragments(layout).items()]  # fmt: skip
+    amending = [(rel, f) for rel, f in working if any(a.row == row_id for a in f.amendments)]
+    if not amending:
+        return []
+    at_base = _base_fragments(root)
+    return [f.feature for rel, f in amending
+            if any(a.row == row_id for a in _since(f, at_base.get(rel)))]  # fmt: skip
+
+
+def branch_row_ids(root: Path, layout: Layout) -> frozenset[str]:
+    """The rows this checkout's branch adds or amends (spec 2026-12-batch-premerge-ops-coverage
+    R7): what a run that emits no spec answers for. Under quiet and stealth, every row its own
+    feature's fragments define or amend. Under `repo`, every row a fragment of the working tree
+    defines that it did not at the merge base with the default ref, and every row an amendment
+    appended since names. Every failure (a fragment that does not parse, no merge base) is an
+    `AcceptanceError` naming the read: unknown is never "none"."""
+    working = {
+        rel: parse_fragment(text, source=rel) for rel, text in _working_fragments(layout).items()
+    }
+    if not working:
+        return frozenset()  # no row at all: no history to ask (p1-r5)
+    if layout.placement != REPO:
+        return frozenset(
+            {r.id for f in working.values() for r in f.rows}
+            | {a.row for f in working.values() for a in f.amendments}
+        )
+    at_base = _base_fragments(root)
+    ids: set[str] = set()
+    for rel, now in working.items():
+        then = at_base.get(rel)
+        ids |= {r.id for r in now.rows} - ({r.id for r in then.rows} if then else set())
+        ids |= {a.row for a in _since(now, then)}
+    return frozenset(ids)
+
+
 def _stamp_after(row: Row, amendment: SetStatus) -> LocalStamp | None:
     """The row's `local` stamp after *amendment* (spec 2026-11-14-acceptance-local-status
     §A): a set-status that carries a stamp puts it on the row; one that moves the row

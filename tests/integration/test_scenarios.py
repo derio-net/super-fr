@@ -446,6 +446,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "opencode-core-delivery",
         "triage-closed-recovery",
         "run-leftovers",
+        "ops-premerge-coverage",
+        "ops-premerge-publish",
         "s1-followups",
         "quiet-config-trust",
         "acceptance-reports-derived-published",
@@ -1087,6 +1089,18 @@ def test_fr_ops_gate_probes(installed: Path, tmp_path: Path) -> None:
 
 def test_ops_gate_split(installed: Path, tmp_path: Path) -> None:
     _scenario("ops-gate-split", installed, tmp_path)
+
+
+def test_ops_premerge_coverage(installed: Path, tmp_path: Path) -> None:
+    """Rows premerge-row-needs-op, premerge-row-left-out-with-reason, debug-premerge-row-needs-op
+    and premerge-steps-not-prose (spec 2026-12-batch-premerge-ops-coverage)."""
+    _scenario("ops-premerge-coverage", installed, tmp_path)
+
+
+def test_ops_premerge_publish(installed: Path, tmp_path: Path) -> None:
+    """Rows late-ops-published, op-closes-with-its-row and op-proof-bound-to-build (spec
+    2026-12-batch-premerge-ops-coverage)."""
+    _scenario("ops-premerge-publish", installed, tmp_path)
 
 
 def test_opencode_store_v2(installed: Path, tmp_path: Path) -> None:

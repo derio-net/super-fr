@@ -213,3 +213,32 @@ def test_resolving_spec_review_warns_of_an_ops_gap_without_a_plan(
     assert out.exit_code == 0, out.output
     assert "ops gap" in out.output and "will need ops" in out.output
     assert "pulumi up" in out.output
+
+
+def test_resolving_spec_review_warns_of_a_pre_merge_row_without_a_plan(
+    tmp_path: Path, sync: _Sync
+) -> None:
+    """premerge-ops-coverage R4, l-tests-r2: advisory, and the exit code is unchanged."""
+    root = _at_spec_review(tmp_path)
+    spec = root / "docs" / "spec.md"
+    (rid,) = [r["id"] for r in _rows(root)]
+    spec.write_text(
+        spec.read_text() + f"\n## Verification\n\nstrategy: none\n- {rid}: prerelease — by hand\n"
+    )
+    commit_all(root, "a row a person walks before the merge")
+    reissue(root)
+    record = _spec_review_record(ticket=issued_ticket(root, "spec-review"))
+    out = _resolve(root, write_record(root, record), step="spec-review", item=None)
+    assert out.exit_code == 0, out.output
+    said = " ".join(out.output.split())
+    assert "warning: pre-merge rows that will need ops" in said, out.output
+    assert f"`{rid}` (prerelease)" in said
+
+
+def _rows(root: Path) -> list[dict[str, str]]:
+    import yaml
+
+    from tests.unit.acceptance_helpers import FRAGMENTS_REL
+
+    texts = [p.read_text() for p in (root / FRAGMENTS_REL).glob("*.yaml")]
+    return [r for text in texts for r in yaml.safe_load(text).get("rows") or []]

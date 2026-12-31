@@ -459,8 +459,7 @@ def _row_walks(
 
     from fr.acceptance.fragment import fragment_slug_for_spec
     from fr.acceptance.model import Walk
-    from fr.acceptance.walks import owed_harnesses, walk_verified
-    from fr.record.model import AcceptanceItem
+    from fr.ops.row_walks import walk_item
     from fr.verification.model import RESERVED
 
     named = {rid: n for n in reversed(numbers) for rid in steps[n - 1].rows}
@@ -484,17 +483,10 @@ def _row_walks(
             raise _refuse(f"row {rid!r} has strategy none: there is no walk to record")
         walk = Walk(strategy=strategy, harness=harness, model=model, outcome="pass", at=at,
                     evidence=f"Test Plan step {n}: {evidence}")  # fmt: skip
-        after = row.model_copy(update={"walks": (*row.walks, walk)})
-        mine = [w for w in after.walks if w not in head.get(rid, set())]  # R12: head-free
-        owed = owed_harnesses(after, mine)
-        if walk_verified(after.model_copy(update={"walks": tuple(mine)})):
-            status, notes = "walked", f"walked by Test Plan step {n}: {evidence}"
-            lines.append(f"{rid}: walked")
-        else:
-            status = row.status
-            notes = "; ".join(x for x in (row.notes, f"walked on {harness}") if x)
-            lines.append(f"{rid}: walk recorded on {harness}; still owed: {', '.join(owed)}")
-        items.append(AcceptanceItem(id=rid, status=status, notes=notes, walk=walk))
+        notes = f"walked by Test Plan step {n}: {evidence}"
+        item, line = walk_item(row, walk, notes=notes, exclude=head.get(rid, set()))  # R12
+        items.append(item)
+        lines.append(line)
         before.append(row)
     return _RowWalks(tuple(items), fragment_slug_for_spec(spec_rel), tuple(before), tuple(lines))
 

@@ -221,3 +221,110 @@ def test_self_review_warns_on_an_early_reader(tmp_path: Path, monkeypatch) -> No
     said = [i for i in self_review(parse_plan(plan_dir)) if "pipefail" in i.message]
     assert [i.severity for i in said] == ["warn"]
     assert "`protect`" in said[0].message and "`check:`" in said[0].message
+
+
+# --- a scenario script that only prints (spec 2026-12-batch-premerge-ops-coverage R25) ------
+
+PRINTS = """#!/usr/bin/env bash
+set -euo pipefail
+instructions() {
+  cat <<'EOF2'
+1. Start a session on the pre-release.
+2. Run gh pr create --draft.
+EOF2
+}
+instructions
+if [ -t 0 ]; then read -r -p "Done? " answer; fi
+exit 3
+"""
+
+
+def test_a_script_that_prints_a_heredoc_from_a_function_and_exits_is_print_only() -> None:
+    from fr.ops.lint import script_print_only
+
+    assert script_print_only(PRINTS)
+    assert script_print_only("#!/bin/sh\necho 'walk it by hand'\nexit 2\n")
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        PRINTS.replace("instructions\n", "instructions\nfr ops gate --run r --yes\n"),
+        PRINTS.replace("instructions\n", "instructions\ngit push origin HEAD\n"),
+        PRINTS.replace("  cat <<'EOF2'", "  touch /tmp/walked\n  cat <<'EOF2'"),
+        PRINTS.replace("instructions\n", "instructions\n. ./lib.sh\n"),
+        PRINTS.replace("instructions\n", "instructions\nsource ./lib.sh\n"),
+        PRINTS.replace("EOF2\n}", "}"),  # an unclosed heredoc: unbalanced
+        # p1-r8: a test that is not a terminal question checks something
+        '#!/bin/sh\n[ "$(grep -c foo out.log)" -gt 0 ] || { echo FAIL; exit 1; }\necho ok\n',
+        "#!/bin/sh\ntest -x ./bin/fr || { echo 'no fr'; exit 1; }\n",
+        "#!/bin/bash\n[[ -s out.log ]] && echo ok\n",
+        "#!/bin/sh\necho 'unclosed\n",
+        "",
+    ],
+)
+def test_a_script_that_acts_or_cannot_be_read_is_not(script: str) -> None:
+    from fr.ops.lint import script_print_only
+
+    assert not script_print_only(script)
+
+
+# --- the reader of a command's chain (p1-r7, p1-r17, p1-r20, p1-r21) -------------------------
+
+FR = ["fr", "ops"]
+KX = ["kubectl", "x"]
+
+
+@pytest.mark.parametrize(
+    ("command", "heads"),
+    [
+        ("fr ops status && kubectl x", [FR, KX]),
+        ("fr ops status; kubectl x", [FR, KX]),
+        ("fr ops status | kubectl x", [FR, KX]),
+        ("fr ops gate --run <id>; kubectl x", [FR, KX]),
+        ("fr ops gate --run <id>&& kubectl x", [FR, KX]),
+        ("fr ops gate --run <id>| kubectl x", [FR, KX]),
+        ("(fr ops gate --run <id>); kubectl x", [FR, KX]),
+        ("(fr ops gate --run <id>)&& kubectl x", [FR, KX]),
+        ("fr ops gate --run <my id>| kubectl x", [FR, KX]),
+        ("fr ops gate --run <my id>& kubectl x", [FR, KX]),
+        ("fr ops done x < in >&2", [FR]),
+        ("fr ops done x < in >| out", [FR]),
+        ("fr ops status 2>&1", [FR]),
+        ("fr ops status &>f", [FR]),
+        ("fr ops status >>f", [FR]),
+        ("fr ops apply $(kubectl x) --yes", [FR, KX]),
+        ("fr ops apply `kubectl x` --yes", [FR, KX]),
+        ("fr ops prove a --note 'done; kubectl x'", [FR]),
+        ('fr ops prove a --note "done; kubectl x"', [FR]),
+        ("fr ops status\nkubectl x", [FR, KX]),
+        ("fr ops status;", [FR]),
+        ("echo 'unclosed", None),
+        # p1-r23: an input redirect with no space after `<` is no placeholder
+        ("fr ops done x <in; kubectl delete ns x 2>/dev/null", [FR, ["kubectl", "delete"]]),
+        ("fr ops done x <in; kubectl x>out", [FR, KX]),
+        ("fr ops done x <in && kubectl x>out", [FR, KX]),
+        ("fr ops done x <in | kubectl x>out", [FR, KX]),
+        ("fr ops done x <in|kubectl>out", [FR, ["kubectl", ">"]]),
+        ("fr ops done x <in $(kubectl x)>out", [FR, KX]),
+        ("fr ops done x <in `kubectl x`>out", [FR, KX]),
+        ("fr ops done x <in 2>&1", [FR]),
+        ("fr ops done x <<EOF 2>&1\n<id>; kubectl x\nEOF", [FR]),
+        ("fr ops done x <in 2>/dev/null", [FR]),
+        ("fr ops done x <in >out", [FR]),
+        # p1-r24: a placeholder may start with any character but a space or an operator
+        ("fr ops gate --run <2026-id>| kubectl x", [FR, KX]),
+        ("fr ops gate --run <2026-id>& kubectl x", [FR, KX]),
+        ("fr ops gate --run <…>| kubectl x", [FR, KX]),
+        ("fr ops gate --run <$ID>| kubectl x", [FR, KX]),
+        ("fr ops gate --run <step 2>| kubectl x", [FR, KX]),
+        ("fr ops gate --run r --gate <ops-pre|ops-post>", [FR]),
+    ],
+)
+def test_the_chain_reader_splits_every_command_and_keeps_redirects(
+    command: str, heads: list[list[str]] | None
+) -> None:
+    from fr.ops.lint import simple_commands
+
+    found = simple_commands(command)
+    assert (None if found is None else [argv[:2] for argv in found]) == heads

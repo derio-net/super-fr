@@ -166,7 +166,7 @@ walk_run() {
 "
   done
   walk_resolve "$run" brainstorm <<EOF
-schema_version: 15
+schema_version: 16
 run: $run
 step: brainstorm
 outcome: done
@@ -195,7 +195,7 @@ EOF
     printf '\n## Units\n\nMeasurements use seconds.\n' >> "$FR_SPEC_FILE"
     after="$(shasum -a 256 "$FR_SPEC_FILE" | cut -d' ' -f1)"
     walk_resolve "$run" spec-review <<EOF
-schema_version: 15
+schema_version: 16
 run: $run
 step: spec-review
 outcome: done
@@ -252,7 +252,7 @@ EOF
   refuse_grep 'serves no ask|no matrix row citing|unknown acceptance row' "$out" \
     "self-review reads the plan where it lives"
   walk_resolve "$run" plan <<EOF
-schema_version: 15
+schema_version: 16
 run: $run
 step: plan
 outcome: done
@@ -267,7 +267,7 @@ EOF
   if [ "$shape" = fr-goal-light ]; then
     walk_expect spec-plan-review
     walk_resolve "$run" spec-plan-review <<EOF
-schema_version: 15
+schema_version: 16
 run: $run
 step: spec-plan-review
 outcome: done
@@ -300,7 +300,7 @@ EOF
         && fail "stealth pushed $branch before its delivery"
     fi
     walk_resolve "$run" implement-phase "phase/$n" <<EOF
-schema_version: 15
+schema_version: 16
 run: $run
 step: implement-phase
 item: phase/$n
@@ -325,7 +325,7 @@ EOF
     require_exit 0 "$out"
     walk_expect review-phase
     walk_resolve "$run" review-phase "phase/$n" <<EOF
-schema_version: 15
+schema_version: 16
 run: $run
 step: review-phase
 item: phase/$n
@@ -346,7 +346,7 @@ EOF
   expect_grep 'journal-check: done' "$BRIEF" "journal-check ran"
   expect_grep 'no lens is in this feature' "$BRIEF" "the lens set is computed"
   walk_resolve "$run" lens-review <<EOF
-schema_version: 15
+schema_version: 16
 run: $run
 step: lens-review
 outcome: done
@@ -429,7 +429,7 @@ EOF
     || fail "the forge holds no one draft for $branch"
   local deliver_record
   deliver_record="$(cat <<EOF
-schema_version: 15
+schema_version: 16
 run: $run
 step: deliver
 outcome: done

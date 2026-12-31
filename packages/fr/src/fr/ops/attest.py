@@ -15,10 +15,12 @@ from __future__ import annotations
 from dataclasses import replace
 
 from fr.ops.apply import Prompt, Record
+from fr.ops.binding import Binding
 from fr.ops.engine import Journal, Runner, StatusRow, runner_secrets, status
 from fr.ops.identity import IdentityResolver
 from fr.ops.load import LoadedOp
 from fr.ops.mask import REASON_MAX, sanitise_reason
+from fr.ops.model import Op
 
 
 class AttestRefused(Exception):  # noqa: N818
@@ -39,6 +41,15 @@ def _clean_note(note: str, runner: Runner, prompt: Prompt) -> str:
     return clean
 
 
+def _walked(op: Op, binding: Binding | None) -> str:
+    """The confirmation's line on the acceptance rows the word walks, and as whom; "" for an op
+    that names none."""
+    if not op.rows:
+        return ""
+    who = f" (as {binding.harness} / {binding.model})" if binding is not None else ""
+    return f"\n  walks the acceptance rows: {', '.join(op.rows)}{who}"
+
+
 def _again(row: StatusRow, how: str) -> str:
     """The confirmation's lead for an op this verb closed before, "" when it did not."""
     if row.state != "DONE" or row.how != how:
@@ -55,7 +66,10 @@ def attest_op(
     journal: Journal,
     prompt: Prompt,
     record: Record,
+    binding: Binding | None = None,
 ) -> StatusRow:
+    """Record `result: attested` for a checkless op; *binding*: what it is bound to, for an op
+    that names rows (`fr.ops.binding.bind`)."""
     op = lo.op
     if op.is_proof:
         raise AttestRefused(
@@ -69,9 +83,14 @@ def attest_op(
     lead = _again(row, "attested")
     if row.state != "UNVERIFIABLE" and not lead:
         raise AttestRefused(f"op {op.id!r} is {row.label}; only an UNVERIFIABLE op is attested")
-    if not prompt.confirm(f"{lead}attest {op.id} — {op.summary}\n  as done by you, noting: {note}"):
+    if not prompt.confirm(
+        f"{lead}attest {op.id} — {op.summary}\n  as done by you, noting: {note}"
+        + _walked(op, binding)
+    ):
         raise AttestRefused("not confirmed; nothing written")
-    record(op=op.id, result="attested", phase=op.phase, reason=clean, attested_by="operator")
+    bound = binding.fields() if binding is not None else {}
+    record(op=op.id, result="attested", phase=op.phase, reason=clean, attested_by="operator",
+           **bound)  # fmt: skip
     return replace(row, state="DONE", how="attested", reason=None)
 
 
@@ -84,8 +103,10 @@ def prove_op(
     journal: Journal,
     prompt: Prompt,
     record: Record,
+    binding: Binding | None = None,
 ) -> StatusRow:
-    """Record `result: proof` for a `check: proof` op. The note says what proved it."""
+    """Record `result: proof` for a `check: proof` op. The note says what proved it; *binding*
+    as for `attest_op`."""
     op = lo.op
     if not op.is_proof:
         how = "attest it (`fr ops attest`)" if op.check is None else "its check closes it"
@@ -97,7 +118,10 @@ def prove_op(
         raise AttestRefused(f"op {op.id!r} is {row.label}; nothing written")
     if not prompt.confirm(
         f"{lead}prove {op.id} — {op.summary}\n  as proved by you, noting: {note}"
+        + _walked(op, binding)
     ):
         raise AttestRefused("not confirmed; nothing written")
-    record(op=op.id, result="proof", phase=op.phase, reason=clean, attested_by="operator")
+    bound = binding.fields() if binding is not None else {}
+    record(op=op.id, result="proof", phase=op.phase, reason=clean, attested_by="operator",
+           **bound)  # fmt: skip
     return replace(row, state="DONE", how="proof", reason=None)
