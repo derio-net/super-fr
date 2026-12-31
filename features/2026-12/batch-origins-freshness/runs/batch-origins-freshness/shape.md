@@ -4,7 +4,7 @@
       origins.py          # classified_at (schema 3); ForgeGap, later_issues; Coverage section; four sources
       architecture.py     # Measurement; Other card by theme and directory; Other row; coverage figure; Definition changes
 -                         # measure_subsystems and its plain mapping
-+     definitions.py      # the append-only record: canonical, effect, change, append, load_record
++     definitions.py      # the append-only record: canonical, measure_effect, change, write_entry, load_record
       fragments.py        # authored: on entries and group members; splice(undated=)
       gitseam.py          # line counts cached by commit, not by ref name
       render.py           # share(): only all is 100%
@@ -21,6 +21,7 @@
 
 ```text
 origins-facts.json + origins.yaml + facts.json (or why not) -> Coverage: classified | unclassified | not collected yet -> 3 commands
-subsystems.yaml -> same as the newest definitions/ entry? -> no, and the commit is measured -> one new entry: before -> after at that commit
+subsystems.yaml -> no entry yet -> first entry: the definitions alone, no measurement needed
+                -> differs from the newest entry, and the commit is measured -> one new entry: before -> after at that commit
 Size: two commits, one set of definitions = growth      Definition changes: one commit, two sets of definitions = redefinition
 ```
