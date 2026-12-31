@@ -1,0 +1,82 @@
+schema_version: 16
+run: 2026-12-batch-triage-interactions
+step: review-phase
+item: phase/3
+ticket: 0eabb8b46bfb64ffee3c4d0d17e497925431e3961ecae46bff070e72a54e204a
+outcome: done
+journal:
+- kind: finding
+  id: p3-r1
+  title: A repo name in code or bold before `#n` (`other-org/widgets`#5) is linked and marked as the scope's
+    own issue, so the inspector opens the wrong repository's issue
+  body: '**p3-r1 · low · packages/fr/src/fr/triage/records.py:62-98 (`inline`) and packages/fr/src/fr/triage/components.py:885-901
+    (`Linker.prose`) · in**
+
+
+    The inspector can open this scope''s issue when the text names another repository''s issue.
+
+    - **Cause:** `inline` cuts the text at each code or bold span and gives `prose` the pieces one by
+    one. When the repo name is in the span, the piece after it starts with `#5`. The lookbehind that should
+    reject it sees the start of a string, so `#5` is read as a bare reference to the scope''s only repo.
+
+    - **Sequence:** in a one-repo scope `example-org/widgets` that holds issue 5, a ranking detail, note,
+    rationale or pattern says `` `other-org/widgets`#5 `` or `**other-org/widgets**#5`. I ran it, and
+    the output is `<code>other-org/widgets</code><a href="https://github.com/example-org/widgets/issues/5"
+    … data-inspect="widgets#5">#5</a>`. A click then shows `example-org/widgets#5`. `` `gears`#5 `` does
+    the same.
+
+    - **Not affected:** a plain `other-org/widgets#5` stays text. In a scope of several repos a bare `#n`
+    is never linked.
+
+    - **Fix:** do not link a `#n` at the start of a piece when the character before it in the whole text
+    is a closing code or bold span. For example, pass the preceding character to `prose`, or match on
+    the whole escaped text. Add these spellings to `test_a_reference_to_another_owners_repo_of_the_same_name_is_never_marked`,
+    which tests only the plain one.
+
+    - **Tag reason:** the wrong link is older than this feature, but the feature marks it, so the wrong
+    record now opens. The spec says `prose` matches by the reference''s own `owner/repo`.'
+  review_scope: in
+  phase: 3
+- kind: finding
+  id: p3-r2
+  title: '`collect --dir` on a directory of another scope keeps its judgements.yaml, so a same-named repo''s
+    issue shows the other owner''s ranking'
+  body: '**p3-r2 · low · packages/fr/src/fr/commands/triage_cmd.py:695-719 (`collect_into`) · out**
+
+
+    A reused `--dir` can put another owner''s ranking on an issue.
+
+    - **Cause:** `judgements.yaml` records no scope. `collect` ignores a `facts.json` of another scope
+    and overwrites it, but keeps the judgements beside it.
+
+    - **Sequence:** directory D holds the facts and ranking of `other/super-fr`, with `super-fr#529` judged.
+    Run `fr triage collect --repo derio-net/super-fr --dir D`, then `overview` with the same options.
+    I ran both with a fake forge and both exit 0. The record of `derio-net/super-fr#529` then shows the
+    tier and detail written for `other/super-fr#529`, and says it was read from "the ranking". The title
+    and forge link are right.
+
+    - **Fix:** have `collect` refuse a directory whose `facts.json` is for another scope, as `load_scope_facts`
+    already does for the other commands.
+
+    - **Tag reason:** the missing check predates this change, and the default state directories, one per
+    scope, are not affected.'
+  review_scope: out
+  phase: 3
+- kind: review
+  id: p3-review
+  phase: 3
+  title: 'Phase 3 review: the refutation holds; 2 findings, one fixed, one older than this change'
+  body: 'ReviewPhase3 tested the refutation of first-review-19 and audited the merge of main (eedc63048a,
+    ec78ae319a): nothing lost on either side. p3-r1 fixed, confirmed by CheckPhase3, which raised nothing
+    new. p3-r2 is out of scope.'
+resolves:
+- id: p3-r1
+  state: fixed
+  body: CheckPhase3 confirmed the fix.
+- id: p3-r2
+  state: out-of-scope
+  body: collect has kept the judgements of a reused --dir since before this change; the default state
+    directories, one per scope, are not affected.
+evidence:
+  review: p3-review
+  reviewer: ReviewPhase3
