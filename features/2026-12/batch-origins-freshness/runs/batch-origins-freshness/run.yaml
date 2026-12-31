@@ -3,11 +3,14 @@ run: 2026-12-batch-origins-freshness
 workflow: fr-goal@2
 branch: feat/batch-origins-freshness
 started: '2026-12-30T22:09:24+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-30T22:09:54+00:00'
+    state: done
+    at: '2026-12-31T07:14:19+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: 2db041e54b660a0a3465e34c65e39768a6ee2d1ebcf620dfdda15834b85ceb3b
             revision: 2737e02e2b044e38404a720a7873d0118da8cc4789d68423c1b4af96c0d26b63
             transitions: []
+            receipt: 745fd597a757a6847a41c1ed3604733a06d1c99b0d40874770a43285a05941f3
+            results: {}
           harness: omp
           session: 2f151700-4407-4619-88d4-610bfc7b267d
+          returned: '2026-12-31T07:14:19+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:

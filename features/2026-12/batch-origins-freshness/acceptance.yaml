@@ -1,0 +1,158 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-origins-freshness
+repo: derio-net/super-fr
+rows:
+  - id: origins-separate-dates
+    capability: triage pages
+    acceptance: Origins dates the collection, the classification and the render apart,
+      and says never for a classification nobody dated
+    origin:
+    - spec:2026-12-batch-origins-freshness#R1
+    - spec:2026-12-batch-origins-freshness#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - origins-dates
+      - classification-never
+      interactions:
+      - classification-age-shown
+    scenario: tests/scenarios/triage-origins-freshness.sh
+  - id: origins-coverage
+    capability: triage pages
+    acceptance: Origins tells classified, unclassified and not yet collected issues
+      apart, lists the last two, and never calls the scope complete when newer issues
+      are known or cannot be known
+    origin:
+    - spec:2026-12-batch-origins-freshness#R3
+    - spec:2026-12-batch-origins-freshness#R4
+    - spec:2026-12-batch-origins-freshness#R5
+    - spec:2026-12-batch-origins-freshness#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - coverage-desktop
+      - coverage-phone
+      - coverage-dark
+      - none-unclassified
+      - forge-facts-missing
+      interactions:
+      - show-all-not-collected
+      - show-all-unclassified
+    scenario: tests/scenarios/triage-origins-freshness.sh
+  - id: origins-refresh-path
+    capability: triage pages
+    acceptance: Origins gives the exact commands to collect, classify and render for
+      its scope, and says that rendering alone does neither
+    origin:
+    - spec:2026-12-batch-origins-freshness#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - refresh-steps
+      interactions:
+      - commands-fit-phone
+    scenario: tests/scenarios/triage-origins-freshness.sh
+  - id: architecture-residual
+    capability: triage pages
+    acceptance: Architecture breaks Other down by theme for issues and by directory
+      for files, and shows the share of lines its subsystems cover
+    origin:
+    - spec:2026-12-batch-origins-freshness#R8
+    - spec:2026-12-batch-origins-freshness#R9
+    - spec:2026-12-batch-origins-freshness#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - other-card-desktop
+      - other-card-phone
+      - other-card-dark
+      - coverage-figure
+      - size-table-other-row
+      interactions:
+      - open-theme-group
+      - show-all-directories
+    scenario: tests/scenarios/triage-architecture-coverage.sh
+  - id: architecture-definition-changes
+    capability: triage pages
+    acceptance: When the subsystem definitions change, Architecture shows the lines
+      that redefinition alone moved, apart from growth, and never rewrites an earlier
+      entry
+    origin:
+    - spec:2026-12-batch-origins-freshness#R11
+    - spec:2026-12-batch-origins-freshness#R12
+    - spec:2026-12-batch-origins-freshness#R13
+    - spec:2026-12-batch-origins-freshness#R15
+    - spec:2026-12-batch-origins-freshness#R17
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - first-record-only
+      - definition-change
+      - definition-change-not-measured
+      interactions:
+      - second-change-keeps-first
+    scenario: tests/scenarios/triage-architecture-coverage.sh
+  - id: architecture-source-dates
+    capability: triage pages
+    acceptance: Architecture dates its forge facts, its line measurement, its definitions
+      and its render apart
+    origin:
+    - spec:2026-12-batch-origins-freshness#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - architecture-dates
+      interactions:
+      - ages-count
+    scenario: tests/scenarios/triage-architecture-coverage.sh
+  - id: triage-authored-dates
+    capability: triage pages
+    acceptance: A hand-written section shows the date its author gave; on Architecture
+      a missing date is named
+    origin:
+    - spec:2026-12-batch-origins-freshness#R16
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - fragment-dated
+      - fragment-undated
+      - fold-group-dated
+      interactions:
+      - dated-fragment-in-fold
+    scenario: tests/scenarios/triage-architecture-coverage.sh
+  - id: triage-freshness-docs
+    capability: triage pages
+    acceptance: The skills, guides and CLI reference describe the new dates, coverage
+      sections and the definition record
+    origin:
+    - spec:2026-12-batch-origins-freshness#R18
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

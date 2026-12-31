@@ -1,0 +1,70 @@
+schema_version: 3
+run: 2026-12-batch-origins-freshness
+captures:
+- host: h-65adc08e
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-31T07:14:22+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 2f151700-4407-4619-88d4-610bfc7b267d
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 9858
+        cache_write: 383228
+        cache_read: 5153187
+        output: 36507
+        usd: 4.866033400000002
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 1.175582149531901
+        turns: 6
+      other:
+        usd: 2.4949178278361637
+        turns: 32
+      paperwork:
+        usd: 1.1955334226319356
+        turns: 11
+    steps:
+      (outside run):
+        usd: 1.0518520453387223
+        turns: 13
+        input: 3269
+        cache_write: 106068
+        cache_read: 895092
+        output: 2749
+      brainstorm:
+        usd: 3.8141813546612786
+        turns: 25
+        input: 6589
+        cache_write: 277160
+        cache_read: 4258095
+        output: 33758
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 1.0518520453387226
+          turns: 13
+          input: 3269
+          cache_write: 106068
+          cache_read: 895092
+          output: 2749
+        brainstorm:
+          usd: 3.8141813546612777
+          turns: 25
+          input: 6589
+          cache_write: 277160
+          cache_read: 4258095
+          output: 33758
+    units:
+      step/brainstorm:
+        orchestrator:
+          usd: 3.7515147004565628
+          turns: 24
+          input: 6587
+          cache_write: 275260
+          cache_read: 4129166
+          output: 33300
