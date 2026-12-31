@@ -33,6 +33,16 @@
       ],
       "truncated": false
     },
+    "custom-compute-budget": {
+      "column": "waiting",
+      "column_since": "2026-12-31T18:08:00.600031Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-31T18:08:00.600031Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "follow-delivery": {
       "column": "waiting",
       "column_since": "2026-12-29T22:14:32.763471Z",
