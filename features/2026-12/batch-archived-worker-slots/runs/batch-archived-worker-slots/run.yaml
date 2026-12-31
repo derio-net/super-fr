@@ -227,8 +227,12 @@ steps:
             code_tree: 67baf129bf8271b97d23ff7118a710fce74f46b0f2f39bac949cd0d1fa526394
             changes: []
             predecessor: 4a1eaedcd4ed342af6ecf2654e02b1835112efdfe00676d2a556c6c06e10dba6
-            revision: 37b368e3e5c645f6021526c00e326c1b1bdf077740073dfc4ee0dc434d253498
-            transitions: []
+            revision: a5ae434575a320ec846b45a1639da39993c2724c561f6c67ca3d9a36b73487de
+            transitions:
+            - predecessor: 37b368e3e5c645f6021526c00e326c1b1bdf077740073dfc4ee0dc434d253498
+              event: claim
+              results: {}
+          agent: SpecPlanReview2
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
           tier: hard
