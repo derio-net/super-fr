@@ -999,6 +999,25 @@ example, "its session is working"). While a retry sends nothing, the driver says
 once: the same reason is not repeated on every pass, but a new one (the session is now blocked)
 is said.
 
+Each brief that hands a pull request back asks for the checks that the pull request's repo
+declares. This holds for a conflict (an eject, a brief sent again, a conflict found early, or a
+fresh session), for the brief that rebuilds a branch, and for red CI. The driver reads the
+policy the way a phase brief does. A repo can declare `tests: ci` in `.fr/ci.yaml` on a protected
+configuration branch. Its worker runs the tests that cover what it changed or resolved. Then,
+last, it runs the repo's `fast_tier` command, printed whole, with `{base}` filled in. If the
+repo names no fast tier, the worker runs nothing broader. The brief says that these checks are
+advisory and that CI on the pushed head is the full-suite evidence. The worker runs the full
+suite locally only when the forge keeps reporting the old base after a push. Any other repo
+gets the brief it got before: a conflict brief asks for the test suite, and a red CI brief asks
+for no tests.
+
+Sometimes the driver cannot read that policy, or the fast tier needs a default branch that git
+cannot name. Then the driver holds the hand-back: it sends nothing and records nothing. It says
+why once for that head and reason, and tries again on a later pass. A held hand-back uses up
+none of the two, the pass does not count it as work done, and other repos' hand-backs go on.
+When the hand-back of an eject is held, the eject's line says only that. The retry of the owed
+hand-back on the next pass gives the reason.
+
 In a repo whose queue lands by push and squashes or merges, a conflict the queue meets does
 not send the session to the base branch. The brief names the commit the pull request will sit
 on when it comes back: the last combination still standing in the queue, by its slot branch
