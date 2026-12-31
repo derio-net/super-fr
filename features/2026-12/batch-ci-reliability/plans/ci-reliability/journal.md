@@ -622,3 +622,228 @@ queue_retry resets it. f258503f15.
 ### p2-own-artifacts-red-resolved-2 · finding [refuted] · resolves p2-own-artifacts-red: test_this_repos_own_artifacts_are_structurally_valid fails on origin/fr, with or without this phase (phase 3)
 
 No longer holds, and nothing was fixed here: the test read another feature's plan on origin/fr while that feature was being implemented. Its own session has since completed the plan's step state, and test_this_repos_own_artifacts_are_structurally_valid passes on this branch at f258503f15 against the origin/fr fetched on 2026-12-31 at 16:35.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-wave-driver.md says no PR train starts while a release ask stands and that drive waits for it, but a …
+
+fr-wave-driver.md says no PR train starts while a release ask stands and that drive waits for it, but a release on an infrastructure hold lets PR trains start and stops an idle drive
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · The skill's one-state list, and the page's and skill's queue-comment lists, omit the new `infrastructure …
+
+The skill's one-state list, and the page's and skill's queue-comment lists, omit the new `infrastructure hold` state
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · The cli.md review stamp says every command's help and the tree are unchanged, but this change rewrote the …
+
+The cli.md review stamp says every command's help and the tree are unchanged, but this change rewrote the help of `fr triage queue retry`
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · fr-wave-driver.md documents the timeout rule but its `covers:` omits ci_timeout.py and queue_timeout.py
+
+fr-wave-driver.md documents the timeout rule but its `covers:` omits ci_timeout.py and queue_timeout.py
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · The LIGHT_SKIPPABLE comment in ci_lane.py says store-timings runs only on the landed lane; it also runs on …
+
+The LIGHT_SKIPPABLE comment in ci_lane.py says store-timings runs only on the landed lane; it also runs on a full push to main
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · While a timeout retry is running, one failed second read of the checks makes the slot red: it is rebuilt, …
+
+While a timeout retry is running, one failed second read of the checks makes the slot red: it is rebuilt, the live re-run is dropped and a retry is spent
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · An infrastructure hold quotes only the first re-run refusal, so a transient 502 hides the later, real …
+
+An infrastructure hold quotes only the first re-run refusal, so a transient 502 hides the later, real cause (a 403)
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · Unread timeout evidence is not said and its cause is not recorded until check_wait_minutes have passed
+
+Unread timeout evidence is not said and its cause is not recorded until check_wait_minutes have passed
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · accept reports timings as "stored" before the cache save, whose failures the pinned action swallows
+
+accept reports timings as "stored" before the cache save, whose failures the pinned action swallows
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · ci_timeout.judge excuses every failing required check as a gate, so a required ordinary job's real failure …
+
+ci_timeout.judge excuses every failing required check as a gate, so a required ordinary job's real failure beside a timeout becomes an infrastructure hold that never names it (R16)
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test covers a timeout hold planned behind a landing that fails; removing the executor's guard passes …
+
+No test covers a timeout hold planned behind a landing that fails; removing the executor's guard passes 558 tests
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · A retry over two runs is never tested where the forge is asked; asking only the first run, or stopping at …
+
+A retry over two runs is never tested where the forge is asked; asking only the first run, or stopping at "already running", passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · The Need for unread timeout evidence is untested for a release-only train; removing it passes
+
+The Need for unread timeout evidence is untested for a release-only train; removing it passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · Nothing tests that an unread slot is read again on the next paced pass; deleting the line that asks for it …
+
+Nothing tests that an unread slot is read again on the next paced pass; deleting the line that asks for it passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · Untested: an unread clock ending with its train or lost slot, and a refused repeat request counting as quiet
+
+Untested: an unread clock ending with its train or lost slot, and a refused repeat request counting as quiet
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · The migration memo's key (kind, root) and its rule not to keep an OSError are untested; breaking each passes
+
+The migration memo's key (kind, root) and its rule not to keep an OSError are untested; breaking each passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · The commit-file cache ignores the root: a settings read from a subdirectory makes the later top-level read …
+
+The commit-file cache ignores the root: a settings read from a subdirectory makes the later top-level read return defaults, and no test catches it
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-tests-r8 · finding [open] (reviewer: in scope) · No test requires the timeout annotation to be a failure; a notice or warning with the same words would count
+
+No test requires the timeout annotation to be a failure; a notice or warning with the same words would count
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · ci_timeout._aggregates excuses any failed required check that started after the cut-off jobs ended, so an …
+
+P3: ci_timeout._aggregates excuses any failed required check that started after the cut-off jobs ended, so an ordinary required job that started late (queued for a runner) is still read as a timeout and never named in the hold, while the page and the skill say it keeps the normal recovery
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-tests-r9 · finding [open] (reviewer: in scope) · test_one_migration dates both kinds as version 1, so dropping the kind from text_version's memo key passes …
+
+P3: test_one_migration dates both kinds as version 1, so dropping the kind from text_version's memo key passes all 5 tests
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-security-r3 · finding [open] (reviewer: in scope) · docs/explainers/fr-wave-driver.md:501 still says a real test failure, beside a timeout or not, keeps the …
+
+P3: docs/explainers/fr-wave-driver.md:501 still says a real test failure, beside a timeout or not, keeps the normal recovery, which contradicts the new text at lines 461-463 that a late-starting required job that failed is excused
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10 created=2026-12-31T18:11:12+00:00 state=open review_scope=in -->
+### l-tests-r10 · finding [open] (reviewer: in scope) · no test gives an unstarted hold any excused checks, so dropping "also failed" and its log advice from …
+
+P3: no test gives an unstarted hold any excused checks, so dropping "also failed" and its log advice from hold_text's unstarted branch (queue_timeout.py:296-300) passes the tests although the page says every hold names them
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-31T18:11:12+00:00 -->
+### lens-review-1 · review · Lens review: docs-accuracy, errors, security, tests; 22 findings, all fixed
+
+LensDocs raised 5, LensErrors 4, LensSecurity 1 and LensTests 8. Fix check round 1 closed the 18 and raised l-security-r2 and l-tests-r9; round 2 closed those and raised l-security-r3 and l-tests-r10; round 3 closed those and raised nothing. No reviewer found a path that lands untested code.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-wave-driver.md says no PR train starts while a release ask stands and that drive waits for it, but a …
+
+The page, the skill and both mirrors are corrected. 4edc3a14c3.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: The skill's one-state list, and the page's and skill's queue-comment lists, omit the new `infrastructure …
+
+The page, the skill and both mirrors are corrected. 4edc3a14c3.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: The cli.md review stamp says every command's help and the tree are unchanged, but this change rewrote the …
+
+The false stamp is gone; the page is edited by this branch. 329b392084.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: fr-wave-driver.md documents the timeout rule but its `covers:` omits ci_timeout.py and queue_timeout.py
+
+The page, the skill and both mirrors are corrected. 4edc3a14c3.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: The LIGHT_SKIPPABLE comment in ci_lane.py says store-timings runs only on the landed lane; it also runs on …
+
+The comment names both cases. 329b392084.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: While a timeout retry is running, one failed second read of the checks makes the slot red: it is rebuilt, …
+
+A run still going with a recorded retry is its own answer; nothing more is read. cefefc7fe0.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: An infrastructure hold quotes only the first re-run refusal, so a transient 502 hides the later, real …
+
+A changed answer is recorded and the hold quotes the latest. cefefc7fe0.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: Unread timeout evidence is not said and its cause is not recorded until check_wait_minutes have passed
+
+Said once per repo, commit and cause. cefefc7fe0.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: accept reports timings as "stored" before the cache save, whose failures the pinned action swallows
+
+accept says accepted; a step after the save says stored or not stored. 27f3748912.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: ci_timeout.judge excuses every failing required check as a gate, so a required ordinary job's real failure …
+
+A failed gate is excused only when it started after every cut-off job of its run had ended; commit_checks carries the times. cefefc7fe0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test covers a timeout hold planned behind a landing that fails; removing the executor's guard passes …
+
+The missing test is written and fails when the behaviour is broken. cefefc7fe0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: A retry over two runs is never tested where the forge is asked; asking only the first run, or stopping at …
+
+The missing test is written and fails when the behaviour is broken. cefefc7fe0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: The Need for unread timeout evidence is untested for a release-only train; removing it passes
+
+The missing test is written and fails when the behaviour is broken. cefefc7fe0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: Nothing tests that an unread slot is read again on the next paced pass; deleting the line that asks for it …
+
+The missing test is written and fails when the behaviour is broken. cefefc7fe0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: Untested: an unread clock ending with its train or lost slot, and a refused repeat request counting as quiet
+
+The missing test is written and fails when the behaviour is broken. cefefc7fe0.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: The migration memo's key (kind, root) and its rule not to keep an OSError are untested; breaking each passes
+
+one_migration, read_once and the branch-name memo are tested by their keys. a3750f2e0c.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: The commit-file cache ignores the root: a settings read from a subdirectory makes the later top-level read …
+
+The key holds the directory asked; four orders are tested. fca2e35465.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-tests-r8 -->
+### l-tests-r8-resolved · finding [fixed] · resolves l-tests-r8: No test requires the timeout annotation to be a failure; a notice or warning with the same words would count
+
+The missing test is written and fails when the behaviour is broken. cefefc7fe0.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: ci_timeout._aggregates excuses any failed required check that started after the cut-off jobs ended, so an …
+
+Every hold names the failed checks it excused; the limit is documented. fce46e0128.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-tests-r9 -->
+### l-tests-r9-resolved · finding [fixed] · resolves l-tests-r9: test_one_migration dates both kinds as version 1, so dropping the kind from text_version's memo key passes …
+
+Two kinds with two stamps for one text. fce46e0128.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: docs/explainers/fr-wave-driver.md:501 still says a real test failure, beside a timeout or not, keeps the …
+
+The closing sentence carries the exception. 3a5488ab58.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10-resolved created=2026-12-31T18:11:12+00:00 state=fixed resolves=l-tests-r10 -->
+### l-tests-r10-resolved · finding [fixed] · resolves l-tests-r10: no test gives an unstarted hold any excused checks, so dropping "also failed" and its log advice from …
+
+An unstarted hold with excused checks is tested. 3a5488ab58.
