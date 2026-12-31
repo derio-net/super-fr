@@ -164,6 +164,26 @@ assert.strictEqual(p.history.state.y, 120, "activating a link keeps the position
 
 
 @needs_node
+def test_no_entry_of_the_page_restores_a_position_so_forward_moves_nothing() -> None:
+    _node("""
+const p = load("");
+p.A.write({ inspect: ["k#1"] }, "push");
+assert.strictEqual(p.history.scrollRestoration, "manual", "the entry the open pushed");
+p.window.scrollY = 500;
+p.back();
+p.window.scrollY = 700;  // the reader moved on after the close
+p.forward();
+assert.strictEqual(p.window.scrollY, 700, "Forward moves nothing");
+p.go("#batch-x");  // a link followed: the browser's own entry
+assert.strictEqual(p.history.scrollRestoration, "manual");
+p.window.scrollY = 900;
+p.back();
+p.forward();
+assert.strictEqual(p.window.scrollY, 900);
+""")
+
+
+@needs_node
 def test_closing_goes_back_only_from_the_entry_the_open_pushed() -> None:
     _node("""
 let p = load("");

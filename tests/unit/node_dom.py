@@ -15,7 +15,9 @@ scrolled in whole pixels as a browser does (`scroll(y)` scrolls as the reader do
 `opts.shift(document, element)` minus the window's scroll; `getClientRects()` is empty for an
 element that is hidden, and, as in Chrome, `checkVisibility()` is also false inside a closed
 `details` (but for its summary). As in Chrome, a history write made while the page is left
-(`hide()`, `pagehide`) is lost."""
+(`hide()`, `pagehide`) is lost, `history.scrollRestoration` belongs to the current entry and
+an entry added after it takes it over, and a step into an `auto` entry restores the position
+the page was left at there."""
 
 from __future__ import annotations
 
@@ -180,19 +182,26 @@ function openPage(body, script, opts) {
   const go = (n) => {
     if (at + n < 0 || at + n >= entries.length) { return; }
     const was = location.hash;
+    entries[at].left = window.scrollY;
     at += n; location.hash = entries[at].hash;
+    if (entries[at].mode !== "manual" && entries[at].left !== undefined) {
+      window.scrollY = entries[at].left;
+    }
     fire(won, "popstate", { type: "popstate", state: entries[at].state });
     if (was !== location.hash) { fire(won, "hashchange"); }
   };
   const history = {
     get state() { return copy(entries[at].state); },
     get length() { return entries.length; },
+    get scrollRestoration() { return entries[at].mode || "auto"; },
+    set scrollRestoration(m) { entries[at].mode = m; },
     pushState(s, t, url) {
-      entries.splice(at + 1); entries.push({ state: copy(s), hash: hashOf(url) });
+      const mode = entries[at].mode;
+      entries.splice(at + 1); entries.push({ state: copy(s), hash: hashOf(url), mode: mode });
       at += 1; location.hash = hashOf(url);
     },
     replaceState(s, t, url) {
-      entries[at] = { state: copy(s), hash: hashOf(url) };
+      Object.assign(entries[at], { state: copy(s), hash: hashOf(url) });
       location.hash = hashOf(url);
     },
     back() { tasks.push(() => go(-1)); }, forward() { tasks.push(() => go(1)); },
@@ -226,7 +235,9 @@ function openPage(body, script, opts) {
     settle: () => { while (tasks.length) { tasks.shift()(); } },
     // A link followed or an address typed: a new entry, unmarked.
     go: (hash) => {
-      entries.splice(at + 1); entries.push({ state: null, hash: hash }); at += 1;
+      entries[at].left = window.scrollY;
+      const mode = entries[at].mode;
+      entries.splice(at + 1); entries.push({ state: null, hash: hash, mode: mode }); at += 1;
       const was = location.hash; location.hash = hash;
       fire(won, "popstate", { type: "popstate", state: null });
       if (was !== hash) { fire(won, "hashchange"); }
