@@ -345,3 +345,6 @@ row_kinds:
 run_gate: tester
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-ci-reliability--ci-reliability-p2 created=2026-12-31T08:04:19+00:00 -->
+### phase-split-2026-12-batch-ci-reliability--ci-reliability-p2 · decision · ask: phase 2 serves the issue's second ask, the slow integration tests
