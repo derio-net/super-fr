@@ -86,7 +86,7 @@ for n in 1 2 3; do
   [ "$(events a1)" = "$before_a1" ] && [ "$(events a2)" = "$before_a2" ] \
     || fail "pass $n appended an event to an archived batch"
   refuse_grep "runner .herdr." "$out" "pass $n reads or warns of the archived batches' runner"
-  refuse_grep "a1|a2|herdr" "$(cat "$state/drive-limits.json")" \
+  refuse_grep '"a1"|"a2"|`herdr`' "$(cat "$state/drive-limits.json")" \
     "pass $n counts an archived batch"
   if [ "$n" -eq 1 ]; then
     expect_grep "^dispatch new: dispatched to herdr-core as $repo/run/batch-new" "$out" \
@@ -104,7 +104,8 @@ run_fr status triage drive status --repo "$repo" --dir "$state"
 pages
 for p in batches.html overview.html; do
   [ "$(counts "$(informs "$p")")" = "$pass_counts" ] || fail "$p counts other than the pass"
-  refuse_grep "a1|a2|herdr" "$(warnings "$p")" "$p warns of the archived batches"
+  # as a note names them: a routine warning prints the scratch path, whose random name may hold "a2"
+  refuse_grep '(a1|a2) \(wave|`herdr`' "$(warnings "$p")" "$p warns of the archived batches"
   expect_grep 'Runner `herdr` could not be read, only for 2 batches out of flight for over 24 hours.*No action is needed' \
     "$(informs "$p")" "$p says the old runner needs no action"
   expect_grep 'Batches: a1 \(wave 20\), a2 \(wave 28\)\.' "$(cat "$state/$p")" \
@@ -117,11 +118,11 @@ act
 expect_grep "^warning: runner .herdr. could not be read" "$out" "the driver says the cause"
 expect_grep '"live": "state unknown: ' "$(cat "$state/drive-limits.json")" \
   "the unread session in flight keeps its worker slot"
-refuse_grep "a1|a2" "$(cat "$state/drive-limits.json")" "the archived batches hold none"
+refuse_grep '"a1"|"a2"' "$(cat "$state/drive-limits.json")" "the archived batches hold none"
 pages
 for p in batches.html overview.html; do
   expect_grep "live \(wave 40\)" "$(warnings "$p")" "$p warns of the session in flight"
-  refuse_grep "a1|a2" "$(warnings "$p")" "$p warns of the archived batches"
+  refuse_grep '(a1|a2) \(wave' "$(warnings "$p")" "$p warns of the archived batches"
   expect_grep 'Runner `herdr` also could not be read for 2 batches out of flight' "$(informs "$p")" \
     "$p keeps the archived batches as information"
   [ "$(grep -o 'no server is running' "$state/$p" | wc -l)" -eq 1 ] || fail "$p repeats the error"
