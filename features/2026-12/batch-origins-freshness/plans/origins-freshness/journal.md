@@ -813,3 +813,8 @@ One issue covers the eight documentation findings.
 ### l-docs-accuracy-r9-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r9: fr-triage skill says the state lives in the workspace, contradicting its own cache directory statement and the code
 
 One issue covers the eight documentation findings.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved-2 created=2026-12-31T11:10:20+00:00 state=open resolves=l-docs-accuracy-r10 tracked_by=derio-net/super-fr#2385 -->
+### l-docs-accuracy-r10-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r10: fr-audit skill's refresh advice names overview and origins collect, which Architecture does not read, instead of fr triage collect
+
+One issue covers the eight documentation findings.
