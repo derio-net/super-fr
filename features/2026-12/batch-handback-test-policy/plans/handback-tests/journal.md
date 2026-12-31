@@ -125,3 +125,149 @@ _suite_policy adds the repo to _queue_again; a test asserts only the held repo i
 ### p1-r5-resolved · finding [fixed] · resolves p1-r5: _hand_back reads the policy before the adapter.carries check, so a session on another driver's runner is reported as held here instead of left to that driver (phase 1)
 
 The runner check comes first and the carry brief is built after it; tests for reissue and carry.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · The page says tests: ci counts only on a protected configuration branch, but a current quiet owner grant counts too
+
+docs/explainers/fr-wave-driver.md against ci_evidence._at_tip.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · Two sections of the page disagree on when a tests: ci worker gives a local full-suite log
+
+The delivery section named the log first; the new section names the newer pull-request run first.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · The page says a hold needs a fast tier that needs a default branch, but suite_policy resolved it for every fast tier
+
+A tier without {base} needs no default branch, yet its hand-back was held.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · The page's covers list omits queue_handback.py and recovery_tests.py
+
+Later changes to the wording it describes would not flag it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · The page's placement statement lists two .fr files and the new text names a third
+
+The statement now covers every .fr file the page names.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · fr triage batch merge never gives the reason of a held ejection
+
+The eject line left the reason to the owed retry, which that command filters out.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · The driver's hold for a base git cannot name omits the fix and the clone that was read
+
+The fix stood only in the phase brief.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · Said-once is keyed on the full error text, which can hold request ids and times
+
+A failed protection read could be said again on every pass.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · The Hand-back owed row shows only the session's status for a hand-back held by an unread policy
+
+The board hid the configuration fault that blocks it.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · policy_unread is cleared only by a later successful read, so the row keeps an old error while the session is working
+
+Raised by the first fix check.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · The said-once key is the error's class alone, so a second failure of the same class is never said
+
+Raised by the first fix check.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-31T20:15:21+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · The key keeps a status only as HTTP NNN, so git's returned error 403 and 503 are one failure
+
+Raised by the second fix check.
+
+<!-- fr:journal kind=decision scope=plan id=eject-line-gives-the-reason created=2026-12-31T20:15:21+00:00 -->
+### eject-line-gives-the-reason · decision · A held ejection gives its reason on its own line (differs from one row of the spec's table)
+
+The spec's table says that the ejection's line carries no reason and the owed retry of the
+next pass gives it. `fr triage batch merge` makes no owed retry, so the reason was never
+given there (l-errors-r1). The line now carries it, and the retry of the same driver does not
+repeat it. R6 holds as written: once per head and reason. The error is caught in
+`_queue_hand_back`, not in `QueueExecutor._eject`, so every path but reissue and carry
+shares one helper and one key. The red hold is reported by `_act` (p1-red-hold-raises).
+The delivered shape file shows this.
+
+<!-- fr:journal kind=decision scope=plan id=tier-without-base-needs-none created=2026-12-31T20:15:21+00:00 -->
+### tier-without-base-needs-none · decision · A fast tier that does not name {base} needs no default branch, in phase briefs too
+
+suite_policy is the one reader, so the phase and deliver briefs no longer refuse such a tier
+in a clone whose default ref git cannot name (l-docs-accuracy-r3). A tier that names {base}
+is refused as before, with the same words.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-r1 created=2026-12-31T20:15:21+00:00 -->
+### lens-review-r1 · review · Lens review: docs-accuracy and errors, 12 findings, all in scope, all fixed and checked
+
+LensDocs raised l-docs-accuracy-r1 to r5 and LensErrors l-errors-r1 to r4. Three fix checks
+by fresh agents: FixCheckLens found the nine fixed and raised l-errors-r5 and r6,
+FixCheckLensTwo found those fixed and raised l-errors-r7, FixCheckLensThree found it fixed
+and nothing new.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: The page says tests: ci counts only on a protected configuration branch, but a current quiet owner grant counts too
+
+The page names both authorities, with the link.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: Two sections of the page disagree on when a tests: ci worker gives a local full-suite log
+
+Both sections name the newer pull-request run first under tests: ci.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: The page says a hold needs a fast tier that needs a default branch, but suite_policy resolved it for every fast tier
+
+suite_policy resolves the base only for a tier that names it; test added.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: The page's covers list omits queue_handback.py and recovery_tests.py
+
+Both modules are in covers.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: The page's placement statement lists two .fr files and the new text names a third
+
+The statement covers every .fr file the page names.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: fr triage batch merge never gives the reason of a held ejection
+
+The eject line carries the reason.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: The driver's hold for a base git cannot name omits the fix and the clone that was read
+
+The error itself carries the fix; the driver adds the clone's path.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: Said-once is keyed on the full error text, which can hold request ids and times
+
+The key is a stable cause; test with a varying request id over two passes.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: The Hand-back owed row shows only the session's status for a hand-back held by an unread policy
+
+The row names the unread policy in place of the session's status.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: policy_unread is cleared only by a later successful read, so the row keeps an old error while the session is working
+
+A pass over the repo that meets no hold drops the entry; test added.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: The said-once key is the error's class alone, so a second failure of the same class is never said
+
+The key is the message without ids, times and countdowns; test added.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-31T20:15:21+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: The key keeps a status only as HTTP NNN, so git's returned error 403 and 503 are one failure
+
+git's wording of a status is kept too; test added.

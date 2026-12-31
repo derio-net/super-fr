@@ -3,7 +3,7 @@ run: 2026-12-batch-handback-test-policy
 workflow: fr-goal-light@2
 branch: feat/batch-handback-test-policy
 started: '2026-12-31T16:29:22+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -564,8 +564,8 @@ steps:
           returned: '2026-12-31T19:56:06+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-31T19:56:20+00:00'
+    state: done
+    at: '2026-12-31T20:15:29+00:00'
     units:
       step/lens-review:
         attempts:
@@ -615,7 +615,7 @@ steps:
             code_tree: e059597c534b39bedcc02ff00da200c269af9b9916b98db8a8b6b48e010bf21a
             changes: []
             predecessor: 8a4bbe578b8faa49778e1da87c3c2a1b2da2a2f855673dbf5c2f9ba1b8ae11c4
-            revision: 22ee51ae79063d56fa0c02124c4bf6bdf97a90d4652b349c4fd561300f2221fe
+            revision: 009ff5c601af33bfe73aa8142c9967fdf788307c5ded75d9308eb708f2afb722
             transitions:
             - predecessor: a3a712534b5b8aa8ac9d8b8e0bbb004cb124ccd3221da809e3f9f87319cae3b1
               event: claim
@@ -664,10 +664,26 @@ steps:
                 findings: l-errors-r7
                 opened: '2026-12-31T20:14:02.274096+00:00'
                 session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
+            - predecessor: 22ee51ae79063d56fa0c02124c4bf6bdf97a90d4652b349c4fd561300f2221fe
+              event: fix-checked
+              results:
+                round: '3'
+                checker: FixCheckLensThree
+                answers: l-errors-r7=fixed
+            receipt: aeb40c3566cfe117bada7c693a4ba2a7fac89fda113287b10978a8dd478f0084
+            results: {}
             journaled: 19
           agent: LensDocs
           harness: omp
           session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
+          returned: '2026-12-31T20:15:28+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-r1
+          reviewer: docs-accuracy=LensDocs,errors=LensErrors
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7
+          lenses: docs-accuracy=13:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;errors=20:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4
+          fix_checks: 1:FixCheckLens:54c9ae748c4b..15c82d891d07;2:FixCheckLensTwo:15c82d891d07..2b40dd148d48;3:FixCheckLensThree:2b40dd148d48..d8bc8313a2a9
   deliver:
     state: pending
 execution:
