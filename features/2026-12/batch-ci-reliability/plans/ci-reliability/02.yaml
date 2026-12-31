@@ -1,0 +1,141 @@
+schema_version: 2
+phase:
+  number: 2
+  title: The four slow scenarios cost less and check the same (R6 to R9)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - ci-slow-scenarios-halved
+  tier: hard
+  files:
+  - tests/scenarios/fr-branch-convert-real-copy.sh
+  - tests/scenarios/_fr_branch.sh
+  - tests/scenarios/_fr_branch_says.py
+  - tests/scenarios/_common.sh
+  - tests/scenarios/_placement_walk.sh
+  - tests/scenarios/placement-*.sh
+  - tests/scenarios/cutover-rehearsal.sh
+  - tests/unit/old_answers.py
+  - tests/unit/*.py
+  - packages/fr/src/fr/cli.py
+  - packages/fr/src/fr/commands/*.py
+  - packages/fr/src/fr/**/*.py
+  - scripts/sync-readme.py
+  - AGENTS.md
+  - .docs-reviews/*
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: Measure first (R6)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      Keep the baseline of the spec. On this host, with the candidate installed in a throwaway prefix and the session's own harness variables unset, record per step what each of the four scripts spends, and per `fr` command for the three walks. Write the figures to a journal discovery with the host load. Also list what each script checks today (its calls of `fail`, `require_exit`, `expect_grep`, `refuse_grep` and its `fr` commands) into a file outside the repository, for the comparison in the last task.
+  - id: P2.T1.S2
+    text: |-
+      Profile `fr placement convert` on a kept copy of the old branch, and one `run resolve`, `run advance`, `push` and `closeout feature` of a walk. Name the costs above 5% of each, with the caller.
+- number: 2
+  title: The real-copy script (R7, R8)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: a unit test of the search for the newest old-layout commit, over a small made repository whose history switches layout, also with an empty tree, a commit with both layouts and no match. It asserts the same commit as the per-commit loop and a number of git processes that does not grow with the history.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: replace the loop in the script by it. It must still name the shallow-checkout cause when nothing matches.
+  - id: P2.T2.S3
+    text: |-
+      Open the caches an fr command opens around the reads in `_fr_branch_says.py`, each only where the running fr has it (9.2.8 has no `one_reading`). Prove byte-identical output for the candidate on the old and on the converted copy, and for the released fr, against the unchanged helper.
+  - id: P2.T2.S4
+    text: |-
+      Copy the bare origin for the released read before the conversion starts, run that read in the background, wait for it with its exit status, print its error when it fails, and check that its origin still holds the old tip. Show once, by breaking the released read on purpose, that the script then fails. Commit.
+- number: 3
+  title: The conversion's own repeated work (R7, R9)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      For each cost the profile named in `convert_check`, the debt engine and the layout: RED with a test that counts the repeated work (git processes, parses of one text) on a made branch and pins the output.
+  - id: P2.T3.S2
+    text: |-
+      GREEN: remove the repetition, inside one command only: no result kept past it, no file read twice for the same bytes. `old_layout.py` stays byte for byte. Drop any change whose saving cannot be measured. Commit.
+- number: 4
+  title: What every fr process costs (R7, R9)
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      RED: a test that `fr --version` and `fr run --help` import no module of another command group, that the root group's `commands` holds every name in today's order before any group is loaded, that reading each entry gives the same command object kind, help and hidden flag as today, and that the full tree of command paths equals a list taken from the code before the change. Include `run dod`, `run ready`, the triage siblings and the `acceptance` callback.
+  - id: P2.T4.S2
+    text: |-
+      GREEN: load a group's module when its entry is read. Shell completion, `fr --help`, `fr skills`, the verb lookup in `_FrGroup._command`, an unknown command's message and `scripts/sync-readme.py --check` behave as before. The tests that walk the tree assert the number of commands they saw.
+  - id: P2.T4.S3
+    text: |-
+      Remove the other per-process costs the walk profile named, each with a test that counts the work and pins the output. Commit.
+- number: 5
+  title: Prove the coverage and publish the numbers (R6, R8)
+  steps:
+  - id: P2.T5.S1
+    text: |-
+      Compare each script's checks and `fr` commands with the list from the first task: nothing is missing. Run the four scenarios one after another on this host before and after with the same load, and the unit tests of every module this phase changed.
+  - id: P2.T5.S2
+    text: |-
+      Record before and after in a journal discovery: per script and per step, the host load, and what each script checks. State which targets the host figures suggest are met, and which only CI can settle. Update `AGENTS.md` where it describes the command tree or the caches. Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

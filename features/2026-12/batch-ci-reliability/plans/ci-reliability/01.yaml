@@ -1,0 +1,135 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Queue timings become the next plan's shard weights (R1 to R5)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - ci-timings-handoff
+  - ci-timings-live
+  skeleton: true
+  tier: standard
+  files:
+  - .github/workflows/ci.yml
+  - scripts/shard_timings.py
+  - scripts/split_check.py
+  - .test_durations
+  - tests/unit/test_shard_timings.py
+  - tests/unit/test_split_check.py
+  - tests/unit/test_ci_*.py
+  - tests/scenarios/ci-timings-handoff.sh
+  - tests/integration/test_scenarios.py
+  - AGENTS.md
+  - .docs-reviews/*
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: 'Smoke: real timing files as fixtures, and the module''s shape (R1)'
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Download the `durations-shard-*` and `collected` artifacts of green queue run 52889289214 and check them with `scripts/split_check.py check`. Cut a small fixture from those real files (a few tests per shard, real node ids and figures) for the unit tests and the scenario; do not write the shape from memory.
+  - id: P1.T1.S2
+    text: |-
+      RED in `tests/unit/test_shard_timings.py`, a trivial test first: importing `scripts/shard_timings.py` and sealing two shard files gives the spec's envelope (`schema`, `run`, `attempt`, `sha`, `event`, `ref`, `measured_at`, `tests`, `durations`), with `tests` equal to the number of entries.
+  - id: P1.T1.S3
+    text: |-
+      GREEN: `seal`, stdlib only, reusing `split_check.merge`. The clock and the environment are arguments of the functions, so tests pass them.
+- number: 2
+  title: Accept and choose (R2 to R4)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED for `accept`, one case each: a valid newer file replaces the stored one; no stored file; an invalid stored file is replaced; refused with its reason and exit 0 and no output file: not JSON, another schema, another run or commit than expected, `tests` not the number of entries, no entries, a negative, infinite, NaN, boolean or non-numeric duration, a naive or future `measured_at`, a file not newer than the stored one, a missing file.
+  - id: P1.T2.S2
+    text: |-
+      RED for `choose`: valid stored timings give a plain `{test: seconds}` file; a missing or invalid stored file gives the committed one and the reason. Both print one `::notice` line and append one line to the job summary with source, run, commit, age and test count. The committed file's age comes from its last commit. A text from the stored file cannot start a second workflow command (a newline or `::` in a field).
+  - id: P1.T2.S3
+    text: |-
+      GREEN, then refactor so one validator serves `accept` and `choose`. Commit.
+- number: 3
+  title: The workflow (R1 to R4)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED in the workflow pin tests: `plan` checks out full history, restores `suite-timings-v1-` and runs `choose`; no job reads or writes `test-durations-*`; a shard uploads its timings only on success; `split-check` seals and uploads `suite-timings` only on a push to `main` or `fr-queue/**` and after the check; its store steps run only on a full push to `main` and are `continue-on-error`; `store-timings` runs only in the landed lane, has `actions: read` and `contents: read` and nothing else, reads the artifact of `trusted_run`, and every step of it that can fail is `continue-on-error`; `ci-ok` still needs every other job.
+  - id: P1.T3.S2
+    text: |-
+      RED: `ci_lane.py verdict` passes the landed lane with `store-timings` a success, passes the other lanes with it skipped, and still refuses a failed or cancelled one. Change `ci_lane.py` only if a case needs it.
+  - id: P1.T3.S3
+    text: |-
+      GREEN: edit `ci.yml` with the pinned action versions it already uses. Update the pins in `test_ci_split_workflow.py` and `test_ci_lanes_workflow.py` that name the old cache key; keep every other pin. Commit.
+- number: 4
+  title: The scenario and the refreshed fallback (R1 to R5)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: `tests/scenarios/ci-timings-handoff.sh` with its test in `test_scenarios.py`. On the real fixture it plays a green queue run (check, seal), a landed run (accept, store) and a later plan (choose) that uses the queue's figures, with no test run on the landing. Then in turn: a shard cut off by the limit publishes nothing; an incomplete set, a file of another run, an older file and a corrupt one leave the stored timings as they were; with nothing stored the plan uses `.test_durations` and says so. The commands are the ones `ci.yml` runs.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: make it pass. Two shards of one run always split by the same file: assert that the plan's output is one file and that both shards' groups, computed by pytest-split's algorithm on it, do not overlap.
+  - id: P1.T4.S3
+    text: |-
+      Refresh `.test_durations` from run 52889289214 with `split_check.py merge`. Record the run id in the phase's journal for the pull request body.
+  - id: P1.T4.S4
+    text: |-
+      Update the parts of `AGENTS.md` that describe the timing file and the shards. Run the touched unit tests, the scenario and `ruff`. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

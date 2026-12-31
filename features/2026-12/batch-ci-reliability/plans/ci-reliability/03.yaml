@@ -1,0 +1,156 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Confirmed timeouts are retried, then held, never blamed (R10 to R19)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - queue-ci-timeout-hold
+  tier: hard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage_queue_cmd.py
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - tests/unit/*.py
+  - tests/integration/*.py
+  - tests/scenarios/queue-ci-timeouts.sh
+  - tests/scenarios/fixtures/**
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/*
+  - .hermes/skills/fr/fr-triage/*
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - README.md
+  - AGENTS.md
+  - .docs-reviews/*
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: Is it a confirmed timeout? (R10, R16, R17)
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      Capture the forge's answers for runs 52734142137 and 52742169137 as fixtures: the check records and the annotations of the timed-out shards. Cut them to the fields fr reads.
+  - id: P3.T1.S2
+    text: |-
+      RED for `fr.triage.ci_timeout`, pure: those records are a timeout, naming the run, attempt and shards. Not a timeout: a cancelled job with only `The operation was canceled.`; one timed-out and one plainly cancelled job; a timed-out job beside a failed shard; a job that failed with the timeout text in its own annotation; no cancelled job; a run still going; a check of another workflow or event; a replaced check. A job concluded `timed_out` counts without an annotation. An annotation read that fails is unread with its cause; a forge without annotations is not a timeout.
+  - id: P3.T1.S3
+    text: |-
+      GREEN: the rule asks for annotations only for the cancelled jobs of a run that otherwise qualifies. `rerun_verdict` and the batch pull request path do not change. Commit.
+- number: 2
+  title: The event and its fold (R11, R12, R15, R19)
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      RED: `queue_timeout` in judgements schema 21, refused under a lower stamp, older files still read, a write restamps. The tests that pin schema 20 move to 21.
+  - id: P3.T2.S2
+    text: |-
+      RED for `replay`: retries per entry and head; the same run and attempt counted once; the count survives `train_open`, a rebuild and a lost slot; a new head starts at zero; `queue_retry` clears counts and holds; a held entry stays out at its head and returns with a new one; a release is counted by version and base; a train that ends on a held release leaves the fault streak as it was.
+  - id: P3.T2.S3
+    text: |-
+      GREEN, and check every other reader of queue events (`move_blockers`, `operator_entries`, `wave_report`, `queue_comment`). Commit.
+- number: 3
+  title: Planning and executing (R11 to R14, R16 to R19)
+  steps:
+  - id: P3.T3.S1
+    text: |-
+      RED for the planner: first and second timeout plan a re-run with its cause; the third plans the hold only once the slots ahead are green, lands those and ends the train; no rebuild, no red ejection, no hand-back, no release retest, no release fault; two slots timing out together retry only the front one; an unread slot waits, and is a Need after `queue.check_wait_minutes`; a real failure, a mixed one and a plain cancellation plan exactly what they plan today; a release-only train retries, then holds, and does not form again on the same base.
+  - id: P3.T3.S2
+    text: |-
+      RED for the executor over the real-git world: the retry is recorded before the forge is asked; a driver stopped between the two asks again without a second event; `already running` counts as started; a refused or unseen re-run becomes a hold after the wait; an executor built new at every pass writes the same events as one kept alive; a green third attempt lands the same commit; a timeout alone never lands; the merge-ref proof still can.
+  - id: P3.T3.S3
+    text: |-
+      GREEN in `wave_queue`, `queue_exec` and `wave_driver_queue`. Keep the layering and line-budget tests green: new logic goes into `ci_timeout` or a module beside it. Commit.
+- number: 4
+  title: The operator's side (R13 to R15)
+  steps:
+  - id: P3.T4.S1
+    text: |-
+      RED: the state `infrastructure hold: …` with run, jobs, attempts and the next action, on the driver line, the board (from the record alone), `fr triage queue list` and the pull request's comment; one Need per hold, which also says that a hanging change looks the same. Forge text shown there is cleaned like other forge text.
+  - id: P3.T4.S2
+    text: |-
+      RED: `fr triage queue retry` previews and lifts holds and halts, for one repository or all, writes nothing without `--yes`, and refuses when there is neither.
+  - id: P3.T4.S3
+    text: |-
+      GREEN. Commit.
+- number: 5
+  title: The replay scenario, docs and the change fragment (R10 to R19)
+  steps:
+  - id: P3.T5.S1
+    text: |-
+      RED: `tests/scenarios/queue-ci-timeouts.sh` with its test in `test_scenarios.py`, on a disposable repository and a fake forge fed by the captured shapes. It replays: the pattern of the issue up to the hold; a real assertion failure; a mixed outcome; a manual cancel; two slots timing out together; a replaced run; a changed candidate; a restart between the record and the request; the operator's retry and the landing on a new green candidate. After every step it checks what `main` holds.
+  - id: P3.T5.S2
+    text: |-
+      GREEN. Then the wave-driver page, the triage skill with its schema number and both mirrors (`sync-opencode.py`, `sync-hermes.py`), the generated CLI tables (`sync-readme.py`) and `AGENTS.md` describe the timeout hold and the retry verb. Run `fr docs check` and edit or stamp every page it names, for the whole branch.
+  - id: P3.T5.S3
+    text: |-
+      Add the change fragment with `fr change add` (minor; one line for all three parts). Run the touched tests, `ruff`, `ruff format`, `mypy`. Commit.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

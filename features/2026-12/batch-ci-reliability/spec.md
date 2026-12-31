@@ -245,3 +245,9 @@ settle.ci: report — batch ci-reliability: the wave driver owns this PR's CI
   budgets (#2352).
 - The number of shards and every job time limit.
 - The rule for a batch pull request's own cancelled CI.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-ci-reliability--ci-reliability | `derio-net/super-fr` | `2026-12-batch-ci-reliability--ci-reliability` | — |
