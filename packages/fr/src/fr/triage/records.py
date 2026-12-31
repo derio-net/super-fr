@@ -183,9 +183,7 @@ def issue_record(
     with each batch's wave and stage, and the *sources* (name, time) it was read from.
     *issues_link* adds the link to the same issue on the Issues page (R5)."""
     j = judgement
-    rows: list[tuple[str, str]] = [
-        ("Stage", f'<span class="pill stage-{esc(issue.stage)}">{esc(issue.stage)}</span>')
-    ]
+    rows: list[tuple[str, str]] = [("Stage", esc(issue.stage))]
     if j is not None:
         rows.append(("Tier", str(j.tier)))
         if j.kind:
@@ -222,8 +220,7 @@ def issue_record(
         items = "".join(
             f'<li>Batch <a href="{esc(batch_href(b.batch.id))}">{esc(b.batch.id)}</a>'
             f"{'' if b.batch.wave is None else f' · wave {b.batch.wave}'}"
-            f' · the batch is <span class="pill bstage-{esc(b.stage)}">{esc(b.stage)}</span>'
-            "</li>"
+            f" · the batch is {esc(b.stage)}</li>"
             for b in batches
         )
         body.append(f'<p>Batches</p><ul class="record-batches">{items}</ul>')

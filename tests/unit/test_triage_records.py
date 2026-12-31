@@ -81,7 +81,7 @@ def test_a_ranked_issue_shows_what_the_ranking_holds_and_where_it_was_read() -> 
     assert r is not None
     assert '<p class="record-key"><a href="https://github.com/example-org/widgets/issues/1"' in r
     assert '<h2 class="record-title">issue 1</h2>' in r
-    assert _dd(r, "Stage") == '<span class="pill stage-backlog">backlog</span>'
+    assert _dd(r, "Stage") == "backlog"
     assert (_dd(r, "Tier"), _dd(r, "Kind"), _dd(r, "Severity")) == ("1", "defect", "high")
     assert (_dd(r, "Size"), _dd(r, "Theme"), _dd(r, "Verified in code")) == ("M", "core", "yes")
     assert _dd(r, "Filed") == "2026-09-20" and _dd(r, "Closed") is None
@@ -94,14 +94,11 @@ def test_a_ranked_issue_shows_what_the_ranking_holds_and_where_it_was_read() -> 
 def test_a_batch_reads_as_the_batch_s_with_its_wave() -> None:
     _, records = _records()
     r = records.record("widgets#1") or ""
-    assert re.search(
-        r'<li>Batch <a href="overview.html#batch-one">one</a> · wave 3 · the batch is '
-        r'<span class="pill bstage-dispatched">dispatched</span></li>',
-        r,
+    assert (
+        '<li>Batch <a href="overview.html#batch-one">one</a> · wave 3 · the batch is dispatched'
+        "</li>" in r
     )
-    assert _dd(r, "Stage") == '<span class="pill stage-backlog">backlog</span>', (
-        "the issue's own stage is not the batch's"
-    )
+    assert _dd(r, "Stage") == "backlog", "the issue's own stage is not the batch's"
 
 
 def test_an_unranked_issue_shows_the_excerpt_and_leaves_out_what_no_source_holds() -> None:

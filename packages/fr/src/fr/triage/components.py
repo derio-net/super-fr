@@ -443,9 +443,16 @@ button.coltoggle::before { content: "\\25BE\\00a0"; color: var(--muted); }
 }
 @media (max-width: 1100px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .board { grid-template-columns: minmax(0, 1fr); } }
+/* Beside the docked inspector the board has less room than the window: its columns wrap in
+   rows of equal width, as on a narrower window (spec 2026-12-batch-triage-interactions R1). */
+body.inspecting .board { display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+body.inspecting .col.collapsed { padding: 10px; }
+body.inspecting .col.collapsed h2 { writing-mode: horizontal-tb; transform: none; margin: 0; }
 """
 """The board's columns, shared by the Batches board and the History replay (gh#1842): every
-column takes an equal share of the page's width, so a board never scrolls sideways."""
+column takes an equal share of the page's width, so a board never scrolls sideways, also
+beside the inspector."""
 
 COLUMN_SCRIPT = """
 var frColumns = (function () {
