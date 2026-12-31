@@ -79,26 +79,16 @@ resolves: []
 evidence: {}
 visual:
   - row: batches-notes-say-what-to-do
-    script: /tmp/fr-2383-shots/run.sh (runs build.sh, the scenario's world in /tmp/fr-2383-shots/world, pages by the installed `fr triage batches` / `fr triage overview` with --dir), then `uv run --no-project --with playwright python /tmp/fr-2383-shots/capture.py` (host Chrome, served on http://127.0.0.1:8783)
+    script: /tmp/fr-2383-shots/capture.py
     shots:
       - {path: /tmp/fr-2383-shots/shots/room-batches-desktop-light.png, shows: ["limits with free room, as information", "runner unread with only finished batches"]}
-      - {path: /tmp/fr-2383-shots/shots/room-batches-desktop-dark.png, shows: ["limits with free room, as information", "runner unread with only finished batches"]}
-      - {path: /tmp/fr-2383-shots/shots/room-overview-desktop-light.png, shows: ["limits with free room, as information", "runner unread with only finished batches"]}
       - {path: /tmp/fr-2383-shots/shots/room-overview-desktop-dark.png, shows: ["limits with free room, as information", "runner unread with only finished batches"]}
-      - {path: /tmp/fr-2383-shots/shots/full-batches-desktop-light.png, shows: ["worker limit full, as information", "runner unread with only finished batches"]}
       - {path: /tmp/fr-2383-shots/shots/full-batches-desktop-dark.png, shows: ["worker limit full, as information"]}
       - {path: /tmp/fr-2383-shots/shots/full-overview-desktop-light.png, shows: ["worker limit full, as information", "runner unread with only finished batches"]}
-      - {path: /tmp/fr-2383-shots/shots/full-overview-desktop-dark.png, shows: ["worker limit full, as information"]}
       - {path: /tmp/fr-2383-shots/shots/both-batches-desktop-light.png, shows: ["live session unread, as a warning with its batches and waves", "warning and information together"]}
       - {path: /tmp/fr-2383-shots/shots/both-batches-desktop-dark.png, shows: ["live session unread, as a warning with its batches and waves", "warning and information together"]}
-      - {path: /tmp/fr-2383-shots/shots/both-overview-desktop-light.png, shows: ["live session unread, as a warning with its batches and waves", "warning and information together"]}
-      - {path: /tmp/fr-2383-shots/shots/both-overview-desktop-dark.png, shows: ["live session unread, as a warning with its batches and waves", "warning and information together"]}
-      - {path: /tmp/fr-2383-shots/shots/both-batches-phone-light-closed.png, shows: ["warning and information together"]}
-      - {path: /tmp/fr-2383-shots/shots/both-batches-phone-light-opened.png, shows: ["phone width with a long cause opened"]}
-      - {path: /tmp/fr-2383-shots/shots/both-batches-phone-dark-closed.png, shows: ["warning and information together"]}
-      - {path: /tmp/fr-2383-shots/shots/both-batches-phone-dark-opened.png, shows: ["phone width with a long cause opened"]}
-      - {path: /tmp/fr-2383-shots/shots/both-overview-phone-light-opened.png, shows: ["phone width with a long cause opened"]}
-      - {path: /tmp/fr-2383-shots/shots/both-overview-phone-dark-opened.png, shows: ["phone width with a long cause opened"]}
+      - {path: /tmp/fr-2383-shots/shots/both-batches-phone-light-opened.png, shows: ["phone width with a long cause opened", "warning and information together"]}
+      - {path: /tmp/fr-2383-shots/shots/both-batches-phone-dark-opened.png, shows: ["phone width with a long cause opened", "warning and information together"]}
       - {path: /tmp/fr-2383-shots/shots/act-1-closed.png, shows: ["open a note's details and close them again"]}
       - {path: /tmp/fr-2383-shots/shots/act-2-clicked-open.png, shows: ["open a note's details and close them again"]}
       - {path: /tmp/fr-2383-shots/shots/act-3-clicked-closed.png, shows: ["open a note's details and close them again"]}
