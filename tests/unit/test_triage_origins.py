@@ -562,7 +562,7 @@ def test_the_state_filter_script_is_the_one_script_beside_the_shared_page_script
     from fr.triage.components import PAGE_SCRIPT
 
     page = _page(monkeypatch, tmp_path)
-    assert page.count("<script") == 2, "the page's own script, then the shell's"
+    assert page.count("<script") == 3, "the address script, the page's own, then the shell's"
     assert not hasattr(origins, "FILTER_SCRIPT")
     assert f"<script>{origins.STATE_FILTER_SCRIPT}</script>" in page and PAGE_SCRIPT in page
 
@@ -685,7 +685,7 @@ def test_render_escapes_untrusted_text(monkeypatch: pytest.MonkeyPatch, tmp_path
     (tmp_path / "origins.yaml").write_text(classification_yaml(), encoding="utf-8")
     assert _run(monkeypatch, "render", tmp_path).exit_code == 0
     page = (tmp_path / "origins.html").read_text(encoding="utf-8")
-    assert "<script>alert" not in page and page.count("<script") == 2
+    assert "<script>alert" not in page and page.count("<script") == 3
 
 
 def test_origins_classification_vocabulary_is_closed() -> None:

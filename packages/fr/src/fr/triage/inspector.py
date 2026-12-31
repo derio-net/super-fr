@@ -24,6 +24,10 @@ attribute values, and every text the script writes is `textContent`.
 
 from __future__ import annotations
 
+import json
+
+from fr.triage.components import page
+
 ADDRESS_SCRIPT = """
 var frAddress = (function () {
   function parse(hash) {
@@ -167,7 +171,7 @@ var frAddress = (function () {
 # with the letter and symbol keys.
 INSPECT_SCRIPT = """
 (function () {
-  var A = frAddress, body = document.body;
+  var A = frAddress, body = document.body, ISSUES = ISSUES_FILE;
   var NARROW = 900, MIN = 320, STEP = 16, FIRST = 480;
   var scope = body.getAttribute("data-scope") || "";
   var WIDTH_KEY = "fr-triage:" + scope + ":inspector", KEYS_KEY = "fr-triage:keys";
@@ -351,10 +355,13 @@ INSPECT_SCRIPT = """
     note.appendChild(el("b", "", k));
     note.appendChild(document.createTextNode(" is not on this page."));
     inner.appendChild(note);
-    var issues = document.querySelector('nav.pages a[href="issues.html"]');
+    var issues = null;
+    each(document.querySelectorAll("nav.pages a[href]"), function (n) {
+      if (n.getAttribute("href") === ISSUES) { issues = n; }
+    });
     if (issues && body.getAttribute("data-page") !== "issues") {
       var a = el("a", "", "Look for it on the Issues page");
-      a.setAttribute("href", "issues.html#inspect=" + encodeURIComponent(k));
+      a.setAttribute("href", ISSUES + "#inspect=" + encodeURIComponent(k));
       var p = el("p", "");
       p.appendChild(a);
       inner.appendChild(p);
@@ -643,8 +650,9 @@ INSPECT_SCRIPT = """
     show(start, item, false);
   }
 })();
-"""
-"""The inspector, its keys and its key list (R1-R12), part of the shell's closing script."""
+""".replace("ISSUES_FILE", json.dumps(page("issues").file))
+"""The inspector, its keys and its key list (R1-R12), part of the shell's closing script; the
+Issues page's file comes from the registry."""
 
 INSPECT_CSS = """
 :root { --insp-w: 480px; }
