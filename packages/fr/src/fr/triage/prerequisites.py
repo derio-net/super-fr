@@ -98,10 +98,7 @@ NOT_CHECKED = "its prerequisites' landings were not checked here"
 """A batch with prerequisites no read proved or held (the board's offline view): never ready."""
 NOT_PROVEN = "its prerequisites' landings were not proven this pass"
 """A batch with prerequisites the pass read proofs for but holds no answer about: a hold."""
-AGAIN = (
-    "the next pass checks again, for 10 passes; after that, the next pass that reads this "
-    "repository does"
-)
+AGAIN = "the next pass checks again, for 10 passes; after that, the next pass that plans does"
 """The driver's and the pages' way on (R6): a hold makes the next pass a planned one, for
 `pacing.QUEUE_TRIES` passes counted per hold (p2-r19)."""
 COMMAND_AGAIN = "run the same command again"

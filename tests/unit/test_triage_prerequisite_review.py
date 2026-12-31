@@ -330,4 +330,4 @@ def test_the_way_on_names_the_retry_limit_the_pacer_keeps() -> None:
     from fr.triage.prerequisites import AGAIN
 
     # p2-r19: counted per hold, whatever changed; an unread obligation's wait says it too
-    assert f"for {QUEUE_TRIES} passes; after that, the next pass that reads this" in AGAIN
+    assert f"for {QUEUE_TRIES} passes; after that, the next pass that plans does" in AGAIN

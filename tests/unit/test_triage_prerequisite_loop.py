@@ -369,7 +369,7 @@ def test_the_loop_checks_a_hold_again_for_ten_passes_as_its_text_says(
 ) -> None:  # fmt: skip
     """p2-r19, the checker's loop: the judgements change before passes 2 to 11, b1 lands after
     pass 11, and passes 12 to 14 are quiet, which is what the hold says: the next pass checks
-    again, for 10 passes; after that, the next pass that reads the repository does."""
+    again, for 10 passes; after that, the next pass that plans does."""
     clone, dev = clones
     landing = _merged(dev)
     _world(tmp_path, world, landing)
@@ -387,8 +387,8 @@ def test_the_loop_checks_a_hold_again_for_ten_passes_as_its_text_says(
     code, out = rig.drive(tmp_path)
     said = " ".join(out.split())
     assert (
-        "the next pass checks again, for 10 passes; after that, the next pass that reads this "
-        "repository does" in said
+        "the next pass checks again, for 10 passes; after that, the next pass that plans does"
+        in said
     ), out
     assert len(rig.collects) == 11, rig.collects  # passes 1 to 11 planned, 12 to 14 quiet
     assert _events(tmp_path, "b2") == []
