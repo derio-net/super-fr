@@ -642,3 +642,8 @@ run_kind: candidate
 ### first-review-19-reopen-1 · finding [open] · resolves first-review-19: The judgement key drops the owner, so `#inspect=<key>` collides for repos with the same name under different owners
 
 Reopened: carried to the leftovers phase 3, which fixes it.
+
+<!-- fr:journal kind=finding scope=spec id=first-review-19-resolved-2 created=2026-12-31T22:51:55+00:00 state=refuted resolves=first-review-19 -->
+### first-review-19-resolved-2 · finding [refuted] · resolves first-review-19: The judgement key drops the owner, so `#inspect=<key>` collides for repos with the same name under different owners
+
+No scope can hold two repos of one name: `_group_scope` (triage_cmd.py) refuses it with exit 2 for every --repo command, and every page reads facts through `matches(scope)`, so alice/fr#5 and bob/fr#5 never reach one page. A page's Linker holds only its scope's items, so a reference to another owner's same-named repo gets no link and no marker. Pinned by test_a_scope_of_two_owners_repos_sharing_a_name_never_reaches_a_page (overview, batches, origins, architecture, history, batch drive refuse it with its facts planted on disk; a mutation dropping the refusal writes the pages) and test_a_reference_to_another_owners_repo_of_the_same_name_is_never_marked, in tests/unit/test_triage_records.py (c9c4a84e77).
