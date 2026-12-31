@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=7 -->
+<!-- fr:journal-schema=8 -->
 # Journal: 2026-12-batch-origins-freshness--origins-freshness
 
 <!-- fr:journal kind=decision scope=plan id=origins-forge-read-type created=2026-12-31T08:50:49+00:00 phase=1 -->
