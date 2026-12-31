@@ -19,9 +19,12 @@
 #      and both land;
 #   F. a newer run replaced the cut-off shard: only the newer one is judged, no timeout;
 #   G. a new head on the held PR: its hold lifts and its count starts at zero; it lands;
-#   H. a driver stopped between the record and the request: the next asks again without a
-#      second record, and it lands;
-#   I. `fr triage queue retry` previews and lifts a hold; the PR lands on a new green candidate.
+#   H. a driver stopped between the record and the request, and down longer than the wait:
+#      the next pass asks (no second record, no hold), and it lands;
+#   I. `fr triage queue retry` previews and lifts a hold; the PR lands on a new green candidate;
+#   J. a release-only train (`queue.release: train`, no PR ready) timing out is retried twice
+#      and held once, with no release fault and no head to push; no release-only train forms
+#      again on the same `main` until `fr triage queue retry`, after which it lands.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
@@ -123,7 +126,7 @@ passes 1
 expect_grep 'queue-land .*land b1' "$out" "G: lands"
 main_holds "1 4 5 6" "G: main holds PR 1"
 
-# H. A driver stopped between the record and the request.
+# H. A driver stopped between the record and the request, and down longer than the wait.
 q pr 8 && q script 8 timeout,green || fail "pr 8"
 passes 1
 stopped="$(q pass 1 --stop-after-record 2>&1)"
@@ -132,10 +135,12 @@ st="$(q state)"
 expect_grep '^timeout b8 attempt 1 retry$' "$st" "H: recorded"
 refuse_grep '^rerun pr 8' "$st" "H: never asked"
 main_holds "1 4 5 6" "H: nothing landed"
-passes 1
-expect_grep 'queue-timeout-retry .*asked again, not shown yet\): re-ran' "$out" "H: asked again"
+passes 1 45
+expect_grep 'queue-timeout-retry .*asking for it now\): re-ran' "$out" "H: asked, not held"
+refuse_grep 'queue-timeout-hold' "$out" "H: no hold for a re-run never asked for"
 st="$(q state)"
-[ "$(grep -c '^timeout b8' <<< "$st")" -eq 1 ] || fail "H: one record only: $st"
+[ "$(grep -c '^timeout b8 attempt 1 retry$' <<< "$st")" -eq 1 ] || fail "H: one record only: $st"
+expect_grep '^timeout b8 attempt 1 asked$' "$st" "H: the request is recorded"
 expect_grep '^rerun pr 8 attempt 1$' "$st" "H: asked once"
 passes 1
 expect_grep 'queue-land .*land b8' "$out" "H: lands"
@@ -150,6 +155,7 @@ before="$(cat "$W/state/judgements.yaml")"
 run_fr out triage queue retry "$REPO" --repo "$REPO" --dir "$W/state"
 require_exit 0 "$out"
 expect_grep "infrastructure hold on b9: infrastructure hold: run [0-9]+ timed out" "$out" "I: the preview lists the hold"
+expect_grep "every timeout count of $REPO's queue starts again" "$out" "I: the preview says every count restarts"
 expect_grep 'nothing written' "$out" "I: writes nothing without --yes"
 [ "$(cat "$W/state/judgements.yaml")" = "$before" ] || fail "I: the preview wrote"
 q script 9 green || fail "script 9"
@@ -166,5 +172,38 @@ main_holds "1 4 5 6 8 9" "I: main holds PR 9"
 run_fr out triage queue retry "$REPO" --repo "$REPO" --dir "$W/state" --yes
 require_exit 1 "$out"
 expect_grep 'no halted merge queue and no infrastructure hold' "$out" "I: nothing left to retry"
+
+# J. A release-only train times out, is retried twice, held once, and lands after a retry.
+W="$HOME/release-world" && mkdir -p "$W"
+q init --release && q script release timeout || fail "J: init"
+passes 1
+expect_grep 'queue-release-train .*built slot-1 release 1.0.1' "$out" "J: a release-only train"
+passes 2
+[ "$(grep -c 'queue-timeout-retry' <<< "$out")" -eq 2 ] || fail "J: two retries: $out"
+main_holds none "J: nothing landed"
+passes 1
+expect_grep 'queue-timeout-hold .*hold release 1.0.1: .*in 3 attempts' "$out" "J: the third is held"
+expect_grep 'queue-train-end .*release 1.0.1 is set aside' "$out" "J: the train ends"
+expect_grep 'held: set aside until `fr triage queue retry` or a move of main' "$out" "J: no head to push"
+refuse_grep 'release_fault|at fault|queue-release-block' "$out" "J: no release fault"
+passes 3
+refuse_grep 'queue-release-train|queue-timeout' "$out" "J: no release-only train on the same main"
+main_holds none "J: nothing landed"
+st="$(q state)"
+[ "$(grep -c '^timeout release 1.0.1 attempt 3 held$' <<< "$st")" -eq 1 ] || fail "J: one hold: $st"
+expect_grep "^need: $REPO's release 1.0.1 is set aside .*or once main moves" "$st" "J: one Need, no head"
+refuse_grep 'new head' "$(grep '^need:' <<< "$st")" "J: a release has no head"
+run_fr out triage queue retry "$REPO" --repo "$REPO" --dir "$W/state"
+require_exit 0 "$out"
+expect_grep "infrastructure hold on release 1.0.1" "$out" "J: the preview lists the release's hold"
+q script release green || fail "J: script"
+run_fr out triage queue retry "$REPO" --repo "$REPO" --dir "$W/state" --yes
+require_exit 0 "$out"
+passes 1
+expect_grep 'queue-release-train .*built slot-1 release 1.0.1' "$out" "J: formed again after the retry"
+main_holds none "J: not landed before its own CI"
+passes 1
+expect_grep 'queue-land .*land release 1.0.1' "$out" "J: lands on its own green CI"
+main_holds release "J: main holds the release"
 
 echo "ok: queue-ci-timeouts"

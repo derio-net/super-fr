@@ -9,10 +9,10 @@ run (`tests/fixtures/ci_timeout/`), one scripted outcome per attempt, and
 `rerun_failed_jobs` starts its next attempt. Every command is a new process, so every pass is
 a driver built afresh from the record, as one that runs one process per pass.
 
-    python _queue_timeouts.py <dir> init
+    python _queue_timeouts.py <dir> init [--release]       # --release: queue.release train
     python _queue_timeouts.py <dir> pr <n>                 # open PR n (one new file, f<n>.txt)
     python _queue_timeouts.py <dir> push <n>               # a new head on PR n
-    python _queue_timeouts.py <dir> script <n> <o>[,<o>]   # PR n's CI, attempt by attempt
+    python _queue_timeouts.py <dir> script <n> <o>[,<o>]   # PR n's (or `release`'s) CI
     python _queue_timeouts.py <dir> refuse <text>|-        # what the forge says to a re-run
     python _queue_timeouts.py <dir> pass [<min>] [--stop-after-record]
     python _queue_timeouts.py <dir> state                  # states, Needs, timeouts, re-runs
@@ -22,7 +22,9 @@ An outcome is `timeout` (run 52734142137's first attempt as captured: `test (3)`
 `timeout3` (run 52742169137's: three shards cut off), `green`, `fail` (`test (3)` failed),
 `mixed` (a timeout beside a failed shard), `cancel` (`test (3)` cancelled by hand: only "The
 operation was canceled."), `replaced` (a newer run replaced the cancelled shard) or `running`.
-A pass prints the executor's lines, then `main: <the PRs main holds>`.
+A pass prints the executor's lines, then `main: <the PRs main holds>` (and `release` once the
+release program's commit landed: a world made with `init --release` has `scripts/rel.py` on
+`main`, which writes `VERSION`, and forms a release-only train while no PR is ready).
 """
 
 from __future__ import annotations
@@ -51,12 +53,14 @@ from fr.triage.model import (
     QueueEjectEvent,
     QueueEntryRef,
     QueueRecord,
+    QueueReleaseTrainEvent,
     QueueTimeoutEvent,
     load_judgements,
 )
-from fr.triage.queue_exec import EntryInput, QueueExecutor, QueuePorts, read_slots
+from fr.triage.queue_exec import EntryInput, QueueExecutor, QueuePorts, ReleaseRun, read_slots
 from fr.triage.queue_facts import durable_conflicts, durable_trials
 from fr.triage.queue_record import queue_writer
+from fr.triage.queue_release import ReleaseInputs
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_queue import QueueConfig, QueueSnapshot, plan_queue, states
 
@@ -64,6 +68,22 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ci_timeout"
 REPO = "example-org/demo"
 GATES = ["ci-ok"]
 CONFIG = QueueConfig(ci="push", depth=2, check_wait_minutes=30)
+RELEASING = replace(CONFIG, release="train", release_program=("python3", "scripts/rel.py"))
+"""A world made with `init --release`: with no PR ready, a release-only train."""
+PROGRAM = """\
+import argparse, json, pathlib, subprocess
+p = argparse.ArgumentParser(); p.add_argument("--tree"); p.add_argument("--facts")
+a = p.parse_args()
+tree = pathlib.Path(a.tree)
+(tree / "VERSION").write_text("1.0.1\\n")
+git = ["git", "-c", "user.name=bot", "-c", "user.email=bot@example.invalid"]
+subprocess.run([*git, "add", "-A"], cwd=tree, check=True)
+subprocess.run([*git, "commit", "-qm", "release: v1.0.1"], cwd=tree, check=True)
+sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tree, capture_output=True, text=True,
+                     check=True).stdout.strip()
+print(json.dumps({"schema": 1, "release": "rc", "version": "1.0.1", "commit": sha,
+                  "message": "release: v1.0.1"}))
+"""
 DELIVERED = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=False)
 CANCELED = {"annotation_level": "failure", "message": "The operation was canceled."}
 FAILED = {"annotation_level": "failure", "message": "Process completed with exit code 1."}
@@ -89,11 +109,14 @@ class World:
 
     # ------------------------------------------------------------ the world
 
-    def init(self) -> None:
+    def init(self, release: bool = False) -> None:
         git(self.root, "init", "-q", "--bare", "-b", "main", str(self.origin))
         git(self.root, "clone", "-q", str(self.origin), str(self.seed))
         git(self.seed, "checkout", "-qb", "main")
         (self.seed / "README.md").write_text("seed\n")
+        if release:
+            (self.seed / "scripts").mkdir()
+            (self.seed / "scripts" / "rel.py").write_text(PROGRAM)
         git(self.seed, "add", "-A")
         git(self.seed, "commit", "-qm", "seed")
         git(self.seed, "push", "-q", "origin", "main")
@@ -111,7 +134,10 @@ class World:
                       config={})  # fmt: skip
         (self.state / "facts.json").write_text(json.dumps(facts.to_json()), "utf-8")
         self.save({"clock": "2026-12-31T10:00:00+00:00", "script": {}, "attempt": {},
-                   "reruns": [], "refuse": None})  # fmt: skip
+                   "reruns": [], "refuse": None, "release": release})  # fmt: skip
+
+    def config(self) -> QueueConfig:
+        return RELEASING if self.load().get("release") else CONFIG
 
     def load(self) -> dict[str, Any]:
         doc: dict[str, Any] = json.loads(self.forge_file.read_text())
@@ -143,10 +169,11 @@ class World:
         git(self.seed, "push", "-qf", "origin", f"{self.branch(n)}:{self.branch(n)}")
         git(self.seed, "checkout", "-q", "--detach")
 
-    def holds(self) -> list[int]:
-        """The PRs `main` holds: each PR's file in its tree."""
+    def holds(self) -> list[str]:
+        """What `main` holds: each PR's file in its tree, and `release` once a release landed."""
         names = git(self.origin, "ls-tree", "--name-only", "refs/heads/main").split()
-        return [n for n in PRS if f"f{n}.txt" in names]
+        return [*(str(n) for n in PRS if f"f{n}.txt" in names),
+                *(["release"] if "VERSION" in names else [])]  # fmt: skip
 
     # ------------------------------------------------------------ the queue
 
@@ -176,8 +203,11 @@ class Forge:
 
     def __init__(self, w: World, doc: dict[str, Any], records: list[QueueRecord]) -> None:
         self.w, self.doc = w, doc
-        self.pr_of_sha = {e.sha: int(e.entry.batch[1:]) for r in records for e in r.events
-                          if isinstance(e, QueueBuiltEvent) and e.entry.batch}  # fmt: skip
+        self.pr_of_sha: dict[str, str] = {
+            e.sha: e.entry.batch[1:] for r in records for e in r.events
+            if isinstance(e, QueueBuiltEvent) and e.entry.batch}  # fmt: skip
+        self.pr_of_sha |= {e.release.sha: "release" for r in records for e in r.events
+                           if isinstance(e, QueueReleaseTrainEvent)}  # fmt: skip
         self.notes: dict[int, list[dict[str, Any]]] = {}
 
     def run_of(self, sha: str) -> int:
@@ -188,7 +218,7 @@ class Forge:
         if pr is None:
             return []
         n = self.doc["attempt"].setdefault(sha, 1)
-        script = self.doc["script"].get(str(pr), ["green"])
+        script = self.doc["script"].get(pr, ["green"])
         outcome = script[min(n, len(script)) - 1]
         shape = _captured(52742169137 if outcome == "timeout3" else 52734142137)
         out = []
@@ -253,7 +283,8 @@ def one_pass(w: World, minutes: int, stop_after_record: bool) -> None:
 
     def record(event: Any, *, base: str = "") -> None:
         write(event, base=base)
-        if stop_after_record and isinstance(event, QueueTimeoutEvent) and not event.held:
+        if stop_after_record and isinstance(event, QueueTimeoutEvent) and not (
+                event.held or event.asked):  # fmt: skip
             w.save(doc)
             print("stopped after the record")
             sys.exit(3)  # the driver dies between the record and the forge's request
@@ -270,9 +301,14 @@ def one_pass(w: World, minutes: int, stop_after_record: bool) -> None:
             key=key, ref=QueueEntryRef(batch=key), pr=n, title=f"pr {n}", head=head,
             head_ref=w.branch(n))  # fmt: skip
 
+    config = w.config()
+    release = ReleaseRun(program=(sys.executable, "scripts/rel.py"), inputs=lambda entries: (
+        ReleaseInputs(tags={}, last_final=None, since=None, merged=[], fr_sha=None,
+                      slot_prs={}))) if config.release == "train" else None  # fmt: skip
     ports = QueuePorts(
         checkout=Checkout(w.clone), client=forge, repo=REPO, scope=w.scope, default="main",
-        method="merge", version=None, config=CONFIG, scratch=w.state / "queue", record=record,
+        method="merge", version=None, config=config, scratch=w.state / "queue", record=record,
+        release=release,
         entry_of=entry_of, pr_of=lambda key: (int(key[1:]), w.branch(int(key[1:]))), now=now,
         sleep=lambda _s: None,
         rerun=lambda a: ci_rerun.rerun(forge, REPO, a.sha, a.runs, REPO, _say, memo),
@@ -300,12 +336,13 @@ def snapshot(w: World, forge: Forge, memo: Any, records: list[QueueRecord],
                         say=_say, event="push")  # fmt: skip
         notes = partial(forge.check_annotations, REPO)
         slots, _, _ = read_slots(
-            forge, REPO, records[-1], GATES, now=clock, wait_minutes=CONFIG.check_wait_minutes,
+            forge, REPO, records[-1], GATES, now=clock,
+            wait_minutes=w.config().check_wait_minutes,
             rerun=rerun, timeout=lambda tip, checks: judge(checks, GATES, notes),
         )  # fmt: skip
     stages = {k: "merged" if pr.state == "MERGED" else "pr-open" for k, pr in live.items()}
     return QueueSnapshot(
-        repo=REPO, scope=w.scope, config=CONFIG, now=clock, batches=tuple(w.batches()),
+        repo=REPO, scope=w.scope, config=w.config(), now=clock, batches=tuple(w.batches()),
         stages=stages, live=live, approvals={k: First(pr.head) for k, pr in live.items()},  # type: ignore[arg-type]
         records=tuple(records), base=w.main(), slots=slots, method="merge",
         conflicts=durable_conflicts(records), trials=durable_trials(records),
@@ -328,7 +365,8 @@ def show_state(w: World) -> None:
         if isinstance(event, QueueTimeoutEvent):
             who = event.entry.batch if event.entry else f"release {event.version}"
             runs = ",".join(f"{r.attempt}" for r in event.runs)
-            print(f"timeout {who} attempt {runs} {'held' if event.held else 'retry'}")
+            what = "held" if event.held else "asked" if event.asked else "retry"
+            print(f"timeout {who} attempt {runs} {what}")
         elif isinstance(event, QueueEjectEvent):
             print(f"eject {event.entry.batch} {event.reason}")
     for pr, attempt in doc["reruns"]:
@@ -339,7 +377,7 @@ def main(argv: list[str]) -> None:
     w = World(Path(argv[0]))
     cmd, rest = argv[1], argv[2:]
     if cmd == "init":
-        w.init()
+        w.init(release="--release" in rest)
     elif cmd == "pr":
         w.pr(int(rest[0]))
     elif cmd == "push":
