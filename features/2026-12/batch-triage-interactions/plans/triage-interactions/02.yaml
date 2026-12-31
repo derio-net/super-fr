@@ -35,7 +35,7 @@ tasks:
       Red: tests/unit/test_triage_filters.py. `filter_bar` lists only values the page holds, each with a name, hidden until its script runs; every item of the spec's table carries `data-item`, `data-search` and its `data-f-` values, a pull request row no issue value, an unranked issue `not set` where the spec offers it. `FILTER_SCRIPT` under node: any-of within a filter, all-of across filters, no value never matches, search with filters, the count takes each item once, the message when nothing matches, the four sort orders, the merge order after the cards, the group counts on Origins.
   - id: P2.T1.S2
     text: |-
-      Green: filters.py; the bar on each of the three pages before the first section it acts on and outside every fold; the counts of open issues by kind as a line of text in Active waves; delete `SCRIPT`, `FILTER_BAR`, `STAGE_FILTER_SCRIPT`, `KIND_FILTER_SCRIPT`, `STATE_FILTER_SCRIPT` and their markup and CSS. Tests and scenarios that used them move to the bar and keep what they check.
+      Green: filters.py; the bar on each of the three pages before the first section it acts on and outside every fold; the counts of open issues by kind as a line of text in Active waves; give every `details` that holds an inspectable link a stable id (finding p1-r23: the Origins leaderboard lists have none, so a reload closes them) and the inspector title one weight on every page; delete `SCRIPT`, `FILTER_BAR`, `STAGE_FILTER_SCRIPT`, `KIND_FILTER_SCRIPT`, `STATE_FILTER_SCRIPT` and their markup and CSS. Tests and scenarios that used them move to the bar and keep what they check.
   - id: P2.T1.S3
     text: |-
       Refactor: no page has a filter script of its own beyond the listener that follows `fr:filtered`.

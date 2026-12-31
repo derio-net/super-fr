@@ -50,7 +50,7 @@ What the code does today, read on `d0e055296d` and on a live scope with 909 issu
 | R16 | A view is a page's filters, search and sort. The reader can save the current one under a name, apply, replace and delete it. Views are kept in the browser, per scope and page. Issues has built-in views In flight, Untouched, Verified, XS and S, Done, Red CI and Conflicts, which select what today's chips select and cannot be deleted. Applying a view replaces all filters, the search and the sort. |
 | R17 | The page's address carries the current filters, search and sort once the reader changes them, next to the inspected issue, so a copied address shows the same list on another machine with the same page, also when no filter is in use. A filter or value the page does not have, in an address, a saved view or what is remembered, is left out and the bar says so. |
 | R18 | The filters and sort last used on a page come back on the next visit, per scope and page; the search does not. An address that carries filters wins for that visit and does not replace what is remembered until the reader changes something. |
-| R19 | Existing links keep working: every anchor to a section, wave, batch, card, origin or subsystem still shows its target. When a filter or the search hides the target, all filters and the search are cleared before it is shown, the bar says so, and what is remembered does not change. Following such a link keeps an open inspector and the address's filters. An inspected issue whose items a filter hides opens in the inspector, and the filters stay. |
+| R19 | Existing links keep working: every anchor to a section, wave, batch, card, origin or subsystem still shows its target. When a filter or the search hides the target, all filters and the search are cleared before it is shown, the bar says so, and what is remembered does not change. Following such a link keeps an open inspector and the address's filters; where the inspector covers the page it gives way so the target shows (a phone: it closes and Back brings it back; full width: it goes back to its width). An inspected issue whose items a filter hides opens in the inspector, and the filters stay. |
 | R20 | With scripts off every page is complete as today: Issues rows expand in place, keys are links to the forge, and no control that does nothing shows. With browser storage unavailable the inspector, keys and filters work, nothing is remembered, and saving a view says why it cannot. |
 | R21 | A page still loads nothing from the network, the same inputs give the same bytes, and no text from the facts, the ranking, the address or the browser's storage reaches a script or is read as markup. |
 | R22 | The published copy of the Batches page carries no inspector content: its issue keys are links to the forge, as today. |
@@ -99,7 +99,7 @@ removes the templates and the markers.
 
 A record is at least today's 1.4 KB, so on the live scope Overview, Batches and History (up to 611
 issues) and Origins (753) grow by about 1 MB each, Architecture (the 233 open issues) by about
-0.4 MB and Issues by less than 0.5 MB (its closed issues with no row). The delivery measures it.
+0.4 MB and Issues by about 0.6 MB, mostly the facts each row's record lists. The delivery measures it.
 
 ### The address (`ADDRESS_SCRIPT` in `fr/triage/inspector.py`, new)
 
@@ -128,7 +128,9 @@ three cases apart:
   opened at the address). The anchor is dropped, as the
   reader has moved on.
 
-On load, but not on a reload, it announces an anchor once, after the page's scripts ran, so the bar has cleared the
+Each entry also keeps the reader's position and which sections differ from how the page loads. On a
+return (a reload, or a step back from another page) those are restored and nothing is announced or
+revealed. On a visit it announces an anchor once, after the page's scripts ran, so the bar has cleared the
 filters that hide the target before the fold script scrolls to it. Only the hash ever changes, which
 browsers allow for a file opened from disk.
 
@@ -142,10 +144,10 @@ by comparing attribute values, not by building a selector.
 widens, and scrolls by the difference after it. The drag does the same while it runs. If the item
 is hidden by then, the first item in view takes its part.
 
-*Reload.* On a reload the Batches script always restores its scroll position; on another visit an
-anchor or an inspected issue in the address wins over it. The inspector brings an item into view
-only when the navigation is not a reload. It opens the `details` around the item and, on History,
-the wave's row through its button. Cards it opens for
+*Return.* On a visit the inspector opens the `details` around the issue's item, on History the
+wave's row through its button, and brings the item into view. On a return the entry's own sections
+and position are restored instead, on every page; the Batches script restores its own position only
+on a visit whose address names nothing. Cards it opens for
 that carry a mark that the Batches script's `save` skips until the reader uses the card.
 
 *Items.* `j` and `k` walk the elements that open an issue, in page order, that are rendered and
