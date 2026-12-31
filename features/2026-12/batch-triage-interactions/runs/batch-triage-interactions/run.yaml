@@ -465,11 +465,21 @@ steps:
             code_tree: 7ff2c05f94167a3e8d3d4952c612c75f00a003e66a5597f903080d287a907b37
             changes: []
             predecessor: 9972573d5215baf2187dabba7a04ed56d7f9590b4fce5fa5fc816ccb21bbf5c3
-            revision: 29990ff4e4fb9a7f98b6875439e578f0c35ebd6b38a50d9de6958e6bd9a17d85
+            revision: 5a3477692b4ab950317ee65767cd6948480606a3ffb0e9d5c2f09088224b4624
             transitions:
             - predecessor: e46bc4fc15b4d4783f5fa98947c560b1d68b01423bfac6046454774e87ba9a00
               event: claim
               results: {}
+            - predecessor: 29990ff4e4fb9a7f98b6875439e578f0c35ebd6b38a50d9de6958e6bd9a17d85
+              event: fix-check
+              results:
+                round: '1'
+                from: a1e51b5f98867a715ee9886e494ca369beb18093
+                to: abb4568af79b79ca85f1ecef3ebfd6b3c9133510
+                tree: bcd3c6b01f49b1a490d844cb9155c049651ca5b2f9cff299efdc13fe987556bf
+                findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16
+                opened: '2026-12-31T10:48:04.032560+00:00'
+                session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
             journaled: 8
           agent: ReviewPhase1
           harness: omp
