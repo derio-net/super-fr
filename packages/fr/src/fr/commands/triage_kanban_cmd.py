@@ -475,7 +475,7 @@ def session_page_notes(
         b.id
         for b in batches
         if (repo := batch_repo(b, facts)) is not None
-        and batch_item_id(repo, b.id) in reads.statuses
+        and reads.statuses.get(batch_item_id(repo, b.id), "unknown") != "unknown"
     )
     waves = {b.id: b.wave for b in batches}
     notes = page_notes.session_notes(reads.unread, looks, waves, limits, archived, shown)
@@ -748,7 +748,8 @@ def write_board(
     # a session to act on comes before the routine notes, after a driver that stopped
     first = 1 if refusal is not None else 0
     notes[first:first] = unread_notes
-    notes += [*record_notes, *page_notes.limits_notes(limits, unusable, unread_notes)]
+    notes += record_notes
+    notes += page_notes.limits_notes(limits, unusable, unread_notes, sessions.unread)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
         limits=limits,

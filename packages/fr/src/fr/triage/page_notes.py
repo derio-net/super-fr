@@ -191,7 +191,7 @@ def _warning(
             f"The driver could not read the session of {_named(lost, waves)} at its last pass, "
             f"{_when(limits.at)}."
         )
-    if blank := [b for b in missed if b not in shown]:
+    if blank := [b for b in batches if b not in shown]:
         one = len(blank) == 1
         whose = "" if blank == batches else f" of {', '.join(blank)}"
         parts.append(
@@ -215,9 +215,14 @@ def _warning(
     ):  # fmt: skip
         if group:
             parts.append(f"{', '.join(group)} {one_ if len(group) == 1 else many}.")
-    where = f"runner {_runners(runners)}" if runners else "the runner named in the details"
+    check = (
+        f"check that runner {_runners(runners)} can be reached from this host"
+        if runners
+        else "look at the session where it runs, or check that its runner can be reached from "
+        "this host"
+    )
     parts.append(
-        f"What to do: check that {where} can be reached from this host. Leave the "
+        f"What to do: {check}. Leave the "
         f"{'batch as it is' if len(batches) == 1 else 'batches as they are'}: a session may "
         "still work."
     )
@@ -252,11 +257,15 @@ def _information(
 
 
 def limits_notes(
-    record: Record | None, unusable: str | None, above: Sequence[Note] = ()
+    record: Record | None,
+    unusable: str | None,
+    above: Sequence[Note] = (),
+    unread: Sequence[Unread] = (),
 ) -> list[Note]:
     """What a page says of the limits (R7): the last driver's counts on this host, or that
     there is none, as information; a record that is there and cannot be read, as a warning. A
-    cause that a note *above* gives is not repeated in the details (R10)."""
+    cause that a note *above* gives, in the driver's words or as a runner of *unread* said it,
+    is not repeated in the details (R10)."""
     if record is None:
         (line,) = record_lines(None, unusable)
         text = line.replace("limits: ", "Limits: ", 1) + "."
@@ -281,10 +290,13 @@ def limits_notes(
         counts += f"; {which}"
         end = "No action is needed: the driver starts the next batch when a slot frees."
     given = [line for n in above for line in (n.text, *n.details)]
+    quoted = [u.said for u in unread if u.said and any(u.said in line for line in given)]
 
     def said(words: str) -> str:
         why = words.removeprefix(f"{UNKNOWN}: ")
-        there = why != words and any(why in line for line in given)
+        if why == words:
+            return words
+        there = any(why in line for line in given) or any(q in why for q in quoted)
         return unknown_words(_GIVEN) if there else words
 
     workers = {b: said(words) for b, words in record.workers.items()}

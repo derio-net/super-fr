@@ -9,7 +9,14 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fr.triage import page_notes
-from fr.triage.drive_limits import NO_LEDGER, NO_REPO, WORKING, Record, unknown_words
+from fr.triage.drive_limits import (
+    CANNOT_TELL,
+    NO_LEDGER,
+    NO_REPO,
+    WORKING,
+    Record,
+    unknown_words,
+)
 from fr.triage.page_notes import LIMITS as LIMITS_KEY
 from fr.triage.page_notes import (
     Note,
@@ -195,6 +202,29 @@ def test_an_error_is_on_the_page_once_whatever_notes_it_is_behind() -> None:
     assert counted == (
         "workers 2 of 4: b1, b2 (state unknown: the cause is in a note above)"
     )  # fmt: skip
+
+
+def test_a_finished_batch_the_old_record_left_unknown_repeats_no_error() -> None:
+    """p1-r11 (R10): the information note quotes the runner; the record wraps the same error."""
+    why = f"runner `herdr` could not be read (herdr tab list failed: {HERDR})"
+    record = _record(workers={"a1": unknown_words(why), "b1": WORKING})
+    unread = [Unread("herdr", "failed to report sessions", ("a1",), said=HERDR)]
+    notes = session_notes(unread, {"b1": "in flight"}, WAVES, record)
+    assert [n.kind for n in notes] == ["info"]
+    notes += limits_notes(record, None, notes, unread)
+    assert " ".join(map(_all_text, notes)).count(HERDR) == 1
+    (own,) = limits_notes(record, None)
+    assert HERDR in _all_text(own), "with no note above, the details keep the cause"
+
+
+def test_a_runner_that_cannot_tell_is_not_said_to_be_out_of_reach_or_named() -> None:
+    """p1-r12: both the page and the driver got `unknown`: the card shows it, and the details
+    name no runner."""
+    record = _record(workers={"b1": unknown_words(CANNOT_TELL)})
+    (note,) = session_notes([], {"b1": "in flight"}, WAVES, record)
+    assert "The card shows unknown." in note.text
+    assert "named in the details" not in note.text
+    assert "look at the session where it runs" in note.text
 
 
 def test_a_runner_the_warning_names_is_also_unread_for_the_finished_batches() -> None:
