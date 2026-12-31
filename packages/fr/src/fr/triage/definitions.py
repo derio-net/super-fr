@@ -18,8 +18,9 @@ An effect also holds the previous definitions, so each entry says what it change
 one before it. An entry is written under a temporary name and linked into place (`append`), so
 a write never replaces a file: when the name is taken nothing is written, and the next render
 looks again. A new entry's name always sorts after the newest one's, whatever the clock says.
-Two renders racing on one change can both record it; `load_record` reads the two as one, the
-first.
+Two renders racing on one change can both record it. Each entry names the one that was the
+newest when it was written, so `load_record` reads those two as one, the first, and keeps the
+same change made again later.
 
 This module knows no page and no HTML: Architecture renders what it returns.
 """
@@ -141,11 +142,13 @@ class Effect(_Strict):
 
 
 class Entry(_Strict):
-    """One file of the record: when it was recorded, the definitions, and their effect (None
-    on the first). *name* is the file's own name, never in its content."""
+    """One file of the record: when it was recorded, the file name that was the newest then
+    (*after*), the definitions, and their effect (both None on the first). *name* is the
+    file's own name, never in its content."""
 
     version: Literal[1] = Field(default=1, alias="schema")
     recorded_at: AwareDatetime
+    after: str | None = None
     definitions: Definitions
     effect: Effect | None = None
     name: str = Field(default="", exclude=True)
@@ -272,7 +275,9 @@ def append(
     named = at.astimezone(UTC)
     if newest is not None:
         named = max(named, _moment(newest) + timedelta(microseconds=1))
-    entry = Entry(recorded_at=at.astimezone(UTC), definitions=definitions, effect=effect)
+    entry = Entry(
+        recorded_at=at.astimezone(UTC), after=newest, definitions=definitions, effect=effect
+    )
     body = entry.model_dump_json(indent=2, by_alias=True, exclude_none=True) + "\n"
     fd, tmp = tempfile.mkstemp(prefix=".entry-", dir=folder)
     try:
@@ -289,13 +294,9 @@ def append(
 
 def _repeats(entry: Entry, last: Entry) -> bool:
     """Whether *entry* records again what *last* did, as two renders racing on one change do:
-    the same definitions, reached from the same ones. An entry that came back to *last*'s
-    definitions through one that is lost is a change of its own."""
-    if entry.definitions != last.definitions:
-        return False
-    if entry.effect is None:
-        return True
-    return last.effect is not None and last.effect.previous == entry.effect.previous
+    the same definitions, by renders that saw the same newest entry. The same change made
+    again later saw another one, and stays."""
+    return entry.definitions == last.definitions and entry.after == last.after
 
 
 def load_record(state_dir: Path) -> Record:

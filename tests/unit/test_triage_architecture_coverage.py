@@ -626,6 +626,19 @@ def test_a_change_back_is_kept_when_the_entry_before_it_is_lost(
     assert _source(page, "definitions").startswith('<time datetime="2026-12-31T10:41:00Z">')
 
 
+def test_a_change_made_again_is_kept_when_the_entry_between_is_lost(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    state = _state(tmp_path)
+    for hours, raw in enumerate((SUBSYSTEMS, WIDER, SUBSYSTEMS, WIDER)):
+        _define(state, raw)
+        _render(state, AT + timedelta(hours=hours), checkout.path)
+    _entries(state)[2].unlink()
+    page = _render(state, AT + timedelta(hours=4), checkout.path)
+    assert page.count('<article class="change"') == 2
+    assert _source(page, "definitions").startswith('<time datetime="2026-12-31T11:41:00Z">')
+
+
 def test_one_change_recorded_by_two_renders_reads_as_one(
     tmp_path: Path, checkout: Checkout
 ) -> None:
