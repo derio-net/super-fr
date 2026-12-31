@@ -6,8 +6,8 @@ run: 2026-12-batch-triage-interactions
 step: implement-phase
 item: phase/1
 ticket: 6bff270cc966a4f87bd3c1d3f5af8d05c120121b8b9b5d4791377e8266705e6d
-outcome: blocked
-ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T5.S1]
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T5.S1, P1.T5.S2]
 refactor:
   P1.T5: "a check-and-evidence task: every defect it found was fixed in the inspector with its own failing test first, so there was nothing left to clean"
 journal:
@@ -58,18 +58,16 @@ journal:
       The published Batches copy carries the shell script but no template and no marker; the
       inspector builds no panel, Keys button or key list there (R20, R22). Every rendered page
       holds records, so every page of the scope still has the Keys button (R11).
-  - kind: finding
+  - kind: discovery
     phase: 1
-    id: p1-scenario-not-written
-    review_scope: in
-    title: tests/scenarios/triage-interactions.sh is not written (P1.T5.S2)
+    id: p1-scenario-bites
+    title: The interactions scenario fails on a planted defect
     body: |
-      The run's budget ended before the scenario: P1.T5.S2 is left unticked. It owes the file
-      checks the spec's Verification names (marked keys, one template per marked key, record
-      text, kept anchors, nothing from the network, equal bytes, the published copy) over the
-      installed candidate, and its registration in tests/integration/test_scenarios.py
-      (`test_scenarios_on_disk_match` lists every script). The unit tests in
-      test_triage_records.py cover the same checks over in-memory fixtures meanwhile.
+      tests/scenarios/triage-interactions.sh (test_triage_interactions) was run against two
+      planted defects while written, each reverted: a batch's stage worded without "the batch
+      is" failed "a batch's stage is the batch's", and a published copy left with its
+      templates failed "the published copy has no template and no marker". The filter bar's
+      checks are left to phase 2.
   - kind: discovery
     phase: 1
     id: p1-link-row-browser-checks
