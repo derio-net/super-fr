@@ -392,7 +392,6 @@ pid = os.fork()
 if pid == 0:
     os.setpgid(0, 0)  # started in the background of this terminal
     os.execv(argv[0], argv)
-os.setpgid(pid, pid)
 end = time.monotonic() + 30
 while not os.path.exists(ready) and time.monotonic() < end:
     time.sleep(0.05)
