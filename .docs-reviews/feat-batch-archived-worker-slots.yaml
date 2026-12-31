@@ -2,6 +2,5 @@ reviewed: 2026-12-31
 pages:
   docs/explainers/fr-triage.md: "super-fr#2383 changes the masthead notes of Batches and Overview, which fr-wave-driver.md describes; this page names no note's wording"
   docs/explainers/index.md: "super-fr#2383 changes no command, flag or page of the landing; the wave driver page holds the new words"
-  docs/herdr-control-sessions.md: "super-fr#2383: an unread item still shows unknown and keeps its slot while the driver looks at it; the 24 hours and the notes are in fr-wave-driver.md"
   docs/host-capacity.md: "super-fr#2383 changes which events count for the worker limit's 24 hours; the page only links the two limits and still holds"
   docs/reference/cli.md: "super-fr#2383 changes no command, option or help text: read_sessions and the page notes are internal"

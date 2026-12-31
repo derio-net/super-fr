@@ -933,7 +933,8 @@ held batch, even when nothing changed on the forge, unless the quota is below it
 
 Each note under the title of the Batches page and Overview is a warning or information:
 
-- **A warning** starts with the word *Warning* and is amber. It needs you to act.
+- **A warning** starts with the word *Warning* and has an amber bar. It says what fr could not
+  read or do, and may need you to act.
 - **Information** is grey and says that no action is needed.
 
 The limits are information, also when a limit is full or no driver has run on this host. A
@@ -941,21 +942,29 @@ record of the limits that is there and cannot be read is a warning.
 
 When the page or the driver's last pass could not read the session of a batch that the driver
 still looks at, there is one warning. It names each batch with its wave and says who could not
-read it. It says what that costs: a card that shows unknown, and a worker slot that the batch
-keeps while it is in flight or inside its 24 hours. A batch past its 24 hours that was last
-seen working or blocked holds no slot, and the next pass reads it again. The warning also says
-what to do: check that the runner can be reached from this host. Leave the batch as it is,
-because its session may still work.
+read it. When a card shows unknown, the warning says so. It also says whether the batch holds a
+worker slot:
 
-Two more causes keep a slot, each with a warning of its own: the batch's repo is not in the
-collected facts, or the list of moved sessions (the re-homes ledger) cannot be read.
+- A batch in flight or inside its 24 hours keeps its slot. When the driver's last pass did not
+  count the batch, for example because it read the session as idle, the warning says that the
+  batch held none.
+- A batch past its 24 hours that was last seen working or blocked holds no slot, and the next
+  pass reads it again.
 
-When fr cannot read a runner only for batches that have been out of flight for over 24 hours,
-that is one line of information. So is the line that says a page shows the driver's record of
-a session it could not read.
+The warning says what to do: check that the runner can be reached from this host. Leave the
+batch as it is, because its session may still work.
 
-Each cause is given once on the page, in details that you open. The details stay open when the
-page reloads. A runner's own words are quoted as its own. Any advice in them is for new work and
+Two more causes keep a slot while the batch is in flight, each with a warning of its own: the
+batch's repo is not in the collected facts, or the list of moved sessions (the re-homes
+ledger) cannot be read.
+
+The other batches on a runner that cannot be read have been out of flight for over 24 hours.
+They are one line of information, also when the warning names the same runner. An archived batch
+past its 24 hours is always there, even if it was last seen working. The line that says a page
+shows the driver's record of a session it could not read is information too.
+
+The error behind an unread session is given once on the page, in details that you open. The
+details stay open when the page reloads. A runner's own words are quoted as its own. Any advice in them is for new work and
 does not move a running session. `fr triage drive status` also gives a cause that many batches
 share once, with those batches.
 
