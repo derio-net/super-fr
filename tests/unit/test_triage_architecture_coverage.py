@@ -428,7 +428,7 @@ def test_a_glob_change_records_what_it_moved_at_the_named_commit(
     assert "<b>core</b>: globs + docs/**" in section
     core = re.search(r'<tr data-name="core">(.*?)</tr>', section, re.S)
     assert core and re.findall(r"<td[^>]*>(.*?)</td>", core.group(1)) == [
-        "core", "3", "4", "15", "19", "+4",
+        "core", "3 → 4", "15 → 19", "+4",
     ]  # fmt: skip
     other = re.search(r'<tr data-name="Other">(.*?)</tr>', section, re.S)
     assert other and other.group(1).endswith('<td class="n">-4</td>')
@@ -449,7 +449,7 @@ def test_more_commits_leave_an_entry_and_its_figures_as_recorded(
     assert {p.name: p.read_bytes() for p in _entries(state)} == recorded
     section = _between(page, 'id="definition-changes"', "</section>")
     core = re.search(r'<tr data-name="core">(.*?)</tr>', section, re.S)
-    assert core and '<td class="n">19</td>' in core.group(1)  # not today's 29
+    assert core and '<td class="n">15 → 19</td>' in core.group(1)  # not today's 29
     table = _between(page, 'id="size-table"', "</section>")
     assert "Change compares two commits under one set of definitions" in table
     row = re.search(r'<tr data-subsystem="core">(.*?)</tr>', table, re.S)
@@ -466,7 +466,7 @@ def test_an_unmeasurable_change_writes_nothing_until_a_render_can_measure_it(
     assert len(_entries(state)) == 1
     assert _source(page, "definitions") == "not recorded yet"
     assert _source(page, "code measured") == "never"
-    assert "the effect is not measured yet" in page
+    assert "the effect is not measured yet" in page and "No change since then" not in page
     page = _render(state, AT + timedelta(hours=2), checkout.path)
     assert len(_entries(state)) == 2 and "the effect is not measured yet" not in page
 

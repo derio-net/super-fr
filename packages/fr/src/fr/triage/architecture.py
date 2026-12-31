@@ -287,6 +287,13 @@ article.change { background: var(--surface); border: 1px solid var(--line); bord
   padding: 10px 14px; margin: 10px 0; overflow-wrap: anywhere; }
 article.change h3 { margin: 0 0 4px; font: 500 .95rem var(--mono); }
 article.change ul { margin: 4px 0 8px; padding-left: 18px; font-size: .88rem; }
+article.change table { min-width: 0; }
+#size-table td code { white-space: nowrap; }
+article.change th, article.change td.n { white-space: nowrap; }
+@media (max-width: 480px) {
+  article.change { padding: 8px 10px; }
+  article.change th, article.change td { padding: 5px 4px; }
+}
 """
 )
 
@@ -600,19 +607,18 @@ def _effect(entry: RecordEntry) -> str:
         return '<p class="quiet">This entry holds no measured effect.</p>'
     rows = "".join(
         f'<tr data-name="{esc(r.name)}"><td>{esc(r.name)}</td>'
-        f'<td class="n">{_num(r.before.files if r.before else None)}</td>'
-        f'<td class="n">{_num(r.after.files if r.after else None)}</td>'
-        f'<td class="n">{_num(r.before.lines if r.before else None)}</td>'
-        f'<td class="n">{_num(r.after.lines if r.after else None)}</td>'
+        f'<td class="n">{_num(r.before.files if r.before else None)} → '
+        f"{_num(r.after.files if r.after else None)}</td>"
+        f'<td class="n">{_num(r.before.lines if r.before else None)} → '
+        f"{_num(r.after.lines if r.after else None)}</td>"
         f'<td class="n">{_moved(r):+d}</td></tr>'
         for r in eff.rows
     )
-    cols = ("Subsystem", "Files before", "Files after", "Lines before", "Lines after", "Change")
+    cols = ("Subsystem", "Files", "Lines", "Change")
     head = "".join(f'<th class="n">{c}</th>' if i else f"<th>{c}</th>" for i, c in enumerate(cols))
     return (
-        f'<p class="src">At <code>{esc(eff.ref)}@{esc(eff.commit)}</code>, under the previous '
-        f"and the new definitions: what redefinition alone moved ({DASH}: not defined on that "
-        "side).</p>"
+        f'<p class="src">At <code>{esc(eff.ref)}@{esc(eff.commit)}</code>, before → after the '
+        f"change: what redefinition alone moved ({DASH}: not defined on that side).</p>"
         f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody>'
         "</table></div>"
     )
@@ -642,7 +648,8 @@ def _definition_changes(record: Record | None, current: Definitions) -> str:
         "earlier changes are not known. Each entry was measured once, when it was recorded, "
         "and is never measured again.</p>"
     )
-    if not record.unreadable and entries[-1].definitions != current:
+    pending = not record.unreadable and entries[-1].definitions != current
+    if pending:
         parts.append(
             '<p class="lede" data-pending>The definitions changed since the last record; the '
             "effect is not measured yet. The next render that can measure the now commit "
@@ -655,9 +662,9 @@ def _definition_changes(record: Record | None, current: Definitions) -> str:
         f"{_what(entries[i].definitions, e)}{_effect(e)}</article>"
         for i, e in reversed(list(enumerate(entries[1:])))
     ]
-    if not later:
+    if not later and not pending:
         parts.append(
-            '<p class="quiet">No change since then: '
+            '<p class="lede">No change since then: '
             f"{plural(len(entries[0].definitions), 'subsystem')} as first recorded.</p>"
         )
     return head + "".join(parts) + "".join(later) + "</section>"

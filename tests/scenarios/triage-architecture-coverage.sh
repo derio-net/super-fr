@@ -118,8 +118,8 @@ define ', "docs/**"' ""
 render "$code"
 [ "$(entries)" = 2 ] || fail "the glob change wrote $(( $(entries) - 1 )) entries"
 expect_grep "<code>HEAD@$head</code>" "$(section)" "the entry names its commit"
-expect_grep '<tr data-name="core"><td>core</td><td class="n">3</td><td class="n">4</td><td class="n">15</td><td class="n">19</td><td class="n">\+4</td></tr>' "$(section)" "core gained docs/guide.md by redefinition"
-expect_grep '<tr data-name="Other"><td>Other</td><td class="n">3</td><td class="n">2</td><td class="n">9</td><td class="n">5</td><td class="n">-4</td></tr>' "$(section)" "Other lost it"
+expect_grep '<tr data-name="core"><td>core</td><td class="n">3 → 4</td><td class="n">15 → 19</td><td class="n">\+4</td></tr>' "$(section)" "core gained docs/guide.md by redefinition"
+expect_grep '<tr data-name="Other"><td>Other</td><td class="n">3 → 2</td><td class="n">9 → 5</td><td class="n">-4</td></tr>' "$(section)" "Other lost it"
 before="$(cat "$state"/definitions/*.json | shasum)"
 
 # second-change-keeps-first: more growth leaves every entry and its figures as recorded.
@@ -127,7 +127,7 @@ lines docs/more.md 10
 commit growth
 render "$code"
 [ "$(cat "$state"/definitions/*.json | shasum)" = "$before" ] || fail "growth changed an entry"
-expect_grep '<td class="n">19</td>' "$(section)" "the entry still shows the lines it recorded"
+expect_grep '<td class="n">15 → 19</td>' "$(section)" "the entry still shows the lines it recorded"
 expect_grep '<tr data-subsystem="core"><td>core</td><td class="n">2</td><td class="n">5</td><td class="n">7</td><td class="n">29</td><td class="n">\+22</td>' "$page" "the size table shows today's growth"
 
 # definition-change-not-measured: no clone, no record, and the page says so.
