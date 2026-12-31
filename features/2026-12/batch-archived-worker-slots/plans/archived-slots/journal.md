@@ -65,3 +65,132 @@ stand 6px apart, and the limits line says `2026-12-31 11:45 UTC`
 ### no-refactor-p1-t1 · discovery · no-refactor-because P1.T1 (phase 1)
 
 closeout_of changed one condition and its docstring; nothing else in batch_drive.py moved, and the module stays within its budget (1,422 of 1,430 lines)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · The session warning says its card shows unknown and keeps a worker slot when the page or the driver did read the session (phase 1)
+
+page_notes.py joined page and driver readings under one sentence.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · The same error text appears twice on a page: in the warning and the information note, and in the warning and the limits' details (R10) (phase 1)
+
+Each note collected its causes alone.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · Runner could not be read, only for N batches out of flight, is false when the warning above names the same runner for a live batch (phase 1)
+
+Also wrong grammar for one batch.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · A batch dispatched again after its archive counts as archived, so its warning becomes no action needed once it is only watched (phase 1)
+
+session_page_notes read the latest close-out event whatever dispatch follows it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · With free room the limits line still says the driver starts the next batch when a slot frees (phase 1)
+
+The clause was unconditional.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · The re-homes ledger warning blames the session read, and can name a batch that the session warning names too (phase 1)
+
+One sentence served two causes.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · On Batches the live-session warning comes after all routine warnings and can be missed (phase 1)
+
+write_board added the session notes last.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · fr-wave-driver.md gives an incomplete list of the events that count for 24 hours and leaves out warning cases (phase 1)
+
+R13.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · The scenario named by row archived-closeout-final never walks a close-out that is not yet archived (R2) (phase 1)
+
+Only unit tests covered R2.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=out -->
+### p1-r10 · finding [open] (reviewer: out of scope) · session_tabs.pass_items tests closeout.archived for truth, so batches archived with 0 are still shown on every pass (phase 1)
+
+packages/fr/src/fr/triage/session_tabs.py: `closeout.archived` is 0 for an adoption and for every in-process close-out (ARCHIVED_BY_UNKNOWN_PR), so those archived batches are still passed to the runner's show_sessions on every pass, against the function's docstring. Smallest fix: `closeout.archived is not None`.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r11 · finding [open] (reviewer: in scope) · The same error text still appears twice, in the information note and in the limits' details, when the record holds a finished batch as state unknown (R10) (phase 1)
+
+Raised by the first fix check.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12 created=2026-12-31T13:00:29+00:00 phase=1 state=open review_scope=in -->
+### p1-r12 · finding [open] (reviewer: in scope) · The session warning says the runner named in the details when the driver's cause names no runner, and omits that the card shows unknown there (phase 1)
+
+Raised by the first fix check.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-1 created=2026-12-31T13:00:29+00:00 phase=1 -->
+### review-phase-1 · review · Independent review of phase 1: p1-r1 to p1-r12, eleven fixed over two fix checks, one out of scope (phase 1)
+
+Phase1Review read the whole diff, took both rules back in a scratch copy (7 of 8 new driver tests
+fail there; the eighth guards behaviour that did not change), and re-ran the capture into shots of
+its own. It found the slot and adoption rules correct; its findings are about the notes, one page
+and the scenario. Phase1FixCheck found p1-r1 to p1-r9 fixed and raised p1-r11 and p1-r12.
+Phase1FixCheck2 found both fixed and raised nothing.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: The session warning says its card shows unknown and keeps a worker slot when the page or the driver did read the session (phase 1)
+
+The warning says who could not read which batch, speaks of the card only when it shows unknown, and of a slot only as the driver's record counts it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: The same error text appears twice on a page: in the warning and the information note, and in the warning and the limits' details (R10) (phase 1)
+
+A cause that a note above gives is not repeated; the scenario counts the error once on each page.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: Runner could not be read, only for N batches out of flight, is false when the warning above names the same runner for a live batch (phase 1)
+
+The line says `also could not be read for` when the warning names the runner too.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: A batch dispatched again after its archive counts as archived, so its warning becomes no action needed once it is only watched (phase 1)
+
+drive_limits.landing_archived stops at the latest dispatch.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: With free room the limits line still says the driver starts the next batch when a slot frees (phase 1)
+
+The clause appears only when a limit is full.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: The re-homes ledger warning blames the session read, and can name a batch that the session warning names too (phase 1)
+
+The ledger has a sentence of its own and leaves out a batch the session warning names.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: On Batches the live-session warning comes after all routine warnings and can be missed (phase 1)
+
+The session notes come first on both pages; on Batches only a stopped driver stands before them.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: fr-wave-driver.md gives an incomplete list of the events that count for 24 hours and leaves out warning cases (phase 1)
+
+The page says that every event counts except two records, and names the other cases.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: The scenario named by row archived-closeout-final never walks a close-out that is not yet archived (R2) (phase 1)
+
+The scenario has a batch adopted once and one that stays owed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=open resolves=p1-r10 out_of_scope=true -->
+### p1-r10-resolved · finding [out-of-scope] · resolves p1-r10: session_tabs.pass_items tests closeout.archived for truth, so batches archived with 0 are still shown on every pass (phase 1)
+
+The same line is on origin/main and this change does not touch it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r11 -->
+### p1-r11-resolved · finding [fixed] · resolves p1-r11: The same error text still appears twice, in the information note and in the limits' details, when the record holds a finished batch as state unknown (R10) (phase 1)
+
+limits_notes also compares with the runner's own quoted text.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12-resolved created=2026-12-31T13:00:29+00:00 phase=1 state=fixed resolves=p1-r12 -->
+### p1-r12-resolved · finding [fixed] · resolves p1-r12: The session warning says the runner named in the details when the driver's cause names no runner, and omits that the card shows unknown there (phase 1)
+
+The advice names no runner it does not know, and a status of unknown no longer counts as shown.

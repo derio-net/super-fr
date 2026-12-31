@@ -3,7 +3,7 @@ run: 2026-12-batch-archived-worker-slots
 workflow: fr-goal-light@2
 branch: feat/batch-archived-worker-slots
 started: '2026-12-31T09:10:35+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -445,8 +445,8 @@ steps:
           returned: '2026-12-31T10:28:11+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-31T12:04:11+00:00'
+    state: done
+    at: '2026-12-31T13:01:10+00:00'
     members:
     - implement-phase
     - review-phase
@@ -516,7 +516,7 @@ steps:
         evidence:
           visual: batches-notes-say-what-to-do:15:72cadc3a7032
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T12:04:11+00:00'
           ticket:
@@ -567,7 +567,7 @@ steps:
             code_tree: fcd78381df56dd3d11f25c41736daa26ef27f7af815c4992b8a386b326e55d13
             changes: []
             predecessor: ee6eb084df2b2bb93ba41fb62a3d3293d72b059355cb8431706fea98ecc55dee
-            revision: d5df1272a47f7aa6dfeb1f064d835352858f9bcb4da35c426d543ed58053cfe3
+            revision: 1c160eb7f9c2126bd5676c292c29da05c92faa92b67a539fc245100f9643c4ff
             transitions:
             - predecessor: f1f81849e319b916cb6f6ab3b5ac0381dc4ece8010310513033ca612339dfbeb
               event: claim
@@ -599,10 +599,27 @@ steps:
                 findings: p1-r11,p1-r12
                 opened: '2026-12-31T12:55:36.335855+00:00'
                 session: f4780180-bb01-4c83-8742-c65d283022ae
+            - predecessor: d5df1272a47f7aa6dfeb1f064d835352858f9bcb4da35c426d543ed58053cfe3
+              event: fix-checked
+              results:
+                round: '2'
+                checker: Phase1FixCheck2
+                answers: p1-r11=fixed,p1-r12=fixed
+            receipt: 9c484901f9a43153c294b1abbae5933705bd7dbf96eabb1058e8172ef5a55a9a
+            results:
+              journal:plan: 8877aa847c068642fa999ff85d8b92ab535792226ff6162bcecb651dc4b9f232
             journaled: 9
           agent: Phase1Review
           harness: omp
           session: f4780180-bb01-4c83-8742-c65d283022ae
+          returned: '2026-12-31T13:01:09+00:00'
+          outcome: done
+        evidence:
+          review: review-phase-1
+          reviewer: Phase1Review
+          visual: batches-notes-say-what-to-do:9:27e371de9b5a
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12
+          fix_checks: 1:Phase1FixCheck:e791d0f4a6e5..506fdc1ca118;2:Phase1FixCheck2:506fdc1ca118..6561c3904f4b
   journal-check:
     state: pending
   lens-review:
