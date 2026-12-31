@@ -27,7 +27,8 @@ not the command, and a `bash.patterns` allow rule never matches (super-fr#2390).
 | `eval` (Python) | does not have `X` |
 | `tool_result` of a call that ran to its end, whatever its exit status | `details.trace.status` is an integer |
 | `tool_result` of a call that omp moved to the background | `details.async.state` is `running`, no `trace.status` |
-| A call that the approval card denied | a `tool_call` event, no `tool_result` |
+| A call that the approval card denied | `tool_call`, then `tool_execution_end`; no `tool_result` |
+| Order of the events of a call that ran | `tool_call`, `tool_result`, `tool_execution_end` |
 
 omp awaits each `session_start` handler and rebuilds the shell's environment when the main
 session's handlers end. `fr --identity` took 1.4 seconds.
@@ -38,14 +39,14 @@ session's handlers end. `fr --identity` took 1.4 seconds.
 |---|---|
 | R1 | Unless R3 or R4 asks for the prefix, the extension leaves the text of an allowed `bash` command exactly as the agent wrote it. The approval card shows that text, and the operator's `bash.patterns` rules judge it. |
 | R2 | The shell of each model-issued `bash` call carries `FR_HARNESS_FR` with the identity of the harness's `fr`, and `FR_HARNESS=omp`. Programs that the command starts inherit them, so a different `fr` is refused also when a script, a nested shell or a git hook starts it. |
-| R3 | The extension leaves a command unchanged only after it has read, for that call, that omp's shell environment holds exactly what the extension wrote (R5 says what that is without an identity). When it reads another value, no value, or cannot read, it puts the fixed prefix in front of the command, as today. It does the same when an `.envrc` or `.env` file in the call's directory or a directory above it names a pin variable, because direnv may change the shell after omp's environment is set. |
-| R4 | After a `bash` command of the model or a `!` command of the operator that names `FR_HARNESS` or `FR_HARNESS_FR`, the following `bash` calls of that session carry the prefix until one of them, started after the naming command ended, has run to its end. That call restored both values in omp's kept shell, and later calls are unchanged again. When omp reports no end for a naming command (it was denied, or moved to the background), the prefix stays for the rest of the session. |
+| R3 | The extension leaves a command unchanged only after it has read, for that call, that omp's shell environment holds exactly what the extension wrote (R5 says what that is without an identity). When it reads another value, no value, or cannot read, it puts the fixed prefix in front of the command, as today. It does the same when an `.envrc` or `.env` file that direnv could load for the call names a pin variable, because direnv changes the shell after omp's environment is set. |
+| R4 | After a `bash` command of the model or a `!` command of the operator that names `FR_HARNESS` or `FR_HARNESS_FR`, the following `bash` calls of that session carry the prefix until one of them, started after the naming command ended, has run to its end. That call restored both values in omp's kept shell, and later calls are unchanged again. The naming command itself is shown as written, and one that never ran (blocked or denied) has no effect. When a naming command moved to the background, omp reports no end for it, and the prefix stays for the rest of the session. |
 | R5 | When no identity is known (a missing, old or hung `fr`), the extension writes `FR_HARNESS=omp` alone, commands are still left unchanged under R3, and a pin that omp inherited is left as it is. Session start waits for the identity for a bounded time and never fails because of it. |
 | R6 | The pin never makes fr refuse an `fr` that the extension itself starts: nag, idle check, bind, unbind, model lookup, and `fr settings paths`, on which the gates rely. The extension also keeps starting the same `fr` file as before, also when omp inherited `FR_HARNESS_FR` as the path of one. |
 | R7 | The write, shell, push, approval and code gates decide as before, on the same command text. fr changes no approval setting and adds no allow rule. |
 | R8 | A pin prefix that the model copied into its command is taken off, and is not read as naming the variables. omp's own `resolve`, `reject` and `propose` commands still reach omp with no prefix. |
 | R9 | fr reads omp session files with prefixed commands and with unchanged ones, and detects the harness as omp for both. |
-| R10 | `docs/omp.md` and the `fr-binary-pin` and `fr-isolation-guard` notes in `parity.yaml` describe how the pin reaches the shell, when a prefix still appears, that the operator's `!` commands are pinned, and what stays unpinned. |
+| R10 | `docs/omp.md` and the `fr-binary-pin` and `fr-isolation-guard` notes in `parity.yaml` describe how the pin reaches the shell, when a prefix still appears, that the operator's `!` commands carry the pin only while omp's environment holds it (no prefix can reach them), and what stays unpinned. |
 
 ## Design
 
@@ -67,10 +68,10 @@ prefix and sends the rest unchanged when all of these hold:
 
 1. `pi.pi.settings.getShellConfig().env` holds now what the extension wrote. The read is defensive:
    a missing member, a throw or another value is "no".
-2. No `.envrc` or `.env` names a pin variable, from the directory of the call up to the root. The
-   directory is the session's, or the one that a leading literal `cd <dir> &&` names. Only files of
-   up to 256 KiB are read; a larger or unreadable one is "no".
-3. The session is not marked and has no open naming call (below).
+2. No `.envrc` or `.env` names a pin variable, in the session's directory or one above it, nor in
+   the target of a leading literal `cd <dir> &&` or one above that. Only regular files count (links
+   followed); a `.env` directory is skipped. A file over 256 KiB or one that cannot be read is "no".
+3. The session is not marked and has no other open naming call (below).
 
 Else it sends the prefixed form. When the command that omp receives equals the input, the handler
 returns nothing, so omp sees no rewrite.
@@ -80,19 +81,21 @@ returns nothing, so omp sees no rewrite.
 One small record per session id, in the extension's memory (one shared record for a call with no
 readable id):
 
-- **A call that names a variable** joins the record's open naming calls before the handler's first
-  await, so a call that omp checks beside it is prefixed too. `namesPin` reads the command after a
-  copied prefix is off. When the gates allow the call it marks the session, and every restoring
-  call seen so far counts for nothing. When a gate blocks it, it leaves the open calls again.
+- **`tool_call` of a command that names a variable**: the call joins the record's open naming calls
+  before the handler's first await, so a call that omp checks beside it is prefixed. Every restoring
+  call seen so far counts for nothing. The call itself is judged by the record without its own
+  entry. `namesPin` reads the command after a copied prefix is off.
+- **`tool_result` of an open naming call**: it ran, so the session is marked. With an integer
+  `details.trace.status` it has ended and is no longer open. Without one it stays open.
+- **`tool_execution_end` of an open naming call that had no `tool_result`**: it never ran, and is
+  forgotten.
 - **An allowed prefixed call that names none**, started while no naming call is open, is a restoring
-  call.
-- **A `tool_result` with an integer `details.trace.status`** ends its call: an open naming call is
-  closed, and a restoring call that still counts removes the mark. Any other result, or none, ends
-  nothing.
-- **An allowed `!` command that names a variable** marks the session and makes earlier restoring
-  calls count for nothing. omp reports no end for it, so it counts as ended at once.
+  call. Its `tool_result` with an integer `details.trace.status` removes the mark, if it still counts.
+- **An allowed `!` command that names a variable** marks the session, and earlier restoring calls
+  count for nothing. omp reports no end for it, so it counts as ended at once.
 
-A blocked call and omp's own commands change nothing in the end.
+Every bash result reaches the record: those of subagents, which have their own shell and their own
+record, and those of a call with no readable session id. omp's own commands change nothing.
 
 ### fr's own children
 
@@ -104,7 +107,7 @@ open the gates. The children keep `FR_HARNESS=omp`, which is true for them.
 
 `resolveFr` takes an absolute path in `FR_HARNESS_FR` as the `fr` to start. The function that
 writes the pin into `process.env` first remembers an inherited absolute path, and `resolveFr` keeps
-using it.
+using it. A test seam forgets it, as `resetFrPaths` does for its cache.
 
 ### Limits
 
@@ -113,7 +116,10 @@ using it.
 - A `!` command that names a variable and still runs when a restoring call ends can change the pin
   after it.
 - An `.envrc` that sources another file which names a variable is not noticed.
-- `eval` cells carry no pin, as before.
+- A `!` command has no fallback: it is unpinned where omp's environment does not hold the pin, or
+  after a command took it out of omp's kept shell.
+- `eval` cells carry no pin, as before. Whether the child of an MCP server carries it depends on when
+  omp started it, and is not established.
 
 ### What does not change
 
@@ -159,7 +165,7 @@ flowchart TD
   C -->|yes| U[send unchanged]
   C -->|no| D{shell env holds what fr wrote, and no direnv file names it?}
   D -->|no or unreadable| P[send with prefix]
-  D -->|yes| E{session marked?}
+  D -->|yes| E{session marked, or another naming call open?}
   E -->|yes| P
   E -->|no| U
 ```
@@ -177,8 +183,9 @@ with the real `omp`, starts `omp acp` against a mock model on localhost, and che
 3. a stand-in `fr` on `PATH` sees the pin and `FR_HARNESS=omp`, called directly, through a script
    and through a nested shell; the candidate's `fr`, reached with a pin that names another `fr`, is
    refused in the same three ways;
-4. after `unset FR_HARNESS_FR`, the next call carries the prefix, and the one after is unchanged
-   and has the pin; a denied card for the restoring call keeps the prefix on the next one;
+4. `unset FR_HARNESS_FR` is shown as written, the next call carries the prefix, and the one after is
+   unchanged and has the pin; a denied restoring call keeps the prefix on the next one, and a denied
+   naming call leaves the next one unchanged;
 5. with a project `.env` that names `FR_HARNESS_FR`, each command carries the prefix;
 6. an `fr` that moved after the start does not stop fr's own hooks: the extension's child gets no
    `FR_HARNESS_FR` and is not refused;
