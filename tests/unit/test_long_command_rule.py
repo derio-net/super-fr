@@ -73,7 +73,10 @@ def test_every_rule_reserves_cpus_and_leaves_the_walk_bare(harness: str | None) 
     assert "a parallel suite or a build with `fr hosts run -- " in rule
     assert "The wait counts toward the limit of the call" in rule
     assert "Exit 75" in rule
-    assert "Leave `fr verification walk` bare" in rule
+    walk = rule.split("Leave `fr verification walk` bare", 1)[1]
+    # review p2-r5: it waits too, and a detached or wrapped walk is no evidence
+    assert "It waits too" in walk and "the longest limit your harness allows" in walk
+    assert "the same command again within 10 minutes" in walk
 
 
 def test_fr_goal_reserves_cpus_for_the_full_local_suite() -> None:

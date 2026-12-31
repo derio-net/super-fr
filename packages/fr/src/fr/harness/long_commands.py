@@ -46,7 +46,10 @@ RESERVE = (
     "becomes the command. Add `--container` before the `--` when the command works in a "
     "container. The wait counts toward the limit of the call, so use the background or "
     "detached form when your harness has such a limit. Exit 75 means that the wait ran out "
-    "and nothing ran. Leave `fr verification walk` bare: it reserves its own CPUs."
+    "and nothing ran. Leave `fr verification walk` bare: it reserves its own CPUs. It waits "
+    "too, and that counts toward the limit of its call, so give the call the longest limit "
+    "your harness allows. When the call is cut off while the walk waits, run the same command "
+    "again within 10 minutes: it keeps its place."
 )
 """How a heavy command takes its share of the host's CPUs (spec
 2026-12-batch-compute-admission R15), the same on every harness."""
