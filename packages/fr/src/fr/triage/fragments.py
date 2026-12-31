@@ -30,15 +30,16 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from dataclasses import dataclass, field, replace
+from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
 
 import yaml
 
-from fr.triage.components import fold, page
+from fr.triage.components import fold, page, unique_id
 from fr.triage.errors import TriageError
+from fr.triage.timestamps import parse_day
 
 MANIFEST_FILE = "manifest.yaml"
 
@@ -149,25 +150,20 @@ _MAPPING_KEYS = frozenset({"fragment", "title", "collapsed", "authored"})
 _MEMBER_KEYS = frozenset({"fragment", "authored"})
 _GROUP_KEYS = frozenset({"fold", "entries"})
 FOLD_PREFIX = "fold:"
-_DAY = re.compile(r"\d{4}-\d\d-\d\d")
 
 
 def _authored(path: Path, name: str, raw: object) -> date | None:
-    """An entry's `authored:` value: a `YYYY-MM-DD` date (YAML reads one unquoted as a date,
-    quoted as text), or None when absent; anything else is refused by name."""
+    """An entry's `authored:` date, None when absent; anything but a date is refused by name."""
     if raw is None:
         return None
-    if isinstance(raw, date) and not isinstance(raw, datetime):
-        return raw
-    if isinstance(raw, str) and _DAY.fullmatch(raw):
-        try:
-            return date.fromisoformat(raw)
-        except ValueError:
-            pass
-    raise TriageError(f"{path}: `authored:` of {name} must be a date, YYYY-MM-DD")
+    if (day := parse_day(raw)) is None:
+        raise TriageError(f"{path}: `authored:` of {name} must be a date, YYYY-MM-DD")
+    return day
 
 
-def _dated(path: Path, raw: dict[object, object], allowed: frozenset[str], where: str) -> Entry:
+def _fragment_entry(
+    path: Path, raw: dict[object, object], allowed: frozenset[str], where: str
+) -> Entry:
     """A `{fragment: <file>, …}` mapping, as a manifest entry or a group member: its keys are
     checked against *allowed*, its file name and its `authored:` date read (R16). *where*
     names it in a refusal."""
@@ -199,7 +195,7 @@ def _group(path: Path, raw: dict[object, object]) -> Entry:
     for item in items:
         if isinstance(item, dict):
             members.append(
-                _dated(path, item, _MEMBER_KEYS, f"a member of the fold group {title!r}")
+                _fragment_entry(path, item, _MEMBER_KEYS, f"a member of the fold group {title!r}")
             )
         elif isinstance(item, str) and item:
             members.append(Entry(item))
@@ -217,13 +213,13 @@ def _entry(path: Path, raw: object) -> Entry:
     if isinstance(raw, dict) and "fold" in raw:
         return _group(path, raw)
     if isinstance(raw, dict):
-        dated = _dated(path, raw, _MAPPING_KEYS, "a manifest entry")
-        name, title, fold = dated.name, raw.get("title"), raw.get("collapsed", False)
+        entry = _fragment_entry(path, raw, _MAPPING_KEYS, "a manifest entry")
+        title, fold = raw.get("title"), raw.get("collapsed", False)
         if title is not None and not isinstance(title, str):
-            raise TriageError(f"{path}: `title:` of {name} must be text")
+            raise TriageError(f"{path}: `title:` of {entry.name} must be text")
         if not isinstance(fold, bool):
-            raise TriageError(f"{path}: `collapsed:` of {name} must be true or false")
-        return Entry(name, title, fold, authored=dated.authored)
+            raise TriageError(f"{path}: `collapsed:` of {entry.name} must be true or false")
+        return replace(entry, title=title, collapsed=fold)
     raise TriageError(
         f"{path}: `sections:` must be a list of section names, file names or "
         "`{fragment: <file>}` mappings"
@@ -369,27 +365,21 @@ def _fragment(entry: Entry, text: str, undated: str | None) -> str:
     """A fragment in its wrapper, its authored date (or *undated*, when given) above it."""
     if entry.authored is not None:
         day = entry.authored.isoformat()
-        dated = f'<p class="meta authored">Authored <time datetime="{day}">{day}</time></p>'
+        date_line = f'<p class="meta authored">Authored <time datetime="{day}">{day}</time></p>'
     elif undated is not None:
-        dated = f'<p class="meta authored" data-undated>{html.escape(undated)}</p>'
+        date_line = f'<p class="meta authored" data-undated>{html.escape(undated)}</p>'
     else:
-        dated = ""
+        date_line = ""
     return (
         f'<section class="fragment" data-fragment="{html.escape(entry.name, quote=True)}">'
-        f'{dated}<div class="scroll">{text}</div></section>'
+        f'{date_line}<div class="scroll">{text}</div></section>'
     )
 
 
 def _anchor(name: str, used_ids: set[str]) -> str:
-    """A unique, linkable id for a collapsed fragment or fold group named *name*. Two names
-    can slug alike (`a_b.html`, `a-b.html`): the later one is numbered (review p1-r2)."""
+    """A unique, linkable id for a collapsed fragment or fold group named *name*."""
     slug = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-").lower()
-    base, n = f"fragment-{slug}", 2
-    anchor = base
-    while anchor in used_ids:
-        anchor, n = f"{base}-{n}", n + 1
-    used_ids.add(anchor)
-    return anchor
+    return unique_id(f"fragment-{slug}", used_ids)
 
 
 def splice(

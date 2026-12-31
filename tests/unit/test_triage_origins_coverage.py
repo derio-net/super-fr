@@ -150,7 +150,10 @@ def test_classified_at_loads_on_every_schema_and_defaults_to_none(
     assert load_origins(path).classified_at is None
 
 
-@pytest.mark.parametrize("value", ["yesterday", "2026-12-01T10:00:00", "20261", "[2026]"])
+@pytest.mark.parametrize("value", [
+    "yesterday", "2026-12-01T10:00:00", "20261", "[2026]", "2026-13-40", "'20261201'",
+    "'2026-W49-2'",
+])  # fmt: skip
 def test_a_classified_at_that_is_no_date_is_refused_with_the_file_name(
     tmp_path: Path, value: str
 ) -> None:
@@ -255,6 +258,78 @@ def test_eleven_rows_show_ten_and_keep_one_behind_show_all(tmp_path: Path, list_
     assert m.group(1).count("<li ") == 10 and m.group(2).count("<li ") == 1
 
 
+def test_an_empty_window_says_no_issue_was_collected(tmp_path: Path) -> None:
+    cov = _section(_page(_state(tmp_path, defect=_defect(0), classified=())), "coverage")
+    assert "None: no issue was collected." in _text(cov)
+    assert "classified 0 of 0 ( — )" in _text(cov)
+
+
+@pytest.mark.parametrize("bad", ["yesterday", "2026-12-31T08:40:00"])  # unreadable, no zone
+@pytest.mark.parametrize("side", ["defect", "forge"])
+def test_collect_times_that_cannot_be_compared_give_no_figure(
+    tmp_path: Path, side: str, bad: str
+) -> None:
+    defect = _defect(collected=bad) if side == "defect" else _defect()
+    forge = _forge(collected=bad) if side == "forge" else _forge()
+    page = _page(_state(tmp_path, defect=defect, forge=forge))
+    later = _section(page, "coverage").split("<h3>Unclassified</h3>")[0]
+    assert _counts(page)[2] == "— not collected yet"
+    assert "Not known: the collect times cannot be compared" in _text(later)
+    assert later.count("<li data-key") == 3
+
+
+def test_a_creation_time_is_compared_in_utc(tmp_path: Path) -> None:
+    before = _forge_issue(24, "2026-09-01T00:30:00+02:00")  # 31 August in UTC
+    assert _counts(_page(_state(tmp_path, forge=_forge([before]))))[2] == "0 not collected yet"
+
+
+def test_a_group_compares_issues_and_cut_lists_repo_by_repo() -> None:
+    """gears#1 is held, widgets#1 is not; only gears' cut list goes back past the window."""
+
+    def at(repo: str, n: int, created: str) -> Issue:
+        url = f"https://github.com/example-org/{repo}/issues/{n}"
+        return _forge_issue(n, created).model_copy(
+            update={"repo": f"example-org/{repo}", "url": url}
+        )
+
+    held = _held(1).model_copy(update={"key": "gears#1", "repo": "example-org/gears"})
+    defect = _defect().model_copy(update={"issues": [held]})
+    issues = [
+        at("gears", 1, "2026-09-02T10:00:00Z"), at("gears", 2, "2026-08-01T10:00:00Z"),
+        at("widgets", 1, "2026-10-01T10:00:00Z"), at("widgets", 2, "2026-10-02T10:00:00Z"),
+    ]  # fmt: skip
+    base = _forge().model_copy(update={"issues": issues, "kind": "group"})
+
+    def cut(repo: str) -> Facts:
+        lost = Truncation(source="issues", target=f"example-org/{repo}", limit=2)
+        return base.model_copy(update={"warnings": [lost]})
+
+    whole = later_issues(defect, cut("gears"))
+    assert [i.key for i in whole.issues] == ["widgets#2", "widgets#1"] and whole.count == 2
+    short = later_issues(defect, cut("widgets"))
+    assert short.count is None and "example-org/widgets" in (short.unknown or "")
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [Scope("org", "example-org"), Scope.group(["example-org/gears", "example-org/widgets"])],
+    ids=["org", "group"],
+)
+def test_the_forge_facts_of_a_group_or_an_org_are_read(tmp_path: Path, scope: Scope) -> None:
+    facts = _forge(scope=scope.name).model_copy(update={"kind": scope.kind})
+    (tmp_path / "facts.json").write_text(json.dumps(facts.to_json()), encoding="utf-8")
+    assert isinstance(read_forge(tmp_path, scope), Facts)
+
+
+def test_facts_a_newer_fr_wrote_are_not_to_be_collected_again(tmp_path: Path) -> None:
+    raw = {**_forge().to_json(), "schema": 9999}
+    page = _page(_state(tmp_path, forge=json.dumps(raw)))
+    text = _text(page)
+    assert "the forge facts (facts.json) cannot be read" in text
+    assert "install an fr that reads schema 9999" in text
+    assert "To read the forge facts again" not in text
+
+
 def test_nothing_unclassified_says_so(tmp_path: Path) -> None:
     cov = _section(_page(_state(tmp_path, forge=_forge(), classified=range(1, 7))), "coverage")
     assert "None: every collected issue is classified." in _text(cov)
@@ -286,8 +361,8 @@ def test_no_answer_is_a_dash_with_its_reason_never_zero(
     [
         (
             {"skipped": [Skipped(repo="example-org/gears", reason="HTTP 502")]},
-            "the forge facts could not read example-org/gears, so newer issues there cannot be "
-            "known",
+            "the forge facts could not read example-org/gears (HTTP 502), so newer issues there "
+            "cannot be known",
             True,
         ),
         (
@@ -329,12 +404,12 @@ def test_a_full_issue_list_that_goes_back_past_the_window_is_complete(
         _forge_issue(30, "2026-12-29T10:00:00Z"),
         _forge_issue(29, oldest if known else f"{oldest}T00:00:00Z"),
         _forge_issue(2, "2026-01-01T00:00:00Z"),
-        _forge_issue(28, "2026-08-01T00:00:00Z").model_copy(update={"state": "closed"}),
+        _forge_issue(28, "2026-12-28T00:00:00Z").model_copy(update={"state": "closed"}),
     ]
     cut = [Truncation(source="issues", target=REPO, limit=3)]
     forge = _forge().model_copy(update={"issues": issues, "warnings": cut})
     page = _page(_state(tmp_path, forge=forge))
-    assert _counts(page)[2] == ("2 not collected yet" if known else "— not collected yet")
+    assert _counts(page)[2] == ("3 not collected yet" if known else "— not collected yet")
 
 
 def test_a_cut_pr_list_does_not_hide_the_figure(tmp_path: Path) -> None:

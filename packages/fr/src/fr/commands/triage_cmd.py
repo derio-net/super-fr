@@ -337,7 +337,9 @@ def _sync_with_ref(
         before = None  # no state repo yet: one decided by this command is a change
         if state_repo is not None:
             with _state_hold(target, locked, "state fetch"):
-                fetch_state(target, state_remote(state_repo), scope_id(scope), repo=clone)
+                fetch_state(
+                    target, state_remote(state_repo), scope_id(scope), repo=clone, warn=say_warning
+                )
             before = local_tree(target, repo=clone)
     except TriageError as exc:
         fail(str(exc))
@@ -488,7 +490,9 @@ def fetch_now(scope: Scope, target: Path, *, state_repo: str | None = None) -> s
     clone = state_clone(target)
     if repo_name is None or clone is None:
         return None
-    sha = fetch_state(target, state_remote(repo_name), scope_id(scope), repo=clone)
+    sha = fetch_state(
+        target, state_remote(repo_name), scope_id(scope), repo=clone, warn=say_warning
+    )
     if load_durable(target).state_repo is None:
         write_durable(target, load_durable(target).model_copy(update={"state_repo": repo_name}))
         mirror_state_repo(target, repo_name)

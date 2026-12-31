@@ -1056,15 +1056,6 @@ class Checkout:
         except GitError:
             return None
 
-    def text_line_counts(self, ref: str) -> dict[str, int]:
-        """Path -> line count of every regular text file in the tree of the commit *ref*
-        names now: *ref* is resolved on every call, so a ref that moved gives the new
-        commit's counts (`line_counts_at`). A ref that names no commit is a `GitError`."""
-        commit = self.short_rev(ref)
-        if commit is None:
-            raise GitError(f"{ref} names no commit in {self.path}")
-        return self.line_counts_at(commit)
-
     def line_counts_at(self, commit: str) -> dict[str, int]:
         """Path -> line count of every regular text file in the tree at *commit*, an
         abbreviated or full commit id (never a ref name, whose commit can move).

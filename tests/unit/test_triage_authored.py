@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
 import yaml
 from fr.cli import app
+from fr.commands import triage_cmd
+from fr.commands.triage_history_cmd import write_history
 from fr.triage.errors import TriageError
 from fr.triage.fragments import Entry, Resolved, resolve_manifest, splice
 from fr.triage.origins import OriginsFacts, write_facts
@@ -23,6 +25,7 @@ from typer.testing import CliRunner
 from tests.unit.triage_board_fixtures import busy
 
 REPO = "example-org/widgets"
+NOW = datetime(2026, 12, 31, 8, 41, tzinfo=UTC)
 DATED = '<p class="meta authored">Authored <time datetime="2026-12-11">2026-12-11</time></p>'
 UNDATED = '<p class="meta authored" data-undated>Authorship date not recorded</p>'
 MANIFEST = """sections:
@@ -113,13 +116,18 @@ def test_a_manifest_without_the_key_renders_the_fragment_as_before() -> None:
 def test_the_same_manifest_with_and_without_a_mapping_renders_the_same_bytes(
     tmp_path: Path,
 ) -> None:
-    plain, mapped = _state(tmp_path / "a"), _state(tmp_path / "b")
-    _fragments(plain / "history", "sections: [dated.html]\n")
-    _fragments(mapped / "history", "sections: [{fragment: dated.html}]\n")
-    one = _render(plain, "history").replace(str(plain), "S")
-    two = _render(mapped, "history").replace(str(mapped), "S")
-    strip = re.compile(r"<time datetime=\"[^\"]+\">[^<]*</time>")
-    assert strip.sub("", one) == strip.sub("", two) and "authored" not in one
+    pages = []
+    for name, manifest in (
+        ("a", "sections: [dated.html]\n"),
+        ("b", "sections: [{fragment: dated.html}]\n"),
+    ):
+        state = _state(tmp_path / name)
+        _fragments(state / "history", manifest)
+        out = write_history(
+            triage_cmd._scope(REPO, None), state, now=NOW, warn=lambda m: None
+        ).path  # fmt: skip
+        pages.append(out.read_text(encoding="utf-8").replace(str(state), "S"))
+    assert pages[0] == pages[1] and "authored" not in pages[0]
 
 
 @pytest.mark.parametrize(

@@ -13,6 +13,8 @@ covers:
   - packages/fr/src/fr/usage/**
   - packages/fr/src/fr/commands/usage_cmd.py
   - packages/fr/src/fr/triage/architecture.py
+  - packages/fr/src/fr/triage/definitions.py
+  - packages/fr/src/fr/commands/triage_architecture_cmd.py
 ---
 
 <!-- site:illustration station-logbook -->
@@ -186,12 +188,13 @@ whole grid, lists the open issues no subsystem takes, grouped by theme (with `no
 `no theme` as their own groups), and the files no subsystem matches, grouped by directory.
 The size table has an Other row.
 
-A render also keeps a record of the definitions in `definitions/` beside the page. When
-`subsystems.yaml` changes, it adds one entry with the lines that one commit holds under the old
-and the new definitions. A render never changes or removes an entry. **Definition changes**
-shows these entries, so a redefinition is never
-read as growth. A render that cannot measure records nothing until one can. The masthead dates
-the forge facts, the measurement, the definitions and the render apart.
+A render also keeps a record of the definitions in `definitions/` beside the page. The first
+render writes the definitions alone, with or without a measurement. When `subsystems.yaml`
+changes later, a render adds one entry with the lines that one commit holds under the old and
+the new definitions; a render that cannot measure that commit leaves the change for the next
+one, and the page says so. A render never changes or removes an entry. **Definition changes**
+shows these entries, so a redefinition is never read as growth. The masthead dates the forge
+facts, the measurement, the definitions and the render apart.
 
 Everything you author is the future state. So label every such figure a **projection**,
 in the fragment itself. When the change ships, render again and put the measured figure

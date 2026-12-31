@@ -108,7 +108,10 @@ def test_only_the_owner_holds_that_body() -> None:
         for py in sorted(PACKAGES.glob("*/src/**/*.py"))
         for name in same_body_functions(py.read_text(), owner_source)
     ]
-    assert found == [("fr/src/fr/triage/timestamps.py", "parse_aware")]
+    assert found == [
+        ("fr/src/fr/triage/timestamps.py", "parse_aware"),
+        ("fr/src/fr/triage/timestamps.py", "parse_day"),
+    ]
 
 
 def test_only_the_utc_owner_holds_the_naive_as_utc_body() -> None:

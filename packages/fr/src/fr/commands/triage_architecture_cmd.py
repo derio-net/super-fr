@@ -49,7 +49,14 @@ from fr.triage.architecture import (
     render_architecture,
 )
 from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
-from fr.triage.definitions import Definitions, Record, append, canonical, effect, load_record
+from fr.triage.definitions import (
+    Definitions,
+    Record,
+    canonical,
+    load_record,
+    measure_effect,
+    write_entry,
+)
 from fr.triage.errors import TriageError
 from fr.triage.fragments import appended_notes, moved_notes, resolve_manifest
 from fr.triage.gitseam import Checkout, GitError
@@ -114,13 +121,21 @@ def write_architecture(
         except GitError as exc:
             warn(f"not measured: {exc}")
 
-    record = _recorded(target, current, used, now) if defined else load_record(target)
+    record = load_record(target)
+    unwritten: str | None = None
+    if defined:
+        try:
+            record = _recorded(target, record, current, used, now)
+        except OSError as exc:  # the page is a view: it renders without the entry
+            unwritten = f"the subsystem definitions are not recorded: {exc}"
     notes = [f"manifest entry {name} has no file in {folder.name}/" for name in resolved.missing]
     notes += moved_notes(resolved) + appended_notes(resolved)
+    notes += [f"not measured: {why}" for why in (used.failed if used else ())]
     notes += [
-        f"definitions/{name} cannot be read ({why}); no definition change is recorded"
+        f"{name} cannot be read ({why}); no definition change is recorded"
         for name, why in record.unreadable
     ]
+    notes += [unwritten] if unwritten else []
     for note in notes:
         warn(note)
     out = target / page("architecture").file
@@ -149,13 +164,15 @@ def write_architecture(
 
 
 def _recorded(
-    target: Path, current: Definitions, used: Measurement | None, now: datetime
+    target: Path,
+    record: Record,
+    current: Definitions,
+    used: Measurement | None,
+    now: datetime,
 ) -> Record:
-    """The definition record after this render's one write, if it owes one (R11, R12): the
-    first entry holds the definitions alone; a change is recorded only with a measurement of
-    the now commit, whose counts give the effect. Nothing is written while an entry cannot be
-    read, or when the entry's name is taken."""
-    record = load_record(target)
+    """*record* after this render's one write, if it owes one (R11, R12): the first entry holds
+    the definitions alone; a change is recorded only with a measurement of the now commit,
+    whose counts give the effect. Nothing is written while an entry cannot be read."""
     latest = record.latest
     if record.unreadable or (latest is not None and latest.definitions == current):
         return record
@@ -163,10 +180,10 @@ def _recorded(
     if latest is not None:
         if used is None or used.total is None:
             return record  # a change this render cannot measure: the page says so
-        moved = effect(
+        moved = measure_effect(
             latest.definitions, current, used.counts, ref=used.total.ref, commit=used.total.commit
         )
-    append(target, current, at=now, effect=moved, newest=record.newest)
+    write_entry(target, record, current, at=now, effect=moved)
     return load_record(target)
 
 

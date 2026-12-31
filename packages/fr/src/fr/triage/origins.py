@@ -47,7 +47,15 @@ from fr.triage.collect import (
     read_config_lenient,
     scope_repos,
 )
-from fr.triage.components import REPORT_CSS, Linker, fold, page, show_all, stamp_text
+from fr.triage.components import (
+    REPORT_CSS,
+    SHOW_ALL_CSS,
+    Linker,
+    fold,
+    page,
+    show_all,
+    stamp_text,
+)
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.fragments import Entry, Resolved, splice
 from fr.triage.intake import _admitted_otherwise, intake_trusted
@@ -66,7 +74,7 @@ from fr.triage.model import (
 from fr.triage.render import esc, issue_title, noun, plural, share
 from fr.triage.shell import Source as PageSource
 from fr.triage.shell import page_shell
-from fr.triage.timestamps import parse_aware
+from fr.triage.timestamps import parse_aware, parse_day
 
 CATEGORIES = ("latent", "regression", "new-feature", "leftover", "gap", "duplicate")
 SOURCES = ("pipeline", "recording", "hand")
@@ -462,15 +470,10 @@ class Origins(_Strict):
 
     @field_validator("classified_at", mode="before")
     @classmethod
-    def _a_date(cls, v: object) -> object:
-        if v is None or (isinstance(v, date) and not isinstance(v, datetime)):
-            return v
-        if isinstance(v, str):
-            try:
-                return date.fromisoformat(v)
-            except ValueError:
-                pass
-        raise ValueError(f"`classified_at` must be a date YYYY-MM-DD, got {v!r}")
+    def _a_day(cls, v: object) -> object:
+        if v is not None and (v := parse_day(raw := v)) is None:
+            raise ValueError(f"`classified_at` must be a date YYYY-MM-DD, got {raw!r}")
+        return v
 
     @model_validator(mode="after")
     def _no_entry_duplicates_itself(self) -> Origins:
@@ -486,7 +489,8 @@ def load_origins(path: Path) -> Origins:
         return Origins()
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as exc:
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        # ValueError: text that is not UTF-8, or an unquoted date YAML refuses (2026-13-40)
         raise TriageError(f"{path}: cannot read origins: {exc}") from exc
     if not isinstance(data, dict) or data.pop("schema", None) not in CLASSIFICATION_READS:
         raise TriageError(f"{path}: origins.yaml needs `schema: 1`, `schema: 2` or `schema: 3`")
@@ -527,10 +531,12 @@ def check_origins(facts: OriginsFacts, origins: Origins) -> OriginsCheck:
 class ForgeGap:
     """Why the scope's `facts.json` answers nothing (2026-12-batch-origins-freshness R2, R4):
     there is none, it cannot be read, or it is another scope's. *detail* is the reader's own
-    message, which `check` prints."""
+    message, which the command and the page's notes give; *again* is whether collecting again
+    can help (not when a newer fr wrote the file)."""
 
     reason: Literal["missing", "unreadable", "another scope"]
     detail: str = ""
+    again: bool = True
 
     @property
     def source(self) -> str | None:
@@ -569,7 +575,7 @@ class Later:
 def _unread_part(forge: Facts, since: date) -> Later:
     """What *forge* may miss since *since*, as a `Later` with no issues: a repo collect
     skipped, or a list of repos or issues that stopped at its limit short of *since*."""
-    skipped = sorted({s.repo for s in forge.skipped})
+    skipped = sorted({f"{s.repo} ({s.reason})" for s in forge.skipped})
     if skipped:
         return Later(
             unknown=f"the forge facts could not read {', '.join(skipped)}, so newer issues "
@@ -602,7 +608,7 @@ def later_issues(facts: OriginsFacts, forge: ForgeRead) -> Later:
     """Every issue of *forge* that *facts* do not hold and that was created on or after the
     window's start, or has no readable creation date (R4). Pure."""
     if isinstance(forge, ForgeGap):
-        return Later(unknown=forge.why)
+        return Later(unknown=forge.why, again=forge.again)
     since = date.fromisoformat(facts.since)
     held = {i.key for i in facts.issues}
     found: list[tuple[datetime | None, Issue]] = []
@@ -696,6 +702,7 @@ def leaderboard(
 
 CSS = (
     REPORT_CSS
+    + SHOW_ALL_CSS
     + """
 .lede { font-size: .9rem; }
 table { min-width: 760px; }
@@ -715,8 +722,6 @@ td.wrap, th.wrap { overflow-wrap: break-word; min-width: 180px; }
 #coverage ul.cards { list-style: none; padding: 0; margin: 0 0 6px; }
 #coverage ul.cards li { padding: 5px 0; border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere; }
-#coverage details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .9rem;
-  padding: 4px 0; }
 #coverage ol.steps { padding-left: 1.4em; margin: 0 0 8px; }
 #coverage ol.steps li { margin: 6px 0; }
 #coverage code.cmd { display: block; margin-top: 4px; padding: 6px 10px; white-space: pre-wrap;
@@ -760,10 +765,6 @@ STATE_FILTER_SCRIPT = """
 _PR_REF = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)$")
 
 
-def _pct(n: int, total: int) -> str:
-    return f"{round(100 * n / total)}%" if total else DASH
-
-
 def _hours(h: float | None) -> str:
     return DASH if h is None else f"{h:.1f} h"
 
@@ -786,12 +787,12 @@ def _counts(facts: OriginsFacts, origins: Origins) -> str:
     srcs: Counter[str] = Counter(o.source for o in classified)
     cat_chips = "".join(
         f'<span class="chip">{c} <b data-category-count="{c}">{cats[c]}</b> '
-        f'<span data-category-share="{c}">{_pct(cats[c], total)}</span></span>'
+        f'<span data-category-share="{c}">{esc(share(cats[c], total))}</span></span>'
         for c in CATEGORIES
     )
     src_chips = "".join(
         f'<span class="chip">{s} <b data-source-count="{s}">{srcs[s]}</b> '
-        f'<span data-source-share="{s}">{_pct(srcs[s], total)}</span></span>'
+        f'<span data-source-share="{s}">{esc(share(srcs[s], total))}</span></span>'
         for s in SOURCES
     )
     return (
@@ -1106,57 +1107,40 @@ def refresh_commands(scope_args: Sequence[str], since: str) -> tuple[str, str, s
     )
 
 
-def _coverage(
-    facts: OriginsFacts, origins: Origins, later: Later, scope_args: Sequence[str]
-) -> str:
-    """Coverage (R3-R6): classified, unclassified and not collected yet apart, the last two
-    listed, and the commands that refresh the page."""
-    unclassified = check_origins(facts, origins).unclassified
-    total, loose = len(facts.issues), len(unclassified)
-    figure = DASH if later.count is None else str(later.count)
-    chips = (
-        f'<span class="chip">classified <b data-coverage="classified">{total - loose}</b> of '
-        f'{total} (<span data-coverage="share">{esc(share(total - loose, total))}</span>)</span>'
-        f'<span class="chip">unclassified <b data-coverage="unclassified">{loose}</b></span>'
-        f'<span class="chip">not collected yet <b data-coverage="not-collected">{figure}</b>'
-        "</span>"
-    )
+def _not_collected(later: Later, since: str, scope_args: Sequence[str]) -> str:
+    """The issues not collected yet (R4): the list, or that there is none, or why it cannot be
+    known with what the forge facts do hold."""
     rows = [_coverage_row(i.key, i.url, i.title, i.created_at) for i in later.issues]
+    listed = show_all(rows, COVERAGE_SHOWN, "coverage-later-all") if rows else ""
     limits = "The forge facts hold open and judged issues only, so there can be more."
-    if later.unknown is None and not rows:
-        new = (
-            f'<p class="lede">None: the defect facts hold every issue of the forge facts filed '
-            f"on or after {esc(facts.since)}. {limits}</p>"
+    if later.unknown is None:
+        says = (
+            f"In the forge facts, filed on or after {esc(since)}, and not in the defect facts."
+            if rows
+            else "None: the defect facts hold every issue of the forge facts filed on or after "
+            f"{esc(since)}."
         )
-    elif later.unknown is None:
-        new = (
-            f'<p class="lede">In the forge facts, filed on or after {esc(facts.since)}, and not '
-            f"in the defect facts. {limits}</p>"
-            + show_all(rows, COVERAGE_SHOWN, "coverage-later-all")
+        return f'<p class="lede">{says} {limits}</p>{listed}'
+    out = f'<p class="lede" data-unknown>{DASH} Not known: {esc(later.unknown)}.</p>'
+    if later.again:
+        out += (
+            '<p class="lede">To read the forge facts again:</p>'
+            f'<code class="cmd forge">{esc(forge_command(scope_args))}</code>'
         )
-    else:
-        new = f'<p class="lede" data-unknown>{DASH} Not known: {esc(later.unknown)}.</p>'
-        if later.again:
-            new += (
-                '<p class="lede">To read the forge facts again:</p>'
-                f'<code class="cmd forge">{esc(forge_command(scope_args))}</code>'
-            )
-        if rows:
-            new += (
-                '<p class="lede">What the forge facts hold, filed on or after '
-                f"{esc(facts.since)} and not in the defect facts:</p>"
-                + show_all(rows, COVERAGE_SHOWN, "coverage-later-all")
-            )
-    left = [_coverage_row(i.key, i.url, i.title, i.created_at) for i in unclassified]
-    none_left = (
-        '<p class="lede">None: every collected issue is classified.</p>'
-        if total
-        else '<p class="lede">None: no issue was collected.</p>'
-    )
-    collect, check, render = refresh_commands(scope_args, facts.since)
-    steps = (
+    if rows:
+        out += (
+            f'<p class="lede">What the forge facts hold, filed on or after {esc(since)} and not '
+            f"in the defect facts:</p>{listed}"
+        )
+    return out
+
+
+def _refresh_steps(scope_args: Sequence[str], since: str) -> str:
+    """The refresh path (R6): collect, classify, render, each with its command."""
+    collect, check, render = refresh_commands(scope_args, since)
+    return (
         '<ol class="steps">'
-        f"<li><b>Collect</b> the issues filed since {esc(facts.since)}: "
+        f"<li><b>Collect</b> the issues filed since {esc(since)}: "
         f'<code class="cmd">{esc(collect)}</code> If it refuses the window, raise the limit '
         "it names.</li>"
         f'<li><b>Classify</b>: <code class="cmd">{esc(check)}</code> lists what is not '
@@ -1166,13 +1150,38 @@ def _coverage(
         '<p class="lede">Rendering only redraws this page from the files it reads: it neither '
         "collects nor classifies.</p>"
     )
+
+
+def _coverage(
+    facts: OriginsFacts,
+    unclassified: Sequence[OriginIssue],
+    later: Later,
+    scope_args: Sequence[str],
+) -> str:
+    """Coverage (R3-R6): classified, unclassified and not collected yet apart, the last two
+    listed, and the commands that refresh the page."""
+    total, loose = len(facts.issues), len(unclassified)
+    figure = DASH if later.count is None else str(later.count)
+    chips = (
+        f'<span class="chip">classified <b data-coverage="classified">{total - loose}</b> of '
+        f'{total} (<span data-coverage="share">{esc(share(total - loose, total))}</span>)</span>'
+        f'<span class="chip">unclassified <b data-coverage="unclassified">{loose}</b></span>'
+        f'<span class="chip">not collected yet <b data-coverage="not-collected">{figure}</b>'
+        "</span>"
+    )
+    left = [_coverage_row(i.key, i.url, i.title, i.created_at) for i in unclassified]
+    none_left = "every collected issue is classified" if total else "no issue was collected"
+    listed = (
+        show_all(left, COVERAGE_SHOWN, "coverage-unclassified-all")
+        if left
+        else f'<p class="lede">None: {none_left}.</p>'
+    )
     return (
         '<section id="coverage"><h2>Coverage</h2>'
         f'<div class="chips" aria-label="Coverage">{chips}</div>'
-        f"<h3>Not collected yet</h3>{new}"
-        f"<h3>Unclassified</h3>"
-        f"{show_all(left, COVERAGE_SHOWN, 'coverage-unclassified-all') if left else none_left}"
-        f"<h3>To refresh</h3>{steps}</section>"
+        f"<h3>Not collected yet</h3>{_not_collected(later, facts.since, scope_args)}"
+        f"<h3>Unclassified</h3>{listed}"
+        f"<h3>To refresh</h3>{_refresh_steps(scope_args, facts.since)}</section>"
     )
 
 
@@ -1201,7 +1210,7 @@ def render_origins(
     linker = Linker.from_origins(facts)
     resolved = resolved or Resolved(order=[Entry(g) for g in GENERATED])
     generated = {
-        "coverage": lambda: _coverage(facts, origins, later, scope_args),
+        "coverage": lambda: _coverage(facts, missing.unclassified, later, scope_args),
         "origin-counts": lambda: _counts(facts, origins),
         "conclusion": lambda: _conclusion(facts, origins, titles),
         "filings-per-day": lambda: _chart(facts),

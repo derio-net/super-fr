@@ -195,8 +195,6 @@ details.batch > .detail { padding: 4px 12px 10px; }
 .decide li { margin: 3px 0; overflow-wrap: anywhere; }
 .decide .quiet { color: var(--muted); font-size: .9rem; margin: 4px 0; }
 .decide ul.cards { padding: 0; list-style: none; }
-details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .9rem;
-  margin: 4px 0; }
 .need { padding: 6px 10px; background: var(--surface);
   border: 1px solid var(--line); border-left: 4px solid var(--sev-1); border-radius: 6px; }
 .need-group > h3 { color: var(--ink); }

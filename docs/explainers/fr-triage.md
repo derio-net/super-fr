@@ -649,7 +649,8 @@ issue, and set its `classified_at:` to the date each time you classify; `render`
 page dates its sources apart: `defect facts` (when collect ran), `classification`
 (`classified_at`, or `never`), `forge facts` (when the scope's `facts.json` was collected:
 `never` with no file, `unreadable` or `for another scope` with no date) and `rendered`. Its
-first section, Coverage, gives three figures: issues classified (count and share),
+Coverage section (first, unless `origins/manifest.yaml` gives an order; a manifest that does
+not name it gets it after its entries) gives three figures: issues classified (count and share),
 unclassified, and not collected yet. The last two are also in the masthead. Not collected
 yet are the issues in `facts.json` filed on or after `--since` that the defect facts do not
 hold. They count in no category, share or chart. `facts.json` holds open and judged issues

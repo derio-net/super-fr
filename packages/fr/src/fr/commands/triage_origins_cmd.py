@@ -35,7 +35,7 @@ from fr.commands.triage_cmd import (
     triage_app,
 )
 from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
-from fr.triage.errors import TriageError
+from fr.triage.errors import NewerStateSchema, TriageError
 from fr.triage.fragments import appended_notes, resolve_manifest
 from fr.triage.model import Judgements, Scope, load_facts, load_judgements
 from fr.triage.origins import (
@@ -83,7 +83,7 @@ def read_forge(target: Path, scope: Scope) -> ForgeRead:
     try:
         facts = load_facts(path)
     except TriageError as exc:
-        return ForgeGap("unreadable", str(exc))
+        return ForgeGap("unreadable", str(exc), again=not isinstance(exc, NewerStateSchema))
     if not facts.matches(scope):
         return ForgeGap(
             "another scope",
@@ -243,6 +243,9 @@ def write_origins(
     resolved = resolve_manifest(folder, GENERATED)
     notes = [f"manifest entry {name} has no file in {folder.name}/" for name in resolved.missing]
     notes += appended_notes(resolved)
+    forge = read_forge(target, scope)
+    if isinstance(forge, ForgeGap) and forge.reason != "missing":
+        notes.append(forge.detail)
     for note in notes:
         say(note)
     out = target / page("origins").file
@@ -257,7 +260,7 @@ def write_origins(
             notes,
             present=present,
             scope=scope.name,
-            forge=read_forge(target, scope),
+            forge=forge,
             scope_args=scope_args,
             rendered_at=now,
         ),

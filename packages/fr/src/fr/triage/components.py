@@ -720,6 +720,23 @@ def fold(
     )
 
 
+def unique_id(base: str, used: set[str]) -> str:
+    """*base*, numbered from 2 when *used* holds it, and added to *used*: two names can slug
+    alike (`a_b.html`, `a-b.html`)."""
+    name, n = base, 2
+    while name in used:
+        name, n = f"{base}-{n}", n + 1
+    used.add(name)
+    return name
+
+
+SHOW_ALL_CSS = """
+details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .9rem;
+  padding: 4px 0; }
+"""
+"""The control `show_all` writes, for the pages that use it."""
+
+
 def show_all(rows: Sequence[str], shown: int, id_: str) -> str:
     """A list of *rows* (trusted `<li>` HTML) that shows its first *shown* and keeps the rest
     behind "Show all <n>", *n* the total: a plain `<details>` with the fixed id *id_*, which

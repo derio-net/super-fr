@@ -384,8 +384,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `subsystems.yaml` ref, cached by commit, in one `Measurement` the driver may reuse only under
     the same definitions; `measure_code=False` reads no directory), the Other card (issues by theme,
     unmatched files by directory), Definition changes from the append-only record `definitions/`
-    (`definitions.py`: `canonical`, `load_record`, `effect`, `append`; an `OBSERVED_FILES` entry of
-    the state ref), then authored `architecture/` fragments in manifest order. A fragment entry or
+    (`definitions.py`: `canonical`, `load_record`, `measure_effect`, `write_entry`, numbered files;
+    an `OBSERVED_FILES` entry of the state ref), and authored `architecture/` fragments where the
+    manifest places them. A fragment entry or
     fold member takes `authored:` (`fragments.py`, `splice(undated=)`).
     **Waves and the driver** (2026-10-02 spec, `wave-driver`): judgements
     schema 3 adds `wave`/`after` per batch and the `post_merge`/`closeout`

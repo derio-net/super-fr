@@ -42,9 +42,9 @@ from fr.triage.definitions import (
     DEFINITIONS_DIR,
     Counted,
     Moved,
-    append,
     canonical,
     load_record,
+    write_entry,
 )
 from fr.triage.errors import TriageError
 from fr.triage.fragments import Entry, Resolved
@@ -136,15 +136,16 @@ def _other(page: str) -> str:
 # ------------------------------------------------------------------ the measurement
 
 
-def test_a_second_line_count_of_head_after_a_commit_counts_the_new_commit(
+def test_a_second_measurement_of_head_after_a_commit_counts_the_new_commit(
     checkout: Checkout,
 ) -> None:
     """R15: the cache is keyed by commit, not by the ref's name."""
-    first = checkout.text_line_counts("HEAD")
-    assert first["core/a.py"] == 6 and "extra.py" not in first
+    first = measure(checkout, _subs(), now_ref="HEAD", at=AT)
+    assert first.total is not None and first.total.lines == 29
     _commit(checkout.path, {"core/a.py": 1, "extra.py": 4}, "later")
-    second = checkout.text_line_counts("HEAD")
-    assert second["core/a.py"] == 1 and second["extra.py"] == 4
+    second = measure(checkout, _subs(), now_ref="HEAD", at=AT)
+    assert second.total is not None and second.total.lines == 28  # 29 - 5 + 4
+    assert second.total.commit != first.total.commit
 
 
 def test_the_measurement_holds_each_subsystem_the_residual_and_the_totals(
@@ -172,6 +173,17 @@ def test_two_then_refs_leave_others_then_a_dash(checkout: Checkout) -> None:
     assert m.residual.then is None and m.residual.now is not None
     page = _page(subsystems=_subs(raw), measurement=m)
     row = re.search(r'<tr data-subsystem="Other">(.*?)</tr>', page, re.S)
+    assert row
+    cells = re.findall(r"<td[^>]*>(.*?)</td>", row.group(1), re.S)
+    assert cells[:6] == ["Other", DASH, "3", DASH, "9", DASH]
+
+
+def test_an_unresolvable_shared_then_ref_leaves_others_then_a_dash(checkout: Checkout) -> None:
+    raw = {"subsystems": [{**s, "then_ref": "no-such-ref"} for s in SUBSYSTEMS["subsystems"]]}
+    m = measure(checkout, _subs(raw), now_ref="HEAD", at=AT)
+    assert m.residual.then is None and m.residual.now is not None
+    row = re.search(r'<tr data-subsystem="Other">(.*?)</tr>',
+                    _page(subsystems=_subs(raw), measurement=m), re.S)  # fmt: skip
     assert row
     cells = re.findall(r"<td[^>]*>(.*?)</td>", row.group(1), re.S)
     assert cells[:6] == ["Other", DASH, "3", DASH, "9", DASH]
@@ -352,7 +364,7 @@ def test_the_first_render_writes_one_entry_with_the_definitions_alone(
     state = _state(tmp_path)
     page = _render(state, AT, checkout.path)
     [entry] = _entries(state)
-    assert entry.name == "20261231T084100000000Z.json"
+    assert entry.name == "000001.json"
     body = json.loads(entry.read_text("utf-8"))
     assert body == {
         "schema": 1,
@@ -437,6 +449,61 @@ def test_a_glob_change_records_what_it_moved_at_the_named_commit(
     assert first.name < second.name
 
 
+def _moved(section: str, name: str) -> list[str]:
+    row = re.search(rf'<tr data-name="{name}">(.*?)</tr>', section, re.S)
+    assert row, name
+    return re.findall(r"<td[^>]*>(.*?)</td>", row.group(1))
+
+
+def test_an_added_subsystem_and_a_changed_baseline_ref_are_named(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    state = _state(tmp_path)
+    _render(state, AT, checkout.path)
+    docs = {"name": "docs", "path": ["docs/**"], "then_ref": "then"}
+    _define(state, {"subsystems": [*SUBSYSTEMS["subsystems"], docs]})
+    page = _render(state, AT + timedelta(hours=1), checkout.path)
+    section = _between(page, 'id="definition-changes"', "</section>")
+    assert "added <b>docs</b>" in section
+    assert _moved(section, "docs") == ["docs", f"{DASH} → 1", f"{DASH} → 4", "+4"]
+    assert _moved(section, "Other")[-1] == "-4"
+    core, cli = SUBSYSTEMS["subsystems"]
+    _define(state, {"subsystems": [{**core, "then_ref": "HEAD"}, cli, docs]})
+    page = _render(state, AT + timedelta(hours=2), checkout.path)
+    newest = _between(page, 'data-entry="000003.json"', "</article>")
+    assert "<b>core</b>: baseline ref then → HEAD" in newest
+    assert {_moved(newest, n)[-1] for n in ("core", "cli", "docs", "Other")} == {"+0"}
+
+
+def test_the_now_ref_is_what_is_measured_and_recorded(tmp_path: Path, checkout: Checkout) -> None:
+    state = _state(tmp_path)
+    argv = ["triage", "architecture", "render", "--repo", SCOPE, "--dir", str(state),
+            "--checkout", str(checkout.path), "--now-ref", "then"]  # fmt: skip
+    assert CliRunner().invoke(app, argv).exit_code == 0
+    _define(state, WIDER)
+    assert CliRunner().invoke(app, argv).exit_code == 0
+    effect = json.loads(_entries(state)[1].read_text("utf-8"))["effect"]
+    assert effect["ref"] == "then"
+    assert effect["commit"] == _git(checkout.path, "rev-parse", "--short", "then")
+    core = next(r for r in effect["rows"] if r["name"] == "core")
+    assert core == {"name": "core", "before": {"files": 1, "lines": 3},
+                    "after": {"files": 2, "lines": 7}}  # fmt: skip
+    page = (state / "architecture.html").read_text("utf-8")
+    row = re.search(r'<tr data-subsystem="core">(.*?)</tr>', page, re.S)
+    assert row and re.findall(r"<td[^>]*>(.*?)</td>", row.group(1), re.S)[4] == "7"
+
+
+def test_a_ref_git_cannot_count_is_named_in_the_notes(tmp_path: Path, checkout: Checkout) -> None:
+    state = _state(tmp_path)
+    warned: list[str] = []
+    written = triage_architecture_cmd.write_architecture(
+        triage_cmd._scope(SCOPE, None), state, now=AT, warn=warned.append,
+        checkout=checkout.path, now_ref="no-such-ref",
+    )  # fmt: skip
+    why = f"not measured: no-such-ref names no commit in {checkout.path}"
+    assert why in warned and why in written.path.read_text("utf-8")
+
+
 def test_more_commits_leave_an_entry_and_its_figures_as_recorded(
     tmp_path: Path, checkout: Checkout
 ) -> None:
@@ -472,45 +539,77 @@ def test_an_unmeasurable_change_writes_nothing_until_a_render_can_measure_it(
     assert len(_entries(state)) == 2 and "the effect is not measured yet" not in page
 
 
+@pytest.mark.parametrize(
+    ("name", "content", "says"),
+    [
+        ("000002.json", b"{not json", "Invalid JSON"),
+        ("000002.json", b"\xff\xfe", "utf-8"),
+        ("000002.json", b'{"schema": 2, "recorded_at": "2026-12-31T09:00:00Z", "definitions": []}',
+         "schema: Input should be 1"),
+        ("copy.json", None, "its name is not an entry&#x27;s number"),
+    ],
+    ids=["not-json", "not-utf8", "a-newer-schema", "a-valid-entry-misnamed"],
+)  # fmt: skip
 def test_an_unreadable_entry_is_named_nothing_is_written_and_the_page_renders(
-    tmp_path: Path, checkout: Checkout
+    tmp_path: Path, checkout: Checkout, name: str, content: bytes | None, says: str
 ) -> None:
     state = _state(tmp_path)
     _render(state, AT, checkout.path)
-    bad = state / DEFINITIONS_DIR / "20261231T090000000000Z.json"
-    bad.write_text("{not json", encoding="utf-8")
+    bad = state / DEFINITIONS_DIR / name
+    bad.write_bytes(_entries(state)[0].read_bytes() if content is None else content)
+    before = {p.name: p.read_bytes() for p in _entries(state)}
     _define(state, WIDER)
     page = _render(state, AT + timedelta(hours=1), checkout.path)
-    assert len(_entries(state)) == 2 and bad.read_text("utf-8") == "{not json"
+    assert {p.name: p.read_bytes() for p in _entries(state)} == before
     assert _source(page, "definitions") == "unreadable"
-    assert 'data-unreadable="20261231T090000000000Z.json"' in page
-    assert "definitions/20261231T090000000000Z.json cannot be read" in page  # the notes too
+    assert f'data-unreadable="definitions/{name}"' in page and says in page
+    assert "The oldest entry that can be read is from 2026-12-31 08:41 UTC." in page
+    assert "Changes are recorded since" not in page
+    notes = _between(page, '<ul class="notes">', "</ul>")
+    assert f"definitions/{name} cannot be read" in notes
 
 
-def test_a_taken_name_is_not_replaced(tmp_path: Path, checkout: Checkout) -> None:
+def test_a_record_that_cannot_be_listed_or_written_is_said_and_the_page_renders(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    state = _state(tmp_path)
+    (state / DEFINITIONS_DIR).write_text("a file where the directory goes", encoding="utf-8")
+    page = _render(state, AT, checkout.path)
+    assert _source(page, "definitions") == "unreadable"
+    assert 'data-unreadable="definitions"' in page
+    assert (state / DEFINITIONS_DIR).is_file()
+
+
+def test_an_entry_that_cannot_be_written_costs_the_entry_not_the_page(
+    tmp_path: Path, checkout: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
     state = _state(tmp_path)
     _render(state, AT, checkout.path)
-    later = AT + timedelta(hours=1)
-    [first] = _entries(state)
-    taken = state / DEFINITIONS_DIR / "20261231T094100000000Z.json"
-    taken.write_bytes(first.read_bytes())  # another host's copy, under the name this render takes
     _define(state, WIDER)
-    page = _render(state, later, checkout.path)
-    assert taken.read_bytes() == first.read_bytes()
-    assert [p.name for p in _entries(state)][1:] == [
-        taken.name, "20261231T094100000001Z.json",
-    ]  # fmt: skip
-    assert _source(page, "definitions").startswith('<time datetime="2026-12-31T09:41:00Z">')
+
+    def full(*_: Any, **__: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as broken:
+        broken.setattr("fr.triage.definitions.os.link", full)
+        page = _render(state, AT + timedelta(hours=1), checkout.path)
+    assert "definitions are not recorded: [Errno 28] No space left on device" in page
+    assert "the change could not be written yet" in page
+    assert "the effect is not measured yet" not in page
+    assert [p.name for p in (state / DEFINITIONS_DIR).iterdir()] == ["000001.json"]
 
 
-def test_two_equal_consecutive_entries_read_as_one(tmp_path: Path) -> None:
-    defs = canonical(_subs().subsystems)
-    assert append(tmp_path, defs, at=AT, effect=None, newest=None)
-    assert append(tmp_path, defs, at=AT + timedelta(seconds=1), effect=None, newest=None)
-    assert not append(tmp_path, defs, at=AT, effect=None, newest=None)  # taken
-    record = load_record(tmp_path)
-    assert [e.name for e in record.entries] == ["20261231T084100000000Z.json"]
-    assert not list((tmp_path / DEFINITIONS_DIR).glob(".entry-*"))  # no temporary file left
+def test_a_taken_number_is_not_replaced(tmp_path: Path) -> None:
+    """Two renders saw the same (empty) record: the second finds the number taken."""
+    defs, other = canonical(_subs().subsystems), canonical(_subs(WIDER).subsystems)
+    seen = load_record(tmp_path)
+    write_entry(tmp_path, seen, defs, at=AT, effect=None)
+    [first] = _entries(tmp_path)
+    before = first.read_bytes()
+    write_entry(tmp_path, seen, other, at=AT + timedelta(seconds=1), effect=None)
+    assert [p.name for p in _entries(tmp_path)] == ["000001.json"]
+    assert first.read_bytes() == before
+    assert [p.name for p in (tmp_path / DEFINITIONS_DIR).iterdir()] == ["000001.json"]
 
 
 @pytest.mark.parametrize(
@@ -576,9 +675,7 @@ def test_a_clock_behind_the_newest_entry_still_records_one_entry_after_it(
     _define(state, WIDER)
     for minutes in (10, 9, 8):  # every clock here is behind the first entry's
         page = _render(state, AT - timedelta(minutes=minutes), checkout.path)
-    assert [p.name for p in _entries(state)] == [
-        "20261231T084100000000Z.json", "20261231T084100000001Z.json",
-    ]  # fmt: skip
+    assert [p.name for p in _entries(state)] == ["000001.json", "000002.json"]
     assert "globs + docs/**" in page and "globs − docs/**" not in page
     assert _source(page, "definitions").startswith('<time datetime="2026-12-31T08:31:00Z">')
 
@@ -639,25 +736,12 @@ def test_a_change_made_again_is_kept_when_the_entry_between_is_lost(
     assert _source(page, "definitions").startswith('<time datetime="2026-12-31T11:41:00Z">')
 
 
-def test_one_change_recorded_by_two_renders_reads_as_one(
-    tmp_path: Path, checkout: Checkout
-) -> None:
-    state = _state(tmp_path)
-    _render(state, AT, checkout.path)
-    _define(state, WIDER)
-    _render(state, AT + timedelta(hours=1), checkout.path)
-    raced = state / DEFINITIONS_DIR / "20261231T094100000500Z.json"
-    raced.write_bytes(_entries(state)[1].read_bytes())
-    page = _render(state, AT + timedelta(hours=2), checkout.path)
-    assert page.count('<article class="change"') == 1
-
-
 def test_an_unreadable_newest_entry_never_reads_as_no_change(
     tmp_path: Path, checkout: Checkout
 ) -> None:
     state = _state(tmp_path)
     _render(state, AT, checkout.path)
-    (state / DEFINITIONS_DIR / "20261231T090000000000Z.json").write_text("{", encoding="utf-8")
+    (state / DEFINITIONS_DIR / "000002.json").write_text("{", encoding="utf-8")
     assert "No change since then" not in _render(state, AT + timedelta(hours=1), checkout.path)
 
 
@@ -733,3 +817,23 @@ def test_the_effect_rows_are_read_back_as_written(tmp_path: Path, checkout: Chec
     assert latest.effect.rows[-1] == Moved(
         name="Other", before=Counted(files=3, lines=9), after=Counted(files=2, lines=5)
     )
+
+
+def test_figures_under_old_definitions_stay_hidden_when_measuring_again_fails(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    state = _state(tmp_path)
+
+    def write(at: datetime, clone: Path, kept: Any) -> Any:
+        return triage_architecture_cmd.write_architecture(
+            triage_cmd._scope(SCOPE, None), state, now=at, warn=lambda m: None,
+            checkout=clone, measurement=kept,
+        )  # fmt: skip
+
+    good = write(AT, checkout.path, None)
+    assert '<td class="n">15</td>' in good.path.read_text("utf-8")
+    _define(state, WIDER)
+    again = write(AT + timedelta(hours=1), tmp_path / "no-clone", good.measured)
+    page = again.path.read_text("utf-8")
+    assert again.measured is None and _source(page, "code measured") == "never"
+    assert '<td class="n">15</td>' not in page

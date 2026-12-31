@@ -2,8 +2,8 @@
 R11, R12, R17).
 
 `definitions/` in the scope's state directory holds one file for each change of
-`subsystems.yaml`, named for the moment the render that recorded it ran (UTC, as snapshots
-are named) and never changed, remeasured or pruned afterwards. The first holds the
+`subsystems.yaml`, numbered from `000001.json` and never changed, remeasured or pruned
+afterwards. The first holds the
 definitions alone. Each later one holds the new definitions and their *effect*: for each
 subsystem and for `Other` (the files no subsystem matches), the text files and lines of one
 commit under the previous and under the new definitions. One commit under two definitions
@@ -15,24 +15,24 @@ that lists it). Order, comments and formatting in `subsystems.yaml` are no chang
 that gives a shared theme to another subsystem is one.
 
 An effect also holds the previous definitions, so each entry says what it changed without the
-one before it. An entry is written under a temporary name and linked into place (`append`), so
-a write never replaces a file: when the name is taken nothing is written, and the next render
-looks again. A new entry's name always sorts after the newest one's, whatever the clock says.
-Two renders racing on one change can both record it. Each entry names the one that was the
-newest when it was written, so `load_record` reads those two as one, the first, and keeps the
-same change made again later.
+one before it. Entries are numbered: a new one takes the number after the newest one's, is
+written under a temporary name and linked into place (`write_entry`), so a write never
+replaces a file. Of two renders that saw the same newest entry one writes; the other finds the
+number taken and writes nothing.
 
 This module knows no page and no HTML: Architecture renders what it returns.
 """
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import os
+import re
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -40,7 +40,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationErro
 
 DEFINITIONS_DIR = "definitions"
 OTHER = "Other"
-_STAMP = "%Y%m%dT%H%M%S%fZ"  # the snapshots' file-name stamp
+_NAME = re.compile(r"\d{6}\.json")
 
 
 class _Strict(BaseModel):
@@ -73,14 +73,19 @@ Definitions = tuple[Definition, ...]
 """A whole `subsystems.yaml` in canonical form: sorted by name."""
 
 
-def canonical(subsystems: Sequence[_Defined]) -> Definitions:
-    """*subsystems*, in file order, in canonical form: sorted by name, globs sorted and
-    unique, and each theme kept only on the first subsystem that lists it (the one it places
-    issues in)."""
+def theme_owners(subsystems: Sequence[_Defined]) -> dict[str, str]:
+    """Theme -> the subsystem it places issues in: the first, in file order, that lists it."""
     owner: dict[str, str] = {}
     for s in subsystems:
         for theme in s.themes:
             owner.setdefault(theme, s.name)
+    return owner
+
+
+def canonical(subsystems: Sequence[_Defined]) -> Definitions:
+    """*subsystems*, in file order, in canonical form: sorted by name, globs sorted and
+    unique, and each theme kept only on its owner (`theme_owners`)."""
+    owner = theme_owners(subsystems)
     return tuple(
         sorted(
             (
@@ -142,13 +147,11 @@ class Effect(_Strict):
 
 
 class Entry(_Strict):
-    """One file of the record: when it was recorded, the file name that was the newest then
-    (*after*), the definitions, and their effect (both None on the first). *name* is the
-    file's own name, never in its content."""
+    """One file of the record: when it was recorded, the definitions, and their effect (None
+    on the first). *name* is the file's own name, never in its content."""
 
     version: Literal[1] = Field(default=1, alias="schema")
     recorded_at: AwareDatetime
-    after: str | None = None
     definitions: Definitions
     effect: Effect | None = None
     name: str = Field(default="", exclude=True)
@@ -156,13 +159,11 @@ class Entry(_Strict):
 
 @dataclass(frozen=True)
 class Record:
-    """The record, oldest first, one change recorded twice in a row read as one (the first);
-    *unreadable* names each file that could not be read, with why; *newest* is the last file
-    name in the directory."""
+    """The record, oldest first; *unreadable* names each file (or the directory itself) that
+    could not be read, with why."""
 
     entries: tuple[Entry, ...] = ()
     unreadable: tuple[tuple[str, str], ...] = ()
-    newest: str | None = None
 
     @property
     def latest(self) -> Entry | None:
@@ -173,7 +174,7 @@ def _counted(counts: Mapping[str, int], names: Sequence[str]) -> Counted:
     return Counted(files=len(names), lines=sum(counts[n] for n in names))
 
 
-def effect(
+def measure_effect(
     previous: Definitions,
     current: Definitions,
     counts: Mapping[str, int],
@@ -253,70 +254,60 @@ def change(previous: Definitions, current: Definitions) -> Change:
 # ------------------------------------------------------------------------- files
 
 
-def _moment(name: str) -> datetime:
-    """The moment an entry's file name records; `ValueError` when it is no such name."""
-    return datetime.strptime(name, f"{_STAMP}.json").replace(tzinfo=UTC)
-
-
-def append(
+def write_entry(
     state_dir: Path,
+    record: Record,
     definitions: Definitions,
     *,
     at: datetime,
     effect: Effect | None,
-    newest: str | None,
-) -> bool:
-    """Write one entry into `<state_dir>/definitions/`, named for *at*, or one microsecond
-    after *newest* (the record's last file name) when a clock puts *at* before it. False when
-    that name is taken (nothing is written; the next render looks again). The file is written
-    under a temporary name and linked into place, so no file is ever replaced."""
+) -> None:
+    """Write one entry after *record*'s newest into `<state_dir>/definitions/`; nothing when
+    that number is taken by now. The file is written under a temporary name and linked into
+    place, so no file is ever replaced. An `OSError` is the caller's."""
     folder = state_dir / DEFINITIONS_DIR
     folder.mkdir(parents=True, exist_ok=True)
-    named = at.astimezone(UTC)
-    if newest is not None:
-        named = max(named, _moment(newest) + timedelta(microseconds=1))
-    entry = Entry(
-        recorded_at=at.astimezone(UTC), after=newest, definitions=definitions, effect=effect
-    )
+    number = int(Path(record.latest.name).stem) + 1 if record.latest else 1
+    entry = Entry(recorded_at=at.astimezone(UTC), definitions=definitions, effect=effect)
     body = entry.model_dump_json(indent=2, by_alias=True, exclude_none=True) + "\n"
     fd, tmp = tempfile.mkstemp(prefix=".entry-", dir=folder)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             out.write(body)
-        try:
-            os.link(tmp, folder / f"{named.strftime(_STAMP)}.json")
-        except FileExistsError:
-            return False
-        return True
+        with contextlib.suppress(FileExistsError):
+            os.link(tmp, folder / f"{number:06d}.json")
     finally:
         os.unlink(tmp)
 
 
-def _repeats(entry: Entry, last: Entry) -> bool:
-    """Whether *entry* records again what *last* did, as two renders racing on one change do:
-    the same definitions, by renders that saw the same newest entry. The same change made
-    again later saw another one, and stays."""
-    return entry.definitions == last.definitions and entry.after == last.after
+def _read_entry(path: Path) -> Entry | str:
+    """The entry at *path*, or why it cannot be read."""
+    if not _NAME.fullmatch(path.name):
+        return "its name is not an entry's number, like 000001.json"
+    try:
+        entry = Entry.model_validate_json(path.read_text(encoding="utf-8"))
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(x) for x in first["loc"])
+        return f"{where}: {first['msg']}" if where else first["msg"]
+    except (OSError, ValueError) as exc:
+        return str(exc)
+    return entry.model_copy(update={"name": path.name})
 
 
 def load_record(state_dir: Path) -> Record:
-    """Every `definitions/*.json` of *state_dir*, oldest name first, one change recorded twice
-    in a row read as one (the first). A file that cannot be read is named in
-    `unreadable` with why, never skipped silently and never raised."""
-    paths = sorted((state_dir / DEFINITIONS_DIR).glob("*.json"))
-    entries: list[Entry] = []
-    unreadable: list[tuple[str, str]] = []
-    for path in paths:
-        try:
-            _moment(path.name)
-            entry = Entry.model_validate_json(path.read_text(encoding="utf-8"))
-        except ValidationError as exc:
-            first = exc.errors()[0]
-            where = ".".join(str(x) for x in first["loc"])
-            unreadable.append((path.name, f"{where}: {first['msg']}" if where else first["msg"]))
-        except (OSError, ValueError) as exc:
-            unreadable.append((path.name, str(exc)))
-        else:
-            if not entries or not _repeats(entry, entries[-1]):
-                entries.append(entry.model_copy(update={"name": path.name}))
-    return Record(tuple(entries), tuple(unreadable), paths[-1].name if paths else None)
+    """Every `definitions/*.json` of *state_dir*, oldest first. A file, or the directory, that
+    cannot be read is named in `unreadable` with why, never skipped silently and never
+    raised."""
+    folder = state_dir / DEFINITIONS_DIR
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".json"))
+    except FileNotFoundError:
+        return Record()
+    except OSError as exc:
+        return Record(unreadable=((DEFINITIONS_DIR, exc.strerror or str(exc)),))
+    read = [(n, _read_entry(folder / n)) for n in names]
+    return Record(
+        tuple(e for _, e in read if isinstance(e, Entry)),
+        tuple((f"{DEFINITIONS_DIR}/{n}", e) for n, e in read if isinstance(e, str)),
+    )

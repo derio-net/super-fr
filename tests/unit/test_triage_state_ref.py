@@ -87,7 +87,7 @@ EVERY = {
     "architecture/manifest.yaml": b"a\n",
     "history/manifest.yaml": b"h\n",
     "snapshots/2026-10-08.json": b"{}\n",
-    "definitions/20261231T084100000000Z.json": b'{"schema": 1}\n',
+    "definitions/000001.json": b'{"schema": 1}\n',
     "authored-src/notes.md": b"# notes\n",
     "merge-stops.json": b'{"stops": []}\n',
     "lease.yaml": b"holder: s-0123abcd host:abc\n",
@@ -466,7 +466,10 @@ def test_a_fetch_over_a_different_local_definition_entry_keeps_the_branchs_copy(
     v2 = push_state(state_a, str(origin), SCOPE_ID, expected_old=v1, **PRIVATE)
     _fill(state_b, {"definitions/2.json": b"mine\n", "definitions/3.json": b"mine too\n"})
 
-    assert fetch_state(state_b, str(origin), SCOPE_ID) == v2
+    told: list[str] = []
+    assert fetch_state(state_b, str(origin), SCOPE_ID, warn=told.append) == v2
+    [line] = told
+    assert "definitions/2.json, definitions/3.json" in line and "definitions/1.json" not in line
 
     assert (state_b / "definitions" / "2.json").read_bytes() == b"theirs\n"
     assert not (state_b / "definitions" / "3.json").exists()

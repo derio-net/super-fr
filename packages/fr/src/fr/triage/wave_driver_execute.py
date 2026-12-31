@@ -593,8 +593,9 @@ class ExecuteMixin(DriverState):
         page-writing pass of a scope with no `drive-pages.json` when it differs from the latest
         stored one, then on a pass that finds a wave finished: *wave_finished*, a wave of the
         remembered unfinished set that is finished now, or one a failed write still owes.
-        Architecture measures on the first pass and a wave-finish pass only. What the pass
-        leaves is written to `drive-pages.json`, so another process carries on from it.
+        Architecture measures on the first pass, a wave-finish pass, and a pass after the
+        definitions changed or a measurement failed. What the pass leaves is written to
+        `drive-pages.json`, so another process carries on from it.
         Returns whether Overview, the one of these pages that shows waits, was written."""
         from fr.triage.architecture import SUBSYSTEMS_FILE
         from fr.triage.drive_pages import PagesMemory, load_memory, save_memory
