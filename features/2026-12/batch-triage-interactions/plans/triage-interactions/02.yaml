@@ -1,0 +1,100 @@
+schema_version: 2
+phase:
+  number: 2
+  title: One compact filter bar with saved views, and the docs
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - triage-filter-bar
+  - triage-saved-views
+  - triage-inspect-link
+  - triage-inspect-docs
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - docs/**
+  - README.md
+  - .docs-reviews/*
+  estimate_lines: 1700
+tasks:
+- number: 1
+  title: The bar and what items carry (R13, R14, R15)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      Red: tests/unit/test_triage_filters.py. `filter_bar` lists only values the page holds, each with a name, hidden until its script runs; every item of the spec's table carries `data-item`, `data-search` and its `data-f-` values, a pull request row no issue value, an unranked issue `not set` where the spec offers it. `FILTER_SCRIPT` under node: any-of within a filter, all-of across filters, no value never matches, search with filters, the count takes each item once, the message when nothing matches, the four sort orders, the merge order after the cards, the group counts on Origins.
+  - id: P2.T1.S2
+    text: |-
+      Green: filters.py; the bar on each of the three pages before the first section it acts on and outside every fold; the counts of open issues by kind as a line of text in Active waves; delete `SCRIPT`, `FILTER_BAR`, `STAGE_FILTER_SCRIPT`, `KIND_FILTER_SCRIPT`, `STATE_FILTER_SCRIPT` and their markup and CSS. Tests and scenarios that used them move to the bar and keep what they check.
+  - id: P2.T1.S3
+    text: |-
+      Refactor: no page has a filter script of its own beyond the listener that follows `fr:filtered`.
+- number: 2
+  title: Views, memory and the address (R16, R17, R18, R19, R21)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      Red: under node: save, replace, apply and delete a view; built-in views select what the old chips selected and cannot be deleted; applying replaces filters, search and sort; filters and sort return on the next visit, the search does not; two scopes and two pages share nothing; an address with filters wins and is not stored until the reader changes something; unknown names and values from the address, a view or storage are dropped and named; stored text stays text; a link to a filtered-out target clears the filters first and stores nothing; an inspected issue a filter hides stays open and the filters stay; after Clear the address says `filter=none`, which wins over what is remembered; Back after a filter change keeps the filter; saving with a storage that throws says why.
+  - id: P2.T2.S2
+    text: |-
+      Green: the Views menu, the remembered entries and the address through `ADDRESS_SCRIPT`.
+  - id: P2.T2.S3
+    text: |-
+      Refactor: one function checks a set of filters against the page, whatever it came from.
+- number: 3
+  title: Seen in a browser, and the docs (R23)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      Drive Issues, Overview and Origins of the realistic copy in a real browser at 1440px and 390px wide, light and dark: every state and interaction of `triage-filter-bar`, `triage-saved-views` and `triage-inspect-link`, with the menus at the window's edges and the longest theme names, and `Esc` over an open menu. Open every screenshot; redact what is kept. Extend tests/scenarios/triage-interactions.sh to the bar and its values and run it.
+  - id: P2.T3.S2
+    text: |-
+      Update plugins/super-fr/skills/fr-triage/SKILL.md and docs/explainers/fr-triage.md; run scripts/sync-opencode.py, scripts/sync-hermes.py and scripts/sync-readme.py; edit or stamp every page `uv run fr docs check --base origin/main` names. `fr docs check` and the mirror tripwires pass.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
