@@ -115,21 +115,31 @@ names of this command; each says so, then does the same, and a render deletes th
 Click an issue, an Issues row or an issue key on any page, and it opens in the inspector, a
 panel at the right edge; the list stays where it was and marks the issue you opened. A click
 with Ctrl, Cmd, Shift or Alt held, or with the middle button, follows the key to the forge
-instead. The inspector shows what the page's sources hold of the issue: its stage, kind,
-severity, size, theme, tier, whether it was verified, the ranking's detail and note, patterns,
-duplicates, labels, the parent issue, its pull requests and the batches it is in, each with
-the batch's wave and stage. On Origins it shows the classification from the defect facts; an
-issue those do not hold yet is shown from the forge facts, as on the other pages. It names the
-source it read and that source's time, and every page but Issues links the same
-issue there. Drag its left edge, or use the arrow keys on it, to set its width; the width is
-remembered for every page of the scope. Below 900px it covers the window, and its Back
-control returns to the list.
+instead. The copy of the Batches page that `fr triage batches --publish` hands out has no
+inspector: its keys link to the forge.
+
+The inspector shows what the page's sources hold of the issue: its stage, kind,
+severity, size, theme, tier, whether it was verified, the dates it was filed and closed, the
+ranking's detail and note, patterns, duplicates, labels, the parent issue, its pull requests
+and the batches it is in, each with the batch's wave and stage. An unranked issue shows the
+start of its text instead. On Origins it shows the issue from the defect facts and its
+classification from `origins.yaml`; an issue the defect facts do not hold yet is shown from
+the forge facts, as on the other pages. It names each source it read and that source's time.
+Every page but Issues links the same issue there, when the Issues page exists and the forge
+facts hold the issue.
+
+**Previous** and **Next** step through the issues the page shows, with the position ("3 of
+48") beside them, and **Full width** gives the inspector the whole window below the top bar.
+Drag its left edge, or use the arrow keys on it, to set its width, up to 70% of the window;
+the width is remembered for every page of the scope. Below 900px it covers the window, and its
+Back control returns to the list.
 
 The address names the issue: `issues.html#inspect=super-fr%232311`, the `#` of the key
 written `%23`; a key names one issue, as a group may not hold two repos of one name. Open
-that address and the page opens the issue and brings it into view. The
-browser's Back closes the inspector and Forward opens it again; a reload keeps the issue, the
-page's position and the sections you opened.
+that address and the page opens the issue and brings it into view. The browser's Back closes
+an inspector you opened with a click or a key, and Forward opens it again; one its address
+opened closes with **Close** or `Esc`. A reload keeps the issue, the page's position and the
+sections you opened.
 
 | Key | What it does |
 |-----|--------------|
@@ -147,8 +157,9 @@ each filter in use, **Views**, the sort on Issues, **Clear** and how many items 
 how many. Where the bar is narrow, on a phone or beside the open inspector, the sort is in
 the Views menu. Values of one filter are alternatives; different filters all have to match. An
 item with no value for a filter matches none of its values, except "not set", which size,
-severity and theme offer. Issues filters issues by stage, tier, size, severity, theme and
-whether they were verified, and pull requests by CI and merge conflicts. Overview filters
+severity and theme offer. Issues filters the issues of the backlog and of Awaiting live by
+stage, tier, size, severity, theme and whether they were verified, and the pull requests by CI
+and merge conflicts; its other lists are neither filtered nor counted. Overview filters
 the batches of its two wave sections and of All batches by the kinds of their issues and by
 their stage; the planned merge order follows the cards. Origins filters "Every issue" by
 state and category. Each item counts once, however often the page shows it.
@@ -168,7 +179,8 @@ deletes a saved view. Views are kept in your browser per scope and page. Issues 
 views that cannot be deleted: In flight, Untouched, Verified, XS and S, Done, Red CI and
 Conflicts. Where the browser keeps nothing, the inspector, the keys and the filters still
 work, nothing is remembered, and saving a view says why it cannot. With scripts off every
-page is complete: Issues rows open in place, keys are links to the forge, and there is no bar.
+page but History's Replay is complete: Issues rows open in place, keys are links to the forge,
+and there is no bar.
 
 When several judged issues share a subsystem, propose them as a batch:
 
