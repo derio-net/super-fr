@@ -22,6 +22,8 @@ from fr.ci_env import CI_ENV_VARS
 from tests.conftest import REPO_ROOT, subprocess_timeout
 from tests.unit.compute_helpers import held
 
+pytestmark = pytest.mark.own_artifacts
+
 PYTEST = [sys.executable, "-m", "pytest"]
 HOSTS_RUN = [sys.executable, "-m", "fr", "hosts", "run"]
 TESTS = 6

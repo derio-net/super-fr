@@ -94,12 +94,13 @@ expect_grep '^granted=8 live=8$' "$(helper sample)" "make -j4 runs 4 jobs in the
 release b; release make
 ends "$B" 0 "pytest -n 4 did not end well"; ends "$M" 0 "make did not end well"
 
-# -- -n auto (R4) ------------------------------------------------------------------------------
+# -- -n auto asks for every CPU of the host, so at most the share of 5 (R4) -------------------
+auto="$("$PY" -c 'import os; print(min(5, os.cpu_count() or 1))')"
 release auto
 (cd "$work/wt-b" && TAG=auto fr hosts run -- pytest -n auto >/dev/null 2>"$STATE/auto.err") ||
   fail "pytest -n auto failed"
-expect_grep '^-n 5$' "$(cat "$STATE/auto.argv")" "-n auto runs the grant"
-expect_grep 'lowered: -n auto -> -n 5' "$(cat "$STATE/auto.err")" "-n auto is said to be the grant"
+expect_grep "^-n $auto\$" "$(cat "$STATE/auto.argv")" "-n auto runs the grant"
+expect_grep "lowered: -n auto -> -n $auto" "$(cat "$STATE/auto.err")" "-n auto is said to be the grant"
 
 # -- several callers race for the last CPU (R1) ----------------------------------------------
 fr hosts run --cpus 5 -- "$PY" "$HELPER" hold k1 2>/dev/null & K1=$!; bg+=("$K1")
