@@ -29,7 +29,7 @@ import statistics
 import urllib.parse
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -558,28 +558,44 @@ class Later:
 
     issues: tuple[Issue, ...] = ()
     unknown: str | None = None
+    again: bool = True
+    """Whether reading the forge facts again can give the number: no option raises a limit."""
 
     @property
     def count(self) -> int | None:
         return None if self.unknown else len(self.issues)
 
 
-def _unread_part(forge: Facts) -> str | None:
-    """Why *forge* may miss whole repos or issues: a repo collect skipped, or a list of
-    repos or issues that stopped at its limit. None when it read them all."""
+def _unread_part(forge: Facts, since: date) -> Later:
+    """What *forge* may miss since *since*, as a `Later` with no issues: a repo collect
+    skipped, or a list of repos or issues that stopped at its limit short of *since*."""
     skipped = sorted({s.repo for s in forge.skipped})
     if skipped:
-        return (
-            f"the forge facts could not read {', '.join(skipped)}, so newer issues there "
-            "cannot be known"
+        return Later(
+            unknown=f"the forge facts could not read {', '.join(skipped)}, so newer issues "
+            "there cannot be known"
         )
-    cut = sorted({w.target for w in forge.warnings if w.source in ("repos", "issues")})
-    if cut:
-        return (
-            f"a list of {', '.join(cut)} in the forge facts stopped at its limit, so newer "
-            "issues may be missing"
-        )
-    return None
+    for cut in forge.warnings:
+        if cut.source == "repos" or (
+            cut.source == "issues" and not _reaches(forge, cut.target, cut.limit, since)
+        ):
+            return Later(unknown=cut.describe(cut.target), again=False)
+    return Later()
+
+
+def _reaches(forge: Facts, repo: str, limit: int, since: date) -> bool:
+    """Whether *repo*'s issue list, cut at *limit*, still goes back past *since*. It lists the
+    newest open issues first, so the open issue at the limit is its last or an older one."""
+    opened = sorted(
+        (
+            at.astimezone(UTC).date()
+            for i in forge.issues
+            if i.repo.lower() == repo.lower() and i.state == "open"
+            and (at := parse_aware(i.created_at)) is not None
+        ),
+        reverse=True,
+    )  # fmt: skip
+    return len(opened) >= limit and opened[limit - 1] < since
 
 
 def later_issues(facts: OriginsFacts, forge: ForgeRead) -> Later:
@@ -608,7 +624,7 @@ def later_issues(facts: OriginsFacts, forge: ForgeRead) -> Later:
             "the forge facts were collected before the defect facts, so newer issues cannot "
             "be known",
         )
-    return Later(issues, _unread_part(forge))
+    return replace(_unread_part(forge, since), issues=issues)
 
 
 # --------------------------------------------------------------- rollups
@@ -1126,11 +1142,12 @@ def _coverage(
             + show_all(rows, COVERAGE_SHOWN, "coverage-later-all")
         )
     else:
-        new = (
-            f'<p class="lede" data-unknown>{DASH} Not known: {esc(later.unknown)}.</p>'
-            '<p class="lede">To read the forge facts again:</p>'
-            f'<code class="cmd forge">{esc(forge_command(scope_args))}</code>'
-        )
+        new = f'<p class="lede" data-unknown>{DASH} Not known: {esc(later.unknown)}.</p>'
+        if later.again:
+            new += (
+                '<p class="lede">To read the forge facts again:</p>'
+                f'<code class="cmd forge">{esc(forge_command(scope_args))}</code>'
+            )
         if rows:
             new += (
                 '<p class="lede">What the forge facts hold, filed on or after '

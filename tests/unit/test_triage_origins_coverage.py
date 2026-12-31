@@ -282,23 +282,31 @@ def test_no_answer_is_a_dash_with_its_reason_never_zero(
 
 
 @pytest.mark.parametrize(
-    ("change", "reason"),
+    ("change", "reason", "again"),
     [
         (
             {"skipped": [Skipped(repo="example-org/gears", reason="HTTP 502")]},
             "the forge facts could not read example-org/gears, so newer issues there cannot be "
             "known",
+            True,
         ),
         (
             {"warnings": [Truncation(source="issues", target=REPO, limit=100)]},
-            f"a list of {REPO} in the forge facts stopped at its limit, so newer issues may be "
-            "missing",
+            f"the issue list for {REPO} returned exactly its limit (100), so it may be cut "
+            "short; no flag raises this limit",
+            False,
+        ),
+        (
+            {"warnings": [Truncation(source="repos", target="example-org", limit=100)]},
+            "the repo list for example-org returned exactly its limit (100), so it may be cut "
+            "short; no flag raises this limit",
+            False,
         ),
     ],
-    ids=["skipped-repo", "issue-list-cut"],
+    ids=["skipped-repo", "issue-list-cut", "repo-list-cut"],
 )
 def test_forge_facts_that_did_not_read_everything_give_no_figure(
-    tmp_path: Path, change: dict[str, object], reason: str
+    tmp_path: Path, change: dict[str, object], reason: str, again: bool
 ) -> None:
     for extra, listed in ((NEW, 3), ([], 0)):
         forge = _forge(extra).model_copy(update=change)
@@ -307,6 +315,26 @@ def test_forge_facts_that_did_not_read_everything_give_no_figure(
         assert _counts(page)[2] == "— not collected yet"
         assert f"— Not known: {reason}." in _text(later)
         assert later.count("<li data-key") == listed
+        assert ("To read the forge facts again" in later) is again
+
+
+@pytest.mark.parametrize(("oldest", "known"), [("2026-08-31T23:59:59Z", True), (SINCE, False)])
+def test_a_full_issue_list_that_goes_back_past_the_window_is_complete(
+    tmp_path: Path, oldest: str, known: bool
+) -> None:
+    """The list is newest first: cut at 3, its third issue tells how far back it goes. The
+    closed issue and the open one behind the cut were read one by one and tell nothing."""
+    issues = [
+        _forge_issue(31, "2026-12-30T10:00:00Z"),
+        _forge_issue(30, "2026-12-29T10:00:00Z"),
+        _forge_issue(29, oldest if known else f"{oldest}T00:00:00Z"),
+        _forge_issue(2, "2026-01-01T00:00:00Z"),
+        _forge_issue(28, "2026-08-01T00:00:00Z").model_copy(update={"state": "closed"}),
+    ]
+    cut = [Truncation(source="issues", target=REPO, limit=3)]
+    forge = _forge().model_copy(update={"issues": issues, "warnings": cut})
+    page = _page(_state(tmp_path, forge=forge))
+    assert _counts(page)[2] == ("2 not collected yet" if known else "— not collected yet")
 
 
 def test_a_cut_pr_list_does_not_hide_the_figure(tmp_path: Path) -> None:

@@ -205,8 +205,9 @@ def check_command(
         console.print(f"  not known: {escape(later.unknown)}", soft_wrap=True)
         if isinstance(forge, ForgeGap):
             console.print(f"  {escape(forge.detail)}", soft_wrap=True)
-        again = forge_command(scope_args(repo, org, dir_override, workspace))
-        console.print(f"  to read the forge facts again: {escape(again)}", soft_wrap=True)
+        if later.again:
+            again = forge_command(scope_args(repo, org, dir_override, workspace))
+            console.print(f"  to read the forge facts again: {escape(again)}", soft_wrap=True)
         if later.issues:
             console.print("  what facts.json holds:")
     for new in later.issues:
