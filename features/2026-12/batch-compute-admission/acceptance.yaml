@@ -96,9 +96,15 @@ rows:
     origin:
     - spec:2026-12-batch-compute-admission#R1
     - spec:2026-12-batch-compute-admission#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hosts_capacity_cmd.py
+      - super-fr:tests/unit/test_capacity_ledger.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_compute
+    status: ci
+    notes: text and JSON in unit tests; the scenario compares capacity.json byte for
+      byte beside a session reservation
     verify: candidate
     scenario: tests/scenarios/host-compute.sh
   - id: host-compute-own-runs
