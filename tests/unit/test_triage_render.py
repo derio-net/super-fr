@@ -24,7 +24,8 @@ import yaml
 from fr.cli import app
 from fr.commands import triage_kanban_cmd
 from fr.triage.model import Facts, Judgements, load_facts, load_judgements
-from fr.triage.render import inline, render_issues, render_overview
+from fr.triage.records import inline
+from fr.triage.render import render_issues, render_overview
 from typer.testing import CliRunner
 
 from tests.unit.triage_fixtures import NOW, SUPER_FR, _super_fr_forge, forbidden_imports
@@ -973,7 +974,8 @@ def test_the_board_with_duplicates_is_deterministic() -> None:
 def test_an_issue_row_with_a_withheld_title_shows_the_key_and_a_quiet_note() -> None:
     """2026-11-22-triage-hardening R1: a page never shows an ineligible issue's title."""
     from fr.triage.model import Issue
-    from fr.triage.render import TITLE_WITHHELD, _row, issue_title
+    from fr.triage.records import TITLE_WITHHELD, issue_title
+    from fr.triage.render import _row
 
     issue = Issue(
         repo="example-org/widgets",
@@ -982,7 +984,7 @@ def test_an_issue_row_with_a_withheld_title_shows_the_key_and_a_quiet_note() -> 
         state="open",
         url="https://github.com/example-org/widgets/issues/4",
     )
-    row = _row(issue, judgement=None, tier="", order=0, show_repo=True, patterns=[])
+    row = _row(issue, judgement=None, tier="", order=0, show_repo=True, record="")
     assert TITLE_WITHHELD in row and "widgets#4" in row
     assert issue_title("a <b>") == "a &lt;b&gt;"
 

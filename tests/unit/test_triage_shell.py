@@ -13,10 +13,11 @@ from importlib import resources
 from pathlib import Path
 
 import pytest
-from fr.triage.components import NAV_BLOCK, PAGES, strip_nav
+from fr.triage.components import NAV_BLOCK, PAGES
 from fr.triage.fragments import Entry, Resolved
 from fr.triage.model import Scope
 from fr.triage.origins import OriginsFacts
+from fr.triage.records import published_copy
 from fr.triage.shell import FONT_FILES, SHELL_CSS, Source, font_faces, page_shell
 from fr.triage.snapshot import Snapshot, take_snapshot
 
@@ -230,7 +231,7 @@ def test_no_renderer_writes_its_own_document(name: str) -> None:
 
 
 def test_the_published_batches_copy_keeps_a_bar_with_no_links() -> None:
-    copy = strip_nav(six()["batches"])
+    copy = published_copy(six()["batches"])
     bar = re.search(r'<div class="topbar">.*?</div></div>', copy)
     assert bar is not None and '<span class="scope">' in bar.group(0)
     assert "<a " not in bar.group(0) and "<nav" not in copy

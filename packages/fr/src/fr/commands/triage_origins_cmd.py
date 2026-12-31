@@ -35,7 +35,7 @@ from fr.commands.triage_cmd import (
 from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
 from fr.triage.errors import TriageError
 from fr.triage.fragments import appended_notes, resolve_manifest
-from fr.triage.model import Judgements, Scope, load_judgements
+from fr.triage.model import Judgements, Scope, load_facts, load_judgements
 from fr.triage.origins import (
     CLASSIFICATION_FILE,
     FACTS_FILE,
@@ -200,6 +200,7 @@ def write_origins(
             present=present,
             scope=scope.name,
             rendered_at=now,
+            issues=_forge_keys(target),
         ),
     )
     refresh_navs(target, "origins", warn=triage_cmd.warn_nav)
@@ -225,6 +226,18 @@ def render_command(
     console.print(f"wrote {written.detail}", markup=False, soft_wrap=True)
     if open_:
         webbrowser.open(written.path.resolve().as_uri())
+
+
+def _forge_keys(target: Path) -> frozenset[str]:
+    """The issues the Issues page can open: those the forge facts hold, when they are there
+    and readable (spec 2026-12-batch-triage-interactions R5); none otherwise."""
+    path = target / "facts.json"
+    if not path.exists():
+        return frozenset()
+    try:
+        return frozenset(i.key for i in load_facts(path).issues)
+    except TriageError:
+        return frozenset()
 
 
 def _judgements(target: Path) -> Judgements | None:

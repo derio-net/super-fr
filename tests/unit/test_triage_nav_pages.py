@@ -23,8 +23,8 @@ from fr.triage.components import (
     nav_html,
     pages_present,
     refresh_navs,
-    strip_nav,
 )
+from fr.triage.records import published_copy
 from typer.testing import CliRunner
 
 from tests.unit.test_triage_batch_drive_cmd import REPO, World, _batch, _state
@@ -262,7 +262,7 @@ def test_a_page_with_two_nav_blocks_is_treated_alike_by_refresh_and_strip(
     refresh_navs(tmp_path, "overview")
     new = nav_html("history", ("overview", "history"))
     assert (tmp_path / "history.html").read_text(encoding="utf-8") == f"<a>{new}<b>{new}<c>\n"
-    assert strip_nav(f"<a>{old}<b>{old}<c>") == "<a><b><c>"
+    assert published_copy(f"<a>{old}<b>{old}<c>") == "<a><b><c>"
 
 
 # ------------------------------------------------------------- review p4-r1 .. r4

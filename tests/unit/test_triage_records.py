@@ -1,0 +1,327 @@
+"""What a page embeds of an issue (spec 2026-12-batch-triage-interactions R2, R4, R5, R20-R22):
+the records, the Linker's markers and the templates. Every input is an in-memory fixture."""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime
+
+from fr.triage.components import Linker
+from fr.triage.kanban import build_board
+from fr.triage.kanban_render import render_board
+from fr.triage.model import PullRequest
+from fr.triage.origins import Origin, OriginIssue, Origins, OriginsFacts, render_origins
+from fr.triage.records import (
+    TITLE_WITHHELD,
+    forge_records,
+    marked,
+    pr_record,
+    published_copy,
+)
+from fr.triage.render import render_issues, render_overview
+
+from tests.unit.triage_board_fixtures import (
+    REPO,
+    batch,
+    busy,
+    dispatch,
+    facts,
+    issue,
+    j,
+    judgements,
+)
+
+AT = datetime(2026, 12, 30, 9, 0, tzinfo=UTC)
+ALL = ("overview", "issues", "batches", "origins", "architecture", "history")
+HOSTILE = '<img src=x onerror="alert(1)">'
+
+
+def _scope() -> tuple[object, object]:
+    """A ranked issue in a batch, an unranked one with a body, a withheld one, an original
+    with its duplicate, and a hostile one."""
+    f = facts(
+        [
+            issue(1, labels=["bug", HOSTILE], closed_at=None),
+            issue(2, body="line one\nline two " + "x" * 700),
+            issue(3, title="", body=""),
+            issue(4),
+            issue(5),
+            issue(6, title=HOSTILE),
+            issue(7),
+        ]
+    )
+    jd = judgements(
+        {
+            "widgets#1": j(1, cx="M", kind="defect", severity="high", verified=True,
+                           detail=f"see widgets#4 and {HOSTILE}", note="mind **this**"),
+            "widgets#4": j(2, theme=""),
+            "widgets#5": j(2, duplicate_of="widgets#4"),
+            "widgets#6": j(2),
+            "widgets#7": j(2, kind="parked"),
+        },
+        [batch("one", [1], wave=3, events=[dispatch("one")])],
+        patterns=[{"title": "Same root", "ids": ["widgets#1", "widgets#4"], "body": "b"}],
+    )  # fmt: skip
+    return f, jd
+
+
+def _records(issues_link: bool = True):  # noqa: ANN202
+    f, jd = _scope()
+    return forge_records(f, jd, issues_link=issues_link)  # type: ignore[arg-type]
+
+
+def _dd(record: str, name: str) -> str | None:
+    m = re.search(rf"<dt>{name}</dt><dd>(.*?)</dd>", record)
+    return m.group(1) if m else None
+
+
+def test_a_ranked_issue_shows_what_the_ranking_holds_and_where_it_was_read() -> None:
+    _, records = _records()
+    r = records.record("widgets#1")
+    assert r is not None
+    assert '<p class="record-key"><a href="https://github.com/example-org/widgets/issues/1"' in r
+    assert '<h2 class="record-title">issue 1</h2>' in r
+    assert _dd(r, "Stage") == '<span class="pill stage-backlog">backlog</span>'
+    assert (_dd(r, "Tier"), _dd(r, "Kind"), _dd(r, "Severity")) == ("1", "defect", "high")
+    assert (_dd(r, "Size"), _dd(r, "Theme"), _dd(r, "Verified in code")) == ("M", "core", "yes")
+    assert _dd(r, "Filed") == "2026-09-20" and _dd(r, "Closed") is None
+    assert '<p class="note"><strong>Note.</strong> mind <strong>this</strong></p>' in r
+    assert '<p class="pattern">Pattern: Same root</p>' in r
+    assert "Labels: bug, &lt;img" in r
+    assert "Read from the forge facts of 2026-10-02 12:00 UTC and the ranking of 2026-10-01." in r
+
+
+def test_a_batch_reads_as_the_batch_s_with_its_wave() -> None:
+    _, records = _records()
+    r = records.record("widgets#1") or ""
+    assert re.search(
+        r'<li>Batch <a href="overview.html#batch-one">one</a> · wave 3 · the batch is '
+        r'<span class="pill bstage-dispatched">dispatched</span></li>',
+        r,
+    )
+    assert _dd(r, "Stage") == '<span class="pill stage-backlog">backlog</span>', (
+        "the issue's own stage is not the batch's"
+    )
+
+
+def test_an_unranked_issue_shows_the_excerpt_and_leaves_out_what_no_source_holds() -> None:
+    _, records = _records()
+    r = records.record("widgets#2") or ""
+    assert '<div class="body">line one\nline two ' in r and "…</div>" in r
+    for absent in ("Tier", "Kind", "Severity", "Size", "Theme", "Verified in code", "Closed"):
+        assert _dd(r, absent) is None, absent
+    assert "Read from the forge facts of 2026-10-02 12:00 UTC." in r and "ranking" not in r
+    theme_less = records.record("widgets#4") or ""
+    assert _dd(theme_less, "Theme") is None and _dd(theme_less, "Kind") is None
+
+
+def test_a_withheld_title_and_body_stay_withheld() -> None:
+    _, records = _records()
+    r = records.record("widgets#3") or ""
+    assert f'<h2 class="record-title">{TITLE_WITHHELD}</h2>' in r
+    assert 'class="body"' not in r
+
+
+def test_an_original_lists_its_duplicate_and_the_duplicate_names_its_original() -> None:
+    _, records = _records()
+    original = records.record("widgets#4") or ""
+    assert '<ul class="dupes"><li><a href="https://github.com/example-org/widgets/issues/5"' in (
+        original
+    )
+    assert 'data-inspect="widgets#5">widgets#5</a> issue 5' in original
+    dupe = records.record("widgets#5") or ""
+    assert 'Duplicate of <a href="https://github.com/example-org/widgets/issues/4"' in dupe
+
+
+def test_hostile_titles_details_and_labels_stay_text() -> None:
+    _, records = _records()
+    for key in ("widgets#1", "widgets#6"):
+        r = records.record(key) or ""
+        assert "<img" not in r and "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in r
+
+
+def test_a_pull_request_record_holds_what_its_row_shows() -> None:
+    pr = PullRequest(
+        repo=REPO, number=40, title="a fix", state="OPEN", is_draft=False,
+        url="https://github.com/example-org/widgets/pull/40",
+        checks={"pass": 1, "fail": 1, "pending": 0}, merge_state="DIRTY", mergeable="CONFLICTING",
+        anchor_path="src/a.py",
+    )  # fmt: skip
+    jd = judgements({"widgets#40": j(1, delivery="partial", delivery_note="needs **tests**")})
+    r = pr_record(pr, jd.issues["widgets#40"], "2026-10-02T12:00:00+00:00", Linker({}, {}))
+    assert '<h2 class="record-title">a fix</h2>' in r
+    assert _dd(r, "CI") == '<span class="badge fail">✗ CI fail</span>'
+    assert _dd(r, "Merge state") == '<span class="badge merge">DIRTY</span>'
+    assert (_dd(r, "Conflicts"), _dd(r, "Delivery")) == ("yes", "partial")
+    assert "<strong>Anchor:</strong> src/a.py" in r and "needs <strong>tests</strong>" in r
+    assert "Read from the forge facts of 2026-10-02 12:00 UTC." in r
+
+
+# ------------------------------------------------------------------ the Linker's markers
+
+
+def test_key_link_and_prose_mark_the_inspectable_issues_never_a_pull_request() -> None:
+    linker, _ = _records()
+    assert 'data-inspect="widgets#1"' in linker.key_link("widgets#1")
+    assert "data-inspect" not in linker.key_link("widgets#99"), "a key the facts lack"
+    f, jd = busy()
+    linker, _ = forge_records(f, jd, issues_link=False)
+    pr_link = linker.prose("see #11 and #3")
+    assert 'href="https://github.com/example-org/widgets/pull/11"' in pr_link
+    assert re.search(r'pull/11" rel="noopener noreferrer">#11', pr_link), "a PR is never marked"
+    assert 'data-inspect="widgets#3">#3</a>' in pr_link
+
+
+def test_two_repositories_with_one_number_stay_apart() -> None:
+    f = facts(
+        [issue(1), issue(1, repo="example-org/gears",
+                         url="https://github.com/example-org/gears/issues/1")],
+        kind="org", repos=[REPO, "example-org/gears"],
+    )  # fmt: skip
+    linker, records = forge_records(f, judgements({}), issues_link=False)
+    assert records.keys == {"widgets#1", "gears#1"}
+    out = linker.prose("example-org/gears#1 then example-org/widgets#1 then #1")
+    assert 'gears/issues/1" rel="noopener noreferrer" data-inspect="gears#1">' in out
+    assert 'widgets/issues/1" rel="noopener noreferrer" data-inspect="widgets#1">' in out
+    assert out.endswith(" then #1"), "a bare number names no repo of a scope of two"
+
+
+# --------------------------------------------------------------------- pages and templates
+
+
+def _templates(page: str) -> list[str]:
+    after = page.split("</main>", 1)[1]
+    assert "<template" not in page.split("</main>", 1)[0], "every template is after main"
+    return re.findall(r'<template data-record="([^"]+)">', after)
+
+
+def test_overview_embeds_one_template_per_marked_key_in_order_of_first_use() -> None:
+    f, jd = busy()
+    page = render_overview(f, jd, present=ALL, rendered_at=AT)
+    body = page.split("</main>", 1)[0]
+    assert marked(body) and _templates(page) == marked(body)
+    assert len(set(_templates(page))) == len(_templates(page))
+    tpl = re.search(r'<template data-record="widgets#3">(.*?)</template>', page, re.S)
+    assert tpl and 'href="issues.html#inspect=widgets%233">Open on the Issues page</a>' in tpl[1]
+
+
+def test_issues_embeds_a_template_for_every_issue_of_its_facts_without_a_row() -> None:
+    f, jd = busy()
+    page = render_issues(f, jd, present=ALL, rendered_at=AT)
+    rows = re.findall(r'<details class="row" data-key="([^"]+)"', page)
+    issues = [i.key for i in f.issues]
+    assert _templates(page) == [k for k in issues if k not in rows]
+    assert "Open on the Issues page" not in page, "Issues links nowhere but itself"
+    num = (
+        r'<a class="num" href="[^"]+/issues/3" rel="noopener noreferrer" data-inspect="widgets#3">'
+    )
+    assert re.search(num + "#3</a>", page), "a row's number is a link to the forge"
+    pr_row = re.search(r'<details class="row" data-key="widgets#11"[^>]*>', page)
+    assert pr_row and 'data-inspect="widgets#11"' in pr_row[0], "a PR row carries its own marker"
+
+
+def test_the_hand_written_issue_links_of_issues_are_marked() -> None:
+    f, jd = _scope()
+    page = render_issues(f, jd, present=ALL, rendered_at=AT)  # type: ignore[arg-type]
+    parked = page.split('id="parked"', 1)[1].split("</details>", 1)[0]
+    assert 'data-inspect="widgets#7">widgets#7</a> issue 7' in parked
+    assert 'data-inspect="widgets#5">widgets#5</a>' in parked
+    assert 'duplicate of <a href="https://github.com/example-org/widgets/issues/4" ' in parked
+    assert parked.count("data-inspect=") == 3
+
+
+def test_without_issues_present_no_record_links_there() -> None:
+    f, jd = busy()
+    page = render_overview(f, jd, present=("overview",), rendered_at=AT)
+    assert _templates(page) and "Open on the Issues page" not in page
+
+
+def test_the_batches_members_and_architecture_keys_are_marked() -> None:
+    from fr.triage.architecture import Subsystems, render_architecture
+    from fr.triage.fragments import Entry, Resolved
+
+    f, jd = busy()
+    linker, records = forge_records(f, jd, issues_link=True)
+    board = render_board(
+        build_board(f, jd, {}, now=AT), scope_args=[], rendered_at=AT, refresh=0, notes=[],
+        present=ALL, linker=linker, records=records,
+    )  # fmt: skip
+    assert re.search(r'<li><a href="[^"]+/issues/3" rel="noopener noreferrer" '
+                     r'data-inspect="widgets#3">issue 3</a>', board)  # fmt: skip
+    assert "widgets#3" in _templates(board)
+    arch = render_architecture(
+        f, jd, subsystems=Subsystems(),
+        measured={}, resolved=Resolved(order=[Entry("subsystems")]), present=ALL,
+        rendered_at=AT,
+    )  # fmt: skip
+    assert '<li data-issue="widgets#3"><a href=' in arch and 'data-inspect="widgets#3"' in arch
+    assert "widgets#3" in _templates(arch)
+
+
+def test_the_published_batches_copy_holds_no_template_and_no_marker() -> None:
+    f, jd = busy()
+    linker, records = forge_records(f, jd, issues_link=True)
+    page = render_board(
+        build_board(f, jd, {}, now=AT), scope_args=[], rendered_at=AT, refresh=0, notes=[],
+        present=ALL, linker=linker, records=records,
+    )  # fmt: skip
+    copy = published_copy(page)
+    assert "<template" not in copy and "data-inspect=" not in copy and "<nav" not in copy
+    assert re.search(r'<li><a href="[^"]+/issues/3" rel="noopener noreferrer">issue 3</a>', copy)
+
+
+def _origins() -> str:
+    facts_ = OriginsFacts(
+        scope="example-org/widgets", since="2026-09-01", collected_at="2026-12-29T22:00:00Z",
+        issues=[
+            OriginIssue(key="widgets#1", repo=REPO, number=1, title="held", labels=["bug"],
+                        url="https://github.com/example-org/widgets/issues/1",
+                        created_at="2026-09-02T08:00:00Z", closed_at="2026-09-03T08:00:00Z",
+                        state="closed", reason="completed", hours_to_close=24.0,
+                        closing_prs=[{"repo": REPO, "number": 9, "title": "fix",
+                                      "url": "https://github.com/example-org/widgets/pull/9"}]),
+            OriginIssue(key="widgets#2", repo=REPO, number=2, title="not in the forge facts",
+                        url="https://github.com/example-org/widgets/issues/2",
+                        created_at="2026-09-02T08:00:00Z", state="open"),
+        ],
+    )  # fmt: skip
+    origins = Origins(issues={"widgets#1": Origin(
+        category="regression", source="pipeline", pr="example-org/widgets#8", severity="high",
+        reason="it broke", evidence="the log",
+    )})  # fmt: skip
+    return render_origins(
+        facts_,
+        origins,
+        present=ALL,
+        scope="example-org--widgets",
+        rendered_at=AT,
+        issues={"widgets#1"},
+    )
+
+
+def test_an_origins_record_holds_the_classification_and_links_issues_only_when_held() -> None:
+    page = _origins()
+    one = re.search(r'<template data-record="widgets#1">(.*?)</template>', page, re.S)
+    two = re.search(r'<template data-record="widgets#2">(.*?)</template>', page, re.S)
+    assert one and two
+    r = one[1]
+    assert _dd(r, "State") == "closed completed in 24.0 h"
+    assert (_dd(r, "Filed"), _dd(r, "Closed")) == ("2026-09-02", "2026-09-03")
+    assert (_dd(r, "Category"), _dd(r, "Found by"), _dd(r, "Severity")) == (
+        "regression", "pipeline", "high",
+    )  # fmt: skip
+    assert "pull/9" in (_dd(r, "Closed by") or "") and "it broke" in r and "the log" in r
+    assert "Labels: bug" in r and "Read from the defect facts of 2026-12-29 22:00 UTC." in r
+    assert 'href="issues.html#inspect=widgets%231"' in r
+    assert "Open on the Issues page" not in two[1], "Issues cannot open what its facts lack"
+    assert re.search(r'<td><a href="[^"]+/issues/1" rel="noopener noreferrer" '
+                     r'data-inspect="widgets#1">widgets#1</a></td>', page)  # fmt: skip
+
+
+def test_two_renders_give_equal_bytes() -> None:
+    f, jd = busy()
+    for render in (render_overview, render_issues):
+        assert render(f, jd, present=ALL, rendered_at=AT) == render(
+            f, jd, present=ALL, rendered_at=AT
+        )
+    assert _origins() == _origins()

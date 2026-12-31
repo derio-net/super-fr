@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from functools import cache
 from importlib import resources
+from typing import TYPE_CHECKING
 
 from fr.triage.components import (
     PAGE_CSS,
@@ -37,6 +38,9 @@ from fr.triage.components import (
     when,
 )
 from fr.triage.timestamps import parse_aware
+
+if TYPE_CHECKING:
+    from fr.triage.records import Records
 
 FONT_FILES = (
     ("IBM Plex Sans", 400, "IBMPlexSans-Regular-Latin1.woff2"),
@@ -245,6 +249,8 @@ def page_shell(
     script: str = "",
     footer: str = "",
     attrs: Mapping[str, str] | None = None,
+    records: Records | None = None,
+    record_keys: Sequence[str] | None = None,
 ) -> str:
     """The whole document of page *key* (R1): same inputs, same bytes.
 
@@ -253,7 +259,9 @@ def page_shell(
     figure), *notes* and *banner*. *command* is named in the footer, after *footer*. *body*,
     *banner*, *footer*, *css* and *script* are the caller's HTML, CSS and script and must be
     safe; every other text is escaped here. *attrs* are the page's own `body` attributes,
-    after `data-scope` and `data-page`."""
+    after `data-scope` and `data-page`. After `main` come the *records* the inspector shows
+    (spec 2026-12-batch-triage-interactions R1, R5): one inert template for each of
+    *record_keys*, or, when None, for each key *body* marks, in order of first use."""
     entry = page(key)
     body_attrs = {"data-scope": scope, "data-page": key, **(attrs or {})}
     attr_html = "".join(f' {name}="{_esc(value)}"' for name, value in body_attrs.items())
@@ -271,6 +279,8 @@ def page_shell(
         else ""
     )
     page_script = f"<script>{script}</script>\n" if script else ""
+    embedded = records.embed(body, record_keys) if records is not None else ""
+    templates = f"{embedded}\n" if embedded else ""
     return (
         "<!DOCTYPE html>\n"
         '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
@@ -283,5 +293,5 @@ def page_shell(
         f"{count_html}{note_html}{banner}</header>\n"
         f"{body}\n"
         f'<footer class="foot">{footer}<p>Rendered by <code>{_esc(command)}</code>.</p></footer>\n'
-        f"</main>\n{page_script}<script>{SHELL_SCRIPT}</script>\n</body>\n</html>\n"
+        f"</main>\n{templates}{page_script}<script>{SHELL_SCRIPT}</script>\n</body>\n</html>\n"
     )

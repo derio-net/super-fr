@@ -31,12 +31,13 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from fr.triage.components import REPORT_CSS
+from fr.triage.components import REPORT_CSS, Linker
 from fr.triage.errors import TriageError
 from fr.triage.fragments import Resolved, splice
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Facts, Issue, Judgements
-from fr.triage.render import _safe_url, esc, plural
+from fr.triage.records import esc, forge_records, issue_title
+from fr.triage.render import plural
 from fr.triage.shell import Source, page_shell
 
 DASH = "—"
@@ -201,17 +202,12 @@ def _bar(label: str, m: Measure | None, scale: int) -> str:
     )
 
 
-def _issue_ref(issue: Issue) -> str:
-    """An issue's key, a link only when its url is https (the same rule as Overview's)."""
-    url = _safe_url(issue.url)
-    return f'<a href="{url}">{esc(issue.key)}</a>' if url else esc(issue.key)
-
-
 def _subsystems(
     facts: Facts,
     judgements: Judgements,
     subsystems: Subsystems,
     measured: Mapping[str, Measured],
+    linker: Linker,
 ) -> str:
     placed = _place(facts, judgements, subsystems)
     lines = [m.lines for ms in measured.values() for m in (ms.then, ms.now) if m is not None]
@@ -229,7 +225,9 @@ def _subsystems(
             body += _bar("then", ms.then if ms else None, scale)
             body += _bar("now", ms.now if ms else None, scale)
         items = "".join(
-            f'<li data-issue="{esc(i.key)}">{_issue_ref(i)} {esc(i.title)}</li>' for i in issues
+            f'<li data-issue="{esc(i.key)}">{linker.key_link(i.key, url=i.url)} '
+            f"{issue_title(i.title)}</li>"
+            for i in issues
         )
         cards.append(
             f'<article class="subsystem" id="subsystem-{esc(_slug(name))}" '
@@ -353,10 +351,12 @@ def render_architecture(
 ) -> str:
     """The page: same inputs, same bytes. The generated sections and the authored fragments
     in the order *resolved* (the manifest) gives, a fragment exactly where it is listed;
-    *rendered_at* is the moment the masthead states (triage-pages-ux R5)."""
+    *rendered_at* is the moment the masthead states (triage-pages-ux R5). Each open issue's
+    key opens it in the inspector (spec 2026-12-batch-triage-interactions R2)."""
+    linker, records = forge_records(facts, judgements, issues_link="issues" in present)
     generated = {
         "summary": lambda: _summary(facts, judgements, subsystems, measured),
-        "subsystems": lambda: _subsystems(facts, judgements, subsystems, measured),
+        "subsystems": lambda: _subsystems(facts, judgements, subsystems, measured, linker),
         "size-table": lambda: _size_table(subsystems, measured),
     }
     return page_shell(
@@ -368,4 +368,5 @@ def render_architecture(
         body="\n".join(splice(resolved, generated)),
         notes=notes,
         css=CSS,
+        records=records,
     )

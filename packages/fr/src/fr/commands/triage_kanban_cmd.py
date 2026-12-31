@@ -69,7 +69,6 @@ from fr.triage.components import (
     refresh_navs,
     remove_legacy,
     skew_banner,
-    strip_nav,
 )
 from fr.triage.drive_lock import live_driver
 from fr.triage.driver import Mailbox
@@ -85,6 +84,7 @@ from fr.triage.model import Facts, IgnoredLane, Judgements, Scope
 from fr.triage.orphan import focus_refusal
 from fr.triage.plan_overlap import card_lines, plan_overlap_report, source_for_clones
 from fr.triage.quota import budget_from_json
+from fr.triage.records import forge_records, published_copy
 from fr.triage.render import plural
 from fr.triage.scope_config import load_scope_config, publish_board, scope_id
 from fr.triage.session_watch import RunnerAccess, page_record, session_items
@@ -749,6 +749,8 @@ def write_board(
             notes.append(
                 f"dwell times are not stored: {target / dwell.DWELL_FILE}: {one_line(exc)}"
             )
+    present = pages_present(target, "batches")
+    linker, records = forge_records(facts, judgements, issues_link="issues" in present)
     html = render_board(
         board,
         scope_args=scope_args,
@@ -757,10 +759,12 @@ def write_board(
         notes=notes,
         budget=budget_from_json(pacing_state.load(target)[0].budget),
         banner=skew_banner(facts),
-        present=pages_present(target, "batches"),
+        present=present,
         activity=_activity_entries(target),
         dwell=ledger,
         doing=activity.card_lines(record, rendered_at),
+        linker=linker,
+        records=records,
     )
     out = target / page("batches").file
     write_text_atomic(out, html)
@@ -793,10 +797,11 @@ def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> bool
     success forgets) and never changes an exit code, and a broken scope.yaml is the same kind
     of warning."""
     try:
-        # The siblings are not published, so the copy handed over carries no nav (R10).
+        # The siblings are not published, so the copy handed over carries no nav (R10), and
+        # no inspector content: its issue keys are links to the forge (interactions R22).
         with tempfile.TemporaryDirectory(prefix="fr-board-") as tmp:
             copy = Path(tmp) / board.name
-            copy.write_text(strip_nav(board.read_text(encoding="utf-8")), encoding="utf-8")
+            copy.write_text(published_copy(board.read_text(encoding="utf-8")), encoding="utf-8")
             cause = publish_board(scope, load_scope_config(target), copy, cwd=board.parent)
     except (TriageError, OSError) as exc:
         cause = one_line(exc)

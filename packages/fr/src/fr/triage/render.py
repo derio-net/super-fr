@@ -18,7 +18,6 @@ constants, `html.escape` on every forge-sourced string.
 
 from __future__ import annotations
 
-import html
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -50,6 +49,17 @@ from fr.triage.fragments import Entry, Resolved, moved_notes, splice
 from fr.triage.merge_stops import MergeStop
 from fr.triage.mergeability import conflicting
 from fr.triage.model import issue_key
+from fr.triage.records import (
+    TITLE_WITHHELD,
+    Records,
+    ci_of,
+    esc,
+    forge_records,
+    inline,
+    issue_title,
+    pr_record,
+    safe_url,
+)
 from fr.triage.sets import is_set_apart
 from fr.triage.shell import Source, page_shell
 from fr.triage.stage import IN_FLIGHT
@@ -87,15 +97,9 @@ if TYPE_CHECKING:
     )
     from fr.triage.snapshot import SnapshotDiff
 
-_CODE = re.compile(r"`([^`\n]+)`")
-# One pass over code OR bold, so two matches can never overlap and a code span is
-# never rescanned for bold (review r-p3-inline-nesting).
-_INLINE = re.compile(r"`([^`\n]+)`|\*\*([^*\n]+)\*\*")
-
 DASH = "—"
 DONE = frozenset({"closed", "merged"})
 UNTOUCHED = frozenset({"backlog", "blocked"})
-EXCERPT = 600  # characters of an unranked issue's body shown on the page
 SEVERITIES = 4  # tiers past the fourth share the last severity colour
 
 CSS = (
@@ -438,55 +442,6 @@ def plural(n: int, word: str) -> str:
     return f"{n} {noun(n, word)}"
 
 
-def esc(s: str) -> str:
-    return html.escape(s, quote=True)
-
-
-TITLE_WITHHELD = '<span class="quiet">title withheld</span>'
-
-
-def issue_title(title: str) -> str:
-    """An issue's title for a page: escaped, or a quiet "title withheld" where collect
-    withheld it, an ineligible issue's text (2026-11-22-triage-hardening R1)."""
-    return esc(title) if title else TITLE_WITHHELD
-
-
-def inline(text: str, linker: Linker | None = None) -> str:
-    """Escape first, then allow exactly `code` and **bold** (spec §3.D), then, with a
-    *linker*, link each PR or issue reference outside a code span (triage-pages-ux R11).
-
-    A single left-to-right pass: code content is literal, and code inside bold
-    nests validly (`<strong><code>x</code></strong>`) because only the bold
-    span's own text is scanned for code. A link's href comes from the linker's inputs,
-    never from the text, and the text it wraps is already escaped.
-    """
-
-    def plain(escaped: str) -> str:
-        return escaped if linker is None else linker.prose(escaped)
-
-    def bold(escaped: str) -> str:
-        out, last = [], 0
-        for m in _CODE.finditer(escaped):
-            out.append(plain(escaped[last : m.start()]))
-            out.append(f"<code>{m.group(1)}</code>")
-            last = m.end()
-        out.append(plain(escaped[last:]))
-        return "".join(out)
-
-    escaped = esc(text)
-    out, last = [], 0
-    for m in _INLINE.finditer(escaped):
-        out.append(plain(escaped[last : m.start()]))
-        out.append(
-            f"<code>{m.group(1)}</code>"
-            if m.group(1) is not None
-            else f"<strong>{bold(m.group(2))}</strong>"
-        )
-        last = m.end()
-    out.append(plain(escaped[last:]))
-    return "".join(out)
-
-
 def _keys(ids: Sequence[str], linker: Linker | None) -> str:
     """A list of judgement keys: each a link to its issue when *linker* knows it (R11)."""
     return linker.key_links(ids) if linker is not None else esc(", ".join(ids))
@@ -496,36 +451,6 @@ def _capitalise(s: str) -> str:
     return s[:1].upper() + s[1:]
 
 
-def _safe_url(url: str) -> str | None:
-    """An issue or PR URL fit for an href: https only, escaped."""
-    return esc(url) if url.startswith("https://") else None
-
-
-@dataclass(frozen=True)
-class Nested:
-    """A judged duplicate rendered inside its open original's row (R8)."""
-
-    issue: Issue
-    command: str  # "" for a closed one: there is nothing left to close
-
-
-def _duplicates_block(duplicates: Sequence[Nested]) -> str:
-    lines = []
-    for d in duplicates:
-        url = _safe_url(d.issue.url)
-        link = (
-            f'<a href="{url}" rel="noopener noreferrer">{esc(d.issue.key)}</a>'
-            if url
-            else esc(d.issue.key)
-        )
-        closed = ' <span class="tag">closed</span>' if d.issue.state == "closed" else ""
-        cmd = f" <code>{esc(d.command)}</code>" if d.command else ""
-        lines.append(f"<li>{link} {issue_title(d.issue.title)}{closed}{cmd}</li>")
-    return (
-        f'<p class="dupes"><strong>Duplicates</strong></p><ul class="dupes">{"".join(lines)}</ul>'
-    )
-
-
 NEXT_UP_SHOWN = 10
 """Next up's rows shown before its "Show all" (spec 2026-12-batch-triage-shell R12)."""
 
@@ -533,16 +458,11 @@ PAIRS_SHOWN = 10
 """Pairs listed per candidate group on the board; the rest read "+N more"."""
 
 
-def _possible_duplicates(groups: Sequence[CandidateGroup], by_key: dict[str, Issue]) -> str:
+def _possible_duplicates(groups: Sequence[CandidateGroup], linker: Linker) -> str:
     if not groups:
         body = '<p class="empty">No candidate duplicates among the open issues.</p>'
     else:
-
-        def link(key: str) -> str:
-            issue = by_key.get(key)
-            url = _safe_url(issue.url) if issue else None
-            return f'<a href="{url}" rel="noopener noreferrer">{esc(key)}</a>' if url else esc(key)
-
+        link = linker.key_link
         blocks = []
         for g in groups:
             shown, hidden = g.pairs[:PAIRS_SHOWN], len(g.pairs) - PAIRS_SHOWN
@@ -585,11 +505,13 @@ def _row(
     tier: str,
     order: int,
     show_repo: bool,
-    patterns: list[str],
+    record: str,
     batches: Sequence[str] = (),
-    duplicates: Sequence[Nested] = (),
-    linker: Linker | None = None,
+    duplicates: int = 0,
 ) -> str:
+    """An issue's row (R4, R8): its summary, then its *record* (`records.issue_record`),
+    which expands in place with scripts off and opens in the inspector with them (spec
+    2026-12-batch-triage-interactions R1, R2). Its number is a link to the forge."""
     stage = issue.stage
     cx = judgement.cx if judgement else "-"
     theme = judgement.theme if judgement else ""
@@ -611,6 +533,7 @@ def _row(
         "data-untouched": "1" if stage in UNTOUCHED else "0",
         "data-done": "1" if stage in DONE else "0",
         "data-search": f"{issue.key} #{issue.number} {issue.title} {theme}".lower(),
+        "data-inspect": issue.key,
     }
     tags: list[str] = [_sev_pill(judgement.severity if judgement else None)]
     if theme:
@@ -622,44 +545,28 @@ def _row(
     tags.extend(f'<span class="tag mono">PR #{pr.number}</span>' for pr in issue.prs)
     tags.extend(f'<span class="tag batch">batch {esc(b)}</span>' for b in batches)
     if duplicates:
-        tags.append(f'<span class="tag dupe">+{plural(len(duplicates), "duplicate")}</span>')
-    detail: list[str] = []
-    if judgement and judgement.detail:
-        detail.append(f"<p>{inline(judgement.detail, linker)}</p>")
-    if judgement and judgement.note:
-        detail.append(
-            f'<p class="note"><strong>Note.</strong> {inline(judgement.note, linker)}</p>'
-        )
-    detail.extend(f'<p class="pattern">Pattern: {p}</p>' for p in patterns)
-    if duplicates:
-        detail.append(_duplicates_block(duplicates))
-    if judgement is None and issue.body:
-        excerpt = issue.body[:EXCERPT] + ("…" if len(issue.body) > EXCERPT else "")
-        detail.append(f'<div class="body">{esc(excerpt)}</div>')
-    if issue.labels:
-        labels = ", ".join(esc(label_) for label_ in issue.labels)
-        detail.append(f"<p>Labels: {labels}</p>")
-    links = []
-    if (url := _safe_url(issue.url)) is not None:
-        links.append(f'<a href="{url}" rel="noopener noreferrer">issue #{issue.number}</a>')
-    for pr in issue.prs:
-        if (pr_url := _safe_url(pr.url)) is not None:
-            links.append(
-                f'<a href="{pr_url}" rel="noopener noreferrer">PR #{pr.number}</a> '
-                f'<span class="mono">{esc(pr.state.lower())}</span>'
-            )
-    if links:
-        detail.append(f"<p>{' · '.join(links)}</p>")
+        tags.append(f'<span class="tag dupe">+{plural(duplicates, "duplicate")}</span>')
     attr_s = " ".join(f'{k}="{esc(v)}"' for k, v in attrs.items())
     cx_chip = f'<span class="cx">{esc(cx)}</span>' if judgement else ""
     return (
         f'<details class="row" {attr_s}>'
-        f'<summary><span class="num">{esc(label)}</span>'
+        f"<summary>{_num(label, issue.url, issue.key)}"
         f'<span class="title">{issue_title(issue.title)}</span>'
         f'<span class="tags">{"".join(tags)}</span>{cx_chip}'
         f'<span class="pill stage-{stage}">{stage}</span></summary>'
-        f'<div class="detail">{"".join(detail)}</div></details>'
+        f"{record}</details>"
     )
+
+
+def _num(label: str, url: str, key: str | None) -> str:
+    """A row's number (R2): a link to the forge, marked when *key* is an issue the page can
+    inspect, so a plain click inspects it and a modified one goes to the forge; text when
+    the url is not https."""
+    href = safe_url(url)
+    if href is None:
+        return f'<span class="num">{esc(label)}</span>'
+    mark = f' data-inspect="{esc(key)}"' if key else ""
+    return f'<a class="num" href="{href}" rel="noopener noreferrer"{mark}>{esc(label)}</a>'
 
 
 def _section(
@@ -685,22 +592,14 @@ def _pr_row(
     judgement: Judgement | None,
     order: int,
     collected_at: str,
-    linker: Linker | None = None,
+    linker: Linker,
 ) -> str:
-    """Render an open PR with the forge's status, never an inferred status."""
-    checks = pr.checks or {}
-    if checks.get("fail", 0):
-        ci_class, ci_symbol, ci_label = "fail", "✗", "fail"
-    elif checks.get("pending", 0):
-        ci_class, ci_symbol, ci_label = "pending", "●", "pending"
-    else:
-        ci_class, ci_symbol, ci_label = "pass", "✓", "pass"
+    """Render an open PR with the forge's status, never an inferred status; the row opens in
+    the inspector (spec 2026-12-batch-triage-interactions R2), marked on the row itself."""
+    ci_class, ci_symbol, ci_label = ci_of(pr)
     merge = pr.merge_state or "UNKNOWN"
     conflict = conflicting(pr.mergeable, merge)  # BLOCKED is branch protection (gh#1197)
     delivery = judgement.delivery if judgement and judgement.delivery else "unranked"
-    delivery_note = judgement.delivery_note if judgement else ""
-    anchor = pr.anchor_path or pr.anchor_body or pr.anchor_reason or pr.anchor
-    url = _safe_url(pr.url)
     attrs = {
         "data-key": issue_key(pr.repo, pr.number),
         "data-num": str(pr.number),
@@ -712,25 +611,18 @@ def _pr_row(
         "data-filed": "",
         "data-stage": "pr-ready",
         "data-cx": "-",
+        "data-inspect": issue_key(pr.repo, pr.number),
     }
     attr_s = " ".join(f'{k}="{esc(v)}"' for k, v in attrs.items())
-    link = (
-        f'<a href="{url}" rel="noopener noreferrer">PR #{pr.number}</a>'
-        if url
-        else f"PR #{pr.number}"
-    )
-    detail = [f'<p class="anchor"><strong>Anchor:</strong> {esc(anchor)}</p>']
-    if delivery_note:
-        detail.append(f"<p>{inline(delivery_note, linker)}</p>")
     return (
         f'<details class="row" {attr_s}>'
-        f'<summary><span class="num">{esc(issue_key(pr.repo, pr.number))}</span>'
+        f"<summary>{_num(issue_key(pr.repo, pr.number), pr.url, None)}"
         f'<span class="title">{issue_title(pr.title)}</span><span class="pr-meta">'
         f'<span class="badge {ci_class}">{ci_symbol} CI {ci_label}</span>'
         f'<span class="badge merge">merge: {esc(merge)}</span>'
         f'<span class="badge">delivery: {esc(delivery)}</span>'
         f'<span class="tag mono">collected {esc(collected_at)}</span>'
-        f'</span></summary><div class="detail">{"".join(detail)}<p>{link}</p></div></details>'
+        f"</span></summary>{pr_record(pr, judgement, collected_at, linker)}</details>"
     )
 
 
@@ -739,7 +631,7 @@ def _prs_section(
     judgements: Judgements,
     start: int,
     collected_at: str,
-    linker: Linker | None = None,
+    linker: Linker,
 ) -> str:
     rows = []
     for offset, pr in enumerate(prs):
@@ -821,7 +713,7 @@ def _batch_card(
     if event:
         lines.append(f'<p>branch <span class="mono">{esc(event.branch)}</span></p>')
     if pr is not None:
-        url = _safe_url(pr.url)
+        url = safe_url(pr.url)
         link = (
             f'<a href="{url}" rel="noopener noreferrer">PR #{pr.number}</a>'
             if url
@@ -923,7 +815,7 @@ def _href(href: str | None) -> str | None:
     """A link target fit for an href: an https URL, or an anchor on this page."""
     if href is None:
         return None
-    return esc(href) if href.startswith("#batch-") else _safe_url(href)
+    return esc(href) if href.startswith("#batch-") else safe_url(href)
 
 
 def _link(text: str, href: str | None) -> str:
@@ -989,10 +881,17 @@ def _label_slug(label: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
 
 
-def _needs_section(rows: Sequence[Need]) -> str:
+def _needs_section(rows: Sequence[Need], linker: Linker | None = None) -> str:
     """Needs you now (R12): one group per label a row shows (two kinds that share a label are
     one group), in the order of each group's first row; each shows its label, its count and
-    its first `NEEDS_SHOWN` rows, the rest behind "Show all"."""
+    its first `NEEDS_SHOWN` rows, the rest behind "Show all". A row whose ref is an issue
+    the *linker* can inspect links it through the linker (spec
+    2026-12-batch-triage-interactions R2)."""
+
+    def text(r: Need) -> str:
+        if linker is not None and r.ref.lower() in linker.inspect and r.href is not None:
+            return linker.key_link(r.ref, esc(r.text), r.href)
+        return _link(r.text, r.href)
 
     def section(body: str, count: int | None) -> str:
         return fold(
@@ -1006,7 +905,7 @@ def _needs_section(rows: Sequence[Need]) -> str:
     for r in rows:
         groups.setdefault(NEED_LABELS[r.kind], []).append(
             f'<li class="need" data-need="{esc(r.kind)}" data-ref="{esc(r.ref)}">'
-            f'<span class="text">{_link(r.text, r.href)}</span></li>'
+            f'<span class="text">{text(r)}</span></li>'
         )
     body = "".join(
         f'<div class="need-group" data-label="{esc(label)}"><h3>{esc(label)} '
@@ -1081,7 +980,7 @@ def _pr_cell(pr: PullRequest | None) -> str:
     """A batch's PR for History's table (R16): its link, title and merge date, or a dash."""
     if pr is None:
         return DASH
-    url = _safe_url(pr.url)
+    url = safe_url(pr.url)
     ref = f"#{pr.number}"
     link = f'<a href="{url}" rel="noopener noreferrer">{ref}</a>' if url else ref
     when_ = stamp_text(pr.merged_at) if pr.merged_at else pr.state.lower()
@@ -1171,7 +1070,7 @@ def _features_table(judgements: Judgements, facts: Facts, linker: Linker | None 
     )  # fmt: skip
 
 
-def _parked(facts: Facts, judgements: Judgements) -> str:
+def _parked(facts: Facts, judgements: Judgements, linker: Linker) -> str:
     """Issues parked by kind, plus open duplicates, which leave the tier sections (R11).
     An awaiting-live one shows in its own group only (spec §F, R18)."""
     parked = [
@@ -1183,16 +1082,11 @@ def _parked(facts: Facts, judgements: Judgements) -> str:
     ]  # fmt: skip
     if not parked:
         return ""
-    by_key = {i.key: i for i in facts.issues}
     lis: list[str] = []
     for i in parked:
         dup = judgements.issues[i.key].duplicate_of
-        note = ""
-        if dup:
-            original = by_key.get(dup)
-            ref = _link(dup, original.url) if original else esc(dup)
-            note = f" <em>duplicate of {ref}</em>"
-        lis.append(f"<li>{_link(i.key, i.url)} {issue_title(i.title)}{note}</li>")
+        note = f" <em>duplicate of {linker.key_link(dup)}</em>" if dup else ""
+        lis.append(f"<li>{linker.key_link(i.key, url=i.url)} {issue_title(i.title)}{note}</li>")
     items = "".join(lis)
     return fold(
         "parked", "Parked", len(parked), f"<ul>{items}</ul>", heading="h2",
@@ -1352,7 +1246,9 @@ def _moved(name: str, now: int, before: dict[str, int] | None) -> str:
     return f"{esc(name)} {was} → {now}" if was is not None and was != now else f"{esc(name)} {now}"
 
 
-def _debt_repo(facts: Facts, repo: str, since: SnapshotDiff | None, show_note: list[bool]) -> str:
+def _debt_repo(
+    facts: Facts, repo: str, since: SnapshotDiff | None, show_note: list[bool], linker: Linker
+) -> str:
     digest = digest_for(facts, repo)
     ignored = "".join(
         f'<p class="quiet">untrusted digest ignored ({esc("#" + str(i.number))})</p>'
@@ -1360,7 +1256,7 @@ def _debt_repo(facts: Facts, repo: str, since: SnapshotDiff | None, show_note: l
     )
     if digest is None:
         return fold(f"debt-{_slug(repo)}", repo, None, '<p class="quiet">no report</p>' + ignored)
-    link = _link(f"#{digest.number}", _safe_url(digest.url))
+    link = linker.key_link(issue_key(repo, digest.number), f"#{digest.number}", digest.url)
     fig = issue_figures(digest)
     if fig is None:
         body = f'<p class="quiet">legacy digest — no figures ({link})</p>' + ignored
@@ -1419,12 +1315,12 @@ def _debt_repo(facts: Facts, repo: str, since: SnapshotDiff | None, show_note: l
     return fold(f"debt-{_slug(repo)}", repo, fig["total"], body)
 
 
-def _debt_panel(facts: Facts, since: SnapshotDiff | None) -> str:
+def _debt_panel(facts: Facts, since: SnapshotDiff | None, linker: Linker) -> str:
     """The Debt panel: one collapsed section per collected repo (debt-engine R15)."""
     if not facts.collected:
         return ""
     note = [False]
-    parts = [_debt_repo(facts, repo, since, note) for repo in facts.collected]
+    parts = [_debt_repo(facts, repo, since, note, linker) for repo in facts.collected]
     notes = ""
     if since is not None and since.debt_before is None:
         notes = (
@@ -1467,13 +1363,19 @@ def _awaiting_live(
     )  # fmt: skip
 
 
-def _closed_in_progress(entries: Sequence[StaleInProgress]) -> str:
+def _closed_in_progress(entries: Sequence[StaleInProgress], linker: Linker) -> str:
     """Closed issues still labelled `fr:in-progress` or `fr:claimed`, a collapsed group of their own
     (board-truth R2): absent when there are none."""
     if not entries:
         return ""
+
+    def link(e: StaleInProgress) -> str:
+        if e.title:
+            return linker.key_link(e.key, esc(e.title), e.url)
+        return f"{linker.key_link(e.key, url=e.url)} {TITLE_WITHHELD}"
+
     items = "".join(
-        f"<li>{_link(e.title, e.url) if e.title else _link(e.key, e.url) + ' ' + TITLE_WITHHELD} "
+        f"<li>{link(e)} "
         f'<span class="mono">{esc(e.key)}</span> · '
         f"<strong>{esc(e.state)}</strong>"
         + (f" · closed {esc(e.closed_at)}" if e.closed_at else "")
@@ -1500,6 +1402,10 @@ class _Sections:
 
     result: CheckResult
     builders: dict[str, Callable[[], str]]
+    records: Records
+    rowed: list[str]
+    """The keys of the issues the page shows as rows, filled as the rows are built: their
+    record is in the row, so Issues embeds a template for every other issue (R5)."""
 
 
 def _sections(
@@ -1519,14 +1425,12 @@ def _sections(
     waits: Sequence[WaitRow] = (),
     limits: Record | None = None,
     rendered_at: Moment | None = None,
+    issues_link: bool = False,
 ) -> _Sections:
     show_repo = facts.kind != "repo"
-    linker = Linker.from_facts(facts)
     result = classify(facts, judgements)  # the one classification, shared below
-    patterns_by_key: dict[str, list[str]] = {}
-    for p in judgements.patterns:
-        for key in p.ids:
-            patterns_by_key.setdefault(key, []).append(esc(p.title))
+    commands = {d.key: d.command for d in result.duplicates}
+    linker, records = forge_records(facts, judgements, issues_link=issues_link, commands=commands)
     by_key = {i.key: i for i in facts.issues}
     batches_by_key: dict[str, list[str]] = {}
     for b in judgements.batches:
@@ -1534,27 +1438,26 @@ def _sections(
             for key in b.ids:
                 batches_by_key.setdefault(key, []).append(b.id)
     order = 0
-
-    commands = {d.key: d.command for d in result.duplicates}
-    nested: dict[str, list[Nested]] = {}  # original key -> the duplicates shown in its row
+    nested: dict[str, int] = {}  # original key -> how many duplicates its record lists
     for key, j in judgements.issues.items():
         original = by_key.get(j.duplicate_of) if j.duplicate_of else None
         if key in by_key and original is not None and original.state == "open":
-            nested.setdefault(original.key, []).append(Nested(by_key[key], commands.get(key, "")))
+            nested[original.key] = nested.get(original.key, 0) + 1
+    rowed: list[str] = []
 
     def row(issue: Issue, judgement: Judgement | None, tier: str) -> str:
         nonlocal order
         order += 1
+        rowed.append(issue.key)
         return _row(
             issue,
             judgement=judgement,
             tier=tier,
             order=order,
             show_repo=show_repo,
-            patterns=patterns_by_key.get(issue.key, []),
+            record=records.record(issue.key) or "",
             batches=batches_by_key.get(issue.key, []),
-            duplicates=nested.get(issue.key, []),
-            linker=linker,
+            duplicates=nested.get(issue.key, 0),
         )
 
     def backlog() -> str:
@@ -1605,24 +1508,24 @@ def _sections(
 
     builders: dict[str, Callable[[], str]] = {
         "since": lambda: _since_table(since),
-        "needs": lambda: _needs_section(needs()),
+        "needs": lambda: _needs_section(needs(), linker),
         "next-up": lambda: _next_section(
             facts, judgements, linker, page_now(facts, rendered_at), limits
         ),
         "waves": lambda: _waves_section(facts, judgements, wave_groups(), linker),
         "other-waves": lambda: _other_waves_section(facts, judgements, wave_groups(), linker),
         "batches": lambda: _batches(judgements, facts, board=board, linker=linker),
-        "possible-duplicates": lambda: _possible_duplicates(result.candidates, by_key),
+        "possible-duplicates": lambda: _possible_duplicates(result.candidates, linker),
         "backlog": backlog,
         "features": lambda: _features_table(judgements, facts, linker),
-        "parked": lambda: _parked(facts, judgements),
+        "parked": lambda: _parked(facts, judgements, linker),
         "awaiting-live": lambda: _awaiting_live(result.awaiting_live, row, judgements),
-        "closed-in-progress": lambda: _closed_in_progress(result.closed_in_progress),
+        "closed-in-progress": lambda: _closed_in_progress(result.closed_in_progress, linker),
         "patterns": lambda: _patterns(judgements, linker),
-        "debt": lambda: _debt_panel(facts, since),
+        "debt": lambda: _debt_panel(facts, since, linker),
         "prs": lambda: _prs_section(facts.prs, judgements, 1, facts.collected_at, linker),
     }
-    return _Sections(result, builders)
+    return _Sections(result, builders, records, rowed)
 
 
 def _page(
@@ -1640,6 +1543,10 @@ def _page(
     owned = OVERVIEW_GENERATED if key == "overview" else ISSUES_GENERATED
     body = [s for s in splice(resolved, {n: sections.builders[n] for n in owned}) if s]
     counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved_notes(resolved)])
+    rowed = set(sections.rowed)
+    # Issues opens every issue of the facts (R5): a row's record is in the row, every other
+    # issue's in a template. Overview embeds the issues its links mark.
+    record_keys = [i.key for i in facts.issues if i.key not in rowed] if key == "issues" else None
     return page_shell(
         key,
         scope=facts.scope,
@@ -1658,6 +1565,8 @@ def _page(
         script=script,
         footer="<p>Stages are derived from the forge; re-run <code>fr triage collect</code> "
         "to refresh.</p>",
+        records=sections.records,
+        record_keys=record_keys,
     )
 
 
@@ -1709,6 +1618,7 @@ def render_overview(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
         stops=stops, driver=driver, sessions=sessions, final_envs=final_envs, gated=gated,
         reads=reads, waits=waits, limits=limits, rendered_at=rendered_at,
+        issues_link="issues" in present,
     )  # fmt: skip
     return _page(
         "overview", facts, judgements, sections,

@@ -37,7 +37,8 @@ from fr.triage.fragments import Resolved, splice
 from fr.triage.history_waves import WaveRow, wave_rows
 from fr.triage.kanban_render import older_per_repo, report_table, wave_block
 from fr.triage.model import Facts, Judgements
-from fr.triage.render import esc, wave_table
+from fr.triage.records import esc, forge_records
+from fr.triage.render import wave_table
 from fr.triage.replay import replay_data
 from fr.triage.shell import Source, page_shell
 from fr.triage.snapshot import Snapshot, diff_snapshots
@@ -485,6 +486,7 @@ def _finished_waves(
     reports: Sequence[WaveReport],
     ledger: Ledger | None,
     now: datetime | None,
+    linker: Linker,
 ) -> str:
     head = '<section id="finished-waves"><h2>Finished waves</h2>'
     stages = batch_stages(facts, judgements)
@@ -492,7 +494,6 @@ def _finished_waves(
     grouped = {k: v for k, v in waves(judgements).items() if k in done}
     if not grouped:
         return f'{head}<p class="quiet">No wave is finished yet.</p></section>'
-    linker = Linker.from_facts(facts)
     rows = {r.wave: r for r in wave_rows(facts, judgements, reports, done)}
     times: dict[str, WaveTime] = {}
     if ledger is not None and now is not None:
@@ -563,9 +564,12 @@ def render_history(
     (triage-pages-ux R5)."""
     now = rendered_at or parse_aware(facts.collected_at) or datetime.fromtimestamp(0, UTC)
     data = replay_data(facts, judgements, ledger or Ledger(), snapshots, now, panel=_snapshot_panel)
+    linker, records = forge_records(facts, judgements, issues_link="issues" in present)
     generated = {
         "replay": lambda: _replay(data, facts.scope),
-        "finished-waves": lambda: _finished_waves(facts, judgements, reports, ledger, rendered_at),
+        "finished-waves": lambda: _finished_waves(
+            facts, judgements, reports, ledger, rendered_at, linker
+        ),
         "archive": lambda: _archive(archives),
     }
     body = splice(resolved, generated)
@@ -584,4 +588,5 @@ def render_history(
         notes=notes,
         css=CSS,
         script=COLUMN_SCRIPT + SCRIPT + REPLAY_SCRIPT,
+        records=records,
     )

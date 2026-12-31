@@ -7,9 +7,11 @@ from typing import Any
 
 import pytest
 from fr.triage.batch_drive_types import LivePr
+from fr.triage.components import Linker
 from fr.triage.kanban import GatedCard
 from fr.triage.model import Batch, PullRequest
-from fr.triage.render import TITLE_WITHHELD, _pr_cell, _pr_row
+from fr.triage.records import TITLE_WITHHELD
+from fr.triage.render import _pr_cell, _pr_row
 from fr.triage.wave_driver import WaveDriver
 
 
@@ -25,12 +27,12 @@ def _pr(title: str) -> PullRequest:
 
 
 def test_a_pr_row_without_a_title_shows_the_withheld_note() -> None:
-    row = _pr_row(_pr(""), None, 0, "2026-11-01T00:00:00+00:00")
+    row = _pr_row(_pr(""), None, 0, "2026-11-01T00:00:00+00:00", Linker({}, {}))
     assert TITLE_WITHHELD in row and "outside#12" in row
 
 
 def test_a_pr_row_with_a_title_shows_it() -> None:
-    assert "a fix" in _pr_row(_pr("a fix"), None, 0, "2026-11-01T00:00:00+00:00")
+    assert "a fix" in _pr_row(_pr("a fix"), None, 0, "2026-11-01T00:00:00+00:00", Linker({}, {}))
 
 
 def test_a_pr_cell_without_a_title_shows_the_withheld_note_and_the_link() -> None:

@@ -25,7 +25,7 @@ import re
 import statistics
 import urllib.parse
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -57,7 +57,8 @@ from fr.triage.model import (
     issue_key,
     normalize_key,
 )
-from fr.triage.render import esc, issue_title, noun, plural
+from fr.triage.records import Records, esc, issue_title, record
+from fr.triage.render import noun, plural
 from fr.triage.shell import Source as PageSource
 from fr.triage.shell import page_shell
 
@@ -771,9 +772,12 @@ def _leaderboards(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
     )
 
 
-def _original_link(issue: OriginIssue, target: str, held: Mapping[str, OriginIssue]) -> str:
+def _original_link(
+    issue: OriginIssue, target: str, held: Mapping[str, OriginIssue], linker: Linker
+) -> str:
     """The duplicate's original: its table row when in the window, else (same repo) the
-    duplicate's own url with the number replaced, else the key as plain text."""
+    duplicate's own url with the number replaced, through the *linker*, else the key as
+    plain text."""
     if target in held:
         frag = urllib.parse.quote(f"origin-{target}", safe="-_.")
         return f'<a href="#{frag}">{esc(target)}</a>'
@@ -783,8 +787,7 @@ def _original_link(issue: OriginIssue, target: str, held: Mapping[str, OriginIss
         and name == issue.repo.split("/", 1)[1].lower()
         and issue.url.startswith("https://")
     ):
-        base = issue.url.rsplit("/", 1)[0]
-        return f'<a href="{esc(base)}/{number}">{esc(target)}</a>'
+        return linker.key_link(target, url=f"{issue.url.rsplit('/', 1)[0]}/{number}")
     return esc(target)
 
 
@@ -816,18 +819,84 @@ def _closing_link(pr: ClosingPr, linker: Linker) -> str:
     return f'<a href="{esc(href)}" rel="noopener noreferrer">#{pr.number}</a>'
 
 
+def _closed_text(i: OriginIssue) -> str:
+    return (
+        f"closed {i.reason or DASH} in {_hours(i.hours_to_close)}"
+        if i.state == "closed"
+        else "open"
+    )
+
+
+def origin_record(
+    i: OriginIssue,
+    o: Origin | None,
+    held: Mapping[str, OriginIssue],
+    linker: Linker,
+    *,
+    collected_at: str,
+    issues_link: bool,
+) -> str:
+    """Issue *i* as Origins shows it in the inspector (spec 2026-12-batch-triage-interactions
+    R5): key, title, state, dates, labels, closing pull requests, and its classification *o*
+    with source, severity, reason and evidence, read from the defect facts of *collected_at*.
+    *issues_link* adds the link to the same issue on Issues."""
+    rows = [("State", esc(_closed_text(i))), ("Filed", esc(i.created_at[:10]))]
+    if i.closed_at:
+        rows.append(("Closed", esc(i.closed_at[:10])))
+    if o is not None:
+        category: str = o.category
+        if o.duplicate_of:
+            category = f"{category} of {_original_link(i, o.duplicate_of, held, linker)}"
+        rows += [
+            ("Category", category),
+            ("Found by", o.source),
+            ("Severity", o.severity),
+            ("Related PR", _related_pr(o, linker)),
+        ]
+    else:
+        rows.append(("Category", "unclassified"))
+    if i.closing_prs:
+        rows.append(("Closed by", ", ".join(_closing_link(p, linker) for p in i.closing_prs)))
+    body = []
+    if i.labels:
+        body.append(f"<p>Labels: {', '.join(esc(label) for label in i.labels)}</p>")
+    if o is not None:
+        body.append(f'<p class="reason">{esc(o.reason)}</p>')
+        if o.evidence:
+            body.append(f'<p class="evidence"><small>{esc(o.evidence)}</small></p>')
+    return record(
+        i.key, i.title, i.url, rows=rows, parts=body, sources=[("defect facts", collected_at)],
+        issues_link=issues_link,
+    )  # fmt: skip
+
+
+def origin_records(
+    facts: OriginsFacts, origins: Origins, *, issues: Collection[str], link_issues: bool
+) -> tuple[Linker, Records]:
+    """The Linker and the records of the Origins page (R5): every issue of the defect facts,
+    each linked to Issues when *link_issues* (the page is there) and *issues*, the keys the
+    forge facts hold, holds it."""
+    held = {i.key: i for i in facts.issues}
+    linker = Linker.from_origins(facts).inspecting(held)
+    known = {normalize_key(k) for k in issues}
+
+    def build(i: OriginIssue) -> Callable[[], str]:
+        return lambda: origin_record(
+            i, origins.issues.get(i.key), held, linker, collected_at=facts.collected_at,
+            issues_link=link_issues and normalize_key(i.key) in known,
+        )  # fmt: skip
+
+    return linker, Records({normalize_key(i.key): build(i) for i in facts.issues})
+
+
 def _issue_row(
     i: OriginIssue, o: Origin | None, held: Mapping[str, OriginIssue], linker: Linker
 ) -> str:
     cat = o.category if o else "unclassified"
     cat_cell: str = cat
     if o and o.duplicate_of:
-        cat_cell = f"{cat} of {_original_link(i, o.duplicate_of, held)}"
-    closed = (
-        f"closed {i.reason or DASH} in {_hours(i.hours_to_close)}"
-        if i.state == "closed"
-        else "open"
-    )
+        cat_cell = f"{cat} of {_original_link(i, o.duplicate_of, held, linker)}"
+    closed = _closed_text(i)
     by = ", ".join(_closing_link(p, linker) for p in i.closing_prs)
     detail = (
         f"{esc(o.reason)}" + (f"<br><small>{esc(o.evidence)}</small>" if o.evidence else "")
@@ -837,8 +906,8 @@ def _issue_row(
     return (
         f'<tr data-category="{cat}" data-state="{i.state}" data-key="{esc(i.key)}" '
         f'id="origin-{esc(i.key)}">'
-        f'<td><a href="{esc(i.url) if i.url.startswith("https://") else "#"}">'
-        f'{esc(i.key)}</a></td><td class="wrap">{issue_title(i.title)}</td><td>{cat_cell}</td>'
+        f"<td>{linker.key_link(i.key, url=i.url)}</td>"
+        f'<td class="wrap">{issue_title(i.title)}</td><td>{cat_cell}</td>'
         f"<td>{o.source if o else DASH}</td>"
         f'<td class="sev-{o.severity if o else "low"}">{o.severity if o else DASH}</td>'
         f"<td>{_related_pr(o, linker)}</td>"
@@ -942,14 +1011,17 @@ def render_origins(
     *,
     scope: str,
     rendered_at: datetime | None = None,
+    issues: Collection[str] = (),
 ) -> str:
     """The defect-origins page: same inputs, same bytes. The generated sections (R7) and the
     authored fragments in the order *resolved* (the manifest) gives; with none, the default
     order and no fragments. *scope* is the scope's name (`Scope.name`), as every other page's
-    facts record it; the origins facts record its target."""
+    facts record it; the origins facts record its target. *issues* are the keys the forge
+    facts hold, which the Issues page can open: each such issue's record links there (spec
+    2026-12-batch-triage-interactions R5)."""
     titles = {b.id: b.title for b in judgements.batches} if judgements else {}
     missing = check_origins(facts, origins)
-    linker = Linker.from_origins(facts)
+    linker, records = origin_records(facts, origins, issues=issues, link_issues="issues" in present)
     resolved = resolved or Resolved(order=[Entry(g) for g in GENERATED])
     generated = {
         "origin-counts": lambda: _counts(facts, origins),
@@ -977,4 +1049,5 @@ def render_origins(
         notes=[*facts.warnings, *notes],
         css=CSS,
         script=STATE_FILTER_SCRIPT,
+        records=records,
     )

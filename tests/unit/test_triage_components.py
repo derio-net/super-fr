@@ -30,7 +30,8 @@ from fr.triage.kanban import build_board
 from fr.triage.kanban_render import render_board
 from fr.triage.model import Facts
 from fr.triage.origins import Origins, OriginsFacts, render_origins
-from fr.triage.render import inline, render_issues, render_overview
+from fr.triage.records import inline
+from fr.triage.render import render_issues, render_overview
 
 from tests.unit.node_dom import DOM, needs_node, run_node
 from tests.unit.triage_board_fixtures import busy, facts, issue, j, judgements

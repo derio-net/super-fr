@@ -21,7 +21,7 @@ import html
 import re
 import urllib.parse
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -610,19 +610,13 @@ def nav_html(current: str, present: Sequence[str]) -> str:
     return f'<nav class="pages" aria-label="Triage pages">{links}</nav>'
 
 
-def strip_nav(page: str) -> str:
-    """*page* without its nav block: the copy `--publish` hands over, whose siblings are
-    not published (R10)."""
-    return NAV_BLOCK.sub("", page)
-
-
 def refresh_navs(state_dir: Path, current: str, warn: Callable[[str], None] | None = None) -> None:
     """After *current* is written, bring the nav of every other present page into
     agreement (R11): replace its nav block in place, atomically, skipping a page that is
     already current. A page with no nav block is left byte-identical and named to *warn*.
     Nothing around the block is touched, so a page an older fr wrote is refreshed too.
 
-    Every block of a page is replaced, the same as `strip_nav` removes every block. A page
+    Every block of a page is replaced, the same as `published_copy` removes every block. A page
     is written only if it still holds what was read: the file is read again just before the
     write and a change in between skips it silently (the other writer's own render
     refreshes the navs). A page that cannot be read or written is warned about, never
@@ -791,6 +785,23 @@ class Linker:
     keys: Mapping[str, str] = field(default_factory=dict)
     """Each issue or PR the inputs hold by its judgement key (`<repo-name>#<n>`, normalised)
     to its own url: what `key_link` renders a key in a list from."""
+    inspect: frozenset[str] = frozenset()
+    """The issue keys the page can show in its inspector (spec
+    2026-12-batch-triage-interactions R2): a link to one carries `data-inspect="<key>"`.
+    Issues only, never a pull request."""
+
+    def inspecting(self, keys: Iterable[str]) -> Linker:
+        """This Linker, marking the issues of *keys* (judgement keys) inspectable."""
+        from fr.triage.model import normalize_key
+
+        return replace(self, inspect=frozenset(normalize_key(k) for k in keys))
+
+    def _mark(self, key: str, href: str) -> str:
+        """The marker of a link to *href* for *key*: only an inspectable issue's, never a
+        link to a pull request."""
+        if key not in self.inspect or "/pull/" in href:
+            return ""
+        return f' data-inspect="{_esc(key)}"'
 
     @classmethod
     def _of(cls, items: Iterable[tuple[str, int, str]], single: str | None) -> Linker:
@@ -838,15 +849,19 @@ class Linker:
         single = facts.scope.lower() if "/" in facts.scope and "," not in facts.scope else None
         return cls._of(held(), single)
 
-    def key_link(self, key: str) -> str:
+    def key_link(self, key: str, text: str | None = None, url: str | None = None) -> str:
         """Judgement key *key* for a list: a link to the item's own url when the inputs hold
-        it (an https url only), else the escaped key as text."""
+        it, else to *url*, both https only, marked when the page can inspect it; else *text*
+        alone. *text* is the link's HTML (the escaped key by default) and must be safe."""
         from fr.triage.model import normalize_key
 
-        url = self.keys.get(normalize_key(key))
-        if url is None:
-            return _esc(key)
-        return f'<a href="{_esc(url)}" rel="noopener noreferrer">{_esc(key)}</a>'
+        norm = normalize_key(key)
+        shown = _esc(key) if text is None else text
+        href = self.keys.get(norm) or url
+        if href is None or not href.startswith("https://"):
+            return shown
+        mark = self._mark(norm, href)
+        return f'<a href="{_esc(href)}" rel="noopener noreferrer"{mark}>{shown}</a>'
 
     def key_links(self, keys: Sequence[str]) -> str:
         """`key_link` of each of *keys*, comma-separated."""
@@ -870,10 +885,15 @@ class Linker:
         that has a link turned into one; every other character is returned as it was."""
 
         def link(m: re.Match[str]) -> str:
+            from fr.triage.model import issue_key
+
             repo = m.group(1) or self.single
-            href = None if repo is None else self.href(repo, int(m.group(2)))
+            if repo is None:
+                return m.group(0)
+            href = self.href(repo, int(m.group(2)))
             if href is None:
                 return m.group(0)
-            return f'<a href="{_esc(href)}" rel="noopener noreferrer">{m.group(0)}</a>'
+            mark = self._mark(issue_key(repo, int(m.group(2))), href)
+            return f'<a href="{_esc(href)}" rel="noopener noreferrer"{mark}>{m.group(0)}</a>'
 
         return _REF.sub(link, escaped)
