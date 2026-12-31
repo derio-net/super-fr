@@ -252,9 +252,16 @@ rows:
     - spec:2026-12-batch-triage-interactions#R20
     - spec:2026-12-batch-triage-interactions#R21
     - spec:2026-12-batch-triage-interactions#R22
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_records.py#test_the_published_batches_copy_holds_no_template_and_no_marker
+      - super-fr:tests/unit/test_triage_records.py#test_hostile_titles_details_and_labels_stay_text
+      - super-fr:tests/unit/test_triage_records.py#test_two_renders_give_equal_bytes
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_interactions
+    status: ci
+    notes: Shipped by super-fr#2311. Scripts run under node in CI and were driven in
+      a browser at desktop and phone width.
     verify: candidate
     visual:
       states:
