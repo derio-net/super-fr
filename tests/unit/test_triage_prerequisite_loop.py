@@ -219,6 +219,37 @@ def test_a_waived_partial_prerequisites_typed_obligations_still_hold_the_pass(
     assert runner.dispatched == [] and _events(tmp_path, "b2") == []
 
 
+@pytest.mark.parametrize(("labels", "starts"), [([], True), (["gate:ops-post"], False)])
+def test_a_waived_partial_prerequisites_ops_post_gate_still_holds_the_pass(
+    tmp_path: Path, world: World, runner: FakeRunner, clones: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch, labels: list[str], starts: bool,
+) -> None:  # fmt: skip
+    """l-tests-r4, R9: b1 is partial (one member still open), waived at that stage, and its
+    landing is on origin; a `gate:ops-post` its merged PR still holds keeps b2 from starting,
+    as on a merged one, and with no such label b2 starts."""
+    _clone, dev = clones
+    landing = _merged(dev)
+    _git(dev, "push", "-q", "origin", "main")
+    world.issues.update({1: "closed", 4: "open", 2: "open"})
+    world.pr(101, "feat/batch-b1", [1], state="MERGED", merged_at=NOW.isoformat(),
+             merge_commit=landing, labels=labels)  # fmt: skip
+    collected = world.facts
+
+    def gated() -> Any:  # collect lists a merged PR that holds a gate label (`gated_prs`)
+        held = [world._pr(101).model_copy(update={"labels": labels})] if labels else []
+        return collected().model_copy(update={"gated_prs": held})
+
+    monkeypatch.setattr(world, "facts", gated)
+    waiver = "[{prerequisite: b1, stage: partial, reason: r, at: '2026-10-02T00:00:00Z'}]"
+    b1 = _batch("b1", 1, events=_dispatch_event("b1"))
+    b1 = b1.replace('ids: ["super-fr#1"]', 'ids: ["super-fr#1", "super-fr#4"]')
+    _state(tmp_path, world, b1, _batch("b2", 2, after="[b1]", waivers=waiver))
+    _schema_21(tmp_path)
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
+    assert code != 2, out
+    assert (_dispatched(runner) == [f"{REPO}/run/batch-b2"]) is starts, out
+
+
 def test_a_proposed_batch_whose_branch_is_on_origin_is_held_and_the_pass_goes_on(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,

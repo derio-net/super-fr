@@ -386,11 +386,14 @@ def _write_facts(state: Path, f: Facts) -> None:
     (state / "facts.json").write_text(json.dumps(f.to_json()), encoding="utf-8")
 
 
-@pytest.mark.parametrize("case", ["ops-post", "ops-post-waived", "partial", "unread"])
+@pytest.mark.parametrize(
+    "case", ["ops-post", "ops-post-waived", "partial", "partial-waived-ops-post", "unread"]
+)
 def test_hand_dispatch_asks_the_rule_the_pass_asks(world: Any, case: str) -> None:
-    """p2a-r2, p2b-r1: `batch dispatch` refuses a dependent whose prerequisite owes its
-    post-merge ops (a waiver does not cover them), has an open member, or whose typed
-    obligations cannot be read; nothing is claimed, recorded or launched."""
+    """p2a-r2, p2b-r1, l-tests-r4: `batch dispatch` refuses a dependent whose prerequisite owes
+    its post-merge ops (a waiver does not cover them, of a merged or a partial one), has an open
+    member, or whose typed obligations cannot be read; nothing is claimed, recorded or
+    launched, and `batch list` shows the prerequisite waiting."""
     state, o, client, runner = world
     _land(o, client)
     if case.startswith("ops-post"):
@@ -403,16 +406,24 @@ def test_hand_dispatch_asks_the_rule_the_pass_asks(world: Any, case: str) -> Non
             'reason: ops later, at: "2026-12-30T10:00:00Z"}\n',
         )
         (state / "judgements.yaml").write_text(text)
-    if case == "partial":
+    if case.startswith("partial"):
         text = (state / "judgements.yaml").read_text()
         text = text.replace('ids: ["super-fr#575"]', 'ids: ["super-fr#575", "super-fr#576"]')
         text = text.replace("  super-fr#575: {tier: 1}\n", "  super-fr#575: {tier: 1}\n"
                             "  super-fr#576: {tier: 1}\n")  # fmt: skip
         (state / "judgements.yaml").write_text(text)
-        f = _facts()
+        f = _facts() if case == "partial" else _facts_with(labels=["gate:ops-post"])
         issue = f.issues[0].model_copy(update={"number": 576, "state": "open"})
         _write_facts(state, f.model_copy(update={"issues": [*f.issues, issue]}))
         client.add_issue(REPO, 576)
+    if case == "partial-waived-ops-post":
+        text = (state / "judgements.yaml").read_text()
+        text = text.replace(
+            "    after: [pre]\n",
+            "    after: [pre]\n    waivers:\n      - {prerequisite: pre, stage: partial, "
+            'reason: the rest later, at: "2026-12-30T10:00:00Z"}\n',
+        )
+        (state / "judgements.yaml").write_text(text)
     if case == "unread":
         real = client.list_issue_comments
 
@@ -430,9 +441,15 @@ def test_hand_dispatch_asks_the_rule_the_pass_asks(world: Any, case: str) -> Non
         "ops-post": "its post-merge ops are owed: gate:ops-post not passed",
         "ops-post-waived": "its post-merge ops are owed: gate:ops-post not passed",
         "partial": "pre",
+        "partial-waived-ops-post": "its post-merge ops are owed: gate:ops-post not passed",
         "unread": "cannot be read",
     }[case]
     assert why in flat, out
+    if case == "partial-waived-ops-post":  # the facts form of the rule (`dependency_state`)
+        listed = CliRunner().invoke(
+            app, ["triage", "batch", "list", "--repo", REPO, "--dir", str(state)]
+        )
+        assert "after pre(waiting)" in listed.output, listed.output
     if case == "unread":  # l-errors-r4: its cause, and a command's own way on
         assert "cannot be read (HTTP 502 the forge is down)" in flat, out
         assert "run the same command again" in flat and "next pass" not in flat, out
