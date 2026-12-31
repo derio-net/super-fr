@@ -40486,6 +40486,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T04:38:13.993683Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -58547,6 +58554,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T04:38:21.395037Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -61953,6 +61967,13 @@ batches:
     - plugins/super-fr/skills/fr-goal/SKILL.md
     delivered: session
     handle: derio-net/super-fr/run/batch-premerge-ops-coverage
+  - kind: red_handback
+    at: '2026-12-31T04:38:06.532435Z'
+    pr: 2367
+    head: 8fa31e9a2fdf54b311c71a0f5f11b8fe2adb4e19
+    checks:
+    - 1 failing check(s)
+    delivered: session
 - id: epic-parent-offer
   title: Offer optional parent-only publication for undecomposed epics
   ids:
