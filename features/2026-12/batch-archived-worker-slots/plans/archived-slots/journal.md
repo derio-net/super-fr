@@ -312,3 +312,13 @@ Adds: or what it found out of order.
 ### l-docs-accuracy-r11-resolved · finding [fixed] · resolves l-docs-accuracy-r11: The information line can say the driver read a session that it did not read
 
 Only working, waiting for an answer and blocked count as a read.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved-2 created=2026-12-31T13:35:59+00:00 phase=1 state=open resolves=p1-r10 tracked_by=https://github.com/derio-net/super-fr/issues/2388 -->
+### p1-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2388] · resolves p1-r10: session_tabs.pass_items tests closeout.archived for truth, so batches archived with 0 are still shown on every pass (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2388.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved-2 created=2026-12-31T13:35:59+00:00 state=open resolves=l-docs-accuracy-r8 tracked_by=https://github.com/derio-net/super-fr/issues/2389 -->
+### l-docs-accuracy-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2389] · resolves l-docs-accuracy-r8: fr-triage.md says the background pill is read from the herdr runner; the herdr-core runner reports it too
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2389.
