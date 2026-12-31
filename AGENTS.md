@@ -1245,7 +1245,8 @@ runner, the start (`fr.isolation.requires.start_of`); anything unread is a `Hold
 `start-unread`, `branch-taken`), worded once by `hold_text`, its forge and git text cleaned
 (`redact`, `visible`) when the `Hold` is made. Git and file reads catch only `READ_ERRORS`;
 the two forge reads (the merged PR's view in `_landing`, `obligations_of`) take any failure as
-unread, at those calls alone; a repository with no clone raises `NoCloneError`. A hold, and a
+unread, at those calls alone, typed obligations as `batch.Unread` with the cleaned cause, which
+the driver says once per batch and cause; a repository with no clone raises `NoCloneError`. A hold, and a
 proposed chosen batch's prerequisite whose typed obligations went unread, goes into
 `WaveDriver._hold_again` keyed `batch\0kind\0finding`: `PacingState.holds` counts each one's
 planned passes apart from the queue's `retrying`, and the next pass reads its repo while the
@@ -1259,12 +1260,13 @@ prerequisites, `forgotten` for a batch with no `after`, `requires.record`) then
 branch (`gitseam.Checkout.make_branch`), `continuing` the check of `batch replace`, the idle
 restart and the fresh recovery session (origin's default from the clone, `known_default`, or
 the steps in words: `check(offline=True)`, no `ls-remote`), `adopt_proof` `batch adopt`'s,
-`board_proofs` the pages' (no fetch, no `set-head`: a clone with no `origin/HEAD`, or one it
+`board_reads.board_proofs` the pages' (no fetch, no `set-head`: a clone with no `origin/HEAD`, or one it
 cannot read, is not checked; one view per merged PR per render, a failure too; the page's own
 `scope_args` from `BoardReads`, and the typed obligations it read in `BoardReads.lifecycle`, which
 the page's snapshot judges by; `queue list` asks none). A gate that waits puts its Batches card in
 Waiting with the reason and the dependency as its party (`kanban._card` asks `pass_gate` on the
-page's snapshot, as `next_up` does, whether or not the page proved the batch).
+page's snapshot, as `next_up` does, whether or not the page proved the batch, and for a card its
+prerequisite's labels put in Waiting too).
 `batch.dependency_state_at(batch, dep, stage, labels=, lifecycle=, moved=)` is the one stage-and-gate rule, waivers included (a waiver older
 than `last_moved(dep)` does not count). Judgements schema 21 adds `Batch.waivers`
 (`fr triage batch waive`, `commands/triage_waive_cmd.py`). The budgets were not raised: the pass's

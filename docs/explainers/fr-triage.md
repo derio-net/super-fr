@@ -290,8 +290,10 @@ inputs: no `facts.json` yet (run `fr triage collect` first), facts of another sc
   an account you do not run;
 - **obsolete batches**: batches never dispatched whose members are all closed or waiting for a
   live walk (`fr:awaiting-live`: the fix merged, and the issue stays open until someone walks
-  it). They no longer hold up a wave or a batch that waits on them. Retire one with
-  `fr triage batch cancel <id> --yes`, which closes nothing;
+  it). They no longer hold up a wave. A batch not yet dispatched that waits on one is blocked
+  until you waive that prerequisite (`fr triage batch waive`) or remove it from `after`
+  (`fr triage batch edit`). Retire one with `fr triage batch cancel <id> --yes`, which closes
+  nothing;
 - **stale members**: closed members of a batch still proposed, listed by batch, so you can
   edit them out before you dispatch it;
 - **plan overlap**: two unmerged batches whose plans name the same file. Each plan lists the
@@ -375,7 +377,7 @@ newer default does not change what an earlier run delivered. A run paused after 
 review still owes delivery.
 
 A **batch** is a group of judged issues delivered as one [fr-goal](01-fr-goal.md) run (an
-fr-debugging run for a batch created or edited with `--skill debug`) and one pull request. The `fr triage batch` verbs are `list`, `create`, `edit`, `cancel`,
+fr-debugging run for a batch created or edited with `--skill debug`) and one pull request. The `fr triage batch` verbs are `list`, `create`, `edit`, `cancel`, `waive`,
 `suggest` (candidate groupings, and each pair of batches in one wave of one repo that expect to change the same file, where an issue such as `owner/repo#12`, `origin/main`, and the name of a repo that the scope collects or that the same text cites with an issue number are no files; input, never the answer), `dispatch`, `adopt`, `merge`,
 `drive`, `replace` and `focus` (`closeout`, `defer` and `requeue` are gone, and `queue-retry` is now `fr triage queue retry`). `dispatch`, `merge` and `cancel` write to the
 forge only with `--yes`; without it they print the plan. A `cancel` of a batch that was never
@@ -417,9 +419,11 @@ event, and nothing on the forge is touched. A `cancel` without `--orphaned` refu
 
 `fr triage batch drive` runs batches to completion in waves. A wave is a set of batches that
 may run at the same time; a batch names the wave it belongs to, or the batch it must come
-`after`. A batch with prerequisites starts only once each one's merge commit is on the default
-branch and in the branch its worker starts from; until then it is held and the driver says why
-([fr-wave-driver](fr-wave-driver.md) says how to recover, and how to waive a prerequisite).
+`after`. A batch with prerequisites starts only once each one's merge commit is on its
+repository's default branch; for a prerequisite in the batch's own repository, it must also be
+in the branch the worker starts from. A waived prerequisite's landing is not checked. Until then
+the batch is held and the driver says why ([fr-wave-driver](fr-wave-driver.md) says how to
+recover, and how to waive a prerequisite).
 The driver merges ready pull requests through one merge queue per repo: it tests each
 ready pull request on top of the ones ahead of it, in the order they became ready, and lands
 the tested result. A pull request that changes a file one ahead of it also changes waits behind
