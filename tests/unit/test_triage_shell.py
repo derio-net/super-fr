@@ -472,6 +472,27 @@ def test_no_page_sizes_a_section_heading_apart_from_the_shell() -> None:
                 assert size[1] == shell[tag], selector
 
 
+def test_focusing_or_typing_in_a_stuck_bar_does_not_scroll_the_page() -> None:
+    """A control of a bar stuck at the window's top lies in the scroll padding that keeps an
+    anchor below it: each such bar takes the padding back, or the browser scrolls to it."""
+    from fr.triage import architecture, history, kanban_render, origins, render
+    from fr.triage.filters import FILTER_CSS
+
+    padding = re.search(r"(?m)^html \{ scroll-padding-top: (calc\(.*\)); \}", SHELL_CSS)
+    back = re.search(
+        r"(?m)^:is\(([^)]*)\), :is\(\1\) \* \{\s*scroll-margin-top: calc\(-1 \* \((.*)\)\); \}",
+        SHELL_CSS,
+    )
+    assert padding and back and padding[1] == f"calc({back[2]})"
+    css = "\n".join(
+        (SHELL_CSS, FILTER_CSS, architecture.CSS, history.CSS, kanban_render.CSS, origins.CSS,
+         render.CSS)
+    )  # fmt: skip
+    stuck = set(re.findall(r"(?m)^([^{}\n]+) \{ position: sticky; top:", css))
+    assert ".fbar" in stuck and stuck == set(back[1].split(", "))
+    assert _rule(FILTER_CSS, "html:has(.fbar-q:focus)").strip() == "scroll-padding-top: 0;"
+
+
 def test_the_current_bar_link_has_the_weight_of_the_others() -> None:
     """Review p1-r7: a bolder current link would push the links after it."""
     assert "font-weight" not in _rule(SHELL_CSS, 'nav.pages a[aria-current="page"]')

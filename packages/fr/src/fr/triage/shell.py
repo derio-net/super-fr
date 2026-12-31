@@ -79,6 +79,8 @@ SHELL_CSS = (
 @media (max-width: 480px) { :root { --pad: 16px; } }
 * { box-sizing: border-box; }
 html { scroll-padding-top: calc(var(--bar) + var(--local) + 8px); }
+:is(.topbar, .fbar, nav.sticky), :is(.topbar, .fbar, nav.sticky) * {
+  scroll-margin-top: calc(-1 * (var(--bar) + var(--local) + 8px)); }
 html, body { margin: 0; overflow-x: clip; }
 body { background: var(--ground); color: var(--ink); font: 15px/1.5 var(--sans);
   font-feature-settings: "mark" 0; }
@@ -139,7 +141,9 @@ details[open] > summary > .changed { display: none; }
 tokens, the base type, the top bar, the width (children up to `--max`; a `.wide` child's
 board edge to edge, the rest of it at the content width), the masthead, the footer, and the
 tab and fold styles, and the inspector's. `--bar` is the top bar's height, `--local` a page's
-own sticky bar's (0 without one); anchors land below both."""
+own sticky bar's (0 without one); anchors land below both. What sticks there takes that padding
+back: the browser would else count a stuck bar's control as out of view when it takes the focus,
+and scroll the page."""
 
 # The age of each source date (R6), from the `datetime` of its `<time>`, refreshed every 30
 # seconds. A date (`YYYY-MM-DD`) counts UTC days; a time counts seconds, minutes, hours, days.

@@ -216,6 +216,7 @@ FILTER_CSS = """
 main .fbar-note { position: absolute; left: 0; right: 0; top: 100%; max-width: none;
   margin: 0; padding: 4px 0 6px; background: var(--ground); border-bottom: 1px solid var(--line);
   font-size: .85rem; color: var(--sev-2); overflow-wrap: anywhere; }
+html:has(.fbar-q:focus) { scroll-padding-top: 0; }
 .fbar :focus-visible, .fbar-menu :focus-visible { outline: 2px solid var(--accent);
   outline-offset: 1px; }
 .fbar .fbar-chip button:focus-visible { outline-offset: -3px; }
@@ -260,7 +261,9 @@ the first, the count and the chips on the second, scrolling sideways, after the 
 filters when some are out of sight. Narrow (a phone, or beside the docked inspector) it is
 always two lines, and the sort is a group of the Views menu. No chip is wider than its line,
 so the first is always whole; the pixel below the chips keeps their lower edge where their line
-scrolls. A note hangs below the bar and counts in its height."""
+scrolls. A note hangs below the bar and counts in its height. The search field's caret, which a
+browser keeps in view at each key, lies in the page's scroll padding while the bar is stuck: the
+padding goes while the field has the focus, so typing does not scroll the page."""
 
 # The four sort orders of Issues (R15) read the rows' `data-order`, `data-cxrank`,
 # `data-filed` and `data-num` in each `[data-f-sort]` list; a page without a sort has none.
