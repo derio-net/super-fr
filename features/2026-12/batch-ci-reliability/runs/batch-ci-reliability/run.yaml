@@ -186,7 +186,52 @@ steps:
           returned: '2026-12-31T08:07:58+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-31T08:08:11+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-31T08:08:11+00:00'
+          ticket:
+            id: b560468c506946f3d3e909b5795c22db35ad981468f720c2d3adb810c7e028f5
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-ci-reliability
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-ci-reliability
+              plan: plan:2026-12-batch-ci-reliability--ci-reliability
+            effect: command
+            inputs:
+              spec: 813629bd46a44eee5b75aef5cb244bbf884bf87538986e19a2ce1fcaeeb81e16
+              plan: 590e2540ac223df3f86ecbdccb16274a9ee0a5f49aec46385dcf600605be9cdf
+            product_head: 7cda3d50e60156568e79f8a8b02ea072a5a26a8e
+            code_tree: 241e2274476d843a8a7a5764112a276caee33bfb48564086a3eb3ce0db3a2f1b
+            changes: []
+            predecessor: 3a43328d1a46e502d5b99ccf57ec422c7adc91938c57f083d0a11ce9d25aab6d
+            revision: a1c5c3a005640fe37131eac342d30a88a16b5c07384462436bddd27f90476d73
+            transitions: []
   implement:
     state: pending
     members:
