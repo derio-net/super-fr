@@ -196,7 +196,7 @@ def test_waive_records_prerequisite_stage_reason_and_time(
     judgements = load_judgements(path / "judgements.yaml")
     waiver = judgements.batches[1].waivers[0]
     assert (waiver.prerequisite, waiver.stage, waiver.reason) == ("a", "obsolete", "fixed upstream")
-    assert waiver.at is not None and judgements.schema_ >= 21  # waivers need 21; a write stamps the current
+    assert waiver.at is not None and judgements.schema_ >= 21  # a write stamps the current one
     assert judgements.batches[1].events == []  # not an event: b still reads as never dispatched
     assert not [c for c in client.calls if c[0] != "pr_view"]  # no forge write
 

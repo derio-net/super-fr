@@ -29,8 +29,12 @@ def _timeout(**over: Any) -> dict[str, Any]:
 
 
 def _doc(schema: int, *events: dict[str, Any]) -> dict[str, Any]:
-    return {"schema": schema, "queues": [
-        {"repo": "example-org/demo", "scope": "s", "base": "m" * 40, "events": list(events)}]}
+    return {
+        "schema": schema,
+        "queues": [
+            {"repo": "example-org/demo", "scope": "s", "base": "m" * 40, "events": list(events)}
+        ],
+    }
 
 
 def test_judgements_schema_is_22_and_reads_every_older_one() -> None:
