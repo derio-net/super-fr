@@ -1002,3 +1002,8 @@ Open after 4 rounds of review, known open defects, for close-out to file where f
 ### l-errors-r10-resolved · finding [out-of-scope] · resolves l-errors-r10: requires.py:81-94 `_word` escapes U+0080-U+00FF non-printables as one raw byte (and others as `\u`, unknown to macOS bash 3.2), so the printed command for a value or clone path with a non-breaking space now fails and removes nothing; it worked before this fix
 
 A known open defect: the operator's answer to review-rounds-feat-batch-prerequisite-ancestry-3883372441c5.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11-resolved-2 created=2026-12-31T07:33:26+00:00 state=open resolves=l-errors-r11 tracked_by=https://github.com/derio-net/super-fr/issues/2374 -->
+### l-errors-r11-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2374] · resolves l-errors-r11: requires.py:172 `_read_all` splits a record value on its newline, so the printed `--unset-all` command names only the first line, exits 5 and removes nothing; the same before this fix
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2374.
