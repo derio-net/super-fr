@@ -9,11 +9,11 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   it is marked, the current state is added after its anchor, and `fr:anchor` announces the
   anchor), Back and Forward (a marked entry: only the inspected issue is taken from it, and
   `fr:state` says so) and a change fr makes (`frAddress.write`) apart. On load it announces
-  the anchor once the page's scripts ran, but on a reload. The browser restores no scroll
-  position, so a step through the history moves nothing (the inspector closes by going
-  back); the position is kept in the entry's state while the page is alive (Chrome drops a
-  write made while the page is left), and a reload or a return from another page restores
-  it, after the anchor's sections opened on a return.
+  the anchor once the page's scripts ran. The browser restores no scroll position, so a step
+  through the history moves nothing (the inspector closes by going back); the position is
+  kept in the entry's state while the page is alive (Chrome drops a write made while the page
+  is left), and a return to the page (a reload, or a step back to it from another page)
+  restores it once the anchor's sections opened.
 - **`INSPECT_SCRIPT`** and **`INSPECT_CSS`** are the inspector: one panel at the right edge,
   docked from 900px and covering the window below it; the separator that sets its width; the
   place keeping; the keys and the key list.
@@ -140,11 +140,12 @@ var frAddress = (function () {
       emit("fr:anchor", { id: cur.anchor });
     }
   });
-  // A return through the history opens the sections around the anchor as a visit does, then
-  // the reader's position wins over the anchor's; a reload keeps the page as it was. The
-  // position is set again once the fonts are in and at `load`, unless the reader has moved:
-  // a font that comes in later shifts the lines, and the browser keeps the shift.
-  var left = how !== "navigate" && marked(entry) && typeof entry.y === "number" ? entry.y : -1;
+  // A return to the page (a reload, or a step through the history from another page) opens
+  // the sections around the anchor as a visit does, then the reader's position wins over the
+  // anchor's (R9). The position is set again once the fonts are in and at `load`, unless the
+  // reader has moved: a font that comes in later shifts the lines, and the browser keeps it.
+  var returned = how !== "navigate";
+  var left = returned && marked(entry) && typeof entry.y === "number" ? entry.y : -1;
   var moved = false;
   function restore() { if (left >= 0 && !moved) { window.scrollTo(0, left); } }
   ["wheel", "touchstart"].forEach(function (t) {
@@ -154,7 +155,7 @@ var frAddress = (function () {
     document.addEventListener(t, function () { moved = true; });
   });
   document.addEventListener("DOMContentLoaded", function () {
-    if (cur.anchor && how !== "reload") { emit("fr:anchor", { id: cur.anchor }); }
+    if (cur.anchor) { emit("fr:anchor", { id: cur.anchor }); }
     restore();
     if (left >= 0 && document.fonts && document.fonts.ready) {
       document.fonts.ready.then(restore);
@@ -162,9 +163,8 @@ var frAddress = (function () {
   });
   window.addEventListener("load", restore);
   return {
-    // How the page was reached: `navigate`, `reload` or `back_forward`.
-    how: how,
-    reloaded: how !== "navigate",
+    // A return to the page, whose position this script restores, not a visit.
+    returned: returned,
     anchor: function () { return cur.anchor; },
     value: function (name) { return first(cur.pairs, name); },
     values: function (name) {
@@ -804,7 +804,7 @@ INSPECT_SCRIPT = """
   setWidth(wanted);
   var start = A.value("inspect");
   if (start) {
-    var item = A.how === "reload" ? firstOf(start, true) : reveal(start, A.how === "navigate");
+    var item = reveal(start, !A.returned);
     show(start, item, false);
   }
 })();

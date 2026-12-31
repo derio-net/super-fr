@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 
+from fr.triage.components import PAGE_SCRIPT
 from fr.triage.history import SCRIPT as HISTORY_SCRIPT
 from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_CSS, INSPECT_SCRIPT
 from fr.triage.kanban_render import SCRIPT as BATCHES_SCRIPT
@@ -446,13 +447,14 @@ assert.ok(!p.row("k1").querySelector("div.record").querySelector("p.record-src")
 
 
 @needs_node
-def test_an_address_reveals_its_issue_in_a_closed_section_but_a_reload_does_not() -> None:
+def test_an_address_reveals_its_issue_in_a_closed_section_and_a_reload_keeps_the_place() -> None:
     _node("""
 let p = load({ hash: "#inspect=k9" });
 assert.ok(p.get("fold").open && p.links("k9")[0].scrolled && p.shows() === "title k9");
-p = load({ hash: "#inspect=k9", navigation: "reload" });
-assert.ok(!p.get("fold").open && !p.links("k9")[0].scrolled, "a reload keeps the page as it was");
-assert.strictEqual(p.shows(), "title k9", "and the issue");
+p = load({ hash: "#inspect=k9", navigation: "reload", state: { fr: 1, y: 700 } });
+assert.ok(p.get("fold").open && !p.links("k9")[0].scrolled && p.window.scrollY === 700,
+  "a reload opens the section around it and keeps the reader's position");
+assert.ok(p.shows() === "title k9" && p.pos() !== "not in the list", "and the issue");
 p = load({ hash: "#inspect=k2" });
 assert.ok(!p.row("k1").open, "a mention of k2 in k1's record opens nothing");
 assert.ok(p.row("k2").classList.contains("inspected"));
@@ -464,6 +466,18 @@ p.back();
 p.forward();
 assert.ok(!p.get("fold").open && p.shows() === "title k9", "Forward moves nothing");
 """)
+
+
+@needs_node
+def test_a_reload_opens_the_section_around_the_anchor_and_keeps_the_readers_position() -> None:
+    _node(
+        """
+const p = load({ hash: "#fold", navigation: "reload", state: { fr: 1, y: 700 } });
+assert.ok(p.get("fold").open, "the section the anchor opened before the reload opens again");
+assert.strictEqual(p.window.scrollY, 700, "and the reader's position wins over the anchor's");
+""",
+        ADDRESS_SCRIPT + PAGE_SCRIPT + INSPECT_SCRIPT,
+    )
 
 
 @needs_node

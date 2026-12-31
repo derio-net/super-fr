@@ -264,7 +264,8 @@ BOARD_HARNESS = """
 const store = { "fr-board:/page.html": JSON.stringify({ open: [], y: 600 }) };
 const storage = { getItem: (k) => (k in store ? store[k] : null), setItem: () => {} };
 const body = new El("body", { "data-scope": "s", "data-refresh": "0" });
-const p = openPage(body, %s, { hash: %s, navigation: %s, storage: storage, loaded: false });
+const p = openPage(body, %s, { hash: %s, navigation: %s, state: %s, storage: storage,
+  loaded: false });
 const before = p.window.scrollY;
 p.ready();
 console.log(JSON.stringify([before, p.window.scrollY]));
@@ -278,7 +279,8 @@ console.log(JSON.stringify([before, p.window.scrollY]));
         ("", "navigate", 600),
         ("#wave-time-2", "navigate", 0),
         ("#inspect=widgets%233", "navigate", 0),
-        ("#wave-time-2&inspect=widgets%233", "reload", 600),
+        ("#wave-time-2&inspect=widgets%233", "reload", 650),
+        ("#wave-time-2", "back_forward", 650),
     ],
 )
 def test_batches_restores_its_scroll_once_the_shell_has_reopened_the_blocks(
@@ -286,13 +288,14 @@ def test_batches_restores_its_scroll_once_the_shell_has_reopened_the_blocks(
 ) -> None:
     """Review p1-r4: the shell's script reopens remembered blocks after the page's own runs,
     so the saved position is applied on DOMContentLoaded. On a visit an anchor or an
-    inspected issue wins over it; a reload always restores it (spec
-    2026-12-batch-triage-interactions R9)."""
+    inspected issue wins over it; a return to the page (a reload, a step back) restores the
+    position its history entry kept (spec 2026-12-batch-triage-interactions R9)."""
     from fr.triage.kanban_render import SCRIPT
 
     program = BOARD_HARNESS % (
         json.dumps(ADDRESS_SCRIPT + SCRIPT),
         json.dumps(hash_),
         json.dumps(navigation),
+        json.dumps(None if navigation == "navigate" else {"fr": 1, "y": 650}),
     )
     assert json.loads(run_node(DOM + program)) == [0, after]

@@ -225,10 +225,10 @@ SCRIPT = (
     if (card && card.tagName === "DETAILS") { card.open = true; }
   });
   // The shell's script, which runs after this one, reopens the remembered blocks above the
-  // board; the position is restored once it has. A reload always restores it; on another
-  // visit an anchor or an inspected issue in the address wins over it.
+  // board; the position is restored once it has, on a visit whose address names nothing. A
+  // return to the page restores the position the address script kept with its entry.
   var named = frAddress.anchor() !== "" || frAddress.value("inspect") !== "";
-  if (typeof saved.y === "number" && (frAddress.reloaded || !named)) {
+  if (typeof saved.y === "number" && !frAddress.returned && !named) {
     document.addEventListener("DOMContentLoaded", function () { window.scrollTo(0, saved.y); });
   }
   document.addEventListener("toggle", save, true);

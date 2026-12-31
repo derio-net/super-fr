@@ -125,17 +125,17 @@ same(p.log, ["anchor:batch-x", "anchor:batch-x", "state:history:"]);
 
 
 @needs_node
-def test_a_return_through_the_history_announces_the_anchor_and_a_reload_does_not() -> None:
+def test_a_reload_or_a_return_announces_the_anchor_and_keeps_the_readers_position() -> None:
     _node("""
 for (const how of ["reload", "back_forward"]) {
   const p = load("#batch-x&inspect=k%231",
     { navigation: how, state: { fr: 1, opened: 1, y: 40 } });
-  same(p.log, how === "reload" ? [] : ["anchor:batch-x"], how);
-  assert.ok(p.A.reloaded && p.A.how === how);
+  same(p.log, ["anchor:batch-x"], how);
+  assert.ok(p.A.returned);
   assert.strictEqual(p.window.scrollY, 40, "the reader's position wins over the anchor's");
   same(p.history.state, { fr: 1, opened: 1, y: 40 }, "the entry keeps its mark");
 }
-assert.ok(!load("#batch-x").A.reloaded);
+assert.ok(!load("#batch-x").A.returned);
 """)
 
 
