@@ -40430,6 +40430,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T03:18:27.676652Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -58435,6 +58442,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T03:18:37.278224Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -61689,6 +61703,15 @@ batches:
     head: 454013cc943ced7108ac6dbc3224f010c5ed37d2
     patch_id: 8a77815eb315b1c5fa93d563247cf6b1ad4161af
     fragment: 062e15c85627e7ea9330a8f5eb42bdddeab5c92704801e832f1109156f85e2d6
+  - kind: closeout
+    at: '2026-12-31T03:19:22.668508Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-queue-delivery-evidence
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-31T03:22:09.855524Z'
+    keys:
+    - super-fr#2337
 - id: triage-shell
   title: 'Triage experience S1: shared report shell and Overview'
   ids:
@@ -61823,6 +61846,15 @@ batches:
     runner: herdr-core
     handle: t1r6
     branch: feat/batch-premerge-ops-coverage
+  - kind: conflict
+    at: '2026-12-31T03:19:36.450364Z'
+    head: ef9d7028b0e09d7b040e344999e7679ad8e4aad6
+    paths:
+    - packages/fr/src/fr/commands/run_cmd.py
+    - packages/fr/src/fr/run/deliver.py
+    - plugins/super-fr/skills/fr-goal/SKILL.md
+    delivered: session
+    handle: derio-net/super-fr/run/batch-premerge-ops-coverage
 - id: epic-parent-offer
   title: Offer optional parent-only publication for undecomposed epics
   ids:
@@ -62134,6 +62166,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-31T03:20:01.008519Z'
+    runner: herdr-core
+    handle: t1s8
+    branch: feat/batch-ci-reliability
 - id: compute-admission
   title: 'S4-G: Host-wide compute admission for tests and builds'
   ids:
@@ -67651,6 +67689,9 @@ queues:
   - kind: train_end
     at: '2026-12-31T03:10:57.857534Z'
     detail: 'the train ends: landed queue-delivery-evidence'
+  - kind: queue_merged
+    at: '2026-12-31T03:18:02.034132Z'
+    main: 622cdfeb03d474521e17b5d8b5a697dc5e789dba
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
