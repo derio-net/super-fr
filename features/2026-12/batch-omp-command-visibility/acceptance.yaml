@@ -1,0 +1,69 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-omp-command-visibility
+repo: derio-net/super-fr
+rows:
+  - id: omp-command-as-written
+    capability: omp approvals show and judge the agent's own command
+    acceptance: In an omp ACP session an approval card shows the bash command exactly
+      as the agent wrote it, and a command that the operator's own allow rule matches
+      runs without a card.
+    origin:
+    - spec:2026-12-batch-omp-command-visibility#R1
+    - spec:2026-12-batch-omp-command-visibility#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/omp-command-visibility.sh
+    issues:
+    - derio-net/super-fr#2390
+  - id: omp-pin-survives-without-prefix
+    capability: omp shells still refuse a different fr
+    acceptance: On omp a different fr is still refused with no prefix in the command,
+      also when a script or a nested shell starts it, and when omp does not pass the
+      pin on or a command changed it, the pin returns with the next command.
+    origin:
+    - spec:2026-12-batch-omp-command-visibility#R2
+    - spec:2026-12-batch-omp-command-visibility#R3
+    - spec:2026-12-batch-omp-command-visibility#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/omp-command-visibility.sh
+    issues:
+    - derio-net/super-fr#2390
+  - id: omp-pin-keeps-fr-working
+    capability: omp gates and evidence work with unprefixed commands
+    acceptance: With the pin in omp's environment, fr's own hooks still run after fr
+      moved, a missing fr identity never stops a session, the gates decide as before,
+      and fr reads old prefixed and new plain session files as omp's.
+    origin:
+    - spec:2026-12-batch-omp-command-visibility#R5
+    - spec:2026-12-batch-omp-command-visibility#R6
+    - spec:2026-12-batch-omp-command-visibility#R7
+    - spec:2026-12-batch-omp-command-visibility#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/omp-command-visibility.sh
+    issues:
+    - derio-net/super-fr#2390
+  - id: omp-pin-delivery-docs
+    capability: the omp page explains the pin
+    acceptance: The omp page tells an operator how the pin reaches the shell, when a
+      prefix still appears and which commands stay unpinned.
+    origin:
+    - spec:2026-12-batch-omp-command-visibility#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+    issues:
+    - derio-net/super-fr#2390
