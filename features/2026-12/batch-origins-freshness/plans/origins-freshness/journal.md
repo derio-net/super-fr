@@ -823,3 +823,8 @@ One issue covers the eight documentation findings.
 ### l-docs-accuracy-r11-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r11: fr-audit skill's usage collect harness list omits omp
 
 One issue covers the eight documentation findings.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12-resolved-2 created=2026-12-31T11:11:01+00:00 state=open resolves=l-docs-accuracy-r12 tracked_by=derio-net/super-fr#2385 -->
+### l-docs-accuracy-r12-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r12: fr-origins skill lists the board as a page with fragments, but Batches takes none
+
+One issue covers the eight documentation findings.
