@@ -235,3 +235,28 @@ def test_waive_refuses_an_unfinished_prerequisite(state: tuple[Path, FakeGhClien
     code, out = _waive(path, "b", "--after", "a", "--reason", "r")
     assert code == 2 and "a is proposed" in out
     assert (path / "judgements.yaml").read_bytes() == before
+
+
+def test_an_after_edit_keeps_the_waivers_of_the_prerequisites_that_stay(
+    state: tuple[Path, FakeGhClient],
+) -> None:
+    """l-tests-r10, R9: `b` waits on `a` and `c`, both waived; `edit --after a --after d`
+    keeps `a`'s waiver and drops `c`'s with `c`."""
+    path, client = state
+    for n in (1, 2, 3):
+        client.add_issue(REPO, n)
+    doc = yaml.safe_load((path / "judgements.yaml").read_text())
+    doc["schema"] = 21
+    doc["batches"].append({"id": "d", "title": "d", "ids": ["example-repo#3"]})
+    doc["batches"][2]["ids"] = ["example-repo#1"]  # c: obsolete, as a is
+    waived = [{"prerequisite": p, "stage": "obsolete", "reason": "r", "at": "2026-12-30T10:00:00Z"}
+              for p in ("a", "c")]  # fmt: skip
+    doc["batches"][1].update({"after": ["a", "c"], "waivers": waived})
+    (path / "judgements.yaml").write_text(yaml.safe_dump(doc), encoding="utf-8")
+    result = CliRunner().invoke(
+        app, ["triage", "batch", "edit", "b", "--after", "a", "--after", "d", "--repo", REPO,
+              "--dir", str(path)],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    b = load_judgements(path / "judgements.yaml").batches[1]
+    assert b.after == ["a", "d"] and [w.prerequisite for w in b.waivers] == ["a"]
