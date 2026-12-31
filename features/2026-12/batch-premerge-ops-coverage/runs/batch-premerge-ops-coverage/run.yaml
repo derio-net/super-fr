@@ -3,7 +3,7 @@ run: 2026-12-batch-premerge-ops-coverage
 workflow: fr-goal@2
 branch: feat/batch-premerge-ops-coverage
 started: '2026-12-29T22:38:26+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -978,8 +978,8 @@ steps:
           returned: '2026-12-30T22:06:20+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-30T22:06:41+00:00'
+    state: done
+    at: '2026-12-31T01:13:33+00:00'
     units:
       step/lens-review:
         attempts:
@@ -1029,7 +1029,7 @@ steps:
             code_tree: 7f70969b041a79284850151990892328700615d60f456b24eb281a66743d7d9b
             changes: []
             predecessor: 33c8d53cd1848f2cab287a309e146c4f291c63fd40925653d19c6ac0d765332f
-            revision: c3a16ecab4a9c0869cba174918f1fd51e0fc2e8edb3ba47b9ca16aadb6cdf3d7
+            revision: 965f638b9c6af1eab16c020d367c6369a108909477082170a7eb7a0fe08cd349
             transitions:
             - predecessor: c6b8a249fb69726ff0dba393dbf196862617c152a51e2dc4258c3ec31017271f
               event: claim
@@ -1061,10 +1061,27 @@ steps:
                 findings: l-errors-r6
                 opened: '2026-12-31T00:55:14.111670+00:00'
                 session: 40395819-c4bc-452c-bcb9-82fb157bfde9
+            - predecessor: c3a16ecab4a9c0869cba174918f1fd51e0fc2e8edb3ba47b9ca16aadb6cdf3d7
+              event: fix-checked
+              results:
+                round: '2'
+                checker: LensChecker2
+                answers: l-errors-r6=fixed
+            receipt: cc7bc0deb075d28539936a6026da872d3539bf5da25064bb9dbc747e1278decb
+            results: {}
             journaled: 165
           agent: LensErrors
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 40395819-c4bc-452c-bcb9-82fb157bfde9
+          returned: '2026-12-31T01:13:29+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=LensDocsAccuracy,errors=LensErrors,security=LensSecurity,tests=LensTests
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-security-r1,l-security-r2,l-security-r3,l-security-r4,l-security-r5,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-errors-r6
+          lenses: docs-accuracy=36:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-docs-accuracy-r14;errors=40:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5;security=38:l-security-r1,l-security-r2,l-security-r3,l-security-r4,l-security-r5;tests=71:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8
+          fix_checks: 1:LensChecker:362322d0cb3b..88c82cd5a63d;2:LensChecker2:88c82cd5a63d..50b3a2376fca
   deliver:
     state: pending
 execution:

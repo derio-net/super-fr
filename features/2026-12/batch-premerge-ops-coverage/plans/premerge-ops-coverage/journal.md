@@ -829,3 +829,343 @@ Open after 4 rounds of review, known open defects, for close-out to file where f
 ### p3-r18-resolved · finding [out-of-scope] · resolves p3-r18: fr ops publish crashes with an uncaught AssertionError (exit 1, no reason or remedy) on the machine that passed ops-pre under repo placement once the open PR's branch was moved to quiet by fr placement migrate-branch: its record is finished but has no artifact pin, and _ops_moved_here now asserts one where a366fc83d9 refused with StageFailed; put that refusal back in place of the assert (phase 3)
 
 A known open defect: the operator's answer to review-rounds-feat-batch-premerge-ops-coverage-2d24b2f933b5.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-devops-gate page and skill say the next ops-pre run trusts and runs a published op, which is false under repo (workspace must be cut again) and stealth (publish refuses)
+
+fr-devops-gate page and skill say the next ops-pre run trusts and runs a published op, which is false under repo (workspace must be cut again) and stealth (publish refuses).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · ops.md, fr-devops-gate page and skill call the stage-3 rebase the one rewrite of the ops branch, but stage 1 now replays or merges it when the PR head moved
+
+ops.md, fr-devops-gate page and skill call the stage-3 rebase the one rewrite of the ops branch, but stage 1 now replays or merges it when the PR head moved.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · The stage 2 tables in ops.md, the fr-devops-gate page and the skill omit the condition that every row the ops name has a walk that counts
+
+The stage 2 tables in ops.md, the fr-devops-gate page and the skill omit the condition that every row the ops name has a walk that counts.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · The fr-debugging skill gives only schema_version 1 for the followup and then tells the agent to write rows or rows_without_op, which that version refuses
+
+The fr-debugging skill gives only schema_version 1 for the followup and then tells the agent to write rows or rows_without_op, which that version refuses.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · fr-exit-gates says fr removes a passed label only just before passing that gate again, but fr ops publish withdraws gate:ops-pre-passed and passes nothing
+
+fr-exit-gates says fr removes a passed label only just before passing that gate again, but fr ops publish withdraws gate:ops-pre-passed and passes nothing.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · fr-acceptance is stamped still true but tells the reader to prove a pre-merge owed row with set-status --walk, while the gate now needs its op closed
+
+fr-acceptance is stamped still true but tells the reader to prove a pre-merge owed row with set-status --walk, while the gate now needs its op closed.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: in scope) · The refresh sections say only stages 4 to 7 compare ops with the artifact branch, and the loop says only under quiet, but the ops-pre unit does it too under quiet and stealth
+
+The refresh sections say only stages 4 to 7 compare ops with the artifact branch, and the loop says only under quiet, but the ops-pre unit does it too under quiet and stealth.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: in scope) · The evidence section of ops.md lists the op entry lines without head, text, harness and model
+
+The evidence section of ops.md lists the op entry lines without head, text, harness and model.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: in scope) · ops.md and fr-debugging offer rows_without_op for a debug run without saying it is refused with no ops or tester steps beside it, where none is the way
+
+ops.md and fr-debugging offer rows_without_op for a debug run without saying it is refused with no ops or tester steps beside it, where none is the way.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r10 · finding [open] (reviewer: in scope) · The new refusal of a person's pre-merge commands under spec and PR-body headings is described on no page; ops.md covers only the post-merge one
+
+The new refusal of a person's pre-merge commands under spec and PR-body headings is described on no page; ops.md covers only the post-merge one.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r11 · finding [open] (reviewer: in scope) · ops.md says fr ops stub stops and writes nothing on a declared id, but an existing walk-<row-id> is skipped and the rest is written
+
+ops.md says fr ops stub stops and writes nothing on a declared id, but an existing walk-<row-id> is skipped and the rest is written.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r12 · finding [open] (reviewer: in scope) · The acceptance reference says every gate needs status walked and that closing an op walks each row, contradicting its own ops-pre text and the several-ops rule
+
+The acceptance reference says every gate needs status walked and that closing an op walks each row, contradicting its own ops-pre text and the several-ops rule.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r13 · finding [open] (reviewer: in scope) · workflow-shapes lists the deliver row check before the leftovers and unaccounted items, but the code runs it after them
+
+workflow-shapes lists the deliver row check before the leftovers and unaccounted items, but the code runs it after them.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r14 created=2026-12-31T01:13:13+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r14 · finding [open] (reviewer: out of scope) · The opening of verification-strategies says walk runs the pre-merge strategies and deliver waits for the walk, which holds only for agent-driven ones
+
+The opening of verification-strategies says walk runs the pre-merge strategies and deliver waits for the walk, which holds only for agent-driven ones.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · fr ops publish ends in an uncaught forge error, with no reason and no "nothing written", when the PR read inside recorded_open fails
+
+fr ops publish ends in an uncaught forge error, with no reason and no "nothing written", when the PR read inside recorded_open fails.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · A row walk that cannot be written (OSError in after, any error in settle) ends fr ops prove or apply in a traceback and leaves the op's entry uncommitted and unsaid
+
+A row walk that cannot be written (OSError in after, any error in settle) ends fr ops prove or apply in a traceback and leaves the op's entry uncommitted and unsaid.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · build_moved drops the reason git could not judge the proof, and the stage tells the operator the product code changed and to prove again
+
+build_moved drops the reason git could not judge the proof, and the stage tells the operator the product code changed and to prove again.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · _amending_fragment discards the GitRefusal of an ambiguous remote and prints origin commands that cannot clear it, and reads a failed git remote as no remote
+
+_amending_fragment discards the GitRefusal of an ambiguous remote and prints origin commands that cannot clear it, and reads a failed git remote as no remote.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · The ops-pre unit passes a delivered run with no warning for a pre-merge row whose strategy does not resolve, because _warn_uncovered reads only missing rows
+
+The ops-pre unit passes a delivered run with no warning for a pre-merge row whose strategy does not resolve, because _warn_uncovered reads only missing rows.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · A proof or walk forged in an earlier PR head counts as the operator's once the PR removes it, because only the current head's records are excluded while the ops branch is carried across heads; stage 1 passed and walked the row with no proof made
+
+A proof or walk forged in an earlier PR head counts as the operator's once the PR removes it, because only the current head's records are excluded while the ops branch is carried across heads; stage 1 passed and walked the row with no proof made.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · fr ops trust and the prove/attest prompts never show the rows an op walks, so an operator can sign off an acceptance row without seeing it
+
+fr ops trust and the prove/attest prompts never show the rows an op walks, so an operator can sign off an acceptance row without seeing it.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-security-r3 · finding [open] (reviewer: in scope) · The head of a PR-carried op entry reaches git rev-list unvalidated, so a value such as --output=<path> creates or truncates a file outside the checkout
+
+The head of a PR-carried op entry reaches git rev-list unvalidated, so a value such as --output=<path> creates or truncates a file outside the checkout.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-security-r4 · finding [open] (reviewer: in scope) · Row ids with terminal control codes are printed raw by the ops-pre gate's new warning and by fr ops publish, so a PR can rewrite what the operator reads before confirming the pass
+
+Row ids with terminal control codes are printed raw by the ops-pre gate's new warning and by fr ops publish, so a PR can rewrite what the operator reads before confirming the pass.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r5 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-security-r5 · finding [open] (reviewer: in scope) · fr ops stub writes the branch and scenario unquoted into the shell commands of walk ops, so a crafted value adds a command that the operator is told to run
+
+fr ops stub writes the branch and scenario unquoted into the shell commands of walk ops, so a crafted value adds a command that the operator is told to run.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test drives deliver's refusal of a person's pre-merge commands in the live PR body (R24); switching the branch off passes the related tests
+
+No test drives deliver's refusal of a person's pre-merge commands in the live PR body (R24); switching the branch off passes the related tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · No test checks that resolving spec review prints the pre-merge rows warning (R4); deleting the call in run_cmd passes the related tests
+
+No test checks that resolving spec review prints the pre-merge rows warning (R4); deleting the call in run_cmd passes the related tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · No test renders a debug run's PR body with its pre-merge rows (R23); dropping them from _obligation_sections passes the related tests
+
+No test renders a debug run's PR body with its pre-merge rows (R23); dropping them from _obligation_sections passes the related tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · No test has fr ops publish withdraw a pass for a row that is open while its op is closed (R19); removing the row half of recorded_open passes the related tests
+
+No test has fr ops publish withdraw a pass for a row that is open while its op is closed (R19); removing the row half of recorded_open passes the related tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · The whole-file none: that leaves every row out (R5) is tested only as a plain argument; unbinding it from ops.yaml and from the debug followup passes the related tests
+
+The whole-file none: that leaves every row out (R5) is tested only as a plain argument; unbinding it from ops.yaml and from the debug followup passes the related tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · The recovery commands the ops-pre unit prints for an attested op and for a checked op (--again) are untested (R16); replacing both with wrong text passes the related tests
+
+The recovery commands the ops-pre unit prints for an attested op and for a checked op (--again) are untested (R16); replacing both with wrong text passes the related tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · artifacts.acceptance: off is untested once an op names rows (R8); breaking the guards in holds.py and row_walks.py passes the related tests
+
+artifacts.acceptance: off is untested once an op names rows (R8); breaking the guards in holds.py and row_walks.py passes the related tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-tests-r8 · finding [open] (reviewer: in scope) · Six failure paths have no test: an unwritable walk after a recorded op, an unresolved strategy at prove, forge.comments off at publish, mismatched --run and --plan, a blank --harness or --model, and unreadable coverage in the gate's warning
+
+Six failure paths have no test: an unwritable walk after a recorded op, an unresolved strategy at prove, forge.comments off at publish, mismatched --run and --plan, a blank --harness or --model, and unreadable coverage in the gate's warning.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-31T01:13:13+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · An acceptance fragment that does not parse at any earlier PR head the gate saw makes stage 2 refuse for good under repo, even after the PR repairs it and the workspace is cut again, because Exclusions.walks now reads every head kept in the host state; the message blames the current head and no command clears it
+
+An acceptance fragment that does not parse at any earlier PR head the gate saw makes stage 2 refuse for good under repo, even after the PR repairs it and the workspace is cut again, because Exclusions.walks now reads every head kept in the host state; the message blames the current head and no command clears it.
+
+<!-- fr:journal kind=decision scope=plan id=premerge-own-records-only created=2026-12-31T01:13:13+00:00 -->
+### premerge-own-records-only · decision · Under repo a record or a pre-merge walk counts only when fr ops made it in this clone
+
+From l-security-r1. fr notes a digest of each op record and row walk it writes on the ops branch in the clone's git directory (`fr.ops.own_records`). A record without a note never closes an op, whichever PR head carried it and however it reached the workspace. So a proof made on another machine, or by an older fr, is asked for again. The other sets leave out what any PR head the gate knew could have carried (`fr.ops.earlier_heads`).
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-31T01:13:13+00:00 -->
+### lens-review-1 · review · Lens review: docs accuracy, errors, security, tests
+
+One fresh reviewer per lens over the whole diff: 32 findings. Two fix checks by fresh agents (LensChecker, LensChecker2) confirmed them all and raised one more, l-errors-r6, which is fixed too. Nothing is open.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-devops-gate page and skill say the next ops-pre run trusts and runs a published op, which is false under repo (workspace must be cut again) and stealth (publish refuses)
+
+Fixed in f98cfb845e and e7bcba2a9c; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: ops.md, fr-devops-gate page and skill call the stage-3 rebase the one rewrite of the ops branch, but stage 1 now replays or merges it when the PR head moved
+
+Fixed in f98cfb845e; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: The stage 2 tables in ops.md, the fr-devops-gate page and the skill omit the condition that every row the ops name has a walk that counts
+
+Fixed in f98cfb845e; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: The fr-debugging skill gives only schema_version 1 for the followup and then tells the agent to write rows or rows_without_op, which that version refuses
+
+Fixed in 8dbbd22993; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: fr-exit-gates says fr removes a passed label only just before passing that gate again, but fr ops publish withdraws gate:ops-pre-passed and passes nothing
+
+Fixed in c0c195a739; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: fr-acceptance is stamped still true but tells the reader to prove a pre-merge owed row with set-status --walk, while the gate now needs its op closed
+
+Fixed in 260c262db8; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r7 -->
+### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: The refresh sections say only stages 4 to 7 compare ops with the artifact branch, and the loop says only under quiet, but the ops-pre unit does it too under quiet and stealth
+
+Fixed in f98cfb845e; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r8 -->
+### l-docs-accuracy-r8-resolved · finding [fixed] · resolves l-docs-accuracy-r8: The evidence section of ops.md lists the op entry lines without head, text, harness and model
+
+Fixed in f98cfb845e; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r9 -->
+### l-docs-accuracy-r9-resolved · finding [fixed] · resolves l-docs-accuracy-r9: ops.md and fr-debugging offer rows_without_op for a debug run without saying it is refused with no ops or tester steps beside it, where none is the way
+
+Fixed in f98cfb845e, 8dbbd22993 and e7bcba2a9c; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r10 -->
+### l-docs-accuracy-r10-resolved · finding [fixed] · resolves l-docs-accuracy-r10: The new refusal of a person's pre-merge commands under spec and PR-body headings is described on no page; ops.md covers only the post-merge one
+
+Fixed in f98cfb845e; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r11 -->
+### l-docs-accuracy-r11-resolved · finding [fixed] · resolves l-docs-accuracy-r11: ops.md says fr ops stub stops and writes nothing on a declared id, but an existing walk-<row-id> is skipped and the rest is written
+
+Fixed in f98cfb845e; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r12 -->
+### l-docs-accuracy-r12-resolved · finding [fixed] · resolves l-docs-accuracy-r12: The acceptance reference says every gate needs status walked and that closing an op walks each row, contradicting its own ops-pre text and the several-ops rule
+
+Fixed in 260c262db8; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r13 -->
+### l-docs-accuracy-r13-resolved · finding [fixed] · resolves l-docs-accuracy-r13: workflow-shapes lists the deliver row check before the leftovers and unaccounted items, but the code runs it after them
+
+Fixed in 6f253bc1d6; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r14-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-docs-accuracy-r14 -->
+### l-docs-accuracy-r14-resolved · finding [fixed] · resolves l-docs-accuracy-r14: The opening of verification-strategies says walk runs the pre-merge strategies and deliver waits for the walk, which holds only for agent-driven ones
+
+Fixed in 260c262db8; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: fr ops publish ends in an uncaught forge error, with no reason and no "nothing written", when the PR read inside recorded_open fails
+
+Fixed in d1052efc1c; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: A row walk that cannot be written (OSError in after, any error in settle) ends fr ops prove or apply in a traceback and leaves the op's entry uncommitted and unsaid
+
+Fixed in 40f33203df; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: build_moved drops the reason git could not judge the proof, and the stage tells the operator the product code changed and to prove again
+
+Fixed in 75a71b712f; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: _amending_fragment discards the GitRefusal of an ambiguous remote and prints origin commands that cannot clear it, and reads a failed git remote as no remote
+
+Fixed in 40f33203df; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: The ops-pre unit passes a delivered run with no warning for a pre-merge row whose strategy does not resolve, because _warn_uncovered reads only missing rows
+
+Fixed in 75a71b712f; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: A proof or walk forged in an earlier PR head counts as the operator's once the PR removes it, because only the current head's records are excluded while the ops branch is carried across heads; stage 1 passed and walked the row with no proof made
+
+Fixed in 75a71b712f and 40f33203df; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: fr ops trust and the prove/attest prompts never show the rows an op walks, so an operator can sign off an acceptance row without seeing it
+
+Fixed in 7040c80662; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: The head of a PR-carried op entry reaches git rev-list unvalidated, so a value such as --output=<path> creates or truncates a file outside the checkout
+
+Fixed in 75a71b712f; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-security-r4 -->
+### l-security-r4-resolved · finding [fixed] · resolves l-security-r4: Row ids with terminal control codes are printed raw by the ops-pre gate's new warning and by fr ops publish, so a PR can rewrite what the operator reads before confirming the pass
+
+Fixed in da110ebe6d; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r5-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-security-r5 -->
+### l-security-r5-resolved · finding [fixed] · resolves l-security-r5: fr ops stub writes the branch and scenario unquoted into the shell commands of walk ops, so a crafted value adds a command that the operator is told to run
+
+Fixed in eca47f0b3c; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test drives deliver's refusal of a person's pre-merge commands in the live PR body (R24); switching the branch off passes the related tests
+
+Fixed in 41384fe795; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: No test checks that resolving spec review prints the pre-merge rows warning (R4); deleting the call in run_cmd passes the related tests
+
+Fixed in da8b1bb876; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: No test renders a debug run's PR body with its pre-merge rows (R23); dropping them from _obligation_sections passes the related tests
+
+Fixed in da8b1bb876; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: No test has fr ops publish withdraw a pass for a row that is open while its op is closed (R19); removing the row half of recorded_open passes the related tests
+
+Fixed in 4b132d90ef; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: The whole-file none: that leaves every row out (R5) is tested only as a plain argument; unbinding it from ops.yaml and from the debug followup passes the related tests
+
+Fixed in da8b1bb876; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: The recovery commands the ops-pre unit prints for an attested op and for a checked op (--again) are untested (R16); replacing both with wrong text passes the related tests
+
+Fixed in 4b132d90ef; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: artifacts.acceptance: off is untested once an op names rows (R8); breaking the guards in holds.py and row_walks.py passes the related tests
+
+Fixed in 4b132d90ef; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-tests-r8 -->
+### l-tests-r8-resolved · finding [fixed] · resolves l-tests-r8: Six failure paths have no test: an unwritable walk after a recorded op, an unresolved strategy at prove, forge.comments off at publish, mismatched --run and --plan, a blank --harness or --model, and unreadable coverage in the gate's warning
+
+Fixed in 4b132d90ef and 88c82cd5a6; a fresh checker confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-31T01:13:13+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: An acceptance fragment that does not parse at any earlier PR head the gate saw makes stage 2 refuse for good under repo, even after the PR repairs it and the workspace is cut again, because Exclusions.walks now reads every head kept in the host state; the message blames the current head and no command clears it
+
+Fixed in 50b3a2376f; a fresh checker confirmed it.
