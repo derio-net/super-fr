@@ -185,6 +185,13 @@ assert.ok(p.get("fold").open && p.links("k9")[0].scrolled && p.shows() === "titl
 p = load({ hash: "#inspect=k9", navigation: "reload" });
 assert.ok(!p.get("fold").open && !p.links("k9")[0].scrolled, "a reload keeps the page as it was");
 assert.strictEqual(p.shows(), "title k9", "and the issue");
+p = load();
+p.go("#inspect=k9");  // the address typed over on the open page
+assert.ok(p.get("fold").open && p.shows() === "title k9", "a typed address reveals too");
+p.get("fold").open = false;
+p.back();
+p.forward();
+assert.ok(!p.get("fold").open && p.shows() === "title k9", "Forward moves nothing");
 """)
 
 
@@ -356,12 +363,14 @@ const list = p.document.body.querySelector("div.keylist");
 assert.ok(!list.hidden && button.getAttribute("aria-expanded") === "true");
 assert.deepStrictEqual(list.querySelectorAll("kbd").map((k) => k.textContent),
   ["j", "k", "Enter", "Esc", "/", "?"], "the list is the handler's table");
-p.key(p.document.body, "Escape");
-assert.ok(list.hidden && p.open(), "Esc closes the key list first");
+const box = list.querySelector("input");
+assert.ok(focused === box, "the key list takes the focus");
+assert.ok(!p.key(box, "j").defaultPrevented && p.shows() === "title k3", "no letter key in it");
+p.key(box, "Escape");
+assert.ok(list.hidden && p.open(), "Esc closes the key list first, its switch in focus");
 p.key(p.document.body, "Escape");
 assert.ok(!p.open(), "then the inspector");
 button.click();
-const box = list.querySelector("input");
 box.checked = false;
 box.fire("change", {});
 assert.strictEqual(store.data["fr-triage:keys"], "off");

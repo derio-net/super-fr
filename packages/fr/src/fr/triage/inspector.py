@@ -500,10 +500,14 @@ INSPECT_SCRIPT = """
   done.addEventListener("click", closeList);
   box.addEventListener("change", function () { keep(KEYS_KEY, box.checked ? "on" : "off"); });
 
+  // A text field: a checkbox or a button is not one.
+  var TEXT = ["", "text", "search", "email", "url", "tel", "number", "password"];
   function typing(n) {
     if (!n || !n.tagName) { return false; }
-    return n.tagName === "INPUT" || n.tagName === "TEXTAREA" || n.tagName === "SELECT" ||
-      n.isContentEditable === true;
+    if (n.tagName === "INPUT") {
+      return TEXT.indexOf((n.getAttribute("type") || "").toLowerCase()) >= 0;
+    }
+    return n.tagName === "TEXTAREA" || n.tagName === "SELECT" || n.isContentEditable === true;
   }
   function inMenu(n) {
     return !!(n && n.closest && n.closest('[role="menu"], [role="listbox"]'));
@@ -515,7 +519,8 @@ INSPECT_SCRIPT = """
     var entry = null;
     KEYS.forEach(function (k) { if (k.keys.indexOf(e.key) >= 0) { entry = k; } });
     if (!entry || entry.native) { return; }
-    if (inMenu(t) || (entry.letter && off())) { return; }
+    if (inMenu(t)) { return; }
+    if (entry.letter && (off() || (!list.hidden && list.contains(t)))) { return; }
     if (entry.run() === false) { return; }
     e.preventDefault();
   });
@@ -591,12 +596,14 @@ INSPECT_SCRIPT = """
     layout();
   });
 
-  // The address: Back and Forward, a followed link, a load.
-  document.addEventListener("fr:state", function () {
+  // The address: Back and Forward move nothing; an address followed or typed over brings its
+  // issue into view, as a load does.
+  document.addEventListener("fr:state", function (e) {
     var k = A.value("inspect");
     if (k === now.key) { return; }
     if (!k) { close(false); return; }
-    show(k, firstOf(k, true) || now.item, false);
+    var item = e.detail.how === "link" ? reveal(k) : firstOf(k, true);
+    show(k, item || now.item, false);
   });
   setWidth(width);
   var start = A.value("inspect");
