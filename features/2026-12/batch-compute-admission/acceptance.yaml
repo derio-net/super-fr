@@ -39,9 +39,15 @@ rows:
     - spec:2026-12-batch-compute-admission#R4
     - spec:2026-12-batch-compute-admission#R8
     - spec:2026-12-batch-compute-admission#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_compute_parallel.py
+      - super-fr:tests/unit/test_hosts_run_cmd.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_compute
+    status: ci
+    notes: a table of real command lines, and the scenario counts the workers that run,
+      nested ones included
     verify: candidate
     scenario: tests/scenarios/host-compute.sh
   - id: host-compute-queue
