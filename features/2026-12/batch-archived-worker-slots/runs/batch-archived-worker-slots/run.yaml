@@ -3,7 +3,7 @@ run: 2026-12-batch-archived-worker-slots
 workflow: fr-goal-light@2
 branch: feat/batch-archived-worker-slots
 started: '2026-12-31T09:10:35+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -621,8 +621,11 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12
           fix_checks: 1:Phase1FixCheck:e791d0f4a6e5..506fdc1ca118;2:Phase1FixCheck2:506fdc1ca118..6561c3904f4b
   journal-check:
-    state: running
-    at: '2026-12-31T13:01:33+00:00'
+    state: done
+    at: '2026-12-31T13:01:47+00:00'
+    exit: 0
+    stdout: |
+      1 out-of-scope finding(s): p1-r10
     units:
       step/journal-check:
         attempts:
@@ -667,6 +670,10 @@ steps:
             predecessor: 5ae23b3bb921f63ef0b24bacdf306357487c6c7c3bf25a584cdaf91bb626129a
             revision: 270727f0d601a9dcfcfcecb767269b17f0f347c61b12dd7c5db718131172d6e0
             transitions: []
+            receipt: bd8df07959a8ff08ecf7cf5141b9f472e3fec85c680ef76d04de6799fd925617
+            results: {}
+          returned: '2026-12-31T13:01:47+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
