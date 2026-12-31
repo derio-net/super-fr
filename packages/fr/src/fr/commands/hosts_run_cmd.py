@@ -137,10 +137,9 @@ def _contained(
 
     child: subprocess.Popen[bytes] | None = None
     pending: list[int] = []
-    terminal = _foreground()
 
     def forward(number: int, _frame: object) -> None:
-        if number == signal.SIGINT and terminal:
+        if number == signal.SIGINT and _foreground():  # asked now: `fg` may have moved it
             return
         if child is None:
             pending.append(number)
@@ -148,7 +147,8 @@ def _contained(
             child.send_signal(number)
 
     for number in FORWARDED:
-        signal.signal(number, forward)
+        if signal.getsignal(number) != signal.SIG_IGN:  # nohup, a background job: stays ignored
+            signal.signal(number, forward)
     try:
         child = subprocess.Popen([path, *argv[1:]], env=env, pass_fds=(grant.fd,))
     except OSError as exc:

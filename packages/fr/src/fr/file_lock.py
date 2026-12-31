@@ -213,6 +213,7 @@ def exclusive_file_lock(path: Path) -> Iterator[None]:
                         "except BlockingIOError: sys.exit(3)\nsys.exit(0)\n",
                         str(path),
                     ],
+                    stdin=subprocess.DEVNULL,  # never fr's own, which may be a closed terminal
                     capture_output=True,
                     text=True,
                     timeout=5,

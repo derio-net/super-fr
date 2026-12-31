@@ -423,3 +423,24 @@ def test_open_lock_file_returns_a_descriptor_of_the_private_file(native_herdr_ca
         assert stat.S_ISREG(st.st_mode) and st.st_ino == os.stat(path).st_ino
     finally:
         os.close(fd)
+
+
+def test_the_probe_never_reads_frs_own_stdin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r27: a closed terminal as fr's stdin must not keep the probe from starting."""
+    import subprocess
+
+    import fr.file_lock as fl
+
+    seen: list[object] = []
+    real = subprocess.run
+
+    def run(*args: object, **kw: object) -> object:
+        seen.append(kw.get("stdin"))
+        return real(*args, **kw)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(fl.subprocess, "run", run)
+    with fl.exclusive_file_lock(tmp_path / "x.lock"):
+        pass
+    assert seen == [subprocess.DEVNULL]

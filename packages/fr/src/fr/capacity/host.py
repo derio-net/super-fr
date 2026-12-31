@@ -75,6 +75,7 @@ def _finish(
     try:
         done = subprocess.run(
             list(argv),
+            stdin=subprocess.DEVNULL,  # never fr's own, which may be a closed terminal
             capture_output=True,
             text=True,
             errors="replace",  # undecodable output then fails to parse, with its reason

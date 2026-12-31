@@ -356,3 +356,91 @@ def test_a_signal_while_the_container_command_starts_is_passed_on(env: dict[str,
     done = subprocess.run([PY, "-c", _EARLY], env=env, capture_output=True, text=True, timeout=60)
     assert done.returncode == 128 + signal.SIGTERM, (done.returncode, done.stderr)
     assert "returned" in done.stdout
+
+
+def test_a_signal_fr_inherited_as_ignored_stays_ignored_in_a_container_command(
+    env: dict[str, str],
+) -> None:
+    """p1-r22: `nohup fr hosts run --container -- ...` survives a hang-up."""
+    code = "import time; print('ready', flush=True); time.sleep(1.5); print('done', flush=True)"
+    proc = subprocess.Popen(
+        _fr("--container", "--", PY, "-c", code),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+        preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN),  # noqa: PLW1509
+    )
+    try:
+        assert proc.stdout is not None and proc.stdout.readline().strip() == "ready"
+        os.killpg(proc.pid, signal.SIGHUP)
+        assert proc.wait(30) == 0
+        assert proc.stdout.read().strip() == "done"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(30)
+
+
+_FG = """
+import os, signal, sys, time
+ready, argv = sys.argv[1], sys.argv[2:]
+pid = os.fork()
+if pid == 0:
+    os.setpgid(0, 0)  # started in the background of this terminal
+    os.execv(argv[0], argv)
+os.setpgid(pid, pid)
+end = time.monotonic() + 30
+while not os.path.exists(ready) and time.monotonic() < end:
+    time.sleep(0.05)
+signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+os.tcsetpgrp(0, pid)  # `fg`
+print("fg", flush=True)
+os.waitpid(pid, 0)
+"""
+
+
+def test_ctrl_c_reaches_a_container_command_once_after_fg(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    """p1-r26: whether fr is in the foreground is decided when the signal arrives."""
+    import pty
+    import select
+
+    ready = tmp_path / "ready"
+    counter = (
+        "import signal, sys, time\n"
+        "n = [0]\n"
+        "signal.signal(signal.SIGINT, lambda *a: n.__setitem__(0, n[0] + 1))\n"
+        f"open({str(ready)!r}, 'w').close()\n"
+        "end = time.monotonic() + 4\n"
+        "while time.monotonic() < end: time.sleep(0.05)\n"
+        "print('count', n[0], flush=True)\n"
+    )
+    pid, master = pty.fork()
+    if pid == 0:
+        os.execve(
+            PY, [PY, "-c", _FG, str(ready), *_fr("--container", "--", PY, "-c", counter)], env
+        )
+    out = b""
+    try:
+        deadline = time.monotonic() + 30
+        while b"count" not in out and time.monotonic() < deadline:
+            if not select.select([master], [], [], 0.2)[0]:
+                continue
+            try:
+                chunk = os.read(master, 1024)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+            if b"fg" in out and b"\x03" not in out:
+                time.sleep(0.2)
+                os.write(master, b"\x03")
+                out += b"\x03"
+    finally:
+        os.waitpid(pid, 0)
+        os.close(master)
+    assert b"count 1" in out, repr(out)
