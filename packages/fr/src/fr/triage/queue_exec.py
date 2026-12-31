@@ -92,6 +92,7 @@ from fr.triage.queue_release import (
     parse_answer,
     slot_facts,
 )
+from fr.triage.queue_timeout import act as timeout_act
 from fr.triage.queue_trial import TrialFailed
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
@@ -110,6 +111,7 @@ from fr.triage.wave_queue import (
 
 if TYPE_CHECKING:  # queue_trust reads `slot_check` from this module
     from fr.triage.batch_drive_types import RerunVerdict
+    from fr.triage.ci_timeout import Timeout
     from fr.triage.queue_trust import Proof
 
 Method = Literal["merge", "squash", "rebase"]
@@ -1487,6 +1489,9 @@ def safe_answer(answer: Enforcement) -> Enforcement:
 RerunRead = Callable[[str], "RerunVerdict | None"]
 """`fr.triage.ci_rerun.read_verdict` for a combination's commit: what its failing CI asks."""
 
+TimeoutRead = Callable[[str, Sequence[Mapping[str, Any]]], "Timeout"]
+"""`fr.triage.ci_timeout.judge` for a combination's commit and its checks (ci-reliability)."""
+
 
 def read_slots(
     client: ChecksForge,
@@ -1498,6 +1503,7 @@ def read_slots(
     wait_minutes: int,
     prove: Callable[[Combo], Proof | None] | None = None,
     rerun: RerunRead | None = None,
+    timeout: TimeoutRead | None = None,
 ) -> tuple[dict[str, SlotCheck], list[str], dict[str, Proof]]:
     """Each standing combination of *record* (sha -> its verdict), and a Need per required
     check that never reported on one of them in time, naming it (R7), and one per check
@@ -1517,7 +1523,12 @@ def read_slots(
     with none while a re-run is under way. Any other answer leaves it failing, and so does a
     run still to be started *wait_minutes* after the queue first asked for it, as *record*
     says: a driver that runs one process per pass keeps no memory of a re-run the forge
-    refused, and would ask for it without end (review d-r1, d-r7)."""
+    refused, and would ask for it without end (review d-r1, d-r7).
+
+    Before that, a failing combination is asked of *timeout* (spec 2026-12-batch-ci-reliability
+    R10, R17): a confirmed timeout stays failing and carries what timed out, for the planner to
+    retry or hold; one whose evidence could not be read is pending, carrying why; only one
+    that is no timeout goes on to *rerun*."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
     built_at |= {e.release.sha: e.at for e in record.events
                  if isinstance(e, QueueReleaseTrainEvent)}  # fmt: skip
@@ -1541,7 +1552,12 @@ def read_slots(
         verdict, late = slot_check(
             checks, required, built_at=since, now=now, wait_minutes=wait_minutes
         )
-        if verdict.verdict == "failing" and rerun is not None:
+        judged = timeout(combo.tip, checks) if verdict.verdict == "failing" and timeout else None
+        if judged is not None and judged.kind == "timed-out":
+            verdict = replace(verdict, timeout=judged)
+        elif judged is not None and judged.kind == "unread":
+            verdict, late = SlotCheck("pending", timeout=judged), ()
+        elif verdict.verdict == "failing" and rerun is not None:
             asked = rerun(combo.tip)
             first = check_waits([record]).get(RERUN + combo.tip, now)
             overdue = now - first >= timedelta(minutes=wait_minutes)
@@ -1817,16 +1833,18 @@ def read_proven_slots(
     trust_merge_ref: bool,
     report: Callable[[str, str], Any] | None = None,
     rerun: RerunRead | None = None,
+    timeout: TimeoutRead | None = None,
 ) -> tuple[dict[str, SlotCheck], list[str], list[QueueTrustedEvent]]:
-    """`read_slots` of *record* with *rerun*, and with `merge_ref_prover` as its *prove* (R8,
-    R9) when the repo's `queue.trust_merge_ref` is on (R8e), with no *prove* otherwise: the
-    verdicts, the Needs, and the `queue_trusted` event of each new proof (R10), at *now*."""
+    """`read_slots` of *record* with *rerun* and *timeout*, and with `merge_ref_prover` as its
+    *prove* (R8, R9) when the repo's `queue.trust_merge_ref` is on (R8e), with no *prove*
+    otherwise: the verdicts, the Needs, and the `queue_trusted` event of each new proof (R10),
+    at *now*."""
     prove = merge_ref_prover(client, checkout, repo, record, required,
                              default_now=default_now, default_branch=default_branch,
                              pr_of=pr_of, report=report) if trust_merge_ref else None  # fmt: skip
     read, needs, proofs = read_slots(client, repo, record, required, now=now,
                                      wait_minutes=wait_minutes, prove=prove,
-                                     rerun=rerun)  # fmt: skip
+                                     rerun=rerun, timeout=timeout)  # fmt: skip
     return read, needs, trust_events(record, proofs, now)
 
 
@@ -2335,6 +2353,14 @@ class QueueExecutor:
                 started = self.ports.rerun is not None and self.ports.rerun(action)
                 lines.append(f"{line}: {'re-ran' if started else 'not re-run'}")
                 if not started:
+                    self.quiet.add(lines[-1])
+            elif action.kind in ("queue-timeout-retry", "queue-timeout-hold"):  # ci-reliability
+                if failed_tip is not None:  # the landing ahead of it did not land: next pass
+                    lines.append(f"{line}: not done, the landing ahead did not land")
+                    continue
+                said, moved = timeout_act(self.ports, action, record)
+                lines.append(f"{line}: {said}")
+                if not moved:
                     self.quiet.add(lines[-1])
             elif action.kind == "queue-trial":  # queue-overlap-authority R5, R8
                 if said := self._trial(action):

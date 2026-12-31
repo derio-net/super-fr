@@ -237,6 +237,8 @@ class DriverState(Protocol):
     _queue_live: Mapping[str, LivePr] = MappingProxyType({})
     _comment_books: dict[str, CommentBook]
     _queue_needs: dict[str, list[str]]
+    # ci-reliability R17: (repo, combination tip) -> when its timeout evidence was first unread
+    _timeout_unread: dict[tuple[str, str], datetime]
     _observed_last: bool = False
     _waiting_said: set[tuple[str, int, str]]
     _trust: dict[str, TrustReader]  # per pass: who added a label (release-app-hardening-2 R1)

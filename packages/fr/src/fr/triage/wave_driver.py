@@ -163,6 +163,7 @@ class WaveDriver(
         self._queue_live = {}
         self._comment_books: dict[str, CommentBook] = {}  # repo -> its marker comments (R28)
         self._queue_needs: dict[str, list[str]] = {}
+        self._timeout_unread: dict[tuple[str, str], datetime] = {}  # ci-reliability R17
         self._allowed: dict[str, dict[str, Any]] = {}  # repo -> its merge methods, read at build
         self._method_source: dict[str, str] = {}  # repo -> where its chosen method came from
         # per pass (triage-intake R9): repos whose origin this pass checked, and those held

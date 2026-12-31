@@ -6192,6 +6192,43 @@ def test_a_combination_cancelled_in_ci_is_rerun_once_and_never_rebuilt(
     assert "rebuilt fresh" not in out, out
 
 
+def test_a_combination_that_timed_out_is_retried_once_recorded_never_rebuilt(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Spec 2026-12-batch-ci-reliability R10-R12, through the driver: a job of the slot's run
+    was cut off at its time limit (GitHub's own annotation on it), so the driver records a
+    `queue_timeout` and starts the failed jobs again on the same commit, never the
+    cancelled-only re-run and never a rebuild."""
+    _provable_b1(tmp_path, world, checkout, monkeypatch, trust=False, required=True)
+    ran = {"workflow": "CI", "status": "completed", "run_id": 7, "run_attempt": 1,
+           "run_event": "push", "run_path": ".github/workflows/ci.yml",
+           "run_status": "completed"}  # fmt: skip
+    checks = [{**ran, "name": "test", "conclusion": "failure", "check_run_id": 1},
+              {**ran, "name": "shard-3", "conclusion": "cancelled", "check_run_id": 2}]  # fmt: skip
+    notes = [{"annotation_level": "failure",
+              "message": "The job has exceeded the maximum execution time of 20m0s"},
+             {"annotation_level": "failure", "message": "The operation was canceled."}]  # fmt: skip
+    monkeypatch.setattr(world, "commit_checks", lambda repo, sha: checks
+                        if sha == SLOT_SHA else [])  # fmt: skip
+    monkeypatch.setattr(world, "check_annotations", lambda repo, ident: notes
+                        if ident == 2 else [], raising=False)  # fmt: skip
+    reruns: list[int] = []
+    monkeypatch.setattr(world, "rerun_failed_jobs", lambda repo, run: reruns.append(run),
+                        raising=False)  # fmt: skip
+    monkeypatch.setattr(wave_driver_queue, "QueueExecutor", queue_exec.QueueExecutor)
+    monkeypatch.setattr(queue_exec.QueueExecutor, "resume", lambda self, *a: [])
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert reruns == [7] and "queue-timeout-retry" in out, out
+    assert "queue-rerun" not in out and "rebuilt fresh" not in out, out
+    events = [e for q in load_judgements(tmp_path / "judgements.yaml").queues
+              for e in q.events if e.kind == "queue_timeout"]  # fmt: skip
+    assert [(e.sha, e.runs[0].run, e.runs[0].attempt, e.runs[0].jobs, e.held)
+            for e in events] == [(SLOT_SHA, 7, 1, ["shard-3"], False)]  # fmt: skip
+
+
 def test_a_planted_queue_trusted_event_lands_nothing_without_a_proof(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
     monkeypatch: pytest.MonkeyPatch,

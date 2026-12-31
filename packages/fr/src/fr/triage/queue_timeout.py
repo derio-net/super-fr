@@ -205,15 +205,51 @@ def unread_need(qs: QueueSnapshot, sha: str, check: SlotCheck) -> list[QueueActi
         "landed on it until the forge answers", sha=sha)]  # fmt: skip
 
 
+HOLD_STATE = "infrastructure hold"
+"""The queue state (`fr.triage.wave_queue.STATE_KINDS`) of an entry set aside here."""
+
+
+def hold_text(runs: Sequence[tuple[int, Sequence[str]]], attempts: int, retry: str) -> str:
+    """The state of what is on an infrastructure hold (R14): the runs, the jobs, the attempts
+    and the next action; *retry* is the command that lifts it. The job names are the forge's,
+    cleaned."""
+    named = ", ".join(f"run {run}" for run, _ in runs)
+    jobs = safe_reason(", ".join(j for _, js in runs for j in js), 300)
+    many = "s" if attempts != 1 else ""
+    return (f"{HOLD_STATE}: {named} timed out ({jobs}) in {attempts} attempt{many}; next: read "
+            f"those jobs' logs, then `{retry} --yes`, or push a new head")  # fmt: skip
+
+
 def hold_state(hold: Hold, retry: str) -> str:
-    """The closed-set state of an entry on an infrastructure hold (R14), naming the run, the
-    jobs, the attempts and the next action; *retry* is the command that lifts it."""
-    e = hold.event
-    runs = ", ".join(f"run {r.run}" for r in e.runs)
-    jobs = safe_reason(", ".join(j for r in e.runs for j in r.jobs), 300)
-    many = "s" if hold.attempts != 1 else ""
-    return (f"infrastructure hold: {runs} timed out ({jobs}) in {hold.attempts} attempt{many}; "
-            f"next: read those jobs' logs, then `{retry} --yes`, or push a new head")  # fmt: skip
+    """*hold*'s state (`hold_text`), from its event."""
+    return hold_text([(r.run, r.jobs) for r in hold.event.runs], hold.attempts, retry)
+
+
+def action_state(action: QueueAction, retry: str) -> str:
+    """The state a `queue-timeout-hold` *action* leaves its entry in, this pass."""
+    t = action.timeout
+    runs = [(r.run, r.jobs) for r in t.runs] if t is not None else []
+    return hold_text(runs, action.attempts, retry)
+
+
+def release_hold_line(rep: Replay, base: str, retry: str) -> str:
+    """The release held on *base* (R19), as the queue line shows it; "" for none."""
+    for (version, on), hold in sorted(rep.timeouts.held_releases.items()):
+        if on == base:
+            return f"release {version} {hold_state(hold, retry)}"
+    return ""
+
+
+def hold_reason(rep: Replay, key: str, head: str) -> str | None:
+    """Why *key* is out of the queue at *head* when it is on a hold there (a readiness
+    verdict's `not-queued` reason), else None."""
+    hold = rep.timeouts.held.get(key)
+    if hold is None or hold.event.head != head:
+        return None
+    return (
+        f"set aside at {head[:12]}: its CI timed out in {hold.attempts} attempts; it "
+        "re-enters after `fr triage queue retry` or once its head moves"
+    )
 
 
 _HANGS = ("A change that makes tests hang looks the same: read the named jobs' logs before "
@@ -235,7 +271,7 @@ def hold_needs(qs: QueueSnapshot, rep: Replay, retry: str) -> list[QueueAction]:
             f"queue at {pr.head[:12]}: {hold_state(hold, retry)}. {_HANGS} It keeps its "
             "approval; the others go on without it", entries=(key,)))  # fmt: skip
     for (version, base), hold in sorted(rep.timeouts.held_releases.items()):
-        if base != rep.base:
+        if base != (qs.base or rep.base):
             continue
         out.append(QueueAction(
             "queue-need", qs.repo, f"{qs.repo}'s release {version} is set aside on "

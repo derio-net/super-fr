@@ -14,7 +14,7 @@ from typing import Any
 
 from fr.labels import PRE_PASS_LABELS
 from fr.queue_enforcement import Enforcement, config_lapse
-from fr.triage import ci_rerun
+from fr.triage import ci_rerun, ci_timeout
 from fr.triage.approval import (
     approved_fragment,
     entry_approvals,
@@ -567,7 +567,8 @@ class QueueMixin(DriverState):
                     client, repo, default, queues[repo].land, self._report_once,
                     partial(self._unread_witness, repo)),
                 report=partial(self._unread_witness, repo),
-                rerun=partial(self._slot_rerun, client, repo, required))  # fmt: skip
+                rerun=partial(self._slot_rerun, client, repo, required),
+                timeout=partial(self._slot_timeout, client, repo, required))  # fmt: skip
             slots.update(read)
             self._queue_needs[repo] = needs
             trusted += [(repo, e) for e in events]
@@ -641,6 +642,23 @@ class QueueMixin(DriverState):
         return ci_rerun.read_verdict(
             client, repo, sha, lambda: required, self._rerun_memo, self.ports.say, event="push"
         )
+
+    def _slot_timeout(
+        self, client: Any, repo: str, required: Sequence[str], sha: str,
+        checks: Sequence[Mapping[str, Any]],
+    ) -> ci_timeout.Timeout:  # fmt: skip
+        """ci-reliability R10, R17: whether combination *sha*'s red CI is a confirmed timeout,
+        over its push run's checks and its cancelled jobs' annotations. An unread one carries
+        when the driver first could not read it (in memory: a restarted driver counts again),
+        and the repo is read again next pass."""
+        judged = ci_timeout.judge(checks, required,
+                                  lambda ident: client.check_annotations(repo, ident))  # fmt: skip
+        if judged.kind != "unread":
+            self._timeout_unread.pop((repo, sha), None)
+            return judged
+        self._queue_again.add(repo)
+        since = self._timeout_unread.setdefault((repo, sha), self.ports.now())
+        return replace(judged, since=since)
 
     def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]:
         """Where each repo keeps fr's artifacts (`_placement_of`, read afresh each pass: the
