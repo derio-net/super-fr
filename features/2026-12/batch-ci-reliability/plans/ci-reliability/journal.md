@@ -318,3 +318,73 @@ the root entries are one table (_ENTRIES) read by one builder (_built); the walk
 ### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
 
 measurement and documentation only
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-31T12:47:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · git_cache.answer caches "object missing", so fr placement convert fails after it fetches a remote tip the clone lacked (phase 2)
+
+Reproduced: exit 0 before the phase, exit 2 after it, whenever someone else pushed first.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-31T12:47:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · rev-list --not --remotes is cached without watching remote refs (phase 2)
+
+unpushed() could give push and squash a stale commit range.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-31T12:47:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · The cache accepts questions whose inputs its stamp does not cover (phase 2)
+
+Symbolic refs, ref globs, per-worktree refs and format atoms were reproduced stale.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-31T12:47:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · Cached git answers are never evicted in the long-running drivers (phase 2)
+
+About 443 KB per changed fr tip in one command scope that lives for days.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-31T12:47:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · The real-copy script's EXIT trap does not stop the background released read (phase 2)
+
+It leaves an orphan, files in a removed directory and a delayed failure.
+
+<!-- fr:journal kind=decision scope=plan id=p2-no-git-answer-cache created=2026-12-31T12:47:53+00:00 phase=2 -->
+### p2-no-git-answer-cache · decision · No per-command cache of git answers (phase 2)
+
+Tried in 43e74962df (13518 to about 7421 git processes on the quiet walk) and removed after review p2-r1 to p2-r4: it gave stale answers. A narrowed version was not built or measured. The estimate that it would save under 10% rests on most repeats coming right after fr writes refs, where a stat stamp cannot be trusted. The quiet walk is back at about 12829 processes; the saving in p2-git-repeats no longer applies.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-walks-after-removal created=2026-12-31T12:47:53+00:00 phase=2 -->
+### p2-walks-after-removal · discovery · The three walks miss -25% on this host; CI medians decide (phase 2)
+
+Before -> after without the cache: quiet 370 -> 307 s (-17%), cutover 458 -> 373 s (-18.5%), stealth 764 -> 702 s (-8%, the noisiest pair); real-copy 928 -> 384 s (-59%). This replaces the cache figures in p2-walk-targets. The row ci-slow-scenarios-halved waits for three green CI runs; a missed target goes to the operator with those medians.
+
+<!-- fr:journal kind=review scope=plan id=phase-2-review created=2026-12-31T12:47:53+00:00 phase=2 -->
+### phase-2-review · review · Independent review of phase 2: five findings, all fixed (phase 2)
+
+Reviewer Phase2Review raised p2-r1 to p2-r5. Fix check round 1 closed all five and raised nothing new.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-31T12:47:53+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: git_cache.answer caches "object missing", so fr placement convert fails after it fetches a remote tip the clone lacked (phase 2)
+
+The git answer cache was removed whole in 56a1cfb725. A CLI test converts a tip the clone lacks (86764efe84).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-31T12:47:53+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: rev-list --not --remotes is cached without watching remote refs (phase 2)
+
+The git answer cache was removed whole in 56a1cfb725. The push path runs git itself again.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-31T12:47:53+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: The cache accepts questions whose inputs its stamp does not cover (phase 2)
+
+The git answer cache was removed whole in 56a1cfb725.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-31T12:47:53+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: Cached git answers are never evicted in the long-running drivers (phase 2)
+
+The git answer cache was removed whole in 56a1cfb725.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-31T12:47:53+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: The real-copy script's EXIT trap does not stop the background released read (phase 2)
+
+The trap stops the read and its child, waits, then removes the directory; tested (86764efe84).
+
+<!-- fr:journal kind=finding scope=plan id=p2-own-artifacts-red-resolved created=2026-12-31T12:47:53+00:00 phase=2 state=open resolves=p2-own-artifacts-red out_of_scope=true -->
+### p2-own-artifacts-red-resolved · finding [out-of-scope] · resolves p2-own-artifacts-red: test_this_repos_own_artifacts_are_structurally_valid fails on origin/fr, with or without this phase (phase 2)
+
+Not caused by this change: the test reads origin/fr, where another feature's plan (batch-archived-worker-slots) lacks two step ids. It fails the same without this phase.

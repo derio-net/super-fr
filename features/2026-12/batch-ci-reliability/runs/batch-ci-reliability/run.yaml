@@ -481,7 +481,7 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T11:40:04+00:00'
           ticket:
@@ -532,7 +532,7 @@ steps:
             code_tree: 624ebff8cb506c524ed027da2eedde65f153e8afdde3c30f535bdb61a92e9380
             changes: []
             predecessor: a0c26fbf9d8c355a87e5776718568d60aeebb1ae512b5c2742201007c614a265
-            revision: f63adcb6a7080be114fe6ff69d0061b78c4ccf52f93db492b776ac030bc2013d
+            revision: a45488b08afba94e2af158b910f0c9542457bbd8d0839e6af76d09480a33097a
             transitions:
             - predecessor: 97532cefc38a343c09c1d30edd05cdc82f133e69489f49b80dd6ffffbc0d570c
               event: fix-check
@@ -544,9 +544,27 @@ steps:
                 findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5
                 opened: '2026-12-31T12:45:44.194425+00:00'
                 session: 1470e0cb-2fad-43e0-94ee-b437deba8488
+            - predecessor: f63adcb6a7080be114fe6ff69d0061b78c4ccf52f93db492b776ac030bc2013d
+              event: fix-checked
+              results:
+                round: '1'
+                checker: Phase2Check
+                answers: p2-r1=fixed,p2-r2=fixed,p2-r3=fixed,p2-r4=fixed,p2-r5=fixed
+            receipt: acd051b29080ada1b2083233fc062b146979147442cbe9ba7b6d8bf44efaf4bc
+            results:
+              journal:plan: 0ed74c5f1a110b21b9c92dbae68fa1ca393695121d016f646f23e3385a134b92
             journaled: 36
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 1470e0cb-2fad-43e0-94ee-b437deba8488
+          returned: '2026-12-31T12:48:28+00:00'
+          outcome: done
+        evidence:
+          review: phase-2-review
+          reviewer: Phase2Review
+          visual: none
+          findings: p2-own-artifacts-red,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5
+          fix_checks: 1:Phase2Check:43e74962df74..86764efe84c6
   journal-check:
     state: pending
   lens-review:
