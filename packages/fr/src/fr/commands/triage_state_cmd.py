@@ -77,7 +77,8 @@ from fr.yamlio import StrictLoader
 state_app = typer.Typer(
     name="state",
     help="Copy a scope's durable state (judgements, origins, manifests, fragments, "
-    "snapshots) to a repo directory and back, or push and fetch its state ref.",
+    "snapshots, definition record) to a repo directory and back, or push and fetch its "
+    "state ref.",
     no_args_is_help=True,
 )
 triage_app.add_typer(state_app)
@@ -450,7 +451,9 @@ def fetch_command(
             url, sid = remote or triage_cmd.state_remote(state_repo_opt), scope_id(scope)
         else:
             _, url, sid = _ref_target(scope, target, remote)
-        sha = fetch_state(target, url, sid, discard_local=discard_local)
+        sha = fetch_state(
+            target, url, sid, discard_local=discard_local, warn=triage_cmd.say_warning
+        )
     except TriageError as exc:
         _refuse(exc)
     if sha is None:

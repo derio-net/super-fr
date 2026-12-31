@@ -924,6 +924,94 @@ def test_the_pages_published_after_a_substituted_start_count_the_substitute(
     assert published == [{"d1", "p2"}], out
 
 
+class OldRunner(FakeRunner):
+    """The old runner this host cannot read: every read raises, and each is counted."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.reads = 0
+
+    def session_statuses(self, items: Any) -> dict[str, str]:
+        self.reads += 1
+        raise RuntimeError("herdr: socket error")
+
+
+def _archived_world(world: World, tmp_path: Path) -> None:
+    """super-fr#2383, wave 40: two batches landed and archived weeks ago on `herdr`, whose
+    history ends in repeated archive records and claim releases a minute ago; two batches
+    working on `fake`; and a new batch."""
+    from tests.unit.test_triage_batch_drive_cmd import _COLLECTED
+
+    landed = (NOW - timedelta(days=20)).isoformat()
+
+    def events(b: str, n: int) -> str:
+        old = (f"      - {{kind: dispatch, at: 2026-09-10T10:00:00Z, runner: herdr, handle: h, "
+               f"branch: feat/batch-{b}}}\n")  # fmt: skip
+        return old + "".join(
+            f"      - {{kind: closeout, at: '{at}', runner: herdr, handle: h2, "
+            f"archive: {_COLLECTED}, archived: 0}}\n"
+            f"      - {{kind: claims_released, at: '{at}', keys: ['super-fr#{n}']}}\n"
+            for at in ((NOW - timedelta(minutes=m)).isoformat() for m in range(200, 0, -1))
+        )
+
+    for n, b in ((1, "a1"), (2, "a2")):
+        world.issues[n] = "closed"
+        world.pr(100 + n, f"feat/batch-{b}", [n], state="MERGED", merged_at=landed)
+    for n in (3, 4, 5):
+        world.issues[n] = "open"
+    _state(
+        tmp_path, world,
+        *(_cmd_batch(b, n, events=events(b, n)) for n, b in ((1, "a1"), (2, "a2"))),
+        _cmd_batch("d1", 3, events=_dispatch_event("d1")),
+        _cmd_batch("d2", 4, events=_dispatch_event("d2")),
+        _cmd_batch("p1", 5),
+    )  # fmt: skip
+    path = tmp_path / "judgements.yaml"
+    path.write_text(
+        path.read_text("utf-8").replace("schema: 3\n", "schema: 10\n", 1)
+        + f"closeouts:\n  - {{repo: {REPO}, item: {REPO}/run/"
+        f"{_COLLECTED.removeprefix('chore/')}, branch: {_COLLECTED}, at: 2026-09-12T11:58:00Z, "
+        "runner: herdr, pr: 201, closed: true}\n",
+        "utf-8",
+    )
+
+
+def test_archived_batches_on_an_unread_runner_free_their_slots_across_passes_and_a_restart(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """super-fr#2383 R3-R6: the driver never asks the old runner about the archived batches,
+    two passes and a driver built fresh agree, the new batch starts in the slot they held,
+    and the record and `drive status` carry the same counts."""
+    from fr.cli import app
+    from fr.commands import triage_kanban_cmd
+    from typer.testing import CliRunner
+
+    old, working = OldRunner(), ReadingRunner("working")
+    runners = {"herdr": old, "fake": working}
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: runners[name])
+    monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name, *a: runners[name])
+    _archived_world(world, tmp_path)
+    facts, judgements = world.facts(), load_judgements(tmp_path / "judgements.yaml")
+    for _ in range(2):  # a pass, a second one, and a driver built fresh
+        got = _driver(tmp_path, max_workers=3)._read_workers(facts, judgements)
+        assert got == {"d1": WORKING, "d2": WORKING} and old.reads == 0
+    code, out = _drive(tmp_path, "--once", "--yes", "--single-pass", "--max-workers", "3")
+    assert [i.id for i in working.dispatched] == [f"{REPO}/run/batch-p1"], out
+    assert "herdr" not in "\n".join(x for x in out.splitlines() if "workers" in x), out
+    record, _ = drive_limits.load_record(tmp_path)
+    assert record is not None and set(record.workers) == {"d1", "d2", "p1"}, out
+    status = CliRunner().invoke(app, ["triage", "drive", "status", "--repo", REPO,
+                                      "--dir", str(tmp_path)]).output  # fmt: skip
+    assert "  workers 3 of 3: " in status and "a1" not in status.split("workers", 1)[1], status
+    from tests.unit.test_triage_kanban_cmd import _both_pages, _notes
+
+    for name, page in _both_pages(tmp_path).items():  # the board's own read of herdr stays
+        notes = _notes(page)
+        assert any(k == "info" and "workers 3 of 3" in t for k, t in notes), name
+        assert not [t for k, t in notes if k == "warn" and ("a1" in t or "a2" in t)], name
+        assert any(k == "info" and "`herdr`" in t and "a1 (wave 1)" in t for k, t in notes), name
+
+
 def test_the_loop_command_carries_the_worker_limit() -> None:
     argv = triage_batch_cmd.loop_command(
         batch_ids=None, scope=triage_batch_cmd._scope(REPO, None), scope_args=["--repo", REPO],

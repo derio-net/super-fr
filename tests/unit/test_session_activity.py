@@ -14,6 +14,7 @@ from typing import Any
 import fr.cli  # noqa: F401  (the commands import each other; load them in the CLI order)
 import pytest
 from fr.commands.triage_kanban_cmd import read_sessions
+from fr.triage.page_notes import Unread
 from fr_dispatch.protocols import SessionInspector, SessionObservation, SessionObserver
 from fr_dispatch.testing import run_item
 from fr_herdr import runner as herdr_runner
@@ -253,7 +254,7 @@ def test_a_blocked_classic_worker_shows_blocked_as_before(
     key = _classic(monkeypatch, "blocked", "RAISE")
     facts, judgements = _loaded(tmp_path)
     reads = read_sessions(judgements, facts)
-    assert reads.statuses == {key: "blocked"} and reads.notes == [] and not reads.failed
+    assert reads.statuses == {key: "blocked"} and reads.notes == () and reads.unread == ()
 
 
 def test_a_runner_without_the_protocol_reports_no_background(
@@ -263,7 +264,7 @@ def test_a_runner_without_the_protocol_reports_no_background(
     _use(monkeypatch, _Inspector())
     facts, judgements = _loaded(tmp_path)
     reads = read_sessions(judgements, facts)
-    assert reads.background == frozenset() and reads.notes == []
+    assert reads.background == frozenset() and reads.notes == ()
 
 
 def test_an_unreadable_pane_leaves_its_session_unread(
@@ -273,8 +274,8 @@ def test_an_unreadable_pane_leaves_its_session_unread(
     _classic(monkeypatch, "idle", "RAISE")
     facts, judgements = _loaded(tmp_path)
     reads = read_sessions(judgements, facts)
-    assert reads.statuses == {} and reads.background == frozenset() and reads.failed
-    assert reads.notes == [
-        "runner `fake` could not read 1 of 1 sessions: herdr pane read failed (RuntimeError); "
-        "they show unknown"
-    ]
+    assert reads.statuses == {} and reads.background == frozenset() and reads.notes == ()
+    assert reads.unread == (
+        Unread("fake", "could not read the session", ("b1",),
+               "herdr pane read failed (RuntimeError)"),
+    )  # fmt: skip

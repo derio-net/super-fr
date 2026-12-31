@@ -162,6 +162,14 @@ def test_drive_limits(installed: Path, tmp_path: Path) -> None:
     _scenario("drive-limits", installed, tmp_path)
 
 
+def test_archived_worker_slots(installed: Path, tmp_path: Path) -> None:
+    """The installed driver against a stub forge, a stub hc and an old `herdr` runner that
+    cannot be read: archived batches are never adopted again and hold no worker slot over two
+    passes and a restart, the counts agree everywhere, and only an unread session in flight
+    is a warning on the pages (super-fr#2383)."""
+    _scenario("archived-worker-slots", installed, tmp_path)
+
+
 def test_operator_waits_live_is_owed_with_no_hc(tmp_path: Path) -> None:
     """The live walk itself runs on a host with hc and omp, before the merge; here only its
     refusal: with no hc it exits non-zero, says the walk is owed, and passes nothing."""
@@ -429,6 +437,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "operator-waits",
         "operator-waits-live",
         "drive-limits",
+        "archived-worker-slots",
         "omp-stamps",
         "omp-extension",
         "omp-install",
@@ -580,6 +589,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "triage-shell",
         "ci-timings-handoff",
         "queue-ci-timeouts",
+        "triage-origins-freshness",
+        "triage-architecture-coverage",
     }
     assert on_disk == here
 
@@ -1374,6 +1385,24 @@ def test_queue_ci_timeouts(installed: Path, tmp_path: Path) -> None:
     and the request and the operator's `fr triage queue retry` each go on as they should, and
     `main` is checked after every step."""
     _scenario("queue-ci-timeouts", installed, tmp_path)
+
+
+def test_triage_origins_freshness(installed: Path, tmp_path: Path) -> None:
+    """Rows origins-separate-dates, origins-coverage and origins-refresh-path (spec
+    2026-12-batch-origins-freshness R1-R7): the installed fr's Origins page dates its sources
+    apart, tells classified, unclassified and not collected yet apart (a dash with its reason
+    when facts.json gives no answer), lists the last two and gives the scope's refresh
+    commands; `check` prints the same and exits 0."""
+    _scenario("triage-origins-freshness", installed, tmp_path)
+
+
+def test_triage_architecture_coverage(installed: Path, tmp_path: Path) -> None:
+    """Rows architecture-residual, architecture-definition-changes, architecture-source-dates
+    and triage-authored-dates (spec 2026-12-batch-origins-freshness R8-R17): the installed fr's
+    Architecture page breaks Other down by theme and by directory with a coverage figure,
+    records a definition change with what it moved apart from growth (and none it cannot
+    measure), dates its four sources, and shows a fragment's authored date."""
+    _scenario("triage-architecture-coverage", installed, tmp_path)
 
 
 for _name, _fn in list(globals().items()):

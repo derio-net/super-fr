@@ -11,8 +11,9 @@ from typing import Any
 import pytest
 from fr.commands import triage_batch_cmd
 from fr.triage import drive_limits
-from fr.triage.drive_limits import WORKING, Record, load_record, page_notes, save_record
+from fr.triage.drive_limits import WORKING, Record, load_record, save_record
 from fr.triage.kanban import build_board
+from fr.triage.page_notes import limits_notes
 from fr.triage.views import next_up
 
 from tests.unit.test_triage_batch_dispatch import FakeRunner
@@ -211,27 +212,35 @@ def test_the_pages_start_batches_in_the_drivers_order_after_a_failed_start() -> 
 
 def test_the_page_note_names_both_limits_both_counts_who_is_in_each_and_when() -> None:
     record = _record(at=datetime(2026, 12, 30, 11, 59, tzinfo=UTC))
-    (note,) = page_notes(record, None)
-    assert note == (
-        "limits as the driver ran at 2026-12-30T11:59:00+00:00: --max-inflight 4, "
-        "--max-workers 1; outstanding 1 of 4: b1 (its PR is open); workers 1 of 1: b1 "
-        "(working); held: b2 (worker limit)"
+    (note,) = limits_notes(record, None)
+    assert note.kind == "info"
+    assert note.text.startswith(
+        "Limits as the driver ran at 2026-12-30 11:59 UTC: outstanding 1 of 4, workers 1 "
+        "of 1; the worker limit is full. No action is needed"
+    )
+    assert note.details == (
+        "limits as the driver ran at 2026-12-30T11:59:00+00:00: --max-inflight 4, --max-workers 1",
+        "outstanding 1 of 4: b1 (its PR is open)",
+        "workers 1 of 1: b1 (working)",
+        "held: b2 (worker limit)",
     )
 
 
 def test_without_a_record_the_page_note_says_so_and_names_the_defaults() -> None:
-    assert page_notes(None, None) == [
-        "limits: no driver has run on this host, so the pages use the defaults "
-        "(--max-inflight 4, --max-workers 4) and read no worker",
-    ]
+    (note,) = limits_notes(None, None)
+    assert (note.kind, note.text) == ("info", (
+        "Limits: no driver has run on this host, so the pages use the defaults "
+        "(--max-inflight 4, --max-workers 4) and read no worker. No action is needed."
+    ))  # fmt: skip
 
 
 def test_an_unusable_record_says_only_that_it_cannot_be_read_and_the_defaults() -> None:
     """l-errors-r5: a record is there, so a driver has run."""
-    assert page_notes(None, "drive-limits.json: cannot be read (x)") == [
-        "limits: drive-limits.json: cannot be read (x), so the pages use the defaults "
-        "(--max-inflight 4, --max-workers 4) and read no worker",
-    ]
+    (note,) = limits_notes(None, "drive-limits.json: cannot be read (x)")
+    assert note.kind == "warning" and note.text.startswith(
+        "Limits: drive-limits.json: cannot be read (x), so the pages use the defaults "
+        "(--max-inflight 4, --max-workers 4) and read no worker."
+    )
 
 
 # ------------------------------------------------------------------ drive status (R11)
@@ -244,6 +253,20 @@ def test_drive_status_prints_both_limits_from_this_hosts_record(tmp_path: Path) 
     assert "  outstanding 1 of 4: b1 (its PR is open)" in out
     assert "  workers 1 of 1: b1 (working)" in out
     assert "  held: b2 (worker limit)" in out
+
+
+def test_drive_status_gives_one_unknown_cause_once_with_its_batches(tmp_path: Path) -> None:
+    """super-fr#2383 R10: a cause many batches share is said once; the hold line keeps its
+    form, one batch at a time."""
+    cause = "state unknown: runner `herdr` could not be read (socket error)"
+    workers = {"d1": WORKING, "a1": cause, "a2": cause, "b3": "state unknown: not read"}
+    save_record(tmp_path, _record(max_workers=4, workers=workers, held={}))
+    out = _status(tmp_path).output
+    assert f"  workers 4 of 4: a1, a2 ({cause}), b3 (state unknown: not read), d1 (working)" in out
+    assert out.count("socket error") == 1
+    assert drive_limits.full_line("worker", 4, workers).startswith(
+        f"the worker limit (--max-workers 4) is full: a1 ({cause}), a2 ({cause}), b3"
+    )
 
 
 def test_drive_status_with_no_record_says_so(tmp_path: Path) -> None:

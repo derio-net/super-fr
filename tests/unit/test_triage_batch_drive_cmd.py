@@ -1248,6 +1248,82 @@ def test_an_archived_batch_is_recorded_once_and_never_probed_again(
     ]
 
 
+_COLLECTED = "chore/closeout-2026-10-01-1"
+
+
+def _closed_collected(world: World, tmp_path: Path, checkout: DriveCheckout, *,
+                      archived: bool, on_main: bool = True) -> None:  # fmt: skip
+    """b1 merged days ago; its close-out events name a collected close-out whose PR was closed
+    without merging (super-fr#2383): three copies recorded as archived, else one not archived.
+    Its archive is on the default branch when *on_main*."""
+    world.issues[1] = "closed"
+    world.pr(101, "feat/batch-b1", [1], state="MERGED", merge_commit="m101",
+             merged_at=(NOW - timedelta(days=3)).isoformat())  # fmt: skip
+    if on_main:
+        checkout.added["m101"] = (f"{ARTIFACT_ROOT}/journals/debug/2026-10-01-b1.md",)
+    checkout.released = True
+    event = (f"      - {{kind: closeout, at: 2026-10-01T12:00:00Z, runner: fake, handle: h2, "
+             f"archive: {_COLLECTED}{', archived: 0' if archived else ''}}}\n")  # fmt: skip
+    released = "      - {kind: claims_released, at: 2026-10-01T12:00:00Z, keys: [super-fr#1]}\n"
+    events = (event + released) * 3 if archived else event
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + events))
+    path = tmp_path / "judgements.yaml"
+    path.write_text(
+        path.read_text("utf-8").replace("schema: 3\n", "schema: 10\n", 1)
+        + f"closeouts:\n  - {{repo: {REPO}, item: {REPO}/run/"
+        f"{_COLLECTED.removeprefix('chore/')}, branch: {_COLLECTED}, at: 2026-10-01T11:58:00Z, "
+        "runner: fake, pr: 201, closed: true}\n",
+        "utf-8",
+    )
+
+
+def test_an_archived_closeout_is_final_over_passes_and_a_restart(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+) -> None:
+    """super-fr#2383 R1: the latest close-out event is recorded as archived, so no pass adopts
+    the batch again, though the collected close-out it names was closed unmerged and its
+    archive is on the default branch. Each `_drive` builds a fresh driver on the state on
+    disk: a restart."""
+    _closed_collected(world, tmp_path, checkout, archived=True)
+    before = _events(tmp_path, "b1")
+    for _ in range(2):
+        code, out = _drive(tmp_path, "--once", "--yes")
+        assert code == 0, out
+        assert _lines(out, "adopt") == [] and _lines(out, "closeout") == [], out
+    assert _events(tmp_path, "b1") == before
+    assert runner.dispatched == []
+
+
+def test_a_closed_collected_closeout_not_yet_archived_is_adopted_once(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+) -> None:
+    """super-fr#2383 R2: a close-out event not recorded as archived whose collected PR was
+    closed unmerged leaves the batch owed; its archive found on the default branch, it is
+    adopted once, and the pass after it adopts nothing."""
+    _closed_collected(world, tmp_path, checkout, archived=False)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    assert _lines(out, "adopt") == ["adopt b1: archived on the default branch already"], out
+    code, out = _drive(tmp_path, "--once", "--yes")  # its claims are released once
+    assert code == 0 and _lines(out, "adopt") == [], out
+    after = _events(tmp_path, "b1")
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0 and _lines(out, "adopt") == [], out
+    assert _events(tmp_path, "b1") == after
+    assert after.count("closeout") == 2
+
+
+def test_a_closed_collected_closeout_with_no_archive_is_still_owed(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
+) -> None:
+    """super-fr#2383 R2: with no archive on the default branch, the batch is still owed a
+    close-out, as before."""
+    _closed_collected(world, tmp_path, checkout, archived=False, on_main=False)
+    code, out = _drive(tmp_path, "--once")
+    assert code == 0, out
+    assert _lines(out, "adopt") == [] and _lines(out, "closeout-fr") != [], out
+
+
 def test_a_merged_hand_opened_closeout_pr_finishes_the_batch(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:

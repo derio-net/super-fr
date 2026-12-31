@@ -29,7 +29,7 @@ from fr.triage.history import render_history
 from fr.triage.kanban import build_board
 from fr.triage.kanban_render import render_board
 from fr.triage.model import Facts
-from fr.triage.origins import Origins, OriginsFacts, render_origins
+from fr.triage.origins import ForgeGap, Origins, OriginsFacts, render_origins
 from fr.triage.render import inline, render_issues, render_overview
 
 from tests.unit.node_dom import DOM, needs_node, run_node
@@ -76,12 +76,18 @@ def _every_page() -> dict[str, str]:
         "issues": render_issues(f, jd, rendered_at=AT),
         "history": render_history(f, jd, snapshots=[], resolved=resolved),
         "architecture": render_architecture(
-            f, jd, subsystems=Subsystems(), measured={}, resolved=Resolved(order=[])
+            f,
+            jd,
+            subsystems=Subsystems(),
+            measurement=None,
+            resolved=Resolved(order=[]),
         ),
         "origins": render_origins(
             OriginsFacts(scope=f.scope, since="2026-01-01", collected_at=f.collected_at, issues=[]),
             Origins(),
             scope=f.scope,
+            forge=ForgeGap("missing"),
+            scope_args=["--repo", "x/y"],
         ),
     }
 
@@ -131,7 +137,7 @@ def _architecture_with_tabs() -> str:
     validate_fragment("pipeline.html", TAB_FRAGMENT)
     f, jd = busy()
     resolved = Resolved(order=[Entry("pipeline.html")], fragments={"pipeline.html": TAB_FRAGMENT})
-    return render_architecture(f, jd, subsystems=Subsystems(), measured={}, resolved=resolved)
+    return render_architecture(f, jd, subsystems=Subsystems(), measurement=None, resolved=resolved)
 
 
 def test_every_tab_of_a_rendered_page_controls_a_panel_a_hash_can_name() -> None:

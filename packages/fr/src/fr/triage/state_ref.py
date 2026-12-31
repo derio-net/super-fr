@@ -64,6 +64,7 @@ REF_FILES: tuple[str, ...] = (
     "architecture/",
     "history/",
     "snapshots/",
+    "definitions/",
     "authored-src/",
     "merge-stops.json",
     "lease.yaml",
@@ -78,10 +79,12 @@ REF_FILES: tuple[str, ...] = (
 """THE list of what the state ref carries: a name ending in `/` is a directory, taken
 whole (every regular file under it, never through a symlink)."""
 
-OBSERVED_FILES: tuple[str, ...] = ("dwell.json",)
+OBSERVED_FILES: tuple[str, ...] = ("dwell.json", "definitions/")
 """`REF_FILES` entries that are observation, not authored state (spec
-2026-11-27-board-session-state R5): `fetch_state` never counts one as a clash, so a moved
-ref's copy overwrites the local one. Every other entry keeps the clash check."""
+2026-11-27-board-session-state R5; the definition record, 2026-12-batch-origins-freshness
+R17): `fetch_state` never counts one, or a file under a directory entry, as a clash, so a
+moved ref's copy overwrites the local one and a local file the ref lacks goes. Every other
+entry keeps the clash check."""
 
 REF_PREFIX = "refs/heads/fr-triage/"
 LEGACY_REF_PREFIX = "refs/fr/triage/"
@@ -131,18 +134,21 @@ def legacy_ref_name(scope_id: str) -> str:
     return f"{LEGACY_REF_PREFIX}{scope_id}"
 
 
+def _listed(rel: str, entries: Iterable[str]) -> bool:
+    """Whether *rel* is one of *entries*, or lies under one that ends in `/`."""
+    parts = PurePosixPath(rel).parts
+    return any(
+        (len(parts) > 1 and parts[0] == entry[:-1]) if entry.endswith("/") else rel == entry
+        for entry in entries
+    )
+
+
 def _allowed(rel: str) -> bool:
     """Whether *rel* (POSIX, relative) is a `REF_FILES` entry or lies under one."""
     parts = PurePosixPath(rel).parts
     if not parts or any(p in ("", ".", "..") for p in parts) or rel.startswith("/"):
         return False
-    for entry in REF_FILES:
-        if entry.endswith("/"):
-            if len(parts) > 1 and parts[0] == entry[:-1]:
-                return True
-        elif rel == entry:
-            return True
-    return False
+    return _listed(rel, REF_FILES)
 
 
 def ref_entries(state_dir: Path) -> list[str]:
@@ -308,6 +314,7 @@ def fetch_state(
     *,
     repo: Path | None = None,
     discard_local: bool = False,
+    warn: Callable[[str], None] | None = None,
 ) -> str | None:
     """Fetch the scope's ref from *remote_repo* (a URL or path git can push to) and make
     *state_dir*'s `REF_FILES` entries exactly the ref's, byte for byte and mode for mode:
@@ -323,7 +330,8 @@ def fetch_state(
     directory's base and the directory differs from that base, `StateRefConflict`, and
     nothing is written, unless *discard_local*. When the ref has not moved, local changes
     are kept and nothing is written. An `OBSERVED_FILES` entry is never a clash: the moved
-    ref's copy (or its absence) wins over the local one."""
+    ref's copy (or its absence) wins over the local one. *warn* is told of each entry of the
+    definition record that goes this way before it was pushed."""
     cwd = _repo(state_dir, repo)
     ref = ref_name(scope_id)
     sha = gitseam.fetch_ref(cwd, remote_repo, ref)
@@ -351,7 +359,7 @@ def fetch_state(
             for rel in mine.keys() | theirs.keys()
             if mine.get(rel) != theirs.get(rel)
             and mine.get(rel) != was.get(rel)
-            and rel not in OBSERVED_FILES
+            and not _listed(rel, OBSERVED_FILES)
         )
         if clashes and not discard_local:
             raise StateRefConflict(
@@ -359,6 +367,16 @@ def fetch_state(
                 f"({', '.join(clashes)}), and the ref has moved since: fetching would "
                 "overwrite them. Copy them aside, then `fr triage state fetch "
                 "--discard-local` and apply them again"
+            )
+        lost = sorted(
+            rel
+            for rel, held in mine.items()
+            if rel.startswith("definitions/") and held not in (theirs.get(rel), was.get(rel))
+        )
+        if lost and warn is not None:
+            warn(
+                f"the state branch's definition record replaced what this host had not pushed: "
+                f"{', '.join(lost)}; a definition change recorded only there is lost"
             )
         for rel, (mode, blob) in sorted(theirs.items()):
             if mine.get(rel) != (mode, blob):

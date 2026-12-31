@@ -597,8 +597,9 @@ class ExecuteMixin(DriverState):
         page-writing pass of a scope with no `drive-pages.json` when it differs from the latest
         stored one, then on a pass that finds a wave finished: *wave_finished*, a wave of the
         remembered unfinished set that is finished now, or one a failed write still owes.
-        Architecture measures on the first pass and a wave-finish pass only. What the pass
-        leaves is written to `drive-pages.json`, so another process carries on from it.
+        Architecture measures on the first pass, a wave-finish pass, and a pass after the
+        definitions changed or a measurement failed. What the pass leaves is written to
+        `drive-pages.json`, so another process carries on from it.
         Returns whether Overview, the one of these pages that shows waits, was written."""
         from fr.triage.architecture import SUBSYSTEMS_FILE
         from fr.triage.drive_pages import PagesMemory, load_memory, save_memory
@@ -654,17 +655,21 @@ class ExecuteMixin(DriverState):
             self._baselined = wrote_overview = True
 
         def write_origins() -> None:
-            self.ports.write_origins(self.scope, self.target, now=now, warn=warn("origins"))
+            self.ports.write_origins(
+                self.scope, self.target, now=now, scope_args=self.scope_args, warn=warn("origins")
+            )
 
         def write_architecture() -> None:
-            remeasure = self._measured is None or finished
+            # Without a clone nothing is measured, and no directory is read (R15); a kept
+            # measurement taken under other definitions is measured again by the writer.
             written = self.ports.write_architecture(
                 self.scope,
                 self.target,
                 now=now,
                 warn=warn("architecture"),
                 checkout=clone,
-                measured={} if clone is None else (None if remeasure else self._measured),
+                measurement=None if clone is None or finished else self._measured,
+                measure_code=clone is not None,
             )
             if clone is not None:
                 self._measured = written.measured
