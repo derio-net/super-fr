@@ -803,3 +803,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2387.
 ### l-docs-accuracy-r7-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r7: fr-triage guide says the Origins page ends with causes, but the conclusion is third and Every issue is last
 
 One issue covers the eight documentation findings.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved-2 created=2026-12-31T11:09:41+00:00 state=open resolves=l-docs-accuracy-r8 tracked_by=derio-net/super-fr#2385 -->
+### l-docs-accuracy-r8-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r8: fr-origins skill says the state is never committed, but origins.yaml and its fragments are pushed on the state branch
+
+One issue covers the eight documentation findings.
