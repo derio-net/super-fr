@@ -290,3 +290,10 @@ Fixed in the Design's table: the ejection line names no reason, the owed hand-ba
 ### s12-resolved · finding [fixed] · resolves s12: The plan gives no way to keep batch_dispatch.py within its 1,000-line cap
 
 Fixed in the Design: red_brief moves to queue_handback.py and is re-exported.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-31T21:07:14+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the candidate scenario reads the briefs that the installed driver sends, and no part of the change needs a deployed service.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
