@@ -452,7 +452,7 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T10:28:34+00:00'
           ticket:
@@ -501,12 +501,20 @@ steps:
             - predecessor: ef4cff9e9d50fec807c0aff867203acd5299f5af04eadffb30dc8f7a1b8ce4ef
               event: claim
               results: {}
+            receipt: 00d167bae173bd934d09c228e06ff3699f60afa198004aa74a47f29c156d7974
+            results:
+              plan: 7368720da2d415b520ee7c773dcff705b8193ad05d92d244811461c964f833d3
           agent: ArchivedSlotsPhase1
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: f4780180-bb01-4c83-8742-c65d283022ae
+          returned: '2026-12-31T12:03:00+00:00'
+          outcome: done
+        evidence:
+          visual: batches-notes-say-what-to-do:15:72cadc3a7032
   journal-check:
     state: pending
   lens-review:
