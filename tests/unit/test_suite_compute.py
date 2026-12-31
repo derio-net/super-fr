@@ -14,11 +14,12 @@ import time
 from pathlib import Path
 
 import pytest
-from fr.capacity.host_compute import Grant, HostCompute, ask_for, host_compute
+from fr.capacity.host_compute import host_compute
 from fr.capacity.ledger import ledger_dir
 from fr.ci_env import CI_ENV_VARS
 
 from tests.conftest import REPO_ROOT, subprocess_timeout
+from tests.unit.compute_helpers import held
 
 PYTEST = [sys.executable, "-m", "pytest"]
 HOSTS_RUN = [sys.executable, "-m", "fr", "hosts", "run"]
@@ -109,17 +110,6 @@ def _seen(tree: Path) -> list[dict]:
 
 def _left() -> list[dict]:
     return json.loads((ledger_dir() / "compute.json").read_text())["holds"]
-
-
-def _held(cpus: int) -> tuple[HostCompute, Grant]:
-    """CPUs this test holds, as another command of the host would."""
-    cap = host_compute()
-    ask = ask_for(
-        ["other"], {}, "/work", command="other", tool=None, asked=cpus, lowerable=False, workers=1
-    )
-    grant = cap.claim(ask, 0, lambda _why: None).grant
-    assert grant is not None
-    return cap, grant
 
 
 @pytest.mark.parametrize(
@@ -237,7 +227,7 @@ def test_the_ci_flag_of_an_omp_shell_is_no_ci_a_providers_marker_is(
 def test_a_run_that_gets_no_cpus_stops_with_the_reason_and_runs_nothing(
     tree: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    cap, grant = _held(2)
+    cap, grant = held(2)
     monkeypatch.setenv("FR_COMPUTE_WAIT", "0")
 
     waited = _run(tree, "-n", "2")
@@ -255,7 +245,7 @@ def test_a_run_that_gets_no_cpus_stops_with_the_reason_and_runs_nothing(
 def test_the_wait_does_not_count_against_the_fast_tiers_deadline(
     tree: Path, tmp_path: Path
 ) -> None:
-    cap, grant = _held(2)
+    cap, grant = held(2)
     err = tmp_path / "stderr"
     with err.open("w") as sink:
         proc = subprocess.Popen(

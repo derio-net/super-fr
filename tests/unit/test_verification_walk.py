@@ -18,13 +18,13 @@ import click
 import pytest
 import yaml
 from fr.artifacts.paths import ARTIFACT_ROOT
-from fr.capacity.host_compute import FileHostCompute, Grant, ask_for, host_compute
 from fr.capacity.ledger import ledger_dir
 from fr.cli import app
 from fr.run.model import RunState, StepRecord, save_run_state
 from typer.testing import CliRunner
 
 from tests.unit.acceptance_helpers import write_matrix_fragments
+from tests.unit.compute_helpers import held
 
 runner = CliRunner()
 RUN = "w1"
@@ -451,17 +451,6 @@ def _ledger() -> Path:
     return ledger_dir() / "compute.json"
 
 
-def _outer(cpus: int) -> tuple[FileHostCompute, Grant]:
-    """CPUs another command holds: this test, with the real adapter."""
-    cap = host_compute()
-    ask = ask_for(
-        ["other"], {}, "/work", command="other", tool=None, asked=cpus, lowerable=False, workers=1
-    )
-    grant = cap.claim(ask, 0, lambda _why: None).grant
-    assert grant is not None
-    return cap, grant
-
-
 @pytest.mark.parametrize(("budget", "granted"), [(8, 2), (1, 1)])
 def test_the_walk_holds_its_cpus_from_the_install_to_the_last_scenario(
     tmp_path: Path, _home: Path, budget: int, granted: int
@@ -491,7 +480,7 @@ def test_a_walk_inside_a_hold_takes_from_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
 ) -> None:
     _budget(_home, 4)
-    cap, outer = _outer(2)
+    cap, outer = held(2)
     for name, value in outer.env.items():
         monkeypatch.setenv(name, value)
     root = _repo(tmp_path, install=SHOWING, rows={"ok": "true"})
@@ -526,7 +515,7 @@ def test_a_walk_that_gets_no_cpus_runs_nothing(
 ) -> None:
     _budget(_home, 1)
     root = _repo(tmp_path, install=SHOWING)
-    cap, outer = _outer(1)
+    cap, outer = held(1)
     monkeypatch.setenv("FR_COMPUTE_WAIT", "0")
 
     result = _walk(root)
