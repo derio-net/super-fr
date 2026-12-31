@@ -362,9 +362,7 @@ class FileHostCompute:
         """One decision under the lock; none, with the holds whose lock is free, when one of
         them may have ended: those are judged first, on processes read with the lock free."""
         current = self._store.read()
-        maybe_ended = {
-            h.id: h for h in current.holds if lock_state(self._lock_of(h.id)) == "free"
-        }
+        maybe_ended = {h.id: h for h in current.holds if lock_state(self._lock_of(h.id)) == "free"}
         if maybe_ended:
             return None, maybe_ended
         now = self._clock()
