@@ -118,6 +118,9 @@ Add `--runner <name>` when two runners hold the same item.
 ## When the ledger cannot be used
 
 fr then reserves nothing and exits 2, so that a broken file never reads as an empty host.
+`fr hosts capacity` still shows the count that it can read, sessions or CPUs, then the error of
+the other one. In `--json` that error is `unreadable`: at the top for the sessions, under
+`compute` for the CPUs.
 
 - **`capacity.json` is broken.** Repair it, or move it aside once the sessions it counts have
   ended. The next reservation starts an empty ledger, so a session that still runs is no longer
@@ -144,7 +147,8 @@ fr hosts run: cpu-b0e1536c65ea6480: asked 8, least 3: granted 5 of 9 CPUs; lower
 
 fr asks for CPUs, waits until enough are free, and then becomes the command. The command keeps
 its input, output, directory and exit code. Its CPUs are free again when nothing of it runs any
-more, also after a crash or a kill. You never have to give them back.
+more, also after a crash or a kill. You normally do not give them back yourself. The exception is
+[a stuck reservation](#a-stuck-reservation).
 
 A second suite and a build on the same host then look like this:
 
@@ -189,17 +193,22 @@ fr reads the number of workers from the command:
 It also finds them behind `uv run`, `python -m`, `env`, `nice` and `fr isolation exec --`. Any
 other command asks for 1 CPU. Use `--cpus` to ask for another number:
 
-- `--cpus 4` asks for 4. When fr does not know the command, it gets all 4 or waits.
+- `--cpus 3` asks for 3. When fr does not know the command, it gets all 3 or waits.
 - `--cpus 2-6` takes from 2 to 6, but never more than one command can get.
 - `{cpus}` in the command becomes the number it was granted, as in
-  `fr hosts run --cpus 2-6 -- ./build.sh --jobs {cpus}`.
+  `fr hosts run --cpus 2-6 -- ./build.sh --jobs {cpus}`. fr can then lower a single number too.
 
-When fr knows the command, it starts once half of what it asked for is free, and fr lowers its
-number of workers to fit. The command also finds the number in `FR_COMPUTE_CPUS`, and in the
-variables that pytest-xdist, cargo, uv and Go read.
+One command gets at most `per_command`. fr refuses at once, with exit 2, what can never be granted:
+a single number above that limit for a command it does not know, or a lower number of a range
+(`2` in `2-6`) above it.
+
+When fr can lower the number, it first cuts it to the most one command gets. The command starts
+once half of that is free, rounded up, with as many workers as it was granted. With a limit of 5,
+`pytest -n 8` is cut to 5 and starts when 3 are free. The command also finds the number in
+`FR_COMPUTE_CPUS`, and in the variables that pytest-xdist, cargo, uv and Go read.
 
 A command that is started inside another one takes its CPUs from the outer one. The host counts
-them once.
+them once. There 1 free CPU is enough for a command whose number fr can lower.
 
 One limit is known: in a workspace without a container, `{cpus}` behind
 `fr hosts run -- fr isolation exec -- fr hosts run --cpus N --` is filled in by the outer
@@ -209,8 +218,9 @@ One limit is known: in a workspace without a container, `{cpus}` behind
 
 The command that has waited longest goes first. A command waits at most 30 minutes. Change that
 with `--wait <seconds>` or the variable `FR_COMPUTE_WAIT`; 0 means not at all. fr says why it
-waits, when the reason changes and at least once a minute. A new command also waits while less than
-15% of the memory is available and another command holds CPUs.
+waits, when the reason changes and at least once a minute. When a reservation in the way is
+[stuck](#a-stuck-reservation), it names that one and the command that releases it. A new command
+also waits while less than 15% of the memory is available and another command holds CPUs.
 
 When your tool stops a call after some time, the wait counts toward that time. Run the command in
 the background, or give the call more time. When a waiting command was killed, start the same
@@ -222,7 +232,8 @@ A command that you stop with Ctrl-C, or whose wait ran out, gives its place up.
 | 2 | The request is wrong or can never be granted, or fr cannot use its files. Nothing ran. |
 | 75 | The wait ran out. Nothing ran. Try again later. |
 | 126, 127 | The program cannot be run, or was not found. |
-| any other | The command's own exit code. The command can also exit with 2 or 75 itself: a line from fr says when it was fr. |
+| 130 | You pressed Ctrl-C before the command started. Nothing ran. |
+| any other | The command's own exit code. The command can also exit with one of the codes above itself: a line from fr says when it was fr. |
 
 ### Commands in a container
 
@@ -249,11 +260,42 @@ host, not in the container: an fr in a container does not see the host's count.
   nothing, because fr has already put a number in place of `auto`: use `--cpus` there.
 
 fr tells every agent to start a parallel suite or a build with `fr hosts run --`. It never changes
-a command of your repo. To make the fast tests of your repo reserve, write it into `fast_tier` in
-`.fr/ci.yaml`:
+a command of your repo.
+
+### Let the fast tests of your repo reserve
+
+A repo that proves its suite in CI can name a command for its fast tests, which an agent runs at
+the end of each phase. Put `fr hosts run --` in front of it in the file `ci.yaml` of the repo's fr
+configuration. All three keys are needed: without the first two, fr does not use `fast_tier`.
 
 ```yaml
+gate_checks: [ci-ok]   # the CI checks that must pass
+tests: ci              # CI is the proof of the full suite
 fast_tier: "fr hosts run -- uv run pytest -n 4 -q tests/unit"
+```
+
+`{cpus}` cannot stand in `fast_tier`: fr refuses every placeholder there but `{base}`. You do not
+need it for a command that fr knows, because fr lowers the `-n 4` itself.
+
+Where the file is depends on the placement of the repo:
+
+- `repo`: `.fr/ci.yaml` in the repo, committed like any other file.
+- `quiet`: `.fr/ci.yaml` on the branch `fr-config`.
+- `stealth`: `.fr/ci.yaml` on the configuration branch, whose name is your tracking branch and
+  `-config`.
+
+Under `quiet` and `stealth` fr ignores these keys until the forge enforces pull requests on that
+branch. Under `quiet` an
+[owner grant](merge-protection.md#trust-one-quiet-configuration-commit) for the commit is enough
+too.
+
+This is right only when the fast tests run on the host, in a workspace without a container. An
+agent starts them through `fr isolation exec --`. In a workspace with a devcontainer that puts
+`fr hosts run` in the container, where it reserves from a count of its own. Leave it out of
+`fast_tier` there. Whoever starts the tests from the host wraps the whole command instead:
+
+```console
+$ fr hosts run --container -- fr isolation exec -- uv run pytest -n 4 -q tests/unit
 ```
 
 ### Who holds the CPUs
@@ -280,8 +322,16 @@ the same under `compute`.
 A reservation stays in two cases.
 
 **Something of the command still runs.** The state is `running`. A command can leave a process
-behind, such as an ssh master or a build daemon, and that process keeps the CPUs until it ends.
-`fr hosts capacity` names the processes it can see. You can also look for the id yourself:
+behind, such as a build daemon, and that process keeps the CPUs until it ends. `fr hosts capacity`
+names the processes it can see. Most others hold the lock file of the reservation, and `lsof`
+names those:
+
+```bash
+lsof ~/.cache/fr/host/compute/cpu-b0e1536c65ea6480.lock
+```
+
+When `FR_HOST_CACHE_DIR` is set, the file is in `compute/` in that directory. `fr hosts release`
+prints the right path. A process that closed its files can still have the id in its environment:
 
 ```bash
 ps -Eww -axo pid=,command= | grep '[c]pu-b0e1536c65ea6480'    # macOS

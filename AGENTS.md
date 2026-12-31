@@ -101,7 +101,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     count of CPUs for local tests and builds (spec `2026-12-batch-compute-admission`),
     `compute.json` under the same lock (`store.py`, shared by both ledgers): `compute.py` (pure:
     `decide_compute` and `compute_queue` share one walk), `parallel.py` (pure: the worker count
-    of a command line, and the line that fits a grant), `alive.py` (a hold ends only when no
+    of a command line, and the line that fits a grant; the option grammars of `env`, `nice`,
+    `uv run` and `fr hosts run` are in `fr.command_prefix`, which `fr.run.telemetry` reads
+    too), `alive.py` (a hold ends only when no
     process has its lock file or its id), `compute_config.py` (`~/.config/fr/compute.yaml`) and
     `host_compute.py` (the `HostCompute` port; `ask_for`, `take` and `granted_env` are the one
     way a caller claims). `fr hosts run` becomes its command; `fr verification walk` and
@@ -1060,12 +1062,12 @@ wall-clock-tight, not an xdist bug: reset process-global state in an autouse
 fixture in `tests/conftest.py` (see `_fresh_forge_policy_cache`) rather than
 pinning tests to one worker.
 
-Outside CI, `-n auto` starts only the workers the host's load leaves free (never
+Outside CI, `-n auto` asks for only the workers the host's load leaves free (never
 fewer than 2; the header line says how many), because parallel sessions each
 running a full suite once drove a 16-thread host to load ~800 (gh#1225).
 `FR_PYTEST_WORKERS=<n>` sets the count `-n auto` asks for, in CI too; `tests/conftest.py`
 holds the rule. Outside CI every run with `-n`, a number too, then reserves its CPUs from
-the host's budget (`docs/host-capacity.md`) and starts only as many as it was granted;
+the host's budget (`docs/host-capacity.md`) and starts only as many as it was granted, which can be 1;
 xdist's `--tx` without `-n` reserves nothing. Behind `fr hosts run` the wrapper has already
 put a number in place of `auto`, so `FR_PYTEST_WORKERS` changes nothing there: cap the run
 with `fr hosts run --cpus <n> --`. A run may wait first (`FR_COMPUTE_WAIT` seconds, else
