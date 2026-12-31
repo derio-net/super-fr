@@ -9,7 +9,6 @@ phase:
   - triage-inspect-issue
   - triage-inspect-content
   - triage-inspect-phone
-  - triage-inspect-link
   - triage-inspect-keys
   - triage-interactions-offline
   skeleton: true
@@ -76,7 +75,7 @@ tasks:
   steps:
   - id: P1.T5.S1
     text: |-
-      Render the six pages from a realistic scope (the live scope's state copied to a scratch directory, never written to) and from the scenario's fixture. Drive them in a real browser at 1440px and 390px wide, light and dark, with a mouse, with the keyboard alone and with scripts off: every state and interaction the six linked rows name, except those that need the filter bar of phase 2 (`link-with-unknown-filter`, `link-to-filtered-out-batch`, `back-after-a-filter-change-keeps-the-filter`, `inspect-address-under-filter-keeps-filters`, `no-filter-address-wins`, `escape-closes-menu-first`, `filters-phone`), which use what exists or are left to phase 2 and said so. Check Back, Forward and reload in the browser over `file://`. Record each page's size before and after. Open every screenshot; redact what is kept. Add a test for each defect a test can catch.
+      Render the six pages from a realistic scope (the live scope's state copied to a scratch directory, never written to) and from the scenario's fixture. Drive them in a real browser at 1440px and 390px wide, light and dark, with a mouse, with the keyboard alone and with scripts off: every state and interaction the linked rows name, and those of `triage-inspect-link` that need no filter bar; phase 2 owes that row. Check Back, Forward and reload in the browser over `file://`. Record each page's size before and after. Open every screenshot; redact what is kept. Add a test for each defect a test can catch.
   - id: P1.T5.S2
     text: |-
       Write tests/scenarios/triage-interactions.sh for these rows as the spec's Verification says, register it in tests/integration/test_scenarios.py and run it. Existing scenarios that use what changed keep what they check.
