@@ -11,7 +11,7 @@ from typing import Any
 
 import typer
 
-from fr.capacity.compute import ComputeCause
+from fr.capacity.compute import ComputeCause, on_budget
 from fr.capacity.host_compute import ComputeSnapshot, ReleaseRefused, host_compute
 from fr.capacity.model import ComputeWaiter, Hold, Unread
 
@@ -48,7 +48,7 @@ def _age(delta: timedelta) -> str:
 
 
 def _granted(snap: ComputeSnapshot) -> int:
-    return sum(h.granted for h in snap.holds if h.parent is None)
+    return sum(h.granted for h in on_budget(snap.holds))
 
 
 def _state(snap: ComputeSnapshot, hold: Hold) -> str:

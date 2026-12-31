@@ -270,22 +270,46 @@ class FileHostCompute:
         """*ledger* without the holds that ended, judged on *readings* taken about *asked*: a
         hold that changed or was not asked about is judged by its lock alone."""
         alive: dict[str, Alive] = {}
-        ended: list[Hold] = []
-        for hold in ledger.holds:
-            nested = tuple(h.id for h in ledger.holds if h.parent == hold.id)
-            lock: LockState = lock_state(self._lock_of(hold.id))
-            seen = readings if asked.get(hold.id) == hold else ()
-            verdict = judge(hold, lock, seen, nested)
-            alive[hold.id] = verdict
-            if verdict.state == "ended":
-                ended.append(hold)
-        if not ended:
+        locks: dict[str, LockState] = {h.id: lock_state(self._lock_of(h.id)) for h in ledger.holds}
+        gone: set[str] = set()
+        changed = True
+        while changed:  # until nothing more ends: a hold nested in one is judged first
+            changed = False
+            for hold in ledger.holds:
+                if hold.id in gone:
+                    continue
+                nested = tuple(
+                    h.id for h in ledger.holds if h.parent == hold.id and h.id not in gone
+                )
+                verdict = self._judge(hold, locks[hold.id], asked, readings, nested)
+                alive[hold.id] = verdict
+                if verdict.state == "ended":
+                    gone.add(hold.id)
+                    changed = True
+        if not gone:
             return ledger, (), alive
-        gone = {h.id for h in ended}
         for hold_id in gone:
             alive.pop(hold_id)
+        ended = tuple(h for h in ledger.holds if h.id in gone)
         kept = tuple(h for h in ledger.holds if h.id not in gone)
-        return ledger.model_copy(update={"holds": kept}), tuple(ended), alive
+        return ledger.model_copy(update={"holds": kept}), ended, alive
+
+    @staticmethod
+    def _judge(
+        hold: Hold,
+        lock: LockState,
+        asked: Mapping[str, Hold],
+        readings: Sequence[Processes | Unread],
+        nested: Sequence[str],
+    ) -> Alive:
+        """*hold* judged by *readings* only when its lock was seen free under the ledger lock
+        before they were taken, and it is unchanged since: one whose lock was freed later is
+        judged on the next look."""
+        if asked.get(hold.id) == hold or lock == "held":  # a held lock ends nothing
+            return judge(hold, lock, readings, nested)
+        if lock == "free" and not hold.returned and not nested:
+            return Alive("running", "its lock was freed after its processes were read")
+        return judge(hold, lock, (), nested)
 
     def _limits(self, ask: ComputeAsk | None, ledger: ComputeLedger) -> ComputeLimits:
         """The budget, and the container runtime's CPUs when a command asks for it."""
@@ -300,13 +324,19 @@ class FileHostCompute:
     # -- claim ---------------------------------------------------------------------------------
 
     def claim(self, ask: ComputeAsk, wait: float, report: Callable[[str], None]) -> Claimed:
-        limits = self._limits(ask, self._store.read())  # read once: the runtime is slow to ask
+        # the container runtime is slow to ask: once per claim; the budget every round
+        container = (
+            self._container()
+            if _boxed(ask, self._store.read())
+            else Unread(reason="no command asks for it")
+        )
         start = self._monotonic()
         deadline = start + wait
         fd: int | None = None
-        said, said_at, rounds = "", start, 0
+        said, said_at, interval = "", start, FIRST_INTERVAL
         try:
             while True:
+                limits = ComputeLimits(budget=self._budget(), container=container)
                 first = fd is None
                 try:
                     with self._store.locked(wait=first):
@@ -330,10 +360,9 @@ class FileHostCompute:
                 if now >= deadline:
                     reason = admission.reason if admission is not None else said
                     return self._waited_out(ask, fd, reason, admission)
-                base = min(LAST_INTERVAL, FIRST_INTERVAL * GROWTH**rounds)
-                delay = min(LAST_INTERVAL, base * (1 + JITTER * self._rand()))
+                delay = min(LAST_INTERVAL, interval * (1 + JITTER * self._rand()))
                 self._sleep(max(0.0, min(delay, deadline - now)))
-                rounds += 1
+                interval = min(LAST_INTERVAL, interval * GROWTH)
         except BaseException:
             if fd is not None:
                 self._abandon(ask, fd)
@@ -418,15 +447,26 @@ class FileHostCompute:
         )
 
     def _abandon(self, ask: ComputeAsk, fd: int) -> None:
-        """Leave the queue: drop this waiter and its lock file. Its place is not kept."""
+        """Give up a claim: drop its id from the waiters and the holds, and its lock file once
+        that was written. When it cannot be written the file stays: a free lock with no
+        process ends a hold by itself, a missing one would leave it unknown."""
+        written = False
         with contextlib.suppress(CapacityError):
             with self._store.locked():
                 current = self._store.read()
                 after = current.model_copy(
-                    update={"waiters": tuple(w for w in current.waiters if w.id != ask.id)}
+                    update={
+                        "waiters": tuple(w for w in current.waiters if w.id != ask.id),
+                        "holds": tuple(h for h in current.holds if h.id != ask.id),
+                    }
                 )
-                self._write_if(after, current)
-        self._drop_lock(ask.id, fd)
+                if after != current:
+                    self._store.write(after)
+                written = True
+        if written:
+            self._drop_lock(ask.id, fd)
+        else:
+            os.close(fd)
 
     def _drop_lock(self, item_id: str, fd: int) -> None:
         with contextlib.suppress(OSError):
@@ -443,10 +483,12 @@ class FileHostCompute:
 
     def _settle(self, *, write: bool) -> ComputeSnapshot:
         with self._store.locked():
-            asked = self._store.read()
-        readings = self._readings() if asked.holds else ()
-        limits = self._limits(None, asked)
+            seen = self._store.read()
+            # only a hold whose lock is not held now may end on the readings that follow
+            asked = {h.id: h for h in seen.holds if lock_state(self._lock_of(h.id)) != "held"}
+        limits = self._limits(None, seen)
         memory = self._memory()
+        readings = self._readings() if seen.holds else ()  # also to name the processes
         with self._store.locked():
             current = self._store.read()
             now = self._clock()
@@ -457,7 +499,7 @@ class FileHostCompute:
                     {w.id for w in ledger.waiters if lock_state(self._lock_of(w.id)) != "held"},
                     now,
                 )
-            after, freed, alive = self._free(ledger, {h.id: h for h in asked.holds}, readings)
+            after, freed, alive = self._free(ledger, asked, readings)
             if write:
                 self._write_if(after, current)
                 self._sweep(after)  # also the files of callers that never wrote themselves in
@@ -507,15 +549,25 @@ class FileHostCompute:
         return Released(hold, "released")
 
     def returned(self, grant: Grant) -> None:
+        """Free the hold of a `--container` command that returned; while holds nested in it
+        still run, mark it returned instead, so it ends with them."""
         try:
             with self._store.locked():
                 current = self._store.read()
+                hold_id = grant.hold.id
+                if any(h.parent == hold_id for h in current.holds):
+                    holds = tuple(
+                        h.model_copy(update={"returned": True}) if h.id == hold_id else h
+                        for h in current.holds
+                    )
+                    self._write_if(current.model_copy(update={"holds": holds}), current)
+                    return
                 after = current.model_copy(
-                    update={"holds": tuple(h for h in current.holds if h.id != grant.hold.id)}
+                    update={"holds": tuple(h for h in current.holds if h.id != hold_id)}
                 )
                 self._write_if(after, current)
                 with contextlib.suppress(OSError):
-                    self._lock_of(grant.hold.id).unlink()
+                    self._lock_of(hold_id).unlink()
         finally:
             os.close(grant.fd)
 

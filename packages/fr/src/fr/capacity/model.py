@@ -116,7 +116,8 @@ class ComputeWaiter(ComputeAsk):
 
 class Hold(_Frozen):
     """CPUs granted to one command. `parent` is the hold it draws from, None on the host's
-    budget; `jobs` the workers it runs itself, 1 when fr knows none."""
+    budget; `jobs` the workers it runs itself, 1 when fr knows none; `returned` that its
+    `--container` command returned while holds nested in it still ran: it ends with them."""
 
     id: HoldId
     parent: HoldId | None
@@ -131,6 +132,7 @@ class Hold(_Frozen):
     container: bool
     own: bool
     granted_at: Utc
+    returned: bool = False
 
 
 class LeftWaiter(_Frozen):

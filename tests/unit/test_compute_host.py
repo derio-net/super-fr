@@ -589,3 +589,140 @@ def test_look_leaves_the_ledger_and_every_lock_file_as_they_are(root: Path) -> N
     assert (root / "compute.json").read_bytes() == before and lock.exists()
     assert [h.id for h in cap.settle().freed] == [got.grant.hold.id]
     assert not lock.exists()
+
+
+# -- what may end, and when (review p1-r1 to p1-r4, p1-r12, p1-r17) ------------------------------
+
+
+def test_a_returned_container_command_keeps_its_hold_while_a_nested_one_runs(root: Path) -> None:
+    cap = _compute(root)
+    outer = cap.claim(_ask(5, lowerable=False, container=True, workers=1), wait=0, report=_said([]))
+    assert outer.grant is not None
+    inner = cap.claim(
+        _ask(5, lowerable=False, chain=(outer.grant.hold.id,)), wait=0, report=_said([])
+    )
+    assert inner.grant is not None
+    cap.returned(outer.grant)
+    try:
+        snap = cap.settle()
+        assert {h.id for h in snap.holds} == {outer.grant.hold.id, inner.grant.hold.id}
+        assert snap.alive[outer.grant.hold.id].state == "running"
+        other = cap.claim(_ask(5, lowerable=False), wait=0, report=_said([]))
+        assert other.state == "waited-out" and "4 of 9 CPUs are free" in other.reason
+    finally:
+        os.close(inner.grant.fd)
+    snap = cap.settle()  # the inner one ended: the returned outer one ends with it
+    assert snap.holds == () and {h.id for h in snap.freed} == {
+        outer.grant.hold.id,
+        inner.grant.hold.id,
+    }
+
+
+def test_an_outer_and_its_nested_hold_that_both_ended_are_freed_in_one_pass(root: Path) -> None:
+    cap = _compute(root)
+    outer = cap.claim(_ask(5, lowerable=False, workers=1), wait=0, report=_said([]))
+    assert outer.grant is not None
+    inner = cap.claim(
+        _ask(2, lowerable=False, chain=(outer.grant.hold.id,)), wait=0, report=_said([])
+    )
+    assert inner.grant is not None
+    os.close(inner.grant.fd)
+    os.close(outer.grant.fd)
+    got = cap.claim(_ask(5, lowerable=False), wait=0, report=_said([]))
+    assert got.state == "granted", got.reason
+    assert got.grant is not None
+    os.close(got.grant.fd)
+
+
+def test_settle_never_frees_a_hold_whose_lock_was_held_when_its_processes_were_read(
+    root: Path,
+) -> None:
+    cap = _compute(root)
+    got = cap.claim(_ask(2), wait=0, report=_said([]))
+    assert got.grant is not None
+    calls: list[int] = []
+
+    def processes() -> Processes:
+        calls.append(1)
+        if len(calls) == 2:  # its launcher drops the lock once both readings are taken
+            os.close(got.grant.fd)  # type: ignore[union-attr]
+        return {}
+
+    other = cap.claim(_ask(1), wait=0, report=_said([]))  # a free lock elsewhere: readings run
+    assert other.grant is not None
+    os.close(other.grant.fd)
+    snap = _compute(root, processes=processes).settle()
+    assert got.grant.hold.id in {h.id for h in snap.holds}
+    assert snap.alive[got.grant.hold.id].state == "running"
+
+
+def test_an_interrupt_right_after_the_grant_is_written_leaves_no_hold(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = FileHostCompute._sweep
+    raised: list[int] = []
+
+    def interrupted(self: FileHostCompute, ledger: object) -> None:
+        if not raised:
+            raised.append(1)
+            raise KeyboardInterrupt
+        real(self, ledger)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(FileHostCompute, "_sweep", interrupted)
+    ask = _ask(2)
+    with pytest.raises(KeyboardInterrupt):
+        _compute(root).claim(ask, wait=0, report=_said([]))
+    raw = _ledger(root)
+    assert ask.id not in [h["id"] for h in raw["holds"]] + [w["id"] for w in raw["waiters"]]
+    assert not (root / "compute" / f"{ask.id}.lock").exists()
+
+
+def test_a_waiter_reads_the_budget_every_round_and_the_container_runtime_once(root: Path) -> None:
+    t = Time()
+    fds = _hold_all(root, t)  # 5 + 4 of 9
+    budget = [9]
+    asked: list[int] = []
+
+    def container() -> int:
+        asked.append(1)
+        return 8
+
+    def lower_it() -> None:
+        if budget[0] == 9:
+            os.close(fds[1])  # the 4 end ...
+            budget[0] = 6  # ... and the operator lowers the budget to 6: 1 is free
+
+    t.during = lower_it
+    cap = FileHostCompute(
+        root,
+        budget=lambda: Budget(budget[0], 5, "test", "test", Path("/cfg/compute.yaml")),
+        container=container,
+        memory=lambda: 0.6,
+        processes=dict,
+        clock=lambda: t.now,
+        sleep=t.sleep,
+        monotonic=lambda: t.mono,
+        rand=lambda: 0.0,
+    )
+    try:
+        got = cap.claim(_ask(2, container=True), wait=60, report=_said([]))
+        assert got.grant is not None and got.grant.hold.granted == 1
+        os.close(got.grant.fd)
+        assert asked == [1]
+    finally:
+        os.close(fds[0])
+
+
+def test_a_wait_of_many_hours_ends_without_an_overflow(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import nullcontext
+
+    t = Time()
+    fds = _hold_all(root, t)
+    monkeypatch.setattr(host_compute_mod, "exclusive_file_lock", lambda path: nullcontext())
+    try:
+        got = _compute(root, time=t).claim(_ask(4), wait=28_000, report=_said([]))
+        assert got.state == "waited-out" and max(t.sleeps) <= 10.0
+    finally:
+        _close(fds)

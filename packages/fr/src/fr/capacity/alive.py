@@ -152,6 +152,8 @@ def judge(
         return Alive("running", "a process carries its id", pids)
     if nested:
         return Alive("running", f"nested reservations remain: {', '.join(nested)}")
+    if hold.returned:
+        return Alive("ended", "its container command returned and nothing nested in it is left")
     unread = [r.reason for r in readings if isinstance(r, Unread)]
     if isinstance(lock, Unread):
         return Alive("unknown", lock.reason)
