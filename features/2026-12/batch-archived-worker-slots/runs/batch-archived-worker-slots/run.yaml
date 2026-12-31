@@ -249,10 +249,11 @@ steps:
           reviewer: SpecPlanReview2
           findings: s12,s13,s14,s15,s16
   plan-review:
-    state: running
-    at: '2026-12-31T10:10:54+00:00'
-    exit: 2
-    stdout: ''
+    state: failed
+    at: '2026-12-31T10:24:51+00:00'
+    exit: 124
+    stdout: killed by the driver's shell timeout before it returned; no result was
+      recorded
     units:
       step/plan-review:
         attempts:
@@ -391,6 +392,12 @@ steps:
             predecessor: 98b8e371ca23b8c52a0c989eebf1bd5f4ee4a3ffe16b25f32260bd5e955df89a
             revision: 0f3dd918e6a78eed30863f1095f3682126ccc9303264d2c5769852501279e8e3
             transitions: []
+            receipt: ae45655b5bd30ed9c5b78425682129d1709014d038f6581589d6bb6dac255825
+            results: {}
+            refusal: failed
+            reason: command exited 124
+          returned: '2026-12-31T10:24:51+00:00'
+          outcome: failed
   implement:
     state: pending
     members:
