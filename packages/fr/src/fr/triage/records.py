@@ -97,7 +97,7 @@ def inline(text: str, linker: Linker | None = None) -> str:
 
 @dataclass(frozen=True)
 class Nested:
-    """A judged duplicate rendered inside its open original's record (R8)."""
+    """A judged duplicate rendered inside its original's record (R4, R8)."""
 
     issue: Issue
     command: str  # "" for a closed one: there is nothing left to close
@@ -120,6 +120,17 @@ def inspect_href(key: str) -> str:
     return f"{page('issues').file}#inspect={urllib.parse.quote(normalize_key(key), safe='')}"
 
 
+def source_id(sources: Sequence[tuple[str, str]]) -> str:
+    """What a row's record names its source line by (`data-src`): the sources' names."""
+    return "+".join(name for name, _ in sources)
+
+
+def source_line(sources: Sequence[tuple[str, str]]) -> str:
+    """The line naming which *sources* (name, time) a record was read from (R4)."""
+    read = " and ".join(f"the {esc(name)} of {esc(stamp_text(at))}" for name, at in sources)
+    return f'<p class="record-src">Read from {read}.</p>'
+
+
 def record(
     key: str,
     title: str,
@@ -130,25 +141,29 @@ def record(
     sources: Sequence[tuple[str, str]],
     issues_link: bool = False,
     summarised: bool = False,
+    in_row: bool = False,
 ) -> str:
     """One record, of any page (R4, R5): a heading (*key* as a link to the forge at *url*,
     then *title*, withheld when empty), the named values *rows* (HTML; a value the sources do
     not hold is not passed), the HTML *parts*, which *sources* (name, time) it was read from,
-    and, with *issues_link*, the link to the same issue on the Issues page. A row's summary
-    shows the heading, so the CSS hides it inside a row, and the values too when
-    *summarised* (they are the summary's badges)."""
+    and, with *issues_link*, the link to the same issue on the Issues page. *in_row*: the
+    record a row holds, which leaves out the heading its summary shows and the source line
+    the page holds once (`Records.lines`), naming it by `data-src`; the inspector builds
+    both back. The CSS hides the values inside a row when *summarised* (they are the
+    summary's badges)."""
+    values = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in rows)
+    dl_class = "record-facts in-summary" if summarised else "record-facts"
+    body = [f'<dl class="{dl_class}">{values}</dl>' if values else "", *parts]
+    if in_row:
+        src = esc(source_id(sources))
+        return f'<div class="detail record" data-src="{src}">{"".join(body)}</div>'
     href = safe_url(url)
     ref = f'<a href="{href}" rel="noopener noreferrer">{esc(key)}</a>' if href else esc(key)
-    values = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in rows)
-    read = " and ".join(f"the {esc(name)} of {esc(stamp_text(at))}" for name, at in sources)
-    dl_class = "record-facts in-summary" if summarised else "record-facts"
-    body = [
+    head = (
         f'<div class="record-head"><p class="record-key">{ref}</p>'
-        f'<h2 class="record-title">{issue_title(title)}</h2></div>',
-        f'<dl class="{dl_class}">{values}</dl>' if values else "",
-        *parts,
-        f'<p class="record-src">Read from {read}.</p>',
-    ]
+        f'<h2 class="record-title">{issue_title(title)}</h2></div>'
+    )
+    body = [head, *body, source_line(sources)]
     if issues_link:
         body.append(
             f'<p class="record-issues"><a href="{esc(inspect_href(key))}">'
@@ -176,12 +191,14 @@ def issue_record(
     duplicates: Sequence[Nested] = (),
     parent: str | None = None,
     issues_link: bool = False,
+    in_row: bool = False,
 ) -> str:
     """Issue *issue* as a page shows it (R4): a heading, its stage and the values the
     ranking *judgement* holds, its detail and note, *patterns* (titles), *duplicates*, the
     excerpt when it is unranked, labels, *parent*, pull requests with their state, *batches*
     with each batch's wave and stage, and the *sources* (name, time) it was read from.
-    *issues_link* adds the link to the same issue on the Issues page (R5)."""
+    *issues_link* adds the link to the same issue on the Issues page (R5); *in_row*: as its
+    row holds it (`record`)."""
     j = judgement
     rows: list[tuple[str, str]] = [("Stage", esc(issue.stage))]
     if j is not None:
@@ -237,7 +254,7 @@ def issue_record(
         body.append(f"<p>{' · '.join(links)}</p>")
     return record(
         issue.key, issue.title, issue.url, rows=rows, parts=body, sources=sources,
-        issues_link=issues_link,
+        issues_link=issues_link, in_row=in_row,
     )  # fmt: skip
 
 
@@ -252,10 +269,16 @@ def ci_of(pr: PullRequest) -> tuple[str, str, str]:
 
 
 def pr_record(
-    pr: PullRequest, judgement: Judgement | None, collected_at: str, linker: Linker
+    pr: PullRequest,
+    judgement: Judgement | None,
+    collected_at: str,
+    linker: Linker,
+    *,
+    in_row: bool = False,
 ) -> str:
     """Open pull request *pr* as its Issues row shows it (R4): title, forge link, CI, merge
-    state, delivery verdict and note, implementation anchor, and the source and its time."""
+    state, delivery verdict and note, implementation anchor, and the source and its time;
+    *in_row*: as its row holds it (`record`)."""
     ci_class, ci_symbol, ci_label = ci_of(pr)
     merge = pr.merge_state or "UNKNOWN"
     delivery = judgement.delivery if judgement and judgement.delivery else "unranked"
@@ -277,16 +300,19 @@ def pr_record(
         body.append(f"<p>{link}</p>")
     return record(
         issue_key(pr.repo, pr.number), pr.title, pr.url, rows=rows, parts=body,
-        sources=[("forge facts", collected_at)], summarised=True,
+        sources=[("forge facts", collected_at)], summarised=True, in_row=in_row,
     )  # fmt: skip
 
 
 @dataclass(frozen=True)
 class Records:
     """The record of each issue a page's sources hold, by its normalised key, built on
-    demand from *builders*. Its keys are the page's inspectable ones (`Linker.inspecting`)."""
+    demand from *builders* (called with `in_row`). Its keys are the page's inspectable ones
+    (`Linker.inspecting`). *lines*: the sources whose line the page's rows name, written once
+    after `main` as `template[data-record-src]`."""
 
-    builders: Mapping[str, Callable[[], str]]
+    builders: Mapping[str, Callable[[bool], str]]
+    lines: Sequence[Sequence[tuple[str, str]]] = ()
     _made: dict[str, str] = field(default_factory=dict, compare=False, repr=False)
 
     @property
@@ -300,12 +326,19 @@ class Records:
             build = self.builders.get(key)
             if build is None:
                 return None
-            self._made[key] = build()
+            self._made[key] = build(False)
         return self._made[key]
+
+    def row(self, key: str) -> str:
+        """The record row *key* holds (`record`'s *in_row*); "" for a key the sources do not
+        hold."""
+        build = self.builders.get(normalize_key(key))
+        return "" if build is None else build(True)
 
     def templates(self, keys: Iterable[str]) -> str:
         """One inert `<template data-record>` per key of *keys* the sources hold, in the
-        order given, each once (R21: a template shows nothing with scripts off)."""
+        order given, each once (R21: a template shows nothing with scripts off), then the
+        source lines of *lines*."""
         out, seen = [], set()
         for key in keys:
             key = normalize_key(key)
@@ -313,6 +346,10 @@ class Records:
                 continue
             seen.add(key)
             out.append(f'<template data-record="{esc(key)}">{record}</template>')
+        out.extend(
+            f'<template data-record-src="{esc(source_id(s))}">{source_line(s)}</template>'
+            for s in self.lines
+        )
         return "\n".join(out)
 
     def embed(self, body: str, keys: Iterable[str] | None = None) -> str:
@@ -354,8 +391,7 @@ def forge_records(
     None reads them from the classification when the first record needs them."""
     by_key = {i.key: i for i in facts.issues}
     linker = Linker.from_facts(facts).inspecting(by_key)
-    sources = [("forge facts", facts.collected_at)]
-    ranked = [*sources, ("ranking", str(judgements.ranked_at))]
+    sources, ranked = forge_sources(facts, judgements)
     patterns: dict[str, list[str]] = {}
     for p in judgements.patterns:
         for key in p.ids:
@@ -382,7 +418,7 @@ def forge_records(
         out: dict[str, list[Nested]] = {}
         for key, j in judgements.issues.items():
             original = by_key.get(j.duplicate_of) if j.duplicate_of else None
-            if key in by_key and original is not None and original.state == "open":
+            if key in by_key and original is not None:
                 out.setdefault(original.key, []).append(Nested(by_key[key], known.get(key, "")))
         return out
 
@@ -390,8 +426,8 @@ def forge_records(
     def parents() -> dict[str, str]:
         return parents_of(facts)
 
-    def build(issue: Issue) -> Callable[[], str]:
-        def record() -> str:
+    def build(issue: Issue) -> Callable[[bool], str]:
+        def record(in_row: bool) -> str:
             j = judgements.issues.get(issue.key)
             return issue_record(
                 issue,
@@ -403,11 +439,21 @@ def forge_records(
                 duplicates=nested().get(issue.key, ()),
                 parent=parents().get(str(QualifiedIssue(issue.repo, issue.number))),
                 issues_link=issues_link,
+                in_row=in_row,
             )
 
         return record
 
     return linker, Records({key: build(issue) for key, issue in by_key.items()})
+
+
+def forge_sources(
+    facts: Facts, judgements: Judgements
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """The sources of a record drawn from the forge: the facts alone (an unranked issue, an
+    open pull request), and the facts with the ranking (a ranked issue)."""
+    sources = [("forge facts", facts.collected_at)]
+    return sources, [*sources, ("ranking", str(judgements.ranked_at))]
 
 
 def published_copy(page_html: str) -> str:

@@ -8,11 +8,14 @@ opts)`, which runs *script* once in a fresh context, as a page load does, then f
 
 The page has a history of entries (`history.pushState`, `replaceState`, `back`, `forward`;
 a step through it fires `popstate`, and `hashchange` when the hash differs, on the next
-`settle()`), a `performance` navigation type (`opts.navigation`, `navigate` by default), a
-window `opts.width` wide and `opts.height` high, and a layout: an element's
-`getBoundingClientRect().top` is its `y` plus `opts.shift(document, element)` minus the
-window's scroll; `getClientRects()` is empty for an element that is hidden, and, as in Chrome,
-`checkVisibility()` is also false inside a closed `details` (but for its summary)."""
+`settle()`, which also runs the `setTimeout` callbacks due), a `performance` navigation type
+(`opts.navigation`, `navigate` by default), a window `opts.width` wide and `opts.height` high,
+scrolled in whole pixels as a browser does (`scroll(y)` scrolls as the reader does, firing
+`scroll`), and a layout: an element's `getBoundingClientRect().top` is its `y` plus
+`opts.shift(document, element)` minus the window's scroll; `getClientRects()` is empty for an
+element that is hidden, and, as in Chrome, `checkVisibility()` is also false inside a closed
+`details` (but for its summary). As in Chrome, a history write made while the page is left
+(`hide()`, `pagehide`) is lost."""
 
 from __future__ import annotations
 
@@ -46,7 +49,7 @@ class El {
     this.tagName = tag.toUpperCase(); this.attrs = Object.assign({}, attrs || {});
     this.id = this.attrs.id || ""; this.className = this.attrs.class || "";
     this.open = "open" in this.attrs; this.hidden = "hidden" in this.attrs;
-    this.children = []; this.parentElement = null; this.textContent = ""; this.on = {};
+    this.children = []; this.parentElement = null; this._text = ""; this.on = {};
     this.y = 0; this.style = { props: {}, setProperty(n, v) { this.props[n] = v; } };
     const names = () => this.className.split(" ").filter(Boolean);
     this.classList = { contains: (c) => names().includes(c),
@@ -61,13 +64,24 @@ class El {
     if (this.tagName === "TEMPLATE") { this.content = new El("#fragment", {}, kids); }
     else { (kids || []).forEach((k) => this.appendChild(k)); }
   }
-  appendChild(k) {
+  // As in the DOM: an element's text is its own and its children's; setting it drops them.
+  get textContent() { return this._text + this.children.map((c) => c.textContent).join(""); }
+  set textContent(v) {
+    this._text = String(v);
+    this.children.forEach((c) => { c.parentElement = null; });
+    this.children = [];
+  }
+  appendChild(k) { return this.insertBefore(k, null); }
+  insertBefore(k, ref) {
     if (k.tagName === "#FRAGMENT") {
-      k.children.slice().forEach((c) => this.appendChild(c));
+      k.children.slice().forEach((c) => this.insertBefore(c, ref));
       return k;
     }
     if (k.parentElement) { k.parentElement.removeChild(k); }
-    k.parentElement = this; this.children.push(k); return k;
+    k.parentElement = this;
+    const at = ref ? this.children.indexOf(ref) : -1;
+    if (at < 0) { this.children.push(k); } else { this.children.splice(at, 0, k); }
+    return k;
   }
   removeChild(k) { this.children = this.children.filter((c) => c !== k); k.parentElement = null; }
   get firstChild() { return this.children[0] || null; }
@@ -87,7 +101,7 @@ class El {
   setPointerCapture() {}
   cloneNode(deep) {
     const c = new El(this.tagName.toLowerCase(), Object.assign({}, this.attrs));
-    c.className = this.className; c.textContent = this.textContent;
+    c.className = this.className; c._text = this._text;
     c.y = this.y; c.page = this.page;
     if (deep) { this.children.forEach((k) => c.appendChild(k.cloneNode(true))); }
     return c;
@@ -152,7 +166,16 @@ function openPage(body, script, opts) {
   const hashOf = (url) => { const i = String(url).indexOf("#"); return i < 0 ? "" : url.slice(i); };
   const entries = [{ state: opts.state === undefined ? null : opts.state, hash: location.hash }];
   let at = 0;
-  const tasks = [];
+  const tasks = [], timers = new Map();
+  let timerId = 0;
+  const setTimeout = (f) => {
+    timerId += 1;
+    const id = timerId;
+    timers.set(id, f);
+    tasks.push(() => { const g = timers.get(id); timers.delete(id); if (g) { g(); } });
+    return id;
+  };
+  const clearTimeout = (id) => { timers.delete(id); };
   const copy = (s) => (s === null || s === undefined ? null : JSON.parse(JSON.stringify(s)));
   const go = (n) => {
     if (at + n < 0 || at + n >= entries.length) { return; }
@@ -177,7 +200,8 @@ function openPage(body, script, opts) {
   };
   const window = { addEventListener: listen(won),
     innerWidth: opts.width || 1440, innerHeight: opts.height || 900,
-    scrollY: 0, scrollBy(x, y) { this.scrollY += y; }, scrollTo(x, y) { this.scrollY = y; } };
+    scrollY: 0, scrollBy(x, y) { this.scrollY = Math.round(this.scrollY + y); },
+    scrollTo(x, y) { this.scrollY = Math.round(y); } };
   const html = new El("html", {}, [body]);
   const get = (id) => body.all().find((e) => e.id === id) || null;
   const document = { body: body, documentElement: html, getElementById: get,
@@ -224,14 +248,20 @@ function openPage(body, script, opts) {
       return e;
     },
     resize: (width) => { window.innerWidth = width; fire(won, "resize"); },
+    scroll: (y) => { window.scrollY = Math.round(y); fire(won, "scroll"); },
     ready: () => fire(on, "DOMContentLoaded"),
-    hide: () => fire(won, "pagehide"),
+    hide: () => {
+      const kept = entries.map((e) => Object.assign({}, e));
+      fire(won, "pagehide");
+      kept.forEach((e, i) => { entries[i] = e; });
+    },
   };
   html.all().forEach((e) => { e.page = page; });
   const navigation = opts.navigation || "navigate";
   page.context = {
     document: document, window: window, location: location, localStorage: opts.storage,
-    history: history, CustomEvent: CustomEvent,
+    history: history, CustomEvent: CustomEvent, setTimeout: setTimeout,
+    clearTimeout: clearTimeout,
     performance: { getEntriesByType: () => [{ type: navigation }] },
   };
   vm.runInNewContext(script, page.context);

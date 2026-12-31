@@ -847,12 +847,9 @@ def origin_record(
         category: str = o.category
         if o.duplicate_of:
             category = f"{category} of {_original_link(i, o.duplicate_of, held, linker)}"
-        rows += [
-            ("Category", category),
-            ("Found by", o.source),
-            ("Severity", o.severity),
-            ("Related PR", _related_pr(o, linker)),
-        ]
+        rows += [("Category", category), ("Found by", o.source), ("Severity", o.severity)]
+        if o.pr or o.introduced_in or o.fixed_by:
+            rows.append(("Related PR", _related_pr(o, linker)))
     else:
         rows.append(("Category", "unclassified"))
     if i.closing_prs:
@@ -880,8 +877,8 @@ def origin_records(
     linker = Linker.from_origins(facts).inspecting(held)
     known = {normalize_key(k) for k in issues}
 
-    def build(i: OriginIssue) -> Callable[[], str]:
-        return lambda: origin_record(
+    def build(i: OriginIssue) -> Callable[[bool], str]:
+        return lambda _in_row: origin_record(
             i, origins.issues.get(i.key), held, linker, collected_at=facts.collected_at,
             issues_link=link_issues and normalize_key(i.key) in known,
         )  # fmt: skip

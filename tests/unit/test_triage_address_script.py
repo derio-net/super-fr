@@ -125,32 +125,41 @@ same(p.log, ["anchor:batch-x", "anchor:batch-x", "state:history:"]);
 
 
 @needs_node
-def test_on_a_reload_or_a_step_through_the_history_no_anchor_is_announced() -> None:
+def test_a_return_through_the_history_announces_the_anchor_and_a_reload_does_not() -> None:
     _node("""
 for (const how of ["reload", "back_forward"]) {
-  const p = load("#batch-x&inspect=k%231", { navigation: how, state: { fr: 1, opened: 1 } });
-  same(p.log, [], how);
-  assert.ok(p.A.reloaded);
-  same(p.history.state, { fr: 1, opened: 1 }, "the entry keeps its mark across a reload");
+  const p = load("#batch-x&inspect=k%231",
+    { navigation: how, state: { fr: 1, opened: 1, y: 40 } });
+  same(p.log, how === "reload" ? [] : ["anchor:batch-x"], how);
+  assert.ok(p.A.reloaded && p.A.how === how);
+  assert.strictEqual(p.window.scrollY, 40, "the reader's position wins over the anchor's");
+  same(p.history.state, { fr: 1, opened: 1, y: 40 }, "the entry keeps its mark");
 }
 assert.ok(!load("#batch-x").A.reloaded);
 """)
 
 
 @needs_node
-def test_the_browser_restores_no_position_and_a_reload_restores_the_one_left() -> None:
+def test_the_position_is_kept_while_the_page_is_alive_and_restored_on_a_return() -> None:
     _node("""
 let p = load("");
 assert.strictEqual(p.history.scrollRestoration, "manual", "Back and Forward move nothing");
 p.A.write({ inspect: ["k#1"] }, "push");
-p.window.scrollY = 300;
-p.hide();
+p.scroll(300);
+p.settle();
+p.hide();  // as in Chrome, a write made while the page is left is lost
 const left = p.history.state;
-same(left, { fr: 1, y: 300, opened: 1 }, "the position is kept with the entry and its mark");
-p = load("#inspect=k%231", { navigation: "reload", state: left });
-assert.strictEqual(p.window.scrollY, 300, "a reload restores it");
+same(left, { fr: 1, opened: 1, y: 300 }, "kept with the entry and its mark as it scrolled");
+for (const how of ["reload", "back_forward"]) {
+  p = load("#inspect=k%231", { navigation: how, state: left });
+  assert.strictEqual(p.window.scrollY, 300, how + " restores it");
+}
 p = load("#inspect=k%231", { state: left });
 assert.strictEqual(p.window.scrollY, 0, "another visit does not");
+p = load("");
+p.window.scrollY = 120;
+p.click(p.link, { metaKey: true });  // a link to another page, scrolled just before
+assert.strictEqual(p.history.state.y, 120, "activating a link keeps the position at once");
 """)
 
 

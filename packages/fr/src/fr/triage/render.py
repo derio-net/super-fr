@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from typing import TYPE_CHECKING
 
@@ -55,6 +55,7 @@ from fr.triage.records import (
     ci_of,
     esc,
     forge_records,
+    forge_sources,
     inline,
     issue_title,
     pr_record,
@@ -614,7 +615,7 @@ def _pr_row(
         f'<span class="badge merge">merge: {esc(merge)}</span>'
         f'<span class="badge">delivery: {esc(delivery)}</span>'
         f'<span class="tag mono">collected {esc(collected_at)}</span>'
-        f"</span></summary>{pr_record(pr, judgement, collected_at, linker)}</details>"
+        f"</span></summary>{pr_record(pr, judgement, collected_at, linker, in_row=True)}</details>"
     )
 
 
@@ -1433,7 +1434,7 @@ def _sections(
     nested: dict[str, int] = {}  # original key -> how many duplicates its record lists
     for key, j in judgements.issues.items():
         original = by_key.get(j.duplicate_of) if j.duplicate_of else None
-        if key in by_key and original is not None and original.state == "open":
+        if key in by_key and original is not None:
             nested[original.key] = nested.get(original.key, 0) + 1
     rowed: list[str] = []
 
@@ -1447,7 +1448,7 @@ def _sections(
             tier=tier,
             order=order,
             show_repo=show_repo,
-            record=records.record(issue.key) or "",
+            record=records.row(issue.key),
             batches=batches_by_key.get(issue.key, []),
             duplicates=nested.get(issue.key, 0),
         )
@@ -1536,9 +1537,13 @@ def _page(
     body = [s for s in splice(resolved, {n: sections.builders[n] for n in owned}) if s]
     counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved_notes(resolved)])
     rowed = set(sections.rowed)
-    # Issues opens every issue of the facts (R5): a row's record is in the row, every other
-    # issue's in a template. Overview embeds the issues its links mark.
-    record_keys = [i.key for i in facts.issues if i.key not in rowed] if key == "issues" else None
+    # Issues opens every issue of the facts (R5): a row's record is in the row, without the
+    # heading and the source line, which the page holds once; every other issue's record is
+    # in a template. Overview embeds the issues its links mark.
+    records, record_keys = sections.records, None
+    if key == "issues":
+        records = replace(records, lines=forge_sources(facts, judgements))
+        record_keys = [i.key for i in facts.issues if i.key not in rowed]
     return page_shell(
         key,
         scope=facts.scope,
@@ -1557,7 +1562,7 @@ def _page(
         script=script,
         footer="<p>Stages are derived from the forge; re-run <code>fr triage collect</code> "
         "to refresh.</p>",
-        records=sections.records,
+        records=records,
         record_keys=record_keys,
     )
 

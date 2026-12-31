@@ -125,8 +125,15 @@ expect_grep '<li>Batch <a href="overview.html#batch-live-one">live-one</a> · wa
 expect_grep 'Read from the forge facts of 2026-10-12 00:00 UTC and the ranking of 2026-10-11\.' "$r1" "the record names its sources and their times"
 expect_grep '<a href="issues.html#inspect=widgets%231">Open on the Issues page</a>' "$r1" "a record links the same issue on Issues"
 refuse_grep 'Open on the Issues page' "$issues" "Issues links nowhere but itself"
+expect_grep '<h2 class="record-title"><span class="quiet">title withheld</span></h2>' "$(record "$state/overview.html" 'widgets#5')" "a withheld title stays withheld"
 withheld="$(grep -o '<details class="row" data-key="widgets#5".*' "$state/issues.html" | sed 's/<\/details>.*//')"
-expect_grep '<h2 class="record-title"><span class="quiet">title withheld</span></h2>' "$withheld" "a withheld title stays withheld"
+expect_grep '<span class="title"><span class="quiet">title withheld</span></span>' "$withheld" "and its row's title, which the inspector's heading is cloned from"
+# A row holds its record without the heading its summary shows and the source line the page
+# holds once, after main, for the inspector to build back.
+refuse_grep 'record-head|record-src' "$(sed -n '/<main/,/<\/main>/p' "$state/issues.html")" "a row holds no heading and no source line"
+expect_grep '<div class="detail record" data-src="forge facts\+ranking">' "$issues" "a ranked row's record names its source line"
+expect_grep '<template data-record-src="forge facts\+ranking"><p class="record-src">Read from the forge facts of 2026-10-12 00:00 UTC and the ranking of 2026-10-11\.</p></template>' "$issues" "which the page holds once"
+expect_grep '<template data-record-src="forge facts"><p class="record-src">Read from the forge facts of 2026-10-12 00:00 UTC\.</p></template>' "$issues" "as it holds the facts' alone"
 unranked="$(grep -o '<details class="row" data-key="widgets#6".*' "$state/issues.html" | sed 's/<\/details>.*//')"
 expect_grep '<div class="body">an unranked body</div>' "$unranked" "an unranked issue shows its excerpt"
 refuse_grep '<dt>Tier</dt>|ranking of' "$unranked" "an unranked issue holds nothing the ranking does not"

@@ -9,10 +9,11 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   it is marked, the current state is added after its anchor, and `fr:anchor` announces the
   anchor), Back and Forward (a marked entry: only the inspected issue is taken from it, and
   `fr:state` says so) and a change fr makes (`frAddress.write`) apart. On load it announces
-  the anchor once the page's scripts ran, never on a reload or a step through the history.
-  The browser restores no scroll position on a step through the history, which would move the
-  page when the inspector closes by going back; a reload restores the position its entry
-  was left at, kept in the entry's state.
+  the anchor once the page's scripts ran, but on a reload. The browser restores no scroll
+  position, so a step through the history moves nothing (the inspector closes by going
+  back); the position is kept in the entry's state while the page is alive (Chrome drops a
+  write made while the page is left), and a reload or a return from another page restores
+  it, after the anchor's sections opened on a return.
 - **`INSPECT_SCRIPT`** and **`INSPECT_CSS`** are the inspector: one panel at the right edge,
   docked from 900px and covering the window below it; the separator that sets its width; the
   place keeping; the keys and the key list.
@@ -73,24 +74,32 @@ var frAddress = (function () {
     var nav = performance.getEntriesByType("navigation")[0];
     if (nav && nav.type) { how = nav.type; }
   } catch (e) { /* an older browser: a plain visit */ }
-  var reloaded = how === "reload" || how === "back_forward";
   var cur = parse(location.hash);
   var seen = location.href;
   var entry = history.state;
   if (!marked(entry)) {
     try { history.replaceState({ fr: 1 }, "", location.href); } catch (e) { /* none */ }
   }
-  // A step through the history moves nothing (R8): the browser restores no position, and a
-  // reload restores the one this entry was left at.
+  // A step through the history moves nothing (R8): the browser restores no position. The
+  // entry keeps the position it shows, written while the page is alive: shortly after a
+  // scroll, when a link is activated and when fr writes the address.
   history.scrollRestoration = "manual";
-  window.addEventListener("pagehide", function () {
+  var timer = 0;
+  function remember() {
+    clearTimeout(timer);
+    timer = 0;
     var state = marked(history.state) ? history.state : { fr: 1 };
-    var left = { fr: 1, y: window.scrollY };
-    if (state.opened === 1) { left.opened = 1; }
-    try { history.replaceState(left, "", location.href); } catch (e) { /* none */ }
+    if (state.y === window.scrollY) { return; }
+    state.y = window.scrollY;
+    try { history.replaceState(state, "", location.href); } catch (e) { /* none */ }
+  }
+  window.addEventListener("scroll", function () {
+    if (!timer) { timer = setTimeout(remember, 150); }
   });
   function put(state, push) {
     var url = base() + format(cur.anchor, cur.pairs);
+    if (push) { remember(); }
+    state.y = window.scrollY;
     try {
       if (push) { history.pushState(state, "", url); }
       else { history.replaceState(state, "", url); }
@@ -123,18 +132,25 @@ var frAddress = (function () {
   // A link to the address already shown moves nothing in the history: announce it again.
   document.addEventListener("click", function (e) {
     var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (a) { remember(); }
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey ||
         e.altKey) { return; }
     if (a.hash && a.hash === location.hash && a.pathname === location.pathname && cur.anchor) {
       emit("fr:anchor", { id: cur.anchor });
     }
   });
+  // A return through the history opens the sections around the anchor as a visit does, then
+  // the reader's position wins over the anchor's; a reload keeps the page as it was.
   document.addEventListener("DOMContentLoaded", function () {
-    if (reloaded && marked(entry) && typeof entry.y === "number") { window.scrollTo(0, entry.y); }
-    if (!reloaded && cur.anchor) { emit("fr:anchor", { id: cur.anchor }); }
+    if (cur.anchor && how !== "reload") { emit("fr:anchor", { id: cur.anchor }); }
+    if (how !== "navigate" && marked(entry) && typeof entry.y === "number") {
+      window.scrollTo(0, entry.y);
+    }
   });
   return {
-    reloaded: reloaded,
+    // How the page was reached: `navigate`, `reload` or `back_forward`.
+    how: how,
+    reloaded: how !== "navigate",
     anchor: function () { return cur.anchor; },
     value: function (name) { return first(cur.pairs, name); },
     values: function (name) {
@@ -144,8 +160,8 @@ var frAddress = (function () {
     // *changes* maps a name to its values (a list) or to null, which removes it. `push`
     // adds an entry marked as the one that opened; `replace` keeps the entry and its mark;
     // `close` goes back from the entry that opened, and replaces any other. The anchor is
-    // dropped: the reader has moved on.
-    write: function (changes, how) {
+    // dropped (the reader has moved on), but with *keepAnchor*.
+    write: function (changes, how, keepAnchor) {
       var pairs = cur.pairs.map(function (p) { return [p[0], p[1].slice()]; });
       Object.keys(changes).forEach(function (name) {
         var p = find(pairs, name);
@@ -154,7 +170,7 @@ var frAddress = (function () {
           pairs = pairs.filter(function (q) { return q[0] !== name; });
         } else if (p) { p[1] = v.slice(); } else { pairs.push([name, v.slice()]); }
       });
-      cur = { anchor: "", pairs: pairs };
+      cur = { anchor: keepAnchor ? cur.anchor : "", pairs: pairs };
       var state = marked(history.state) ? history.state : { fr: 1 };
       if (how === "push") { put({ fr: 1, opened: 1 }, true); }
       else if (how === "close" && state.opened === 1) {
@@ -235,20 +251,26 @@ INSPECT_SCRIPT = """
   var shut = button("insp-close", "Close", "Close the inspector");
   var inner = el("div", "insp-body");
   inner.setAttribute("tabindex", "-1");
+  // The live region is outside the panel, which is hidden until the first issue is shown.
   var live = el("p", "insp-live");
   live.setAttribute("aria-live", "polite");
   panel.appendChild(edge);
   panel.appendChild(bar);
   panel.appendChild(inner);
-  panel.appendChild(live);
   body.appendChild(panel);
+  body.appendChild(live);
   var main = document.querySelector("main"), top = document.querySelector(".topbar");
 
-  var now = { key: "", item: null };
+  // `item`: the element the issue was opened from, which places, steps and closes; the key
+  // stands in only when that element is gone or hidden. `wide`: full width.
+  var now = { key: "", item: null }, wide = false, covering = false;
   function narrow() { return window.innerWidth < NARROW; }
+  // The page is behind the panel: below 900px, or in full width.
+  function covered() { return !!now.key && (narrow() || wide); }
   function most() { return Math.max(MIN, Math.floor(window.innerWidth * 7 / 10)); }
   function clamp(w) { return Math.max(MIN, Math.min(most(), Math.round(w))); }
-  var width = clamp(Number(read(WIDTH_KEY)) || FIRST);
+  // The width the reader chose, and the one this window allows.
+  var wanted = Number(read(WIDTH_KEY)) || FIRST, width = clamp(wanted);
   // Chrome keeps the boxes of what a closed `details` holds: only `checkVisibility` says it
   // is not shown.
   function shown(n) {
@@ -257,17 +279,32 @@ INSPECT_SCRIPT = """
   }
 
   // The elements that open an issue, in page order, rendered and not hidden, one stop per
-  // run of the same key (R10).
+  // run of the same key (R10); `of` gives the stop of every element of a run.
   function items() {
     var out = [], last = "";
+    out.of = new Map();
     each(document.querySelectorAll("[data-inspect]"), function (n) {
       var k = keyOf(n);
       if (!listed(n) || !has(k) || !shown(n)) { return; }
-      if (k === last) { return; }
-      last = k;
-      out.push(n);
+      if (k !== last) {
+        last = k;
+        out.push(n);
+      }
+      out.of.set(n, out.length - 1);
+      out.of.set(itemOf(n), out.length - 1);
     });
     return out;
+  }
+  // The stop of *item*, or, when it is gone or hidden, the first stop of key *k*.
+  function stopOf(list, item, k) {
+    if (item && keyOf(item) === k && list.of.has(item)) { return list.of.get(item); }
+    for (var i = 0; i < list.length; i += 1) { if (keyOf(list[i]) === k) { return i; } }
+    return -1;
+  }
+  // The item in use, while it is shown; else the first shown one of its key.
+  function used() {
+    var n = now.item;
+    return n && keyOf(n) === now.key && shown(n) ? n : firstOf(now.key, true);
   }
   // A row's link stands for its row.
   function itemOf(n) {
@@ -300,15 +337,21 @@ INSPECT_SCRIPT = """
 
   // Place (R3): the used item stays at the same height in the window while the page
   // narrows or widens; if it is hidden by then, or out of the window (an anchor followed
-  // meanwhile), the first item in view takes its part.
+  // meanwhile), the first item in view takes its part. `anchor` takes the height once and
+  // `settle` corrects against it, so a run of changes does not add up rounding errors.
+  function anchor(item) {
+    var n = inWindow(item) ? item : inView();
+    return n ? { n: n, top: n.getBoundingClientRect().top } : null;
+  }
+  function settle(a) {
+    if (!a) { return; }
+    var moved = a.n.getBoundingClientRect().top - a.top;
+    if (moved) { window.scrollBy(0, moved); }
+  }
   function place(item, change) {
-    var held = inWindow(item) ? item : inView();
-    var before = held ? held.getBoundingClientRect().top : 0;
+    var a = anchor(item);
     change();
-    if (held) {
-      var moved = held.getBoundingClientRect().top - before;
-      if (moved) { window.scrollBy(0, moved); }
-    }
+    settle(a);
   }
   function setWidth(w) {
     width = clamp(w);
@@ -317,17 +360,24 @@ INSPECT_SCRIPT = """
     edge.setAttribute("aria-valuemax", String(most()));
     edge.setAttribute("aria-valuenow", String(width));
   }
+  function inert(n, on) {
+    if (!n) { return; }
+    if (on) { n.setAttribute("inert", ""); } else { n.removeAttribute("inert"); }
+  }
+  // The page behind the panel can be neither reached nor scrolled; the top bar stays
+  // reachable while it shows, above the full-width panel.
   function layout() {
     var open = !!now.key;
     var cover = open && narrow();
     body.classList.toggle("inspecting", open && !cover);
     body.classList.toggle("inspect-cover", cover);
+    body.classList.toggle("inspect-full", open && wide);
     document.documentElement.classList.toggle("inspect-cover", cover);
-    [main, top].forEach(function (n) {
-      if (!n) { return; }
-      if (cover) { n.setAttribute("inert", ""); } else { n.removeAttribute("inert"); }
-    });
+    inert(main, covered());
+    inert(top, cover);
+    full.setAttribute("aria-pressed", wide ? "true" : "false");
     panel.hidden = !open;
+    covering = cover;
   }
   function mark(k) {
     each(document.querySelectorAll(".inspected"), function (n) {
@@ -343,13 +393,39 @@ INSPECT_SCRIPT = """
       }
     });
   }
+  // A row's record is written without its heading, which its summary shows, and without its
+  // source line, which the page holds once (`template[data-record-src]`): both are built
+  // here from nodes of the page.
+  function fromRow(row) {
+    var r = row.querySelector(".record");
+    if (!r) { return null; }
+    var rec = r.cloneNode(true);
+    var head = el("div", "record-head"), ref = el("p", "record-key");
+    var num = row.querySelector("summary .num"), name = row.querySelector("summary .title");
+    var link = num && num.tagName === "A" ? num.cloneNode(false) : el("span", "");
+    link.removeAttribute("data-inspect");
+    link.removeAttribute("class");
+    link.textContent = keyOf(row);
+    ref.appendChild(link);
+    var title = el("h2", "record-title");
+    if (name) { title.appendChild(name.cloneNode(true)); }
+    head.appendChild(ref);
+    head.appendChild(title);
+    rec.insertBefore(head, rec.firstChild);
+    var named = rec.getAttribute("data-src"), line = null;
+    each(document.querySelectorAll("template[data-record-src]"), function (t) {
+      if (!line && t.getAttribute("data-record-src") === named) {
+        line = t.content.cloneNode(true);
+      }
+    });
+    if (line) { rec.appendChild(line); }
+    return rec;
+  }
   function fill(k) {
     while (inner.firstChild) { inner.removeChild(inner.firstChild); }
     var rec = null;
-    if (k in rows) {
-      var r = rows[k].querySelector(".record");
-      rec = r ? r.cloneNode(true) : null;
-    } else if (k in tpls) { rec = tpls[k].content.cloneNode(true); }
+    if (k in rows) { rec = fromRow(rows[k]); }
+    else if (k in tpls) { rec = tpls[k].content.cloneNode(true); }
     if (rec) { inner.appendChild(rec); return true; }
     var note = el("p", "insp-missing");
     note.appendChild(el("b", "", k));
@@ -370,8 +446,7 @@ INSPECT_SCRIPT = """
   }
   function where() {
     var list = items();
-    var at = -1;
-    for (var i = 0; i < list.length; i += 1) { if (keyOf(list[i]) === now.key) { at = i; break; } }
+    var at = stopOf(list, now.item, now.key);
     pos.textContent = at < 0 ? "not in the list" : (at + 1) + " of " + list.length;
     prev.disabled = !list.length || at === 0;
     next.disabled = !list.length || at === list.length - 1;
@@ -398,27 +473,33 @@ INSPECT_SCRIPT = """
     where();
     announce(found);
   }
-  function close(write) {
+  // *how*: `user` (Close, Back, Esc: the address goes back), `history` (the address already
+  // did) or `anchor` (an anchor followed in the covering view: the page shows its target, the
+  // address keeps it, and Back brings the issue back).
+  function close(how) {
     if (!now.key) { return; }
-    var item = firstOf(now.key, true) || now.item;
-    var focus = panel.contains(document.activeElement) || narrow();
-    place(item, function () {
+    var item = used();
+    var focus = panel.contains(document.activeElement) || covered();
+    var shut = function () {
       now.key = "";
+      wide = false;
       mark("");
       layout();
-    });
-    full.setAttribute("aria-pressed", "false");
-    body.classList.remove("inspect-full");
-    if (write) { A.write({ inspect: null }, "close"); }
+    };
+    if (how === "anchor") { shut(); } else { place(item, shut); }
+    if (how !== "history") { A.write({ inspect: null }, "close", how === "anchor"); }
     // The item is where it was: focusing it must not scroll it below the sticky bars.
-    if (item && (focus || write)) { target(item).focus({ preventScroll: true }); }
+    if (item && how !== "anchor" && (focus || how === "user")) {
+      target(item).focus({ preventScroll: true });
+    }
   }
   function into() { inner.focus({ preventScroll: true }); }
 
   // Revealing an issue an address names (R8, R9): the sections around it open for this visit,
   // on History the wave's row through its button, and a card so opened is marked, so the
-  // Batches script does not keep it as one the reader opened.
-  function reveal(k) {
+  // Batches script does not keep it as one the reader opened. *scroll*: bring it into view
+  // (a return through the history restores the reader's position instead).
+  function reveal(k, scroll) {
     var n = firstOf(k, false);
     if (!n) { return null; }
     for (var p = n.parentElement; p; p = p.parentElement) {
@@ -432,20 +513,21 @@ INSPECT_SCRIPT = """
         });
       }
     }
-    if (n.scrollIntoView) { n.scrollIntoView({ block: "center" }); }
+    if (scroll && n.scrollIntoView) { n.scrollIntoView({ block: "center" }); }
     return n;
   }
 
+  // A step from the item in use, or from the focus while nothing is open. The focus stays on
+  // Previous or Next when the step started there and it is still enabled; else it moves into
+  // the inspector when it was there or the page is covered, and to the item when not.
   function step(dir) {
     var list = items();
     if (!list.length) { return; }
-    var at = -1, i;
-    if (now.key) {
-      for (i = 0; i < list.length; i += 1) { if (keyOf(list[i]) === now.key) { at = i; break; } }
-    } else {
-      var f = document.activeElement;
+    var f = document.activeElement, at = -1;
+    if (now.key) { at = stopOf(list, now.item, now.key); }
+    else {
       var from = f && f.closest ? f.closest("[data-inspect]") : null;
-      if (from) { at = list.indexOf(itemOf(from)); }
+      if (from && list.of.has(from)) { at = list.of.get(from); }
     }
     var to;
     if (at >= 0) { to = at + dir; }
@@ -456,11 +538,16 @@ INSPECT_SCRIPT = """
     }
     if (to < 0 || to >= list.length) { return; }
     var n = list[to];
-    var inside = panel.contains(document.activeElement);
-    if (now.key) { show(keyOf(n), itemOf(n), true); }
-    target(n).focus();
-    if (n.scrollIntoView) { n.scrollIntoView({ block: "nearest" }); }
-    if (now.key && (inside || narrow())) { into(); }
+    if (!now.key) {
+      target(n).focus();
+      if (n.scrollIntoView) { n.scrollIntoView({ block: "nearest" }); }
+      return;
+    }
+    var inside = panel.contains(f);
+    show(keyOf(n), itemOf(n), true);
+    if (!covered() && n.scrollIntoView) { n.scrollIntoView({ block: "nearest" }); }
+    if ((f === prev || f === next) && !f.disabled) { return; }
+    if (inside || covered()) { into(); } else { target(n).focus(); }
   }
 
   // The key list (R10-R12): a dialog the visible button and `?` open.
@@ -482,11 +569,18 @@ INSPECT_SCRIPT = """
     { keys: ["Escape", "Esc"], shown: "Esc", what: "Close the key list, then the inspector",
       run: function () {
         if (!list.hidden) { closeList(); return true; }
-        if (now.key) { close(true); return true; }
+        if (now.key) { close("user"); return true; }
         return false;
       } },
+    // Full width leaves first, so the field is not behind the panel; on a phone it stays.
     { keys: ["/"], shown: "/", what: "Go to the search field", letter: true,
-      run: function () { var s = search(); if (s) { s.focus(); return true; } return false; } },
+      run: function () {
+        var s = search();
+        if (!s || (now.key && narrow())) { return false; }
+        if (wide) { setFull(false); }
+        s.focus();
+        return true;
+      } },
     { keys: ["?"], shown: "?", what: "List the keys", letter: true,
       run: function () { openList(); } }
   ];
@@ -553,7 +647,7 @@ INSPECT_SCRIPT = """
   document.addEventListener("keydown", function (e) {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) { return; }
     var t = e.target;
-    if (typing(t) || (t && t === edge)) { return; }
+    if (typing(t)) { return; }
     var entry = null;
     KEYS.forEach(function (k) { if (k.keys.indexOf(e.key) >= 0) { entry = k; } });
     if (!entry || entry.native) { return; }
@@ -586,23 +680,30 @@ INSPECT_SCRIPT = """
       return;
     }
     show(k, item, true);
-    if (narrow() || inPanel) { into(); }
+    if (covered() || inPanel) { into(); }
   });
-  back.addEventListener("click", function () { close(true); });
-  shut.addEventListener("click", function () { close(true); });
+  back.addEventListener("click", function () { close("user"); });
+  shut.addEventListener("click", function () { close("user"); });
   prev.addEventListener("click", function () { step(-1); });
   next.addEventListener("click", function () { step(1); });
-  full.addEventListener("click", function () {
-    var on = full.getAttribute("aria-pressed") !== "true";
+  function setFull(on) {
     place(now.item, function () {
-      full.setAttribute("aria-pressed", on ? "true" : "false");
-      body.classList.toggle("inspect-full", on);
+      wide = on;
+      layout();
     });
-  });
+  }
+  full.addEventListener("click", function () { setFull(!wide); });
 
-  // The width (R6): the separator by drag and by arrow keys, kept per scope.
+  // The width (R6): the separator by drag and by arrow keys, kept per scope. A drag, or a run
+  // of keys the reader does not scroll between, keeps the height the used item had when it
+  // began.
+  var held = null, heldAt = 0;
   function resize(w) {
-    place(now.item, function () { setWidth(w); });
+    if (!held || window.scrollY !== heldAt) { held = anchor(now.item); }
+    wanted = clamp(w);
+    setWidth(wanted);
+    settle(held);
+    heldAt = window.scrollY;
   }
   edge.addEventListener("keydown", function (e) {
     var by = e.shiftKey ? STEP * 4 : STEP;
@@ -611,11 +712,13 @@ INSPECT_SCRIPT = """
     if (!to) { return; }
     e.preventDefault();
     resize(to);
-    keep(WIDTH_KEY, String(width));
+    keep(WIDTH_KEY, String(wanted));
   });
+  edge.addEventListener("blur", function () { held = null; });
   var dragging = false;
   edge.addEventListener("pointerdown", function (e) {
     dragging = true;
+    held = null;
     if (e.pointerId !== undefined) { edge.setPointerCapture(e.pointerId); }
     e.preventDefault();
   });
@@ -625,13 +728,17 @@ INSPECT_SCRIPT = """
   function drop() {
     if (!dragging) { return; }
     dragging = false;
-    keep(WIDTH_KEY, String(width));
+    held = null;
+    keep(WIDTH_KEY, String(wanted));
   }
   edge.addEventListener("pointerup", drop);
   edge.addEventListener("pointercancel", drop);
+  // A window narrowed below 900px covers the page: the focus moves in, as an open there does.
   window.addEventListener("resize", function () {
-    setWidth(width);
+    var was = covering;
+    setWidth(wanted);
     layout();
+    if (covering && !was && !panel.contains(document.activeElement)) { into(); }
   });
 
   // The address: Back and Forward move nothing; an address followed or typed over brings its
@@ -639,14 +746,23 @@ INSPECT_SCRIPT = """
   document.addEventListener("fr:state", function (e) {
     var k = A.value("inspect");
     if (k === now.key) { return; }
-    if (!k) { close(false); return; }
-    var item = e.detail.how === "link" ? reveal(k) : firstOf(k, true);
+    if (!k) { close("history"); return; }
+    var item = e.detail.how === "link" ? reveal(k, true) : firstOf(k, true);
     show(k, item || now.item, false);
   });
-  setWidth(width);
+  // An anchor followed while the panel covers the page shows its target (R7, R19): below
+  // 900px the inspector closes and Back brings it back; full width gives the page back.
+  // The anchor a load announces leaves the issue the same address names open.
+  var ready = false;
+  document.addEventListener("fr:anchor", function () {
+    if (!ready || !now.key) { return; }
+    if (narrow()) { close("anchor"); } else if (wide) { setFull(false); }
+  });
+  document.addEventListener("DOMContentLoaded", function () { ready = true; });
+  setWidth(wanted);
   var start = A.value("inspect");
   if (start) {
-    var item = A.reloaded ? firstOf(start, true) : reveal(start);
+    var item = A.how === "reload" ? firstOf(start, true) : reveal(start, A.how === "navigate");
     show(start, item, false);
   }
 })();
@@ -695,9 +811,10 @@ body.inspect-full .inspector { width: 100%; }
   color: var(--muted); background: var(--ground); border-radius: 4px; padding: 8px; }
 .record ul { margin: 4px 0 8px; padding-left: 20px; }
 .record .record-src { color: var(--muted); font-size: .82rem; }
-details.row .record-head, details.row .in-summary { display: none; }
+details.row .in-summary { display: none; }
 .insp-missing b { font-family: var(--mono); font-weight: 500; }
 .inspected { outline: 2px solid var(--accent); outline-offset: 2px; }
+a.inspected:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 a.inspected::before, details.inspected > summary::before { content: "\\25B8\\00a0";
   color: var(--accent); }
 .keys-btn { flex: 0 0 auto; margin-left: auto; }

@@ -6,16 +6,18 @@ narrows it."""
 from __future__ import annotations
 
 import json
+import re
 
 from fr.triage.history import SCRIPT as HISTORY_SCRIPT
-from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_SCRIPT
+from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_CSS, INSPECT_SCRIPT
 from fr.triage.kanban_render import SCRIPT as BATCHES_SCRIPT
 
 from tests.unit.node_dom import DOM, needs_node, run_node
 
-# A page: the top bar, then rows k1 and k2 (each with its number link), links to k2, k3 and
-# k5 (one twice in a row), a closed fold holding k9, a hidden link to k8, a link with no
-# record (n#1), and the templates of k2, k3, k5, k8 and k9.
+# A page: the top bar, then rows k1 and k2 (each with its number link and title, its record
+# without the heading and the source line), links to k2, k3 and k5 (one twice in a row), a
+# closed fold holding k9, a hidden link to k8, a link with no record (n#1), the templates of
+# k2, k3, k4, k5, k8 and k9, and the page's one source line.
 HARNESS = """
 const SCRIPT = %s;
 function record(k) {
@@ -26,8 +28,11 @@ function record(k) {
 }
 function row(k, y) {
   const num = new El("a", { class: "num", href: "https://forge/" + k, "data-inspect": k });
+  const title = Object.assign(new El("span", { class: "title" }), { textContent: "title " + k });
+  const held = new El("div", { class: "detail record", "data-src": "forge facts" },
+    [new El("a", { href: "https://forge/o/r/issues/2", "data-inspect": "k2" })]);
   const r = new El("details", { class: "row", "data-inspect": k },
-    [new El("summary", {}, [num]), record(k)]);
+    [new El("summary", {}, [num, title]), held]);
   r.y = y; num.y = y; r.firstElementChild.y = y;
   return r;
 }
@@ -56,13 +61,16 @@ function load(opts) {
     link("n#1", 1100), link("k5", 1200)].concat(opts.extra || []));
   const tpls = ["k2", "k3", "k5", "k8", "k9", "k4"].map((k) =>
     new El("template", { "data-record": k }, [record(k)]));
+  const line = Object.assign(new El("p", { class: "record-src" }),
+    { textContent: "Read from the facts." });
+  tpls.push(new El("template", { "data-record-src": "forge facts" }, [line]));
   const where = { "data-scope": opts.scope || "o/r", "data-page": opts.page || "overview" };
   const body = new El("body", where, [bar, main].concat(tpls));
   const p = openPage(body, SCRIPT, Object.assign({
     storage: memory(), height: 1600,
     shift: (d, el) => (d.body.classList.contains("inspecting") ? Math.round(el.y / 10) : 0),
   }, opts));
-  p.window.scrollY = 50;
+  if (!p.window.scrollY) { p.window.scrollY = 50; }
   p.panel = () => body.querySelector("aside.inspector");
   p.open = () => !p.panel().hidden;
   p.shows = () => {
@@ -75,8 +83,11 @@ function load(opts) {
   p.row = (k) => main.querySelectorAll("details.row").find(keyed(k));
   p.edge = () => body.querySelector("div.insp-edge");
   p.button = (cls) => body.querySelector("button." + cls);
+  p.body = () => body.querySelector("div.insp-body");
+  p.pos = () => p.panel().querySelector("span.insp-pos").textContent;
   p.search = search;
   p.main = main;
+  p.bar = bar;
   return p;
 }
 """
@@ -142,6 +153,116 @@ assert.strictEqual(p.top(k5), k5now, "an item out of the window gives its part t
 
 
 @needs_node
+def test_closing_holds_and_focuses_the_item_used_not_the_first_of_its_key() -> None:
+    _node("""
+const p = load({ extra: [link("k3", 1250)] });
+const second = p.links("k3")[1];
+second.focus();
+const was = p.top(second);
+p.click(second);
+assert.strictEqual(p.top(second), was, "open");
+p.key(p.document.body, "Escape");
+assert.ok(focused === second, "the focus goes back to the item used");
+assert.strictEqual(p.top(second), was, "close");
+""")
+
+
+@needs_node
+def test_a_drag_and_a_run_of_keys_keep_the_item_where_it_was_when_they_began() -> None:
+    _node("""
+// Each 16px of width moves the item 0.48px: a browser scrolls in whole pixels.
+const shift = (d, el) => (d.body.classList.contains("inspecting")
+  ? el.y * parseInt(d.documentElement.style.props["--insp-w"], 10) / 40000 : 0);
+const p = load({ shift: shift });
+const k5 = p.links("k5")[0];
+p.click(k5);
+const was = p.top(k5);
+p.edge().fire("pointerdown", { pointerId: 1, preventDefault() {} });
+for (let x = 944; x > 700; x -= 16) { p.edge().fire("pointermove", { clientX: x }); }
+p.edge().fire("pointerup", {});
+assert.ok(Math.abs(p.top(k5) - was) < 1, "drag: " + (p.top(k5) - was));
+const then = p.top(k5);
+for (let i = 0; i < 16; i += 1) { p.key(p.edge(), "ArrowRight"); }
+assert.ok(Math.abs(p.top(k5) - then) < 1, "keys: " + (p.top(k5) - then));
+""")
+
+
+@needs_node
+def test_a_return_through_the_history_reveals_the_issue_and_keeps_the_readers_position() -> None:
+    _node("""
+const p = load({ hash: "#inspect=k9", navigation: "back_forward", state: { fr: 1, y: 700 } });
+assert.ok(p.get("fold").open, "the section around it opens, as on a visit");
+assert.ok(!p.links("k9")[0].scrolled && p.window.scrollY === 700, "the reader's place wins");
+assert.ok(p.shows() === "title k9" && p.pos() !== "not in the list");
+""")
+
+
+@needs_node
+def test_an_anchor_followed_over_the_covering_inspector_shows_its_target() -> None:
+    _node("""
+let p = load({ width: 390 });
+p.click(p.links("k3")[0]);
+p.go("#fold");  // a link in the record to a part of the page
+assert.ok(!p.open() && !p.main.hasAttribute("inert"), "below 900px the inspector closes");
+assert.strictEqual(p.location.hash, "#fold", "the address keeps the anchor");
+p.back();
+assert.ok(p.open() && p.shows() === "title k3", "and Back brings the issue back");
+p = load();
+p.click(p.links("k3")[0]);
+p.button("insp-full").click();
+p.go("#fold");
+assert.ok(p.open() && !p.document.body.classList.contains("inspect-full"),
+  "full width gives the page back and stays open");
+p = load({ width: 390, hash: "#fold&inspect=k3" });
+assert.ok(p.open(), "the anchor a load announces leaves the issue its address names open");
+""")
+
+
+@needs_node
+def test_in_full_width_the_covered_page_takes_no_focus_and_slash_leaves_full_width() -> None:
+    _node("""
+const p = load();
+p.click(p.links("k3")[0]);
+p.button("insp-full").click();
+assert.ok(p.main.hasAttribute("inert") && !p.bar.hasAttribute("inert"),
+  "the page behind is out of reach, the top bar above the panel is not");
+assert.ok(p.key(p.document.body, "/").defaultPrevented && focused === p.search);
+assert.ok(!p.document.body.classList.contains("inspect-full") && !p.main.hasAttribute("inert"),
+  "/ leaves full width first");
+p.button("insp-full").click();
+p.key(p.document.body, "j");
+assert.ok(p.shows() === "title k5" && focused === p.body(), "j keeps the focus in the panel");
+""")
+
+
+@needs_node
+def test_a_temporary_narrow_window_keeps_the_width_the_reader_chose() -> None:
+    _node("""
+const store = memory({ "fr-triage:o/r:inspector": "1008" });
+const p = load({ storage: store });
+p.click(p.links("k3")[0]);
+p.resize(950);
+assert.strictEqual(p.edge().getAttribute("aria-valuenow"), "665");
+p.resize(1440);
+assert.strictEqual(p.edge().getAttribute("aria-valuenow"), "1008");
+assert.strictEqual(store.data["fr-triage:o/r:inspector"], "1008");
+""")
+
+
+@needs_node
+def test_narrowing_the_window_below_900px_moves_the_focus_into_the_inspector() -> None:
+    _node("""
+const p = load();
+const k3 = p.links("k3")[0];
+k3.focus();
+p.click(k3);
+assert.ok(focused === k3);
+p.resize(390);
+assert.ok(p.main.hasAttribute("inert") && focused === p.body(), "not left on the covered page");
+""")
+
+
+@needs_node
 def test_opening_pushes_one_entry_next_replaces_it_and_closing_goes_back() -> None:
     _node("""
 let p = load();
@@ -178,8 +299,27 @@ const to = p.panel().querySelectorAll("a")
 assert.strictEqual(to.getAttribute("href"), "issues.html#inspect=gone%231");
 const q = load({ hash: "#inspect=gone%231", page: "issues" });
 assert.ok(!q.panel().querySelectorAll("a").some((a) => a.textContent.includes("Issues page")));
-const live = p.panel().querySelector("p.insp-live");
+const live = p.document.body.querySelector("p.insp-live");
 assert.strictEqual(live.textContent, "Showing gone#1, not on this page");
+assert.ok(live.parentElement === p.document.body && !p.panel().contains(live),
+  "the live region is outside the panel, which is hidden until the first issue is shown");
+""")
+
+
+@needs_node
+def test_a_rows_record_gets_its_heading_from_the_summary_and_the_pages_source_line() -> None:
+    _node("""
+const p = load();
+p.click(p.row("k1").firstElementChild);
+const rec = p.panel().querySelector("div.record");
+const ref = rec.querySelector("p.record-key").children[0];
+assert.deepStrictEqual([ref.tagName, ref.getAttribute("href"), ref.textContent,
+  ref.getAttribute("data-inspect")], ["A", "https://forge/k1", "k1", null]);
+assert.strictEqual(rec.querySelector("h2.record-title").textContent, "title k1");
+assert.strictEqual(rec.children[0].className, "record-head", "the heading comes first");
+assert.strictEqual(rec.querySelector("p.record-src").textContent, "Read from the facts.");
+assert.ok(!p.row("k1").querySelector("div.record").querySelector("p.record-src"),
+  "the row itself is left as it was");
 """)
 
 
@@ -350,7 +490,52 @@ p.button("insp-prev").click();
 p.key(p.document.body, "k");
 assert.deepStrictEqual([p.shows(), pos()], ["title k1", "1 of 4"]);
 assert.strictEqual(p.entries().length, 2, "moving adds no step to the history");
-assert.strictEqual(p.panel().querySelector("p.insp-live").textContent, "Showing k1: title k1");
+assert.strictEqual(p.document.body.querySelector("p.insp-live").textContent,
+  "Showing k1: title k1");
+""")
+
+
+@needs_node
+def test_j_k_and_the_position_follow_the_item_used_where_a_key_comes_back_later() -> None:
+    _node("""
+const p = load({ extra: [link("k3", 1250), link("k4", 1300)] });
+p.click(p.row("k1").firstElementChild);
+const walk = [];
+for (let i = 0; i < 5; i += 1) {
+  p.key(p.document.body, "j");
+  walk.push(p.shows() + " " + p.pos());
+}
+assert.deepStrictEqual(walk, ["title k2 2 of 6", "title k3 3 of 6", "title k5 4 of 6",
+  "title k3 5 of 6", "title k4 6 of 6"]);
+p.button("insp-prev").click();
+assert.strictEqual(p.shows() + " " + p.pos(), "title k3 5 of 6");
+""")
+
+
+@needs_node
+def test_enter_on_next_keeps_the_focus_on_it_until_it_is_disabled() -> None:
+    _node("""
+const p = load();
+p.click(p.row("k1").firstElementChild);
+const next = p.button("insp-next");
+next.focus();
+next.click();
+next.click();
+assert.ok(p.shows() === "title k3" && focused === next, "the focus stays on Next");
+next.click();
+assert.ok(next.disabled && focused === p.body(), "at the last issue it moves in");
+""")
+
+
+@needs_node
+def test_the_page_keys_work_while_the_width_separator_has_the_focus() -> None:
+    _node("""
+const p = load();
+p.click(p.links("k3")[0]);
+p.key(p.edge(), "ArrowLeft");
+p.key(p.edge(), "j");
+assert.strictEqual(p.shows(), "title k5");
+assert.ok(p.key(p.edge(), "Escape").defaultPrevented && !p.open());
 """)
 
 
@@ -420,3 +605,12 @@ assert.ok(focused === p.panel().querySelector("div.insp-body"), "Enter again mov
 p.key(focused, "Escape");
 assert.ok(focused === summary, "closing puts it back on the item");
 """)
+
+
+def test_an_inspected_link_with_the_keyboard_focus_shows_a_ring_of_its_own() -> None:
+    def outline(selector: str) -> str | None:
+        m = re.search(r"(?m)^" + re.escape(selector) + r" \{[^}]*?outline: ([^;]+);", INSPECT_CSS)
+        return m.group(1) if m else None
+
+    mark, focus = outline(".inspected"), outline("a.inspected:focus-visible")
+    assert mark and focus and focus != mark

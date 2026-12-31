@@ -130,6 +130,16 @@ def test_an_original_lists_its_duplicate_and_the_duplicate_names_its_original() 
     assert 'Duplicate of <a href="https://github.com/example-org/widgets/issues/4"' in dupe
 
 
+def test_a_closed_original_lists_its_duplicates_too_in_its_record_and_its_row() -> None:
+    f = facts([issue(4, state="closed", closed_at="2026-09-30T09:00:00Z"), issue(5)])
+    jd = judgements({"widgets#4": j(2), "widgets#5": j(2, duplicate_of="widgets#4")})
+    _, records = forge_records(f, jd, issues_link=False)  # type: ignore[arg-type]
+    assert 'data-inspect="widgets#5">widgets#5</a> issue 5' in (records.record("widgets#4") or "")
+    page = render_issues(f, jd, present=ALL, rendered_at=AT)  # type: ignore[arg-type]
+    row = page.split('<details class="row" data-key="widgets#4"', 1)[1].split("</details>", 1)[0]
+    assert "+1 duplicate" in row and 'data-inspect="widgets#5">widgets#5</a> issue 5' in row
+
+
 def test_hostile_titles_details_and_labels_stay_text() -> None:
     _, records = _records()
     for key in ("widgets#1", "widgets#6"):
@@ -200,6 +210,26 @@ def test_overview_embeds_one_template_per_marked_key_in_order_of_first_use() -> 
     assert len(set(_templates(page))) == len(_templates(page))
     tpl = re.search(r'<template data-record="widgets#3">(.*?)</template>', page, re.S)
     assert tpl and 'href="issues.html#inspect=widgets%233">Open on the Issues page</a>' in tpl[1]
+
+
+def test_a_row_holds_its_record_without_the_heading_and_the_source_line_the_page_holds_once() -> (
+    None
+):
+    f, jd = busy()
+    page = render_issues(f, jd, present=ALL, rendered_at=AT)
+    body, after = page.split("</main>", 1)
+    rows = re.findall(r'<details class="row" .*?</details>', body, re.S)
+    assert rows and not any("record-head" in r or "record-src" in r for r in rows)
+    named = set(re.findall(r'<div class="detail record" data-src="([^"]+)">', body))
+    assert named == {"forge facts", "forge facts+ranking"}
+    lines = dict(re.findall(r'<template data-record-src="([^"]+)">(.*?)</template>', after))
+    facts_line = "Read from the forge facts of 2026-10-02 12:00 UTC"
+    assert lines == {
+        "forge facts": f'<p class="record-src">{facts_line}.</p>',
+        "forge facts+ranking": f'<p class="record-src">{facts_line} and the ranking of '
+        "2026-10-01.</p>",
+    }
+    assert "<template data-record-src" not in render_overview(f, jd, present=ALL, rendered_at=AT)
 
 
 def test_issues_embeds_a_template_for_every_issue_of_its_facts_without_a_row() -> None:
@@ -313,6 +343,19 @@ def test_an_origins_record_holds_the_classification_and_links_issues_only_when_h
     assert "Open on the Issues page" not in two[1], "Issues cannot open what its facts lack"
     assert re.search(r'<td><a href="[^"]+/issues/1" rel="noopener noreferrer" '
                      r'data-inspect="widgets#1">widgets#1</a></td>', page)  # fmt: skip
+
+
+def test_an_origins_record_leaves_out_a_related_pull_request_the_sources_do_not_hold() -> None:
+    from fr.triage.origins import origin_record
+
+    held = OriginIssue(key="widgets#3", repo=REPO, number=3, title="t", state="open",
+                       url="https://github.com/example-org/widgets/issues/3",
+                       created_at="2026-09-02T08:00:00Z")  # fmt: skip
+    origin = Origin(category="latent", source="hand", severity="low", reason="r")
+    r = origin_record(
+        held, origin, {}, Linker({}, {}), collected_at="2026-12-29T22:00:00Z", issues_link=False
+    )
+    assert _dd(r, "Related PR") is None and _dd(r, "Severity") == "low"
 
 
 def test_two_renders_give_equal_bytes() -> None:
