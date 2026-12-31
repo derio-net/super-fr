@@ -1,5 +1,5 @@
 ---
-fr_schema: 1
+fr_schema: 2
 issue: derio-net/super-fr#1652
 ---
 # Event-driven, à la carte super-fr

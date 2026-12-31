@@ -1,5 +1,5 @@
 ---
-fr_schema: 1
+fr_schema: 2
 ---
 # fr Operations
 

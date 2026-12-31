@@ -1,6 +1,6 @@
 ---
 issue: derio-net/super-fr#2355
-fr_schema: 1
+fr_schema: 2
 ---
 # Python architecture: change one part of fr without loading or rewriting the rest
 

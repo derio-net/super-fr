@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=7 -->
+<!-- fr:journal-schema=8 -->
 # Journal: triage-experience
 
 <!-- fr:journal kind=discovery scope=epic id=epic-input created=2026-12-29T08:09:37+00:00 input=true -->

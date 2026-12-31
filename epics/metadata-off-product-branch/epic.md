@@ -1,5 +1,5 @@
 ---
-fr_schema: 1
+fr_schema: 2
 issue: derio-net/super-fr#1934
 ---
 # fr metadata off the product branch, and a continuous merge queue

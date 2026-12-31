@@ -1,6 +1,6 @@
 ---
 issue: derio-net/super-fr#2375
-fr_schema: 1
+fr_schema: 2
 ---
 # Python performance: make frequent fr commands faster without weakening their answers
 

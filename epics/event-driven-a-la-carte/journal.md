@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=6 -->
+<!-- fr:journal-schema=8 -->
 # Journal: event-driven-a-la-carte
 
 <!-- fr:journal kind=discovery scope=epic id=epic-input created=2026-12-23T06:46:19+00:00 input=true -->

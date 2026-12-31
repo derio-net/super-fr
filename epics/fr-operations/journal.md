@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=7 -->
+<!-- fr:journal-schema=8 -->
 # Journal: fr-operations
 
 <!-- fr:journal kind=discovery scope=epic id=epic-input created=2026-12-27T18:17:51+00:00 input=true -->

@@ -1,6 +1,6 @@
 ---
 issue: derio-net/super-fr#2323
-fr_schema: 1
+fr_schema: 2
 ---
 # Operational observability
 
