@@ -488,6 +488,53 @@ def test_a_landing_the_record_already_names_is_proven_too(world: Any) -> None:
     assert _branch(o) == ""
 
 
+HEAD = "e" * 40
+"""The prerequisite's PR head, as the forge's view names it (collect reads none for a merged
+PR): the landing its typed obligations are read at."""
+
+
+def typed(client: FakeGhClient, number: int, *, passed: bool, repo: str = REPO) -> None:
+    """*repo*'s PR #*number*'s trusted markers: `ops-post@prod` owed (spec 2026-12-batch-workflow-solo
+    §D), and passed at the PR's head when *passed*."""
+    from fr.verification.labels import Qualifier, gate_pass_comment
+    from fr.verification.lifecycle import Owed, owed_marker
+
+    digest = "a" * 64
+    bodies = [owed_marker(Owed("r1", digest, False, ("ops-post@prod",)))]
+    if passed:
+        bodies.append(gate_pass_comment("ops-post@prod", "walked",
+                                        qualifier=Qualifier("r1", HEAD, digest)))  # fmt: skip
+    client.issue_comments[(repo, number)] = [
+        {"author": "maintainer", "association": "MEMBER", "id": i, "body": body}
+        for i, body in enumerate(bodies, 1)
+    ]
+
+
+@pytest.mark.parametrize("passed", [False, True])
+def test_owed_typed_obligations_hold_hand_dispatch_and_adopt(world: Any, passed: bool) -> None:
+    """l-tests-r3: the prerequisite's merged PR owes `ops-post@prod` by its trusted markers,
+    whatever its labels say: `batch dispatch` and `batch adopt`'s proof hold the dependent;
+    once passed at the PR's head (read from the forge), both let it through."""
+    from fr.triage.prerequisites import adopt_proof
+
+    state, o, client, runner = world
+    _land(o, client)
+    client.prs[(REPO, 10)]["head_oid"] = HEAD
+    _write_facts(state, _facts_with(head_oid=""))  # collect reads no head of a merged PR
+    typed(client, 10, passed=passed)
+    owed = "its post-merge ops are owed: ops-post@prod (r1) not passed"
+    judgements = load_judgements(state / "judgements.yaml")
+    facts = Facts.model_validate_json((state / "facts.json").read_text())
+    dep = next(b for b in judgements.batches if b.id == "dep")
+    proof = adopt_proof(dep, judgements.batches, facts, Clone(o.clone), REPO, client, at=None,
+                        scope=())  # fmt: skip
+    assert proof is not None
+    assert (proof.reason is None) is passed and (passed or owed in str(proof.reason)), proof
+    code, out = _dispatch(state, "dep", "--yes")
+    assert (code == 0 and len(runner.dispatched) == 1) is passed, out
+    assert passed or owed in _flat(out), out
+
+
 def test_a_cancelled_batchs_stale_branch_on_origin_follows_its_steps_to_a_launch(
     world: Any,
 ) -> None:

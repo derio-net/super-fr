@@ -102,6 +102,26 @@ def test_with_no_reads_or_no_clone_it_is_not_checked_and_never_next(tmp_path: Pa
     assert "dep" in {r.ref for r in next_up(facts, judgements, reads=proven) if not r.waiting}
 
 
+@pytest.mark.parametrize("passed", [False, True])
+def test_owed_typed_obligations_hold_the_pages(tmp_path: Path, passed: bool) -> None:
+    """l-tests-r3: the pages read the prerequisite's typed obligations as the driver does:
+    owed, the dependent waits with why; passed at the PR's head, it is next."""
+    from tests.unit.test_triage_prerequisite_dispatch import HEAD, typed
+
+    o = origin(tmp_path)
+    _, landing = o.land("feat/batch-pre")
+    git(o.clone, "fetch", "-q", "origin")
+    facts, judgements = _world()
+    facts = facts.model_copy(update={"prs": [facts.prs[0].model_copy(update={"head_oid": ""})]})
+    client = _client(landing)
+    client.prs[(REPO, 10)]["head_oid"] = HEAD
+    typed(client, 10, passed=passed, repo=REPO)
+    reads = _reads(o, client, judgements, facts)
+    [row] = [r for r in next_up(facts, judgements, reads=reads) if r.ref == "dep"]
+    assert row.waiting is not passed, row
+    assert passed or "its post-merge ops are owed: ops-post@prod (r1) not passed" in row.reason
+
+
 def test_forge_and_git_text_is_cleaned(tmp_path: Path) -> None:
     o = origin(tmp_path)
     facts, judgements = _world()
