@@ -126,22 +126,16 @@ surfaces:
       omp:
         state: partial
         scope_note: >-
-          fr-omp-extension awaits `fr --identity` in session_start (at most 10 s) and
-          writes FR_HARNESS_FR and FR_HARNESS=omp into its process.env, from which omp
-          builds every later shell's environment (super-fr#2390, measured on omp 19.9.1):
-          a model-issued `bash` command reaches omp as written, so its approval card and
-          `bash.patterns` see it, and a script, nested shell or git hook inherits the pin.
-          The fixed prefix `export FR_HARNESS_FR='<identity>' FR_HARNESS=omp; ` (core
-          pin.ts) still goes in front of a call when omp's shell config does not hold the
-          pin (before session_start ended, an omp without that config, a project `.env`
-          naming it), when an `.envrc` or `.env` direnv could load names it, and after a
-          command that names a pin variable until a call started after its end has run. fr's
-          own `fr` children start without FR_HARNESS_FR. Not pinned: an operator `!`
-          command, while omp's environment does not hold the pin (no prefix can reach it);
-          `eval` cells; MCP server children (not established); a pin changed by a sourced
-          file. A command that is, whole, omp's own `resolve`, `reject` or `propose` never
-          gets the prefix: omp finalizes a staged preview only on exactly that command,
-          and it starts no fr (#2041). Live: tests/scenarios/omp-command-visibility.sh.
+          fr-omp-extension puts `export FR_HARNESS_FR='<fr --identity>' FR_HARNESS=omp;`
+          into omp's PI_SHELL_PREFIX at session_start (super-fr#2390): omp adds it to each
+          `bash` and `!` command when it runs it, below approval, so an approval card and
+          `bash.patterns` have the command as written. Where omp's shell config does not
+          hold it, the extension writes the pin into the command (core pin.ts, R8). A lone
+          `!cd` runs without it (it starts no fr, and omp would not move the session). Not
+          pinned: `eval` cells and MCP server children. A command that is, whole, omp's
+          own `resolve`, `reject` or `propose` is never rewritten: omp finalizes a staged
+          preview only on exactly that command, and it starts no fr (#2041). Live, on omp
+          19.9.1: tests/scenarios/omp-command-visibility.sh.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -179,8 +173,7 @@ surfaces:
         scope_note: >-
           fr-omp-extension judges `bash` (`tool_call`, blocked) and `user_bash` (answered
           with a failed result, which omp runs instead of the command, measured omp-h21)
-          with the core's shell decision on the command as written (a pin prefix, which the
-          extension adds only as the pin's fallback or the model copied, stripped), at
+          with the core's shell decision on the command as written, pin prefix stripped, at
           the session's cwd (omp's model bash takes no cwd input, l-security-r1); a decision
           that fails internally refuses (l-security-r5, where OpenCode keeps the bash hook's
           allow); a subagent is judged with its root session's sentinel, and a call with no

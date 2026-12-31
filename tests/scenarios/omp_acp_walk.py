@@ -2,6 +2,7 @@
 
     python3 omp_acp_walk.py walk <project> <steps.json> <out.json>
     python3 omp_acp_walk.py get <out.json> <step> <field>
+    python3 omp_acp_walk.py tui <project> <line>...
 
 `walk` starts a mock OpenAI-compatible model on 127.0.0.1, writes omp's model and approval
 config into $HOME (which must be a throwaway HOME, never the operator's), and runs the real
@@ -9,7 +10,6 @@ config into $HOME (which must be a throwaway HOME, never the operator's), and ru
 with the next step's tool call until none is left. A step is `{"command": ..., "deny": bool}`
 (a `bash` call) or `{"tool": <name>, ...arguments}`. Every approval card is answered: allowed,
 or rejected for a step with `deny`. The rule `git status*: allow` is the only approval setting.
-WALK_OMP_CONFIG holds further YAML for omp's config.
 
 It writes <out.json>: the session id, and per step the command omp received (`ran`), the card
 (`title`, `command`) or null, the final status and the output text. Every wait has a deadline,
@@ -18,19 +18,27 @@ and omp runs in its own process group, which is ended with the walk: nothing is 
 `get` prints one field of a step (`ran`, `status`, `output`, `card`, `card.title`,
 `card.command`), or the session id with `get <out.json> session -`.
 
+`tui` types each line into omp's terminal interface, with zsh as the login shell.
+
 Python stdlib only: CI hosts without omp never run it (the scenario exits 3 first).
 """
 
 from __future__ import annotations
 
+import fcntl
 import http.server
 import json
 import os
+import pty
 import pwd
 import queue
+import select
+import shutil
 import signal
+import struct
 import subprocess
 import sys
+import termios
 import threading
 import time
 from pathlib import Path
@@ -100,9 +108,7 @@ def _configure(home: Path, port: int) -> None:
         "      - id: mock\n        name: Mock\n"
         "        contextWindow: 128000\n        maxTokens: 4096\n"
     )
-    (agent / "config.yml").write_text(
-        "modelRoles:\n  default: mockp/mock\n" + ALLOW_RULE + os.environ.get("WALK_OMP_CONFIG", "")
-    )
+    (agent / "config.yml").write_text("modelRoles:\n  default: mockp/mock\n" + ALLOW_RULE)
 
 
 def _text(content: object) -> str:
@@ -245,6 +251,60 @@ def walk(project: Path, steps: list[dict], out: Path) -> int:
     return code
 
 
+def tui(project: Path, typed: list[str]) -> int:
+    """Type `typed` into the terminal omp, one line at a time. The caller reads what they wrote."""
+    home = Path(os.environ["HOME"]).resolve()
+    if home == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve():
+        print("omp_acp_walk: HOME is the operator's home; refusing to touch it", file=sys.stderr)
+        return 2
+    model = _model([])
+    _configure(home, model.server_address[1])
+    main_fd, omp_fd = pty.openpty()
+    fcntl.ioctl(omp_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
+    env = {
+        **os.environ,
+        "SHELL": shutil.which("zsh") or "zsh",
+        "TERM": "xterm-256color",
+        "OMP_SKIP_SETUP": "1",  # else the first-run wizard takes the typed lines
+    }
+    proc = subprocess.Popen(
+        ["omp"],
+        cwd=project,
+        env=env,
+        stdin=omp_fd,
+        stdout=omp_fd,
+        stderr=omp_fd,
+        start_new_session=True,
+    )
+    os.close(omp_fd)
+    screen = bytearray()
+
+    def drain(quiet_s: float) -> None:
+        """Read the screen until it is still for `quiet_s`."""
+        end = time.monotonic() + DEADLINE_S / 4
+        while time.monotonic() < end and select.select([main_fd], [], [], quiet_s)[0]:
+            try:
+                screen.extend(os.read(main_fd, 65536))
+            except OSError:
+                return
+
+    try:
+        drain(3)
+        for line in typed:
+            os.write(main_fd, line.encode())
+            drain(1)
+            os.write(main_fd, b"\r")
+            drain(3)
+        if proc.poll() is not None:
+            print(f"omp_acp_walk: omp ended early\n{screen[-3000:]!r}", file=sys.stderr)
+            return 1
+        return 0
+    finally:
+        _end(proc)
+        os.close(main_fd)
+        model.shutdown()
+
+
 def get(out: Path, step: str, field: str) -> int:
     data = json.loads(out.read_text())
     if step == "session":
@@ -260,6 +320,8 @@ def get(out: Path, step: str, field: str) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) >= 3 and argv[0] == "tui":
+        return tui(Path(argv[1]), argv[2:])
     if len(argv) == 4 and argv[0] == "walk":
         return walk(Path(argv[1]).resolve(), json.loads(Path(argv[2]).read_text()), Path(argv[3]))
     if len(argv) == 4 and argv[0] == "get":

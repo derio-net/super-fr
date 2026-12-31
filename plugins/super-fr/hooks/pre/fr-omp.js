@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:65bbbf46b91c25ac2f989646d8632d8c47d86cc569366e44babf40577e69e63e body:c7d4534e0d11e15996ba8a9969d0e1225da7f60ae810fe9658e3ec1338e76f63
+// fr-omp-extension sha256:9066d9e7ab24b237ee995f58be7926d98b843a9e0a8effcc40e5e7173ea98040 body:f11691471bff4ae6f43fac674de3fe2c6fdf43822bacc7519b597ae43de8cb56
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -423,47 +423,6 @@ import { basename, dirname, isAbsolute as isAbsolute4, join as join5, relative, 
 // packages/fr-harness-core/src/fr.ts
 import { accessSync as accessSync2, constants as constants2, realpathSync, statSync as statSync4 } from "fs";
 import { delimiter as delimiter2, isAbsolute as isAbsolute3, join as join4 } from "path";
-
-// packages/fr-harness-core/src/pin.ts
-var PIN_ENV_KEY = "FR_HARNESS_FR";
-var HARNESS_ENV_KEY = "FR_HARNESS";
-var DEFAULT_IDENTIFY_TIMEOUT_MS = 1e4;
-function frIdentify(timeoutMs = DEFAULT_IDENTIFY_TIMEOUT_MS) {
-  return async () => {
-    const answer = await runFr(["--identity"], { timeoutMs });
-    return answer.code === 0 ? answer.stdout : undefined;
-  };
-}
-function createIdentityOnce(identify) {
-  let pinned;
-  return () => pinned ??= identify().then((raw) => (raw ?? "").split(`
-`)[0]?.trim() || undefined, () => {
-    return;
-  });
-}
-function shellQuote(value) {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
-var HARNESS_NAME = /^[a-z][a-z0-9-]*$/;
-function pinEnv(identity, harness) {
-  if (!HARNESS_NAME.test(harness))
-    throw new Error(`not a harness name: ${JSON.stringify(harness)}`);
-  return identity ? { [PIN_ENV_KEY]: identity, [HARNESS_ENV_KEY]: harness } : { [HARNESS_ENV_KEY]: harness };
-}
-function pinPrefix(identity, harness) {
-  const words = Object.entries(pinEnv(identity, harness)).map(([key, value]) => key === PIN_ENV_KEY ? `${key}=${shellQuote(value)}` : `${key}=${value}`);
-  return `export ${words.join(" ")}; `;
-}
-var NAMES_PIN = new RegExp(`(?<![A-Za-z0-9_])(?:${PIN_ENV_KEY}|${HARNESS_ENV_KEY})(?![A-Za-z0-9_])`);
-function namesPin(text) {
-  return NAMES_PIN.test(text);
-}
-var PIN_PREFIX = new RegExp(`^export (?:${PIN_ENV_KEY}='(?:[^']|'\\\\'')*' )?${HARNESS_ENV_KEY}=[a-z][a-z0-9-]*; `);
-function stripPinPrefix(command) {
-  return command.replace(PIN_PREFIX, "");
-}
-
-// packages/fr-harness-core/src/fr.ts
 function executableFile(path) {
   try {
     if (!statSync4(path).isFile())
@@ -475,9 +434,8 @@ function executableFile(path) {
   }
 }
 function resolveFr(env = process.env) {
-  const named = env[PIN_ENV_KEY];
-  const pin = named && isAbsolute3(named) ? named : pinnedFr;
-  if (pin) {
+  const pin = env.FR_HARNESS_FR;
+  if (pin && isAbsolute3(pin)) {
     const pinned = executableFile(pin);
     if (pinned !== null)
       return pinned;
@@ -491,23 +449,10 @@ function resolveFr(env = process.env) {
   }
   return null;
 }
-var pinnedFr;
-function writePin(identity, harness) {
-  const env = pinEnv(identity, harness);
-  const inherited = process.env[PIN_ENV_KEY];
-  if (inherited && isAbsolute3(inherited) && env[PIN_ENV_KEY] !== undefined)
-    pinnedFr = inherited;
-  Object.assign(process.env, env);
-  return env;
-}
-function withoutPin(env) {
-  const { [PIN_ENV_KEY]: _pin, ...rest } = env;
-  return rest;
-}
 var NO_FR = { code: null, stdout: "" };
 async function runFr(args, options) {
   const fr = resolveFr();
-  return fr === null ? NO_FR : run(fr, args, { ...options, env: withoutPin(options.env ?? process.env) });
+  return fr === null ? NO_FR : run(fr, args, options);
 }
 
 // packages/fr-harness-core/src/marker.ts
@@ -543,7 +488,7 @@ function frPaths(toplevel) {
   const out = fr === null ? { code: null, stdout: "" } : runSync(fr, ["settings", "paths", "--json", "--no-create"], {
     cwd: toplevel,
     timeoutMs: FR_PATHS_TIMEOUT_MS,
-    env: { ...withoutPin(process.env), FR_REPO_ROOT: toplevel }
+    env: { ...process.env, FR_REPO_ROOT: toplevel }
   });
   if (out.code === 0) {
     try {
@@ -977,6 +922,38 @@ function resolveMarker(file) {
   const marker = existsSync2(`${toplevel}/.fr-isolation`) ? readMarker(toplevel) : null;
   const drift = marker && (marker.mode ?? "worktree") === "worktree" ? branchDrift(toplevel, marker.branch) : undefined;
   return { toplevel, frEnabled: true, hasValidMarker, drift };
+}
+
+// packages/fr-harness-core/src/pin.ts
+var PIN_ENV_KEY = "FR_HARNESS_FR";
+var HARNESS_ENV_KEY = "FR_HARNESS";
+var DEFAULT_IDENTIFY_TIMEOUT_MS = 1e4;
+function frIdentify(timeoutMs = DEFAULT_IDENTIFY_TIMEOUT_MS) {
+  return async () => {
+    const answer = await runFr(["--identity"], { timeoutMs });
+    return answer.code === 0 ? answer.stdout : undefined;
+  };
+}
+function createIdentityOnce(identify) {
+  let pinned;
+  return () => pinned ??= identify().then((raw) => (raw ?? "").split(`
+`)[0]?.trim() || undefined, () => {
+    return;
+  });
+}
+function shellQuote(value) {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+var HARNESS_NAME = /^[a-z][a-z0-9-]*$/;
+function pinPrefix(identity, harness) {
+  if (!HARNESS_NAME.test(harness))
+    throw new Error(`not a harness name: ${JSON.stringify(harness)}`);
+  const pin = identity ? `${PIN_ENV_KEY}=${shellQuote(identity)} ` : "";
+  return `export ${pin}${HARNESS_ENV_KEY}=${harness}; `;
+}
+var PIN_PREFIX = new RegExp(`^export (?:${PIN_ENV_KEY}='(?:[^']|'\\\\'')*' )?${HARNESS_ENV_KEY}=[a-z][a-z0-9-]*; `);
+function stripPinPrefix(command) {
+  return command.replace(PIN_PREFIX, "");
 }
 
 // packages/fr-harness-core/src/guard.ts
@@ -1771,8 +1748,8 @@ async function readSegment(cwd, script2, deps = {}) {
 
 // packages/fr-omp-extension/src/index.ts
 import { spawn } from "child_process";
-import { readdirSync as readdirSync6, readFileSync as readFileSync7 } from "fs";
-import { dirname as dirname7, isAbsolute as isAbsolute10, join as join15, resolve as resolve9 } from "path";
+import { readdirSync as readdirSync6, readFileSync as readFileSync6 } from "fs";
+import { dirname as dirname6, isAbsolute as isAbsolute9, join as join14, resolve as resolve8 } from "path";
 import { fileURLToPath as fileURLToPath3 } from "url";
 
 // packages/fr-omp-extension/src/release.ts
@@ -2211,207 +2188,50 @@ function astEditScope(base, target, resolve8, left = () => Infinity) {
   return walked ? refusal(walked) : { verdict: "allow" };
 }
 
-// packages/fr-omp-extension/src/shell-pin.ts
-import { readFileSync as readFileSync6, realpathSync as realpathSync6, statSync as statSync11 } from "fs";
-import { dirname as dirname6, isAbsolute as isAbsolute9, join as join14, resolve as resolve8 } from "path";
-var MAX_DIRENV_BYTES = 256 * 1024;
-function shellHolds(read, written) {
-  if (!written)
-    return false;
-  let env;
-  try {
-    env = read();
-  } catch {
-    return false;
-  }
-  if (!env || typeof env !== "object")
-    return false;
-  return Object.entries(written).every(([key, value]) => env[key] === value);
-}
-function cdWord(command) {
-  const start = /^\s*cd[ \t]+/.exec(command);
-  if (!start)
-    return;
-  let word = "";
-  let quote = "";
-  for (let i = start[0].length;i < command.length; i += 1) {
-    const char = command[i];
-    if (quote === "'") {
-      if (char === "'")
-        quote = "";
-      else
-        word += char;
-    } else if (char === "\\") {
-      const next = command[i + 1];
-      if (next === undefined || next === `
-` || next === "\r")
-        return;
-      if (quote && !'"\\$`'.includes(next))
-        word += char;
-      word += next;
-      i += 1;
-    } else if (char === "$" || char === "`") {
-      return;
-    } else if (char === '"') {
-      quote = quote ? "" : '"';
-    } else if (quote) {
-      word += char;
-    } else if (char === "'") {
-      quote = char;
-    } else if ("()*?[]{}".includes(char)) {
-      return;
-    } else if (/[\s;&|<>]/.test(char)) {
-      return /^[ \t]*(?:&&|;)/.test(command.slice(i)) ? word || undefined : undefined;
-    } else {
-      word += char;
-    }
-  }
-  return;
-}
-function leadingCd(command, cwd) {
-  let dir = cdWord(command);
-  if (dir === undefined)
-    return;
-  const home = process.env.HOME ?? "";
-  if (home && (dir === "~" || dir.startsWith("~/")))
-    dir = home + dir.slice(1);
-  return isAbsolute9(dir) ? dir : resolve8(cwd, dir);
-}
-function realDir3(dir) {
-  try {
-    return realpathSync6(dir);
-  } catch (error) {
-    return missing(error) ? undefined : null;
-  }
-}
-function missing(error) {
-  const code = error.code;
-  return code === "ENOENT" || code === "ENOTDIR";
-}
-function fileNamesPin(path) {
-  let size;
-  try {
-    const stat = statSync11(path);
-    if (!stat.isFile())
-      return false;
-    size = stat.size;
-  } catch (error) {
-    return !missing(error);
-  }
-  if (size > MAX_DIRENV_BYTES)
-    return true;
-  try {
-    return namesPin(readFileSync6(path, "utf8"));
-  } catch {
-    return true;
-  }
-}
-function direnvNamesPin(command, cwd) {
-  const seen = new Set;
-  const cd = leadingCd(command, cwd);
-  for (const start of cd ? [cwd, cd] : [cwd]) {
-    const real = realDir3(start);
-    if (real === null)
-      return true;
-    if (real === undefined)
-      continue;
-    for (let dir = real;!seen.has(dir); dir = dirname6(dir)) {
-      seen.add(dir);
-      if (fileNamesPin(join14(dir, ".envrc")) || fileNamesPin(join14(dir, ".env")))
-        return true;
-    }
-  }
-  return false;
-}
-var MAX_CALLS = 256;
-function fields(value) {
-  return value && typeof value === "object" ? value : {};
-}
-function keptItsChanges({ details, content, isError }) {
-  const { async: job, service, timedOut, wallTimeMs, exitCode, trace } = fields(details);
-  if (job || service || timedOut)
-    return false;
-  if (JSON.stringify(content ?? "").includes("state not kept"))
-    return false;
-  return Number.isInteger(fields(trace).status) || Number.isInteger(exitCode) || isError === false && typeof wallTimeMs === "number";
-}
+// packages/fr-omp-extension/src/shell-prefix.ts
+var PREFIX_ENV = "PI_SHELL_PREFIX";
+var LEGACY_PREFIX_ENV = "CLAUDE_CODE_SHELL_PREFIX";
+var LONE_CD = /^\s*cd(?:[ \t][^;&|<>\n]*)?$/;
 
-class PinMarks {
-  #order = 0;
-  #sessions = new Map;
-  #calls = new Map;
-  #session(key) {
-    let session = this.#sessions.get(key);
-    if (!session) {
-      session = { marked: false, lastNamed: 0, open: new Set };
-      this.#sessions.set(key, session);
-    }
-    return session;
+class ShellPrefix {
+  #config;
+  #own;
+  #installed;
+  #lifted = false;
+  constructor(config) {
+    this.#config = config;
   }
-  begin(key, id, command) {
-    const call = { session: this.#session(key), order: ++this.#order, naming: namesPin(command), restoring: false, ran: false };
-    if (call.naming)
-      call.session.open.add(call);
-    if (id !== undefined) {
-      this.#calls.set(id, call);
-      if (this.#calls.size > MAX_CALLS)
-        this.#calls.delete(this.#calls.keys().next().value);
-    }
-    return call;
+  install(pin) {
+    const found = process.env[PREFIX_ENV] || process.env[LEGACY_PREFIX_ENV] || "";
+    this.#own = stripPinPrefix(`${found} `).trim() || undefined;
+    this.#installed = `${pin.trim()}${this.#own ? ` ${this.#own}` : ""}`;
+    process.env[PREFIX_ENV] = this.#installed;
   }
-  prefixed(call, fallback, ownProcess = false) {
-    const others = [...call.session.open].some((open) => open !== call);
-    const prefixed = fallback || call.session.marked || others;
-    call.restoring = prefixed && !call.naming && !others && !ownProcess;
-    return prefixed;
-  }
-  blocked(call, id) {
-    call.session.open.delete(call);
-    if (id !== undefined)
-      this.#calls.delete(id);
-  }
-  result(id, result) {
-    const call = this.#calls.get(id);
-    if (!call)
-      return;
-    const { session } = call;
-    const details = fields(result.details);
-    if (call.naming && !details.service) {
-      call.ran = true;
-      session.marked = true;
-      session.lastNamed = Math.max(session.lastNamed, call.order);
-      const job = fields(details.async);
-      if (job.state !== "running")
-        session.open.delete(call);
-      else if (typeof job.jobId === "string")
-        call.job = job.jobId;
-    } else if (call.restoring && keptItsChanges(result) && call.order > session.lastNamed && session.open.size === 0) {
-      session.marked = false;
+  holds() {
+    if (this.#installed === undefined)
+      return false;
+    try {
+      const config = this.#config();
+      if (!config)
+        return false;
+      if (this.#lifted && config.prefix === this.#own)
+        config.prefix = this.#installed;
+      this.#lifted = false;
+      return this.#config()?.prefix === this.#installed;
+    } catch {
+      return false;
     }
   }
-  jobsEnded(key, jobs) {
-    const session = this.#sessions.get(key);
-    if (!session)
+  beforeUserCommand(command) {
+    if (!this.holds() || !LONE_CD.test(command))
       return;
-    for (const call of session.open) {
-      if (call.job !== undefined && jobs.includes(call.job))
-        session.open.delete(call);
-    }
-  }
-  end(id) {
-    const call = this.#calls.get(id);
-    if (!call)
-      return;
-    this.#calls.delete(id);
-    if (!call.ran)
-      call.session.open.delete(call);
-  }
-  userRan(key, command) {
-    if (!namesPin(command))
-      return;
-    const session = this.#session(key);
-    session.marked = true;
-    session.lastNamed = ++this.#order;
+    try {
+      const config = this.#config();
+      if (!config)
+        return;
+      config.prefix = this.#own;
+      this.#lifted = true;
+    } catch {}
   }
 }
 
@@ -2454,13 +2274,13 @@ async function spawnModelFor(agent, cwd, ask) {
 var HARNESS = "omp";
 var DEFAULT_BUDGET_MS = 20000;
 var STATUS_KEY = "super-fr";
-var MODULE_DIR2 = dirname7(fileURLToPath3(import.meta.url));
-var PLUGIN_ROOT = join15(MODULE_DIR2, "..", "..");
+var MODULE_DIR2 = dirname6(fileURLToPath3(import.meta.url));
+var PLUGIN_ROOT = join14(MODULE_DIR2, "..", "..");
 function frDetached(args, cwd) {
   const fr = resolveFr();
   if (fr === null)
     return;
-  const child = spawn(fr, args, { cwd, detached: true, stdio: "ignore", env: withoutPin(process.env) });
+  const child = spawn(fr, args, { cwd, detached: true, stdio: "ignore" });
   child.on("error", () => {});
   child.unref();
 }
@@ -2513,7 +2333,7 @@ var BUDGET_SPENT = "fr-isolation: the write gate spent its budget for this call 
 function cachedResolve() {
   const cache = new Map;
   return (file) => {
-    const key = dirname7(file);
+    const key = dirname6(file);
     let hit = cache.get(key);
     if (!hit) {
       hit = resolveMarker(file);
@@ -2530,23 +2350,23 @@ function writeGate(toolName, input, base, left) {
     return;
   if (targets.kind === "unreadable")
     return block(UNREADABLE_WRITE);
-  if (base === undefined && !targets.paths.every((target) => isAbsolute10(target)))
+  if (base === undefined && !targets.paths.every((target) => isAbsolute9(target)))
     return block(UNREADABLE_WRITE);
   const where = base ?? "/";
-  const resolve10 = cachedResolve();
+  const resolve9 = cachedResolve();
   for (const target of targets.paths) {
     if (left() <= 0)
       return block(BUDGET_SPENT);
     let refusal;
     let judged = false;
     if (toolName === "ast_edit") {
-      const scope = astEditScope(where, target, resolve10, left);
+      const scope = astEditScope(where, target, resolve9, left);
       if (scope.verdict === "block")
         refusal = scope.reason;
       judged = scope.verdict !== "path";
     }
     if (!judged)
-      refusal = decideEditPath(where, target, resolve10);
+      refusal = decideEditPath(where, target, resolve9);
     if (left() <= 0)
       return block(BUDGET_SPENT);
     if (refusal)
@@ -2565,7 +2385,7 @@ function codeRefusal(tool, cwd, gateID, decide2) {
   return `fr-isolation: an omp \`${tool}\` cell runs code whose writes fr cannot read from its input, ` + `so while this pipeline is armed it is judged as a base-repo shell command and refused. ${refusal}`;
 }
 function shellCwd(cwd, input) {
-  return typeof input === "string" && input !== "" ? isAbsolute10(input) ? input : resolve9(cwd, input) : cwd;
+  return typeof input === "string" && input !== "" ? isAbsolute9(input) ? input : resolve8(cwd, input) : cwd;
 }
 var SKILL_URL = /^skill:\/\/([^/?#]+)/;
 function isolatedTaskRefusal(agent) {
@@ -2577,9 +2397,9 @@ function isolatedTaskRefusal(agent) {
 function isolatedTask(input) {
   const tasks = Array.isArray(input.tasks) ? input.tasks : [];
   for (const item of tasks) {
-    const fields2 = item && typeof item === "object" ? item : {};
-    const agent = bareAgent(fields2.agent);
-    if (fields2.isolated === true && (agent === "fr-phase-executor" || agent === "fr-spec-reviewer"))
+    const fields = item && typeof item === "object" ? item : {};
+    const agent = bareAgent(fields.agent);
+    if (fields.isolated === true && (agent === "fr-phase-executor" || agent === "fr-spec-reviewer"))
       return agent;
   }
   return;
@@ -2587,8 +2407,8 @@ function isolatedTask(input) {
 var SLASH_SKILL = /^\[IMPORTANT: User invoked the "([^"]+)" skill/;
 function createExtension(options = {}) {
   const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
-  const rulesDir = options.rulesDir ?? join15(PLUGIN_ROOT, "rules");
-  const statusScript = join15(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
+  const rulesDir = options.rulesDir ?? join14(PLUGIN_ROOT, "rules");
+  const statusScript = join14(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
   const readStatus = options.readStatus ?? ((cwd) => readSegment(cwd, statusScript));
   const bind = options.bindRunner ?? bindRunner();
   const detached = options.spawnDetached ?? frDetached;
@@ -2601,9 +2421,7 @@ function createExtension(options = {}) {
     try {
       identity();
     } catch {}
-    let pinWritten;
-    const marks = new PinMarks;
-    const shellEnv = () => pi.pi?.settings?.getShellConfig?.()?.env;
+    const shellPrefix = new ShellPrefix(() => pi.pi?.settings?.getShellConfig?.());
     const served = new Set;
     const actedOn = new Map;
     let rules;
@@ -2679,14 +2497,14 @@ function createExtension(options = {}) {
     const loadedRules = () => {
       if (rules)
         return rules;
-      const loaded = loadRules(rulesDir, (d) => readdirSync6(d), (p) => readFileSync7(p, "utf8"), (line) => console.error(line));
+      const loaded = loadRules(rulesDir, (d) => readdirSync6(d), (p) => readFileSync6(p, "utf8"), (line) => console.error(line));
       if (loaded.complete)
         rules = loaded.rules;
       return loaded.rules;
     };
     pi.on("session_start", async (_event, ctx) => {
       try {
-        pinWritten = writePin(await bounded(identity(), budgetMs, undefined), HARNESS);
+        shellPrefix.install(pinPrefix(await bounded(identity(), budgetMs, undefined), HARNESS));
       } catch {}
       try {
         const sid = note(ctx);
@@ -2709,10 +2527,8 @@ function createExtension(options = {}) {
     });
     pi.on("tool_result", async (event, ctx) => {
       try {
-        if (event?.toolName === "bash" && typeof event.toolCallId === "string") {
+        if (event?.toolName === "bash" && typeof event.toolCallId === "string")
           shells.forget(event.toolCallId);
-          marks.result(event.toolCallId, event);
-        }
         const sid = note(ctx);
         if (event?.toolName !== "bash" || isSub(ctx) || !sid)
           return;
@@ -2727,26 +2543,9 @@ function createExtension(options = {}) {
       } catch {}
       return;
     });
-    pi.on("message_end", async (event, ctx) => {
-      try {
-        const jobs = event?.message?.customType === "async-result" ? event.message.details?.jobs : undefined;
-        if (Array.isArray(jobs))
-          marks.jobsEnded(sessionOf(ctx) ?? "", jobs.map((job) => job?.jobId));
-      } catch {}
-      return;
-    });
-    pi.on("tool_execution_end", async (event) => {
-      try {
-        if (typeof event?.toolCallId === "string")
-          marks.end(event.toolCallId);
-      } catch {}
-      return;
-    });
     pi.on("tool_call", async (event, ctx) => {
       const left = deadline(budgetMs);
       const toolName = event?.toolName;
-      const callId = typeof event?.toolCallId === "string" ? event.toolCallId : undefined;
-      let call;
       try {
         const sid = note(ctx);
         const cwd = cwdOf(ctx);
@@ -2774,54 +2573,42 @@ function createExtension(options = {}) {
         }
         if (toolName === "bash") {
           const command = typeof input.command === "string" ? input.command : "";
+          const here = cwd;
+          const gate = await gateFor(sid);
+          if ("refusal" in gate)
+            return block(gate.refusal);
+          const refusal = decide2(command, here, gate.id, SHELL_OPTIONS);
+          if (refusal)
+            return block(refusal);
+          const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
+          if (pushRefusal)
+            return block(pushRefusal);
+          const approvalRefusal2 = await decideApproval(command, here, async () => sid ? [sid, ...(await ancestry(sid)).ancestors] : []);
+          if (approvalRefusal2)
+            return block(approvalRefusal2);
           const written = stripPinPrefix(command);
-          if (!isOmpOwnCommand(written))
-            call = marks.begin(sid ?? "", callId, written);
-          const answer = await shellCall(command, written, cwd, sid, callId, call, input, left);
-          if (call && answer && "block" in answer)
-            marks.blocked(call, callId);
-          return answer;
+          const asWritten = written === command ? undefined : { input: { ...input, command: written } };
+          if (isOmpOwnCommand(written))
+            return asWritten;
+          if (typeof event.toolCallId === "string")
+            shells.remember(event.toolCallId, { cwd: here, changesDir: changesDir(command) });
+          if (shellPrefix.holds())
+            return asWritten;
+          const pinned = await bounded(identity(), left(), undefined);
+          return { input: { ...input, command: pinPrefix(pinned, HARNESS) + written } };
         }
         const parent = event?.parentToolCallId;
         const base = typeof parent === "string" && parent !== "" ? shells.directoryFor(parent) : cwd;
         return writeGate(toolName, input, base, left);
       } catch (error) {
-        if (call)
-          marks.blocked(call, callId);
         if (toolName === "read")
           return;
         return block(`fr-isolation: the ${String(toolName)} gate failed, so the call is blocked: ${String(error)}`);
       }
     });
-    async function shellCall(command, written, cwd, sid, callId, call, input, left) {
-      const here = cwd;
-      const gate = await gateFor(sid);
-      if ("refusal" in gate)
-        return block(gate.refusal);
-      const refusal = decide2(command, here, gate.id, SHELL_OPTIONS);
-      if (refusal)
-        return block(refusal);
-      const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
-      if (pushRefusal)
-        return block(pushRefusal);
-      const approvalRefusal2 = await decideApproval(command, here, async () => sid ? [sid, ...(await ancestry(sid)).ancestors] : []);
-      if (approvalRefusal2)
-        return block(approvalRefusal2);
-      const unchanged = written === command ? undefined : { input: { ...input, command: written } };
-      if (!call)
-        return unchanged;
-      if (callId)
-        shells.remember(callId, { cwd: here, changesDir: changesDir(command) });
-      const fallback = !shellHolds(shellEnv, pinWritten) || direnvNamesPin(written, here);
-      if (!marks.prefixed(call, fallback, input.pty === true))
-        return unchanged;
-      const pinned = await bounded(identity(), left(), undefined);
-      return { input: { ...input, command: pinPrefix(pinned, HARNESS) + written } };
-    }
     pi.on("user_bash", async (event, ctx) => {
       try {
-        const sid = note(ctx);
-        const gate = await gateFor(sid);
+        const gate = await gateFor(note(ctx));
         if ("refusal" in gate)
           return refusedRun(gate.refusal);
         const cwd = cwdOf(ctx);
@@ -2832,7 +2619,7 @@ function createExtension(options = {}) {
         const refusal = decide2(command, here, gate.id, SHELL_OPTIONS);
         if (refusal)
           return refusedRun(refusal);
-        marks.userRan(sid ?? "", command);
+        shellPrefix.beforeUserCommand(command);
         return;
       } catch (error) {
         return refusedRun(`fr-isolation: the shell gate failed, so the command is refused: ${String(error)}`);

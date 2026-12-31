@@ -9,8 +9,8 @@
 #   * driven with the captured events (tests/fixtures/omp/) through the extension's fake host
 #     (packages/fr-omp-extension/test/drive.ts), the INSTALLED bundle blocks a base-clone write
 #     and a base-clone shell write while the pipeline is armed, allows both in a workspace,
-#     leaves an allowed bash command unchanged once session_start wrote the pin into omp's
-#     shell environment (super-fr#2390), pins it with the FR_HARNESS_FR and FR_HARNESS=omp
+#     leaves an allowed bash command unchanged once session_start put the pin into omp's
+#     PI_SHELL_PREFIX (super-fr#2390), pins it with the FR_HARNESS_FR and FR_HARNESS=omp
 #     prefix when no session_start did, and blocks an idle main session's stop
 #
 # Needs `omp` and `bun` on PATH. Without either it prints why and exits 3 (not run), which
@@ -94,7 +94,7 @@ out="$(drive tool_call "$bashwrite" "$base")"
 expect_grep '"block":true' "$out" "a base-clone shell write is blocked while armed"
 expect_grep 'fr pipeline active' "$out" "with the shell gate's reason"
 out="$(drive --session-start tool_call "$bashwrite" "$ws")"
-expect_grep '^null$' "$out" "after session_start a workspace shell call runs as written, pinned through the environment"
+expect_grep '^null$' "$out" "after session_start a workspace shell call runs as written, pinned by omp's prefix"
 out="$(drive tool_call "$bashwrite" "$ws")"
 expect_grep "\"command\":\"export FR_HARNESS_FR='9.9.9 /opt/fr pkg' FR_HARNESS=omp; echo hi > out.txt\"" "$out" \
   "without a session_start it runs with the pin prefix"

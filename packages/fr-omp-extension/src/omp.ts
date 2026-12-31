@@ -3,6 +3,8 @@
 // captures under tests/fixtures/omp/ and every field is read defensively: a handler that meets
 // a shape it does not know returns its surface's own verdict, never throws.
 
+import type { ShellConfig } from "./shell-prefix";
+
 /** `ctx.agent`: `main` for the session the operator drives, `sub` for a `task` subagent, whose
  * `parentId` is its parent AGENT's id (`Main`), not a session id. */
 export type AgentInfo = { kind?: unknown; id?: unknown; parentId?: unknown; name?: unknown };
@@ -15,11 +17,10 @@ export type OmpContext = {
   ui?: { setStatus?: (key: string, text: string | undefined) => void };
 };
 
-/** omp's settings as the extension API exposes them, `pi.pi.settings` (omp 19.9.1, measured:
- * spec 2026-12-batch-omp-command-visibility). `getShellConfig().env` is the environment omp
- * gives each `bash` call: a copy of its process.env, rebuilt once the main session's
- * session_start handlers have ended, without what a project `.env` names. */
-export type OmpSettings = { getShellConfig?: () => { env?: unknown } | undefined };
+/** omp's settings, `pi.pi.settings` (measured on omp 19.9.1). `getShellConfig()` is omp's cached
+ * config for every shell it starts; it is built again once the main session's session_start
+ * handlers have ended. */
+export type OmpSettings = { getShellConfig?: () => ShellConfig | undefined };
 
 /** `export default function (pi: ExtensionAPI)`; `pi.on(<event>, handler)`. The event is
  * whatever omp sends; each handler narrows it itself. */

@@ -5,7 +5,7 @@
 //   bun run packages/fr-omp-extension/test/drive.ts [--session-start] <bundle> <event> <fixture> <cwd> <sid> [main|sub]
 //
 // With `--session-start` the bundle first sees the session's session_start, which writes the pin
-// into process.env, and the fake host's shell environment is rebuilt from it, as omp does.
+// into PI_SHELL_PREFIX, and the fake host's shell config is rebuilt from it, as omp does.
 // <fixture> is a capture under tests/fixtures/omp/ (or any JSON file): a `{ev, agent, sid, event}`
 // capture is replaced by its `event`, a redacted `systemPromptParts` becomes `systemPrompt`.
 // The environment (HOME, PATH, FR_SENTINEL_DIR) is the caller's: the bundle spawns the `fr` it

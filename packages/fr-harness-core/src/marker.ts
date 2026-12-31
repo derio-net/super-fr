@@ -26,7 +26,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "n
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
-import { resolveFr, withoutPin } from "./fr";
+import { resolveFr } from "./fr";
 import { git } from "./git";
 import { runSync } from "./spawn";
 
@@ -103,8 +103,7 @@ function stringKey(doc: Record<string, unknown>, key: string): string | undefine
  * toplevel (a failure is cached too: a hung or missing `fr` must not cost every edit its
  * timeout). `--no-create` keeps it read-only: a hook never creates the quiet `fr` branch
  * or worktree (review p6-r4). It runs with FR_REPO_ROOT set to *toplevel*, never an
- * inherited one naming another repo (review p6-r9), and without the pin (./fr.ts
- * `withoutPin`): a refusal here would read as "no answer". `null` when `fr` is absent, fails,
+ * inherited one naming another repo (review p6-r9). `null` when `fr` is absent, fails,
  * or answers something that is not a JSON object: the caller then falls back to the
  * direct checks, never to "no".
  */
@@ -118,7 +117,7 @@ export function frPaths(toplevel: string): FrPaths | null {
       : runSync(fr, ["settings", "paths", "--json", "--no-create"], {
           cwd: toplevel,
           timeoutMs: FR_PATHS_TIMEOUT_MS,
-          env: { ...withoutPin(process.env), FR_REPO_ROOT: toplevel },
+          env: { ...process.env, FR_REPO_ROOT: toplevel },
         });
   if (out.code === 0) {
     try {

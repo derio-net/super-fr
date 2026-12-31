@@ -6,7 +6,6 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { resetPinnedFr } from "@derio-net/fr-harness-core/src/fr";
 import { ARTIFACT_ROOT } from "../../fr-harness-core/test/artifact-root";
 
 export type Repos = { root: string; base: string; workspace: string; restore: () => void };
@@ -15,8 +14,8 @@ function git(cwd: string, ...args: string[]): void {
   execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { cwd, stdio: "pipe" });
 }
 
-// session_start writes the pin into process.env (super-fr#2390): restored after each test.
-const ENV_KEYS = ["HOME", "PATH", "FR_SENTINEL_DIR", "FR_CD_ALLOW_PREFIXES", "FR_BASE_OK", "FR_HARNESS_FR", "FR_HARNESS", "FR_SESSIONS_DIR"];
+// session_start writes PI_SHELL_PREFIX (super-fr#2390): restored after each test.
+const ENV_KEYS = ["HOME", "PATH", "FR_SENTINEL_DIR", "FR_CD_ALLOW_PREFIXES", "FR_BASE_OK", "FR_HARNESS_FR", "FR_SESSIONS_DIR", "PI_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX"];
 
 /** Build the repos and point HOME and the sentinel dir into the temp root. */
 export function makeRepos(): Repos {
@@ -47,7 +46,8 @@ export function makeRepos(): Repos {
   process.env.FR_CD_ALLOW_PREFIXES = join(root, "home", ".cache", "fr", "worktrees");
   delete process.env.FR_BASE_OK;
   delete process.env.FR_HARNESS_FR;
-  delete process.env.FR_HARNESS;
+  delete process.env.PI_SHELL_PREFIX;
+  delete process.env.CLAUDE_CODE_SHELL_PREFIX;
   delete process.env.FR_SESSIONS_DIR; // the session index is $HOME/.cache/fr/sessions
   return {
     root,
@@ -58,7 +58,6 @@ export function makeRepos(): Repos {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
-      resetPinnedFr();
       rmSync(root, { recursive: true, force: true });
     },
   };

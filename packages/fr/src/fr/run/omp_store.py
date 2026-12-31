@@ -16,9 +16,9 @@ a usage report can never disagree about what a session did. Measured on omp 19.6
   (`isError`, and for `bash` `details.trace.status`, the exit status); the call's start
   is a `custom` record `tool_execution_start` (`data.startedAt`);
 - the file stores the command AFTER the extension's `{input}` rewrite. A `bash` command
-  is as the model wrote it when the pin reached the shell through omp's environment
-  (super-fr#2390), and carries the fixed pin prefix where the extension fell back to it,
-  and in every session before that: `strip_pin` takes off exactly that and nothing else;
+  is as the model wrote it when omp added the pin as it ran it (super-fr#2390), and
+  carries the fixed pin prefix where the extension wrote it into the command, and in every
+  session before that: `strip_pin` takes off exactly that and nothing else;
 - `task` returns at once (`Spawned agent `<AgentId>``); the child's completion is the
   parent's `custom` record `job_result` (omp-h5), not the task's tool result; a child that
   outlived an omp restart (omp 19.8.14, `tests/fixtures/omp/restart/`) is `aborted` there,

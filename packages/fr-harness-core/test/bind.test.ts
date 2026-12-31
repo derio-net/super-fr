@@ -62,9 +62,8 @@ describe("bind", () => {
     expect(ts?.map((a) => (a === "opencode" ? "claude" : a))).toEqual(bash);
   });
 
-  // An omp command may carry the pin prefix (pin.ts), and the adapter says so; the bind is
-  // then the unpinned command's (review finding p2-r2). Without the option the line is read
-  // whole, as in bash.
+  // The omp adapter pins every command (pin.ts) and says so; the bind is then the unpinned
+  // command's (review finding p2-r2). Without the option the line is read whole, as in bash.
   test.each(COMMANDS)("a pinPrefixed %p binds as the command itself", (command) => {
     const cwd = join(root, "repo");
     const home = join(root, "home");

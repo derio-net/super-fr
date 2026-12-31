@@ -61,8 +61,8 @@ describe("the committed bundle, driven with no omp", () => {
     expect(blocked?.block).toBe(true);
     expect(blocked?.reason).toMatch(/^fr pipeline active/);
     expect(drive("tool_call", write, repos.base, true)).toEqual(blocked);
-    // super-fr#2390: after session_start the pin is in omp's shell environment, and the
-    // command reaches omp unchanged; without one it carries the prefix.
+    // super-fr#2390: after session_start omp's shell config holds the pin, and the command
+    // reaches omp unchanged; without one it carries the prefix.
     expect(drive("tool_call", write, repos.workspace, true)).toBeNull();
     const ran = drive("tool_call", write, repos.workspace) as { input?: { command?: string } };
     expect(ran?.input?.command).toMatch(/FR_HARNESS=omp; echo hi > out\.txt$/);

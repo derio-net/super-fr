@@ -13,19 +13,10 @@ export const FIXTURES = resolve(import.meta.dir, "..", "..", "..", "tests", "fix
 
 type Handler = (event: unknown, ctx: OmpContext) => unknown;
 
-/** omp's shell-config slice, `api.pi.settings.getShellConfig()`. omp 19.9.1 keeps a cached copy
- * of process.env as the shells' environment and rebuilds it once the main session's
- * session_start handlers have ended (spec 2026-12-batch-omp-command-visibility, Background).
- * The switches stand for the hosts that do not: `absent` (no slice), `throws`, `drop` (names
- * omp leaves out, as with a project `.env` that names them), `set` (other values), `stale`
- * (never rebuilt). */
-export type ShellSlice = {
-  absent?: boolean;
-  throws?: boolean;
-  drop?: string[];
-  set?: Record<string, string>;
-  stale?: boolean;
-};
+/** omp's shell config, `api.pi.settings.getShellConfig()`: a cached object that omp 19.9.1 builds
+ * from process.env and builds again once the main session's session_start handlers have ended.
+ * `absent`, `throws` and `ignores` (a config without the prefix) stand for hosts that differ. */
+export type ShellSlice = "omp" | "absent" | "throws" | "ignores";
 
 export type FakeHost = {
   api: ExtensionAPI;
@@ -37,14 +28,13 @@ export type FakeHost = {
   answer: (event: string, payload: unknown, ctx: OmpContext) => Promise<unknown>;
 };
 
-export function fakeHost(shell: ShellSlice = {}): FakeHost {
+export function fakeHost(shell: ShellSlice = "omp"): FakeHost {
   const handlers = new Map<string, Handler[]>();
-  const build = (): Record<string, string | undefined> => {
-    const env: Record<string, string | undefined> = { ...process.env, ...shell.set };
-    for (const name of shell.drop ?? []) delete env[name];
-    return env;
-  };
-  let shellEnv = build();
+  const build = () => ({
+    shell: "/bin/zsh",
+    prefix: shell === "ignores" ? undefined : process.env.PI_SHELL_PREFIX || process.env.CLAUDE_CODE_SHELL_PREFIX || undefined,
+  });
+  let config = build();
   const api: ExtensionAPI = {
     on(event: string, handler: Handler) {
       const list = handlers.get(event) ?? [];
@@ -52,12 +42,12 @@ export function fakeHost(shell: ShellSlice = {}): FakeHost {
       handlers.set(event, list);
     },
   };
-  if (!shell.absent) {
+  if (shell !== "absent") {
     api.pi = {
       settings: {
         getShellConfig: () => {
-          if (shell.throws) throw new Error("no shell config");
-          return { shell: "/bin/sh", env: shellEnv };
+          if (shell === "throws") throw new Error("no shell config");
+          return config;
         },
       },
     };
@@ -68,7 +58,7 @@ export function fakeHost(shell: ShellSlice = {}): FakeHost {
       const answer = await handler(payload, ctx);
       if (answer !== undefined) out.push(answer);
     }
-    if (event === "session_start" && ctx.agent?.kind !== "sub" && !shell.stale) shellEnv = build();
+    if (event === "session_start" && ctx.agent?.kind !== "sub") config = build();
     return out;
   };
   return {

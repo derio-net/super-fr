@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 
 import { commandFirstLine, stripCommandPrefix } from "../src/guard";
-import { createIdentityOnce, namesPin, pinEnv, pinPrefix, shellQuote, stripPinPrefix } from "../src/pin";
+import { createIdentityOnce, pinPrefix, shellQuote, stripPinPrefix } from "../src/pin";
 
 const ID = "5.5.0 /opt/fr/site-packages/fr";
 
@@ -99,30 +99,4 @@ describe("a pinPrefixed first line loses exactly the pin prefix", () => {
     const prefix = pinPrefix(ID, "omp");
     expect(stripPinPrefix(`${prefix}${prefix}ls`)).toBe(`${prefix}ls`);
   });
-});
-
-// super-fr#2390: on omp the pin reaches the shell through omp's environment, as an object.
-describe("the pin as environment variables", () => {
-  test("both variables with an identity, the harness alone without one", () => {
-    expect(pinEnv(ID, "omp")).toEqual({ FR_HARNESS_FR: ID, FR_HARNESS: "omp" });
-    expect(pinEnv(undefined, "omp")).toEqual({ FR_HARNESS: "omp" });
-  });
-
-  test("only a harness name is accepted", () => {
-    expect(() => pinEnv(ID, "omp; rm -rf /")).toThrow();
-    expect(() => pinEnv(undefined, "OMP")).toThrow();
-  });
-});
-
-describe("a command that names a pin variable", () => {
-  for (const command of ["unset FR_HARNESS_FR", "export FR_HARNESS=x", "FR_HARNESS_FR=x fr status", "grep FR_HARNESS_FR src", 'echo "$FR_HARNESS"']) {
-    test(`${JSON.stringify(command)} names one`, () => {
-      expect(namesPin(command)).toBe(true);
-    });
-  }
-  for (const command of ["git status", "FR_HARNESSES=1", "echo MY_FR_HARNESS", "FR_HARNESS_FRX=1 ls", ""]) {
-    test(`${JSON.stringify(command)} names none`, () => {
-      expect(namesPin(command)).toBe(false);
-    });
-  }
 });

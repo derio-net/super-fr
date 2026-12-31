@@ -23,7 +23,7 @@ import { decideApproval } from "@derio-net/fr-harness-core/src/approval";
 import { bindArgs, bindRunner, unbindArgs, type FrRunner } from "@derio-net/fr-harness-core/src/bind";
 import { boundWorktree } from "@derio-net/fr-harness-core/src/binding";
 import { decideEditPath } from "@derio-net/fr-harness-core/src/edit";
-import { resolveFr, withoutPin, writePin } from "@derio-net/fr-harness-core/src/fr";
+import { resolveFr } from "@derio-net/fr-harness-core/src/fr";
 import { decideShell, markerValid } from "@derio-net/fr-harness-core/src/guard";
 import { idleCheck as defaultIdleCheck, idleNudgeFor, type IdleCheck } from "@derio-net/fr-harness-core/src/idle";
 import { firstServe, nagFor, nagRunner, type NagRunner } from "@derio-net/fr-harness-core/src/nag";
@@ -45,7 +45,7 @@ import type { ExtensionAPI, OmpContext, ToolCallAnswer } from "./omp";
 import { writeTargets } from "./paths";
 import { isOmpOwnCommand } from "./own-commands";
 import { astEditScope, changesDir, Shells } from "./scope";
-import { direnvNamesPin, PinMarks, shellHolds, type BashResult, type Call } from "./shell-pin";
+import { ShellPrefix } from "./shell-prefix";
 import { bareAgent, dispatchModelRunner, spawnModelFor, type DispatchModel } from "./spawn-model";
 
 export const HARNESS = "omp";
@@ -83,12 +83,11 @@ export type ExtensionOptions = {
   shellDecision?: typeof decideShell;
 };
 
-/** `fr <args>` started detached, its output dropped: it outlives omp's 2 s shutdown budget. It
- * is the harness's own `fr`, so it starts without the pin, as `runFr`'s children do. */
+/** `fr <args>` started detached, its output dropped: it outlives omp's 2 s shutdown budget. */
 function frDetached(args: string[], cwd: string): void {
   const fr = resolveFr();
   if (fr === null) return;
-  const child = spawn(fr, args, { cwd, detached: true, stdio: "ignore", env: withoutPin(process.env) });
+  const child = spawn(fr, args, { cwd, detached: true, stdio: "ignore" });
   child.on("error", () => {});
   child.unref();
 }
@@ -327,16 +326,12 @@ export function createExtension(options: ExtensionOptions = {}) {
 
   return function frOmp(pi: ExtensionAPI): void {
     const identity = createIdentityOnce(options.identify ?? frIdentify());
-    // Asked at load, so session_start rarely waits for it (`fr --identity` took 1.4 s, measured).
     try {
-      void identity();
+      void identity(); // asked at load, so session_start waits for less of it
     } catch {
       // asked again by session_start
     }
-    let pinWritten: Record<string, string> | undefined; // what session_start wrote into process.env
-    const marks = new PinMarks(); // each session's re-pin mark (spec R4)
-    // omp's shell environment as it is now; may throw or be missing (read by shellHolds).
-    const shellEnv = (): unknown => pi.pi?.settings?.getShellConfig?.()?.env;
+    const shellPrefix = new ShellPrefix(() => pi.pi?.settings?.getShellConfig?.());
     const served = new Set<string>(); // the nag, once per session
     const actedOn = new Map<string, string>(); // the idle guard, once per run position
     let rules: Rule[] | undefined; // loaded once complete; a failed load is retried
@@ -422,11 +417,10 @@ export function createExtension(options: ExtensionOptions = {}) {
     // super-fr-parity: fr-session-bind.sh
     pi.on("session_start", async (_event: unknown, ctx: OmpContext) => {
       try {
-        // The pin first, for subagents too (where it changes nothing): omp builds every later
-        // shell's environment from process.env once the main session's handlers have ended.
-        pinWritten = writePin(await bounded(identity(), budgetMs, undefined), HARNESS);
+        // First: omp rebuilds its shell config once these handlers have ended.
+        shellPrefix.install(pinPrefix(await bounded(identity(), budgetMs, undefined), HARNESS));
       } catch {
-        // no pin written: every call carries the prefix
+        // each command carries the pin itself
       }
       try {
         const sid = note(ctx);
@@ -453,20 +447,16 @@ export function createExtension(options: ExtensionOptions = {}) {
       return undefined;
     });
 
-    pi.on("tool_result", async (event: { toolName?: unknown; toolCallId?: unknown; input?: unknown } & BashResult, ctx: OmpContext) => {
+    pi.on("tool_result", async (event: { toolName?: unknown; toolCallId?: unknown; input?: unknown }, ctx: OmpContext) => {
       try {
-        // Every bash result reaches the mark: a subagent's, and one with no readable session id.
-        if (event?.toolName === "bash" && typeof event.toolCallId === "string") {
-          shells.forget(event.toolCallId);
-          marks.result(event.toolCallId, event);
-        }
+        if (event?.toolName === "bash" && typeof event.toolCallId === "string") shells.forget(event.toolCallId);
         const sid = note(ctx);
         if (event?.toolName !== "bash" || isSub(ctx) || !sid) return undefined;
         const input = (event.input && typeof event.input === "object" ? event.input : {}) as Record<string, unknown>;
         const command = typeof input.command === "string" ? input.command : "";
         const cwd = cwdOr(ctx); // the model's bash runs in the session's directory (l-security-r1)
-        // omp stores and reports the command as it ran (omp-h4), prefixed or not: judged
-        // without its prefix.
+        // omp stores and reports the command as it was sent to it (omp-h4): judged without the
+        // pin, which it may carry.
         const args = bindArgs(command, cwd, sid, HARNESS, process.env.HOME ?? "", { pinPrefixed: true });
         if (args) {
           void bind(args, cwd).catch(() => {});
@@ -478,35 +468,11 @@ export function createExtension(options: ExtensionOptions = {}) {
       return undefined;
     });
 
-    // The end of a bash call that omp moved to the background (measured): a message whose
-    // `details.jobs[]` names the job.
-    pi.on("message_end", async (event: { message?: { customType?: unknown; details?: { jobs?: unknown } } }, ctx: OmpContext) => {
-      try {
-        const jobs = event?.message?.customType === "async-result" ? event.message.details?.jobs : undefined;
-        if (Array.isArray(jobs)) marks.jobsEnded(sessionOf(ctx) ?? "", jobs.map((job) => job?.jobId));
-      } catch {
-        // the mark never blocks
-      }
-      return undefined;
-    });
-
-    // A denied call ends with no tool_result (measured): a naming call that never ran is forgotten.
-    pi.on("tool_execution_end", async (event: { toolCallId?: unknown }) => {
-      try {
-        if (typeof event?.toolCallId === "string") marks.end(event.toolCallId);
-      } catch {
-        // the mark never blocks
-      }
-      return undefined;
-    });
-
     // super-fr-parity: fr-isolation-required.sh
     type ToolCallEvent = { toolName?: unknown; toolCallId?: unknown; parentToolCallId?: unknown; input?: unknown };
     pi.on("tool_call", async (event: ToolCallEvent, ctx: OmpContext): Promise<ToolCallAnswer> => {
       const left = deadline(budgetMs);
       const toolName = event?.toolName;
-      const callId = typeof event?.toolCallId === "string" ? event.toolCallId : undefined;
-      let call: Call | undefined; // a bash call the mark follows, from before the first await
       try {
         const sid = note(ctx);
         const cwd = cwdOf(ctx);
@@ -541,12 +507,40 @@ export function createExtension(options: ExtensionOptions = {}) {
         if (toolName === "bash") {
           // super-fr-parity: fr-isolation-guard.sh
           const command = typeof input.command === "string" ? input.command : "";
-          // The command as the model meant it: a copied pin prefix is taken off (spec R8).
+          // Where the model's bash runs: the session's directory, ALWAYS (l-security-r1, r6).
+          // Measured in omp 19.6.1's own bash tool (the bundle inside its binary): its schema
+          // is `{command, timeout?, pty?, notify?}` (plus `name`/`ready` for a service) and is
+          // strict, so it takes no `cwd`; a `cwd` key in the input is not where the command
+          // runs, and is ignored here. omp runs each call with an explicit directory, the
+          // session's (`session.cwd`, which is `ctx.cwd`) or a LEADING `cd <dir> &&` it parses
+          // itself (which the shell gate below judges as written). Its shell process is kept per
+          // session, but a `cd` inside a command does not carry over: omp tells the model
+          // "[next call: cwd → <session cwd>]" when one moved, and starts the next call there.
+          // Only a user `!cd <dir>` moves the session's directory, and omp then reports the new
+          // one as `ctx.cwd`.
+          const here = cwd;
+          const gate = await gateFor(sid);
+          if ("refusal" in gate) return block(gate.refusal);
+          const refusal = decide(command, here, gate.id, SHELL_OPTIONS);
+          if (refusal) return block(refusal);
+          // super-fr-parity: fr-merged-pr-push-guard.sh
+          const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
+          if (pushRefusal) return block(pushRefusal);
+          // super-fr-parity: fr-approval-guard.sh
+          // Judged on the command as written; a subagent works on its main session's run.
+          const approvalRefusal = await decideApproval(command, here, async () => (sid ? [sid, ...(await ancestry(sid)).ancestors] : []));
+          if (approvalRefusal) return block(approvalRefusal);
+          // The command as the model meant it: a copied pin is taken off.
           const written = stripPinPrefix(command);
-          if (!isOmpOwnCommand(written)) call = marks.begin(sid ?? "", callId, written);
-          const answer = await shellCall(command, written, cwd, sid, callId, call, input, left);
-          if (call && answer && "block" in answer) marks.blocked(call, callId);
-          return answer;
+          const asWritten = written === command ? undefined : { input: { ...input, command: written } };
+          // omp's own resolve / reject / propose reach it exactly as written (#2041): a pinned
+          // line never finalizes a pending preview, and these commands start no `fr`.
+          if (isOmpOwnCommand(written)) return asWritten;
+          if (typeof event.toolCallId === "string") shells.remember(event.toolCallId, { cwd: here, changesDir: changesDir(command) });
+          // super-fr-parity: fr-binary-pin.sh
+          if (shellPrefix.holds()) return asWritten; // omp adds the pin when it runs the command
+          const pinned = await bounded(identity(), left(), undefined);
+          return { input: { ...input, command: pinPrefix(pinned, HARNESS) + written } };
         }
 
         // A call nested in bash means its parent shell's directory (p3-r2).
@@ -554,66 +548,14 @@ export function createExtension(options: ExtensionOptions = {}) {
         const base = typeof parent === "string" && parent !== "" ? shells.directoryFor(parent) : cwd;
         return writeGate(toolName, input, base, left);
       } catch (error) {
-        if (call) marks.blocked(call, callId);
         if (toolName === "read") return undefined; // arming never blocks
         return block(`fr-isolation: the ${String(toolName)} gate failed, so the call is blocked: ${String(error)}`);
       }
     });
 
-    /** The shell, push and approval gates on a model `bash` call, then how the pin reaches it.
-     * `written` is `command` without a copied prefix; `call` is undefined for omp's own commands. */
-    async function shellCall(
-      command: string,
-      written: string,
-      cwd: string,
-      sid: string | undefined,
-      callId: string | undefined,
-      call: Call | undefined,
-      input: Record<string, unknown>,
-      left: () => number
-    ): Promise<ToolCallAnswer> {
-      // Where the model's bash runs: the session's directory, ALWAYS (l-security-r1, r6).
-      // Measured in omp 19.6.1's own bash tool (the bundle inside its binary): its schema
-      // is `{command, timeout?, pty?, notify?}` (plus `name`/`ready` for a service) and is
-      // strict, so it takes no `cwd`; a `cwd` key in the input is not where the command
-      // runs, and is ignored here. omp runs each call with an explicit directory, the
-      // session's (`session.cwd`, which is `ctx.cwd`) or a LEADING `cd <dir> &&` it parses
-      // itself (which the shell gate below judges as written). Its shell process is kept per
-      // session, but a `cd` inside a command does not carry over: omp tells the model
-      // "[next call: cwd → <session cwd>]" when one moved, and starts the next call there.
-      // Only a user `!cd <dir>` moves the session's directory, and omp then reports the new
-      // one as `ctx.cwd`.
-      const here = cwd;
-      const gate = await gateFor(sid);
-      if ("refusal" in gate) return block(gate.refusal);
-      const refusal = decide(command, here, gate.id, SHELL_OPTIONS);
-      if (refusal) return block(refusal);
-      // super-fr-parity: fr-merged-pr-push-guard.sh
-      const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
-      if (pushRefusal) return block(pushRefusal);
-      // super-fr-parity: fr-approval-guard.sh
-      // Judged on the command as written; a subagent works on its main session's run.
-      const approvalRefusal = await decideApproval(command, here, async () => (sid ? [sid, ...(await ancestry(sid)).ancestors] : []));
-      if (approvalRefusal) return block(approvalRefusal);
-      // When omp receives the input as it came, the handler returns nothing: no rewrite.
-      const unchanged = written === command ? undefined : { input: { ...input, command: written } };
-      // omp's own resolve / reject / propose reach it exactly as written (#2041): a pinned
-      // line never finalizes a pending preview, and these commands start no `fr`.
-      if (!call) return unchanged;
-      if (callId) shells.remember(callId, { cwd: here, changesDir: changesDir(command) });
-      // super-fr-parity: fr-binary-pin.sh
-      // Unchanged when omp's shell environment holds the pin and nothing may change it before
-      // or during the call; else the fixed prefix, as before (./shell-pin.ts).
-      const fallback = !shellHolds(shellEnv, pinWritten) || direnvNamesPin(written, here);
-      if (!marks.prefixed(call, fallback, input.pty === true)) return unchanged;
-      const pinned = await bounded(identity(), left(), undefined);
-      return { input: { ...input, command: pinPrefix(pinned, HARNESS) + written } };
-    }
-
     pi.on("user_bash", async (event: { command?: unknown; cwd?: unknown }, ctx: OmpContext): Promise<UserRunAnswer> => {
       try {
-        const sid = note(ctx);
-        const gate = await gateFor(sid);
+        const gate = await gateFor(note(ctx));
         if ("refusal" in gate) return refusedRun(gate.refusal);
         const cwd = cwdOf(ctx);
         if (cwd === undefined) return refusedRun(NO_CWD);
@@ -621,9 +563,7 @@ export function createExtension(options: ExtensionOptions = {}) {
         const command = typeof event?.command === "string" ? event.command : "";
         const refusal = decide(command, here, gate.id, SHELL_OPTIONS);
         if (refusal) return refusedRun(refusal);
-        // A `!` command runs in the same kept shell as the model's: one that names a pin
-        // variable re-pins the session's next calls (spec R4). omp takes no rewrite of it.
-        marks.userRan(sid ?? "", command);
+        shellPrefix.beforeUserCommand(command);
         return undefined;
       } catch (error) {
         return refusedRun(`fr-isolation: the shell gate failed, so the command is refused: ${String(error)}`);

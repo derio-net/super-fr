@@ -123,10 +123,9 @@ export function stripCommandPrefix(line: string): string {
 
 /** What the adapter does to a command before it runs. */
 export type ShellOptions = {
-  /** A command may carry pin.ts's `pinPrefix` (omp: the pin's fallback, or a copy the model
-   * made, super-fr#2390), taken off before the command is judged. OpenCode writes none and
-   * leaves this unset, so its verdicts stay the bash guard's: an `export …;` line is judged
-   * whole there. */
+  /** The adapter writes pin.ts's `pinPrefix` onto every command (omp, spec
+   * 2026-12-15-omp-harness R8). OpenCode writes none and leaves this unset, so its
+   * verdicts stay the bash guard's: an `export …;` line is judged whole there. */
   pinPrefixed?: boolean;
   /** An internal failure of the decision refuses instead of allowing (omp, review finding
    * l-security-r5): the omp extension blocks what it cannot judge. OpenCode leaves this unset:
