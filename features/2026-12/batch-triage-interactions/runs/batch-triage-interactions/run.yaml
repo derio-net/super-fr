@@ -908,11 +908,21 @@ steps:
             code_tree: a86a794a2c0079dbc33e3795bd502feedb6f992c8f5f30cdecdea00ec9c12fe1
             changes: []
             predecessor: 2157b933b49557ff5ee521b8acf25a110257eb5514dce9cc11340cd9c934dbf0
-            revision: d24ad95de89eafca766457bf3d2f0d6c7e72b3fd673c2a5b55e64dd64da34a18
+            revision: b4787c0cee0df8ed005cb1c5180ac1902cba2088e2787fe5aadc607fd9e4f322
             transitions:
             - predecessor: fa60a55f4bb0a9d9bbc32f395dedd351a4c64952bb2c2ac9ca419796cd0b9508
               event: claim
               results: {}
+            - predecessor: d24ad95de89eafca766457bf3d2f0d6c7e72b3fd673c2a5b55e64dd64da34a18
+              event: fix-check
+              results:
+                round: '1'
+                from: c9c4a84e77a0c65779fa71192a3c5bd9c81142a2
+                to: 14d4f2696cfdc05e88fa5a40e0226fcc547843b2
+                tree: ed9f50da8dd72cca7284db076e99e9f627cfdbaa977cc146db7bdc923b5ab8b4
+                findings: p3-r1
+                opened: '2026-12-31T23:07:38.369137+00:00'
+                session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
             journaled: 107
           agent: ReviewPhase3
           harness: omp
