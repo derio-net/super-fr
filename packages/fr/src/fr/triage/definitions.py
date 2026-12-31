@@ -18,8 +18,8 @@ An effect also holds the previous definitions, so each entry says what it change
 one before it. An entry is written under a temporary name and linked into place (`append`), so
 a write never replaces a file: when the name is taken nothing is written, and the next render
 looks again. A new entry's name always sorts after the newest one's, whatever the clock says.
-Two renders racing on one change can both record it; `load_record` reads consecutive equal
-definitions as one, the first.
+Two renders racing on one change can both record it; `load_record` reads the two as one, the
+first.
 
 This module knows no page and no HTML: Architecture renders what it returns.
 """
@@ -153,7 +153,7 @@ class Entry(_Strict):
 
 @dataclass(frozen=True)
 class Record:
-    """The record, oldest first, consecutive equal definitions read as one (the first);
+    """The record, oldest first, one change recorded twice in a row read as one (the first);
     *unreadable* names each file that could not be read, with why; *newest* is the last file
     name in the directory."""
 
@@ -287,9 +287,20 @@ def append(
         os.unlink(tmp)
 
 
+def _repeats(entry: Entry, last: Entry) -> bool:
+    """Whether *entry* records again what *last* did, as two renders racing on one change do:
+    the same definitions, reached from the same ones. An entry that came back to *last*'s
+    definitions through one that is lost is a change of its own."""
+    if entry.definitions != last.definitions:
+        return False
+    if entry.effect is None:
+        return True
+    return last.effect is not None and last.effect.previous == entry.effect.previous
+
+
 def load_record(state_dir: Path) -> Record:
-    """Every `definitions/*.json` of *state_dir*, oldest name first, consecutive equal
-    definitions read as one (the first). A file that cannot be read is named in
+    """Every `definitions/*.json` of *state_dir*, oldest name first, one change recorded twice
+    in a row read as one (the first). A file that cannot be read is named in
     `unreadable` with why, never skipped silently and never raised."""
     paths = sorted((state_dir / DEFINITIONS_DIR).glob("*.json"))
     entries: list[Entry] = []
@@ -305,6 +316,6 @@ def load_record(state_dir: Path) -> Record:
         except (OSError, ValueError) as exc:
             unreadable.append((path.name, str(exc)))
         else:
-            if not entries or entries[-1].definitions != entry.definitions:
+            if not entries or not _repeats(entry, entries[-1]):
                 entries.append(entry.model_copy(update={"name": path.name}))
     return Record(tuple(entries), tuple(unreadable), paths[-1].name if paths else None)

@@ -1081,7 +1081,8 @@ cause, and the pass goes on.
 
 Architecture counts lines with git, so the driver measures only on the first pass of a
 process that writes pages (a restart, or each wake of the cloud driver), on a pass in
-which a wave finished, and on a pass after `subsystems.yaml` changed. Within a process, every
+which a wave finished, and on a pass after `subsystems.yaml` changed or after a measurement
+that failed. Within a process, every
 other pass reuses that measurement, and the page keeps the time it was taken (`code
 measured`). When the scope's repo has no usable clone, Architecture renders with no
 measurement and the driver says so once. It never shows a remembered one, and it never

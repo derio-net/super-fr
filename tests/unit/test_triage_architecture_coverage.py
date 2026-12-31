@@ -613,6 +613,32 @@ def test_a_lost_middle_entry_changes_no_other_entrys_change(
         assert ("so what it changed is not known" in section) is not lost
 
 
+def test_a_change_back_is_kept_when_the_entry_before_it_is_lost(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    state = _state(tmp_path)
+    for hours, raw in enumerate((SUBSYSTEMS, WIDER, SUBSYSTEMS)):
+        _define(state, raw)
+        _render(state, AT + timedelta(hours=hours), checkout.path)
+    _entries(state)[1].unlink()
+    page = _render(state, AT + timedelta(hours=3), checkout.path)
+    assert "globs − docs/**" in page and "No change since then" not in page
+    assert _source(page, "definitions").startswith('<time datetime="2026-12-31T10:41:00Z">')
+
+
+def test_one_change_recorded_by_two_renders_reads_as_one(
+    tmp_path: Path, checkout: Checkout
+) -> None:
+    state = _state(tmp_path)
+    _render(state, AT, checkout.path)
+    _define(state, WIDER)
+    _render(state, AT + timedelta(hours=1), checkout.path)
+    raced = state / DEFINITIONS_DIR / "20261231T094100000500Z.json"
+    raced.write_bytes(_entries(state)[1].read_bytes())
+    page = _render(state, AT + timedelta(hours=2), checkout.path)
+    assert page.count('<article class="change"') == 1
+
+
 def test_an_unreadable_newest_entry_never_reads_as_no_change(
     tmp_path: Path, checkout: Checkout
 ) -> None:
