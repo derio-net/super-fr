@@ -155,9 +155,41 @@
       ],
       "truncated": false
     },
-    "premerge-ops-coverage": {
+    "triage-interactions": {
       "column": "running",
-      "column_since": "2026-12-29T22:37:02.181820Z",
+      "column_since": "2026-12-30T22:06:14.029380Z",
+      "column_first_seen": false,
+      "wait": "you",
+      "wait_since": "2026-12-30T22:12:33.277137Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "waiting",
+          "wait": "dependency",
+          "start": "2026-12-29T21:58:07.831807Z",
+          "end": "2026-12-30T16:21:22.362360Z",
+          "first_seen": true
+        },
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-30T16:21:22.362360Z",
+          "end": "2026-12-30T22:06:14.029380Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-30T22:06:14.029380Z",
+          "end": "2026-12-30T22:12:33.277137Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "premerge-ops-coverage": {
+      "column": "pr-open",
+      "column_since": "2026-12-31T01:23:40.809891Z",
       "column_first_seen": false,
       "wait": "agent",
       "wait_since": "2026-12-30T21:26:41.109761Z",
@@ -225,37 +257,12 @@
           "start": "2026-12-30T20:10:54.417199Z",
           "end": "2026-12-30T21:26:41.109761Z",
           "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
-    "triage-interactions": {
-      "column": "running",
-      "column_since": "2026-12-30T22:06:14.029380Z",
-      "column_first_seen": false,
-      "wait": "you",
-      "wait_since": "2026-12-30T22:12:33.277137Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "waiting",
-          "wait": "dependency",
-          "start": "2026-12-29T21:58:07.831807Z",
-          "end": "2026-12-30T16:21:22.362360Z",
-          "first_seen": true
-        },
-        {
-          "column": "proposed",
-          "wait": "queue",
-          "start": "2026-12-30T16:21:22.362360Z",
-          "end": "2026-12-30T22:06:14.029380Z",
-          "first_seen": false
         },
         {
           "column": "running",
           "wait": "agent",
-          "start": "2026-12-30T22:06:14.029380Z",
-          "end": "2026-12-30T22:12:33.277137Z",
+          "start": "2026-12-30T21:26:41.109761Z",
+          "end": "2026-12-31T01:23:40.809891Z",
           "first_seen": false
         }
       ],
