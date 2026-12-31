@@ -570,11 +570,21 @@ steps:
             code_tree: 39fb4696d1c39157bcb203ff4012bdd27e12b13c8e75d258dc798db03fe5653f
             changes: []
             predecessor: bb825ba258b57dc2a12bdc6c61bb47a1c99e8b0512d780fb4b91b26eceacb956
-            revision: fd48a809b59168550253fce44d0bb86dc2901a1a2ea3682675e8387e4b5886f8
+            revision: efa6bd6a151307173937ddc068d850b4063c5dafdb09fdafe9184be476c823bd
             transitions:
             - predecessor: f07806364694fb33a493cac3e477cc54b6ed0856facd21fc6b5ea01a601cc258
               event: claim
               results: {}
+            - predecessor: fd48a809b59168550253fce44d0bb86dc2901a1a2ea3682675e8387e4b5886f8
+              event: fix-check
+              results:
+                round: '1'
+                from: 5b24ec26310ccbff149cdec3cf4869501c42ee4e
+                to: b46873d32e325450833d27a9a4b6b85b79c3ed43
+                tree: 403f082d7067905c94b39de219b115d1eb14afdb97e1f57609e80801655fad56
+                findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7
+                opened: '2026-12-31T12:45:52.809854+00:00'
+                session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
             journaled: 93
           agent: PhaseTwoReview
           harness: omp
