@@ -87,6 +87,7 @@ EVERY = {
     "architecture/manifest.yaml": b"a\n",
     "history/manifest.yaml": b"h\n",
     "snapshots/2026-10-08.json": b"{}\n",
+    "definitions/000001.json": b'{"schema": 1}\n',
     "authored-src/notes.md": b"# notes\n",
     "merge-stops.json": b'{"stops": []}\n',
     "lease.yaml": b"holder: s-0123abcd host:abc\n",
@@ -129,6 +130,7 @@ def test_ref_files_is_the_one_list_and_names_the_durable_export_set() -> None:
         "architecture/",
         "history/",
         "snapshots/",
+        "definitions/",
         "authored-src/",
         "merge-stops.json",
         "lease.yaml",
@@ -140,7 +142,7 @@ def test_ref_files_is_the_one_list_and_names_the_durable_export_set() -> None:
         "drive-pages.json",
         "dwell.json",
     )
-    assert OBSERVED_FILES == ("dwell.json",)
+    assert OBSERVED_FILES == ("dwell.json", "definitions/")
     assert set(OBSERVED_FILES) <= set(REF_FILES)
     files = {e for e in REF_FILES if not e.endswith("/")}
     dirs = tuple(e.rstrip("/") for e in REF_FILES if e.endswith("/"))
@@ -445,6 +447,33 @@ def test_a_ref_without_the_ledger_adopts_its_absence(tmp_path: Path, origin: Pat
 
     assert fetch_state(state_b, str(origin), SCOPE_ID) == v2
     assert not (state_b / "dwell.json").exists()
+
+
+def test_a_fetch_over_a_different_local_definition_entry_keeps_the_branchs_copy(
+    tmp_path: Path, origin: Path
+) -> None:
+    """2026-12-batch-origins-freshness R17: two hosts recorded a change; the fetch is not
+    refused, the branch's entry wins and a local entry it lacks goes (the next render sees
+    the change again and records it)."""
+    a = _clone(tmp_path, "a", origin)
+    state_a = _state(a)
+    _fill(state_a, {"judgements.yaml": b"v1\n", "definitions/1.json": b"first\n"})
+    v1 = push_state(state_a, str(origin), SCOPE_ID, expected_old=None, **PRIVATE)
+    b = _clone(tmp_path, "b", origin)
+    state_b = b / ".fr" / "triage-state" / "scope"
+    fetch_state(state_b, str(origin), SCOPE_ID)
+    _fill(state_a, {"definitions/2.json": b"theirs\n"})
+    v2 = push_state(state_a, str(origin), SCOPE_ID, expected_old=v1, **PRIVATE)
+    _fill(state_b, {"definitions/2.json": b"mine\n", "definitions/3.json": b"mine too\n"})
+
+    told: list[str] = []
+    assert fetch_state(state_b, str(origin), SCOPE_ID, warn=told.append) == v2
+    [line] = told
+    assert "definitions/2.json, definitions/3.json" in line and "definitions/1.json" not in line
+
+    assert (state_b / "definitions" / "2.json").read_bytes() == b"theirs\n"
+    assert not (state_b / "definitions" / "3.json").exists()
+    assert (state_b / "definitions" / "1.json").read_bytes() == b"first\n"
 
 
 def test_discard_local_lets_a_fetch_overwrite_unpushed_changes(

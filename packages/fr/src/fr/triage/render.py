@@ -196,8 +196,6 @@ details.batch > .detail { padding: 4px 12px 10px; }
 .decide li { margin: 3px 0; overflow-wrap: anywhere; }
 .decide .quiet { color: var(--muted); font-size: .9rem; margin: 4px 0; }
 .decide ul.cards { padding: 0; list-style: none; }
-details.show-all > summary { cursor: pointer; color: var(--accent); font-size: .9rem;
-  margin: 4px 0; }
 .need { padding: 6px 10px; background: var(--surface);
   border: 1px solid var(--line); border-left: 4px solid var(--sev-1); border-radius: 6px; }
 .need-group > h3 { color: var(--ink); }
@@ -437,6 +435,17 @@ def noun(n: int, word: str) -> str:
 def plural(n: int, word: str) -> str:
     """`1 repo`, `2 repos` (review r-p3-copy)."""
     return f"{n} {noun(n, word)}"
+
+
+def share(n: int, total: int) -> str:
+    """*n* of *total* in percent, where only all is 100% and only none is 0%; a dash when
+    there is no total."""
+    if not total:
+        return DASH
+    pct = round(100 * n / total)
+    if 0 < n < total and pct in (0, 100):
+        return "<1%" if pct == 0 else ">99%"
+    return f"{pct}%"
 
 
 def esc(s: str) -> str:

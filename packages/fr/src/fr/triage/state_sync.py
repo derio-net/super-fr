@@ -3,7 +3,8 @@
 
 The durable state is what an agent or the engine authored and cannot recollect:
 the three YAML files, each page's manifest directory (manifest and fragment files),
-the stored snapshots and the authored fragment sources. Facts files and the rendered
+the stored snapshots, the definition record (`definitions/`) and the authored fragment
+sources. Facts files and the rendered
 pages are rebuilt from the forge and never travel, in either direction.
 
 Copies keep the source's mode and mtime (as `shutil.copy2` did) and never delete a
@@ -73,6 +74,7 @@ DURABLE_DIRS = (
     "architecture",
     "history",
     "snapshots",
+    "definitions",  # the record of subsystem definitions (2026-12-batch-origins-freshness R17)
     "authored-src",
 )
 _SKIPPED_PARTS = frozenset({"__pycache__"})

@@ -17,6 +17,7 @@ from fr.triage.model import Scope
 from fr.triage.origins import (
     FACTS_READS,
     FACTS_SCHEMA,
+    ForgeGap,
     collect_origins,
     load_origins,
     load_origins_facts,
@@ -175,7 +176,10 @@ def test_the_page_says_a_title_is_withheld_where_it_would_be(tmp_path: Path) -> 
     facts = _collect(forge)
     (tmp_path / "origins.yaml").write_text(classification_yaml(), encoding="utf-8")
     origins = load_origins(tmp_path / "origins.yaml")
-    page = render_origins(facts, origins, scope="example-org--widgets", rendered_at=NOW)
+    page = render_origins(
+        facts, origins, scope="example-org--widgets", rendered_at=NOW,
+        forge=ForgeGap("missing"), scope_args=["--repo", "example-org/widgets"],
+    )  # fmt: skip
     assert page.count(WITHHELD) >= 15  # the issue table alone has one per issue
     assert '<td class="wrap"></td>' not in page
     # leaderboard rows and the naming lists show the note as well

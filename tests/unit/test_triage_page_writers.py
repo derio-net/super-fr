@@ -19,7 +19,8 @@ from fr.commands import (
     triage_kanban_cmd,
     triage_origins_cmd,
 )
-from fr.triage.architecture import Measured
+from fr.triage.architecture import Measure, Measured, Measurement, Residual, Subsystems
+from fr.triage.definitions import canonical
 from fr.triage.gitseam import Checkout
 from typer.testing import CliRunner
 
@@ -127,7 +128,10 @@ def test_write_origins_matches_the_command(tmp_path: Path) -> None:
     state = _state(tmp_path)
     _origins_files(state)
     cmd = _copy(state, "cmd")
-    out = triage_origins_cmd.write_origins(_scope(), state, now=AT, warn=lambda m: None).path
+    args = ["--repo", REPO, "--dir", str(cmd.resolve())]  # the command's own, as it gives them
+    out = triage_origins_cmd.write_origins(
+        _scope(), state, now=AT, scope_args=args, warn=lambda m: None
+    ).path
     _command(cmd, "origins", "render")
     assert RENDERED_AT in out.read_text(encoding="utf-8")
     assert _normal(out.read_text("utf-8")) == _normal((cmd / "origins.html").read_text("utf-8"))
@@ -141,13 +145,27 @@ SUBSYSTEMS = {
 
 
 class _CountingMeasure:
-    def __init__(self, result: dict[str, Measured]) -> None:
-        self.calls = 0
-        self.result = result
+    """`architecture.measure` without git: a measurement under the definitions it is given."""
 
-    def __call__(self, checkout: Any, subsystems: Any, *, now_ref: str) -> dict[str, Measured]:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __call__(
+        self, checkout: Any, subsystems: Subsystems, *, now_ref: str, at: datetime
+    ) -> Measurement:
         self.calls += 1
-        return self.result
+        return Measurement(
+            taken_at=at,
+            definitions=canonical(subsystems.subsystems),
+            subsystems={s.name: Measured(then=None, now=None) for s in subsystems.subsystems},
+            residual=Residual(then=None, now=None, folders=()),
+            total=Measure(ref="HEAD", commit="abc1234", files=0, lines=0),
+            counts={},
+        )
+
+
+LATER = datetime(2026, 11, 18, 11, 45, tzinfo=UTC)
+MEASURED_AT = 'code measured <time datetime="2026-11-18T09:30:00Z">2026-11-18 09:30 UTC</time>'
 
 
 def test_write_architecture_returns_its_measurement_and_reuses_one_without_git(
@@ -155,19 +173,65 @@ def test_write_architecture_returns_its_measurement_and_reuses_one_without_git(
 ) -> None:
     state = _state(tmp_path)
     (state / "subsystems.yaml").write_text(yaml.safe_dump(SUBSYSTEMS), encoding="utf-8")
-    first = {"src": Measured(then=None, now=None)}
-    spy = _CountingMeasure(first)
-    monkeypatch.setattr(triage_architecture_cmd, "measure_subsystems", spy)
+    spy = _CountingMeasure()
+    monkeypatch.setattr(triage_architecture_cmd, "measure", spy)
     nowhere = Checkout(tmp_path / "no-such-clone")  # any git call through it would fail
     written = triage_architecture_cmd.write_architecture(
-        _scope(), state, now=AT, warn=lambda m: None, checkout=nowhere, measured=None
+        _scope(), state, now=AT, warn=lambda m: None, checkout=nowhere
     )
-    assert spy.calls == 1 and written.measured == first
+    assert spy.calls == 1 and written.measured is not None and written.measured.taken_at == AT
     again = triage_architecture_cmd.write_architecture(
-        _scope(), state, now=AT, warn=lambda m: None, checkout=nowhere, measured=written.measured
-    )
+        _scope(), state, now=LATER, warn=lambda m: None, checkout=nowhere,
+        measurement=written.measured,
+    )  # fmt: skip
     assert spy.calls == 1 and again.measured is written.measured
-    assert RENDERED_AT in again.path.read_text(encoding="utf-8")
+    page = again.path.read_text(encoding="utf-8")
+    assert MEASURED_AT in page  # a reused measurement keeps its own time (R14)
+    assert 'rendered <time datetime="2026-11-18T11:45:00Z">' in page
+
+
+def test_a_measurement_under_other_definitions_is_taken_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = _state(tmp_path)
+    (state / "subsystems.yaml").write_text(yaml.safe_dump(SUBSYSTEMS), encoding="utf-8")
+    spy = _CountingMeasure()
+    monkeypatch.setattr(triage_architecture_cmd, "measure", spy)
+    nowhere = Checkout(tmp_path / "no-such-clone")
+    written = triage_architecture_cmd.write_architecture(
+        _scope(), state, now=AT, warn=lambda m: None, checkout=nowhere
+    )
+    changed = {"subsystems": [{**SUBSYSTEMS["subsystems"][0], "path": ["src/**", "lib/**"]}]}
+    (state / "subsystems.yaml").write_text(yaml.safe_dump(changed), encoding="utf-8")
+    again = triage_architecture_cmd.write_architecture(
+        _scope(), state, now=LATER, warn=lambda m: None, checkout=nowhere,
+        measurement=written.measured,
+    )  # fmt: skip
+    assert spy.calls == 2 and again.measured is not None
+    assert again.measured.taken_at == LATER and again.measured is not written.measured
+
+
+def test_write_architecture_told_to_measure_nothing_reads_no_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R15: a render given no clone on purpose never measures the directory it runs in, nor
+    shows a measurement it was handed."""
+    state = _state(tmp_path)
+    (state / "subsystems.yaml").write_text(yaml.safe_dump(SUBSYSTEMS), encoding="utf-8")
+    spy = _CountingMeasure()
+    monkeypatch.setattr(triage_architecture_cmd, "measure", spy)
+
+    def no_clone(path: Any) -> Any:
+        raise AssertionError(f"read a clone at {path}")
+
+    monkeypatch.setattr(triage_architecture_cmd.Checkout, "at", no_clone)
+    kept = spy(None, triage_architecture_cmd.load_subsystems(state / "subsystems.yaml"),
+               now_ref="HEAD", at=AT)  # fmt: skip
+    written = triage_architecture_cmd.write_architecture(
+        _scope(), state, now=LATER, warn=lambda m: None, measurement=kept, measure_code=False
+    )
+    assert written.measured is None and spy.calls == 1
+    assert "code measured never" in written.path.read_text(encoding="utf-8")
 
 
 def test_write_architecture_with_no_clone_renders_with_no_measurement(tmp_path: Path) -> None:
@@ -175,9 +239,9 @@ def test_write_architecture_with_no_clone_renders_with_no_measurement(tmp_path: 
     (state / "subsystems.yaml").write_text(yaml.safe_dump(SUBSYSTEMS), encoding="utf-8")
     warned: list[str] = []
     written = triage_architecture_cmd.write_architecture(
-        _scope(), state, now=AT, warn=warned.append, checkout=tmp_path / "missing", measured=None
+        _scope(), state, now=AT, warn=warned.append, checkout=tmp_path / "missing"
     )
-    assert written.measured == {} and (state / "architecture.html").is_file()
+    assert written.measured is None and (state / "architecture.html").is_file()
     assert any("not measured" in w for w in warned)
 
 

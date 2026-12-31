@@ -29,7 +29,7 @@ from contextlib import AbstractContextManager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any, NamedTuple, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, NamedTuple, NoReturn
 from urllib.parse import urlparse
 
 import typer
@@ -122,6 +122,9 @@ from fr.triage.snapshot import (
     take_snapshot,
 )
 from fr.triage.state_ref import NEW_REPO, Ask, decide_state_repo
+
+if TYPE_CHECKING:
+    from fr.triage.architecture import Measurement
 
 console = Console()
 err_console = Console(stderr=True)
@@ -334,7 +337,9 @@ def _sync_with_ref(
         before = None  # no state repo yet: one decided by this command is a change
         if state_repo is not None:
             with _state_hold(target, locked, "state fetch"):
-                fetch_state(target, state_remote(state_repo), scope_id(scope), repo=clone)
+                fetch_state(
+                    target, state_remote(state_repo), scope_id(scope), repo=clone, warn=say_warning
+                )
             before = local_tree(target, repo=clone)
     except TriageError as exc:
         fail(str(exc))
@@ -485,7 +490,9 @@ def fetch_now(scope: Scope, target: Path, *, state_repo: str | None = None) -> s
     clone = state_clone(target)
     if repo_name is None or clone is None:
         return None
-    sha = fetch_state(target, state_remote(repo_name), scope_id(scope), repo=clone)
+    sha = fetch_state(
+        target, state_remote(repo_name), scope_id(scope), repo=clone, warn=say_warning
+    )
     if load_durable(target).state_repo is None:
         write_durable(target, load_durable(target).model_copy(update={"state_repo": repo_name}))
         mirror_state_repo(target, repo_name)
@@ -1412,7 +1419,7 @@ class PageWritten(NamedTuple):
     path: Path
     detail: str
     snapshot: Snapshot | None = None
-    measured: dict[str, Any] | None = None
+    measured: Measurement | None = None
 
 
 def _page_manifest(

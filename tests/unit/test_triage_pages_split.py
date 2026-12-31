@@ -98,13 +98,16 @@ def _board(at: datetime) -> str:
 
 
 def _origins(at: datetime) -> str:
-    from fr.triage.origins import Origins, OriginsFacts, render_origins
+    from fr.triage.origins import ForgeGap, Origins, OriginsFacts, render_origins
 
     facts = OriginsFacts(
         scope="example-org/widgets", since="2026-09-01", collected_at="2026-11-18T08:00:00Z",
         issues=[],
     )  # fmt: skip
-    return render_origins(facts, Origins(), scope="example-org--widgets", rendered_at=at)
+    return render_origins(
+        facts, Origins(), scope="example-org--widgets", rendered_at=at,
+        forge=ForgeGap("missing"), scope_args=["--repo", "example-org/widgets"],
+    )  # fmt: skip
 
 
 def _architecture(at: datetime) -> str:
@@ -114,7 +117,7 @@ def _architecture(at: datetime) -> str:
 
     f, jd = busy()
     return render_architecture(
-        f, jd, subsystems=_subsystems(), measured={},
+        f, jd, subsystems=_subsystems(), measurement=None,
         resolved=Resolved(order=[Entry(g) for g in GENERATED]), rendered_at=at,
     )  # fmt: skip
 

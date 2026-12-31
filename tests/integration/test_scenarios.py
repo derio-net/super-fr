@@ -587,6 +587,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "prerequisite-landings",
         "queue-delivery-evidence",
         "triage-shell",
+        "triage-origins-freshness",
+        "triage-architecture-coverage",
     }
     assert on_disk == here
 
@@ -1361,6 +1363,24 @@ def test_triage_shell(installed: Path, tmp_path: Path) -> None:
     state share one bar, date their sources, embed their fonts, load nothing and carry the
     fold attributes."""
     _scenario("triage-shell", installed, tmp_path)
+
+
+def test_triage_origins_freshness(installed: Path, tmp_path: Path) -> None:
+    """Rows origins-separate-dates, origins-coverage and origins-refresh-path (spec
+    2026-12-batch-origins-freshness R1-R7): the installed fr's Origins page dates its sources
+    apart, tells classified, unclassified and not collected yet apart (a dash with its reason
+    when facts.json gives no answer), lists the last two and gives the scope's refresh
+    commands; `check` prints the same and exits 0."""
+    _scenario("triage-origins-freshness", installed, tmp_path)
+
+
+def test_triage_architecture_coverage(installed: Path, tmp_path: Path) -> None:
+    """Rows architecture-residual, architecture-definition-changes, architecture-source-dates
+    and triage-authored-dates (spec 2026-12-batch-origins-freshness R8-R17): the installed fr's
+    Architecture page breaks Other down by theme and by directory with a coverage figure,
+    records a definition change with what it moved apart from growth (and none it cannot
+    measure), dates its four sources, and shows a fragment's authored date."""
+    _scenario("triage-architecture-coverage", installed, tmp_path)
 
 
 for _name, _fn in list(globals().items()):

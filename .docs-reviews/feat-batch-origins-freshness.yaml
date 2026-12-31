@@ -1,0 +1,3 @@
+reviewed: 2026-12-31
+pages:
+  docs/herdr-control-sessions.md: "the driver's page pass now hands Origins its own scope options for the refresh commands; nothing about herdr sessions changed, so the page still holds"
