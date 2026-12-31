@@ -111,13 +111,13 @@ journal:
     phase: 1
     review_scope: in
     state: open
-    title: "Twice in 13 macOS runs of host-compute.sh the worker that kept the lock was gone after its launcher's SIGKILL"
+    title: "Twice in 17 macOS runs of host-compute.sh the worker that kept the lock was gone after its launcher's SIGKILL"
     body: |
       In two early runs the `STUB_SPLIT` worker started with `close_fds=False` (which held the
       lock, shown by lsof in other runs) was no longer alive right after `kill -KILL` of the
-      stand-in pytest, so the hold read "carries its id" instead of "holds its lock". Eleven
-      later runs, four with signal handlers logging SIGHUP, SIGTERM, SIGPIPE and SIGALRM in that
-      worker, never showed it; no signal was logged. The scenario now asserts both workers live
+      stand-in pytest, so the hold read "carries its id" instead of "holds its lock". Fifteen
+      later runs, seven of them with handlers logging SIGHUP, SIGPIPE and SIGALRM (four also
+      SIGTERM) in that worker, never showed it; no signal was logged. The scenario now asserts both workers live
       on (`helper wait-live split 2`) before it judges the hold, so a recurrence fails with that
       name instead of a wrong reading. Three runs in a row then passed in 45-49 s, and the
       registered test passed against the installed candidate in 56 s, install included.
