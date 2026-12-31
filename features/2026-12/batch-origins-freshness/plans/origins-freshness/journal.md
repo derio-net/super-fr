@@ -318,3 +318,473 @@ Each entry names the one that was newest when it was written; only two renders t
 ### p2-r10-resolved · finding [out-of-scope] · resolves p2-r10: A long subsystem name overflows the Where it hurts list at 390px (phase 2)
 
 The list and its style are older than this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · An unquoted impossible classified_at date in origins.yaml escapes load_origins as a ValueError, so check and render show a traceback that does not name the file
+
+An unquoted impossible classified_at date in origins.yaml escapes load_origins as a ValueError, so check and render show a traceback that does not name the file
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · A failed measurement (bad --now-ref, git error) gives no reason or warning, and silently holds back a pending definition change
+
+A failed measurement (bad --now-ref, git error) gives no reason or warning, and silently holds back a pending definition change
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · A definition record that cannot be written stops the whole Architecture page, and a definitions/ that cannot be listed reads as empty and gets a false first entry
+
+A definition record that cannot be written stops the whole Architecture page, and a definitions/ that cannot be listed reads as empty and gets a false first entry
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · Origins render drops why facts.json is unreadable and why a repo was skipped, and offers collect even when the remedy is to upgrade fr
+
+Origins render drops why facts.json is unreadable and why a repo was skipped, and offers collect even when the remedy is to upgrade fr
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · A state fetch deletes or replaces local definitions/ entries without reporting it, so unpushed intermediate changes vanish unseen
+
+A state fetch deletes or replaces local definitions/ entries without reporting it, so unpushed intermediate changes vanish unseen
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · "Changes are recorded since" gives the first readable entry's date as the start of the record when an older entry is unreadable
+
+"Changes are recorded since" gives the first readable entry's date as the start of the record when an older entry is unreadable
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · The definition record's clock-based names need a clock bump, a persisted `after`, `_repeats` and a read-time collapse; a sequence number with the existing os.link removes them all
+
+The definition record's clock-based names need a clock bump, a persisted `after`, `_repeats` and a read-time collapse; a sequence number with the existing os.link removes them all
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · Record names mislead: Entry.after is a file name while Moved.after is a count, append and effect are ambiguous at the call site, and only a test reads append's bool
+
+Record names mislead: Entry.after is a file name while Moved.after is a count, append and effect are ambiguous at the call site, and only a test reads append's bool
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r3 · finding [open] (reviewer: in scope) · Two YYYY-MM-DD readers, one per phase, disagree: classified_at accepts 20261201 and 2026-W49-2, authored refuses both
+
+Two YYYY-MM-DD readers, one per phase, disagree: classified_at accepts 20261201 and 2026-W49-2, authored refuses both
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r4 · finding [open] (reviewer: in scope) · origins._coverage builds four parts with nested states and a repeated show_all call, and recomputes check_origins; split it
+
+origins._coverage builds four parts with nested states and a repeated show_all call, and recomputes check_origins; split it
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r5 · finding [open] (reviewer: in scope) · Checkout.text_line_counts has no production caller left, only the test that guards the moved-HEAD case
+
+Checkout.text_line_counts has no production caller left, only the test that guards the moved-HEAD case
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r6 · finding [open] (reviewer: in scope) · state_ref.observed repeats the entry-matching rule already in _allowed
+
+state_ref.observed repeats the entry-matching rule already in _allowed
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r7 · finding [open] (reviewer: in scope) · OTHER is defined in two modules, and the single-use _theme_of restates the theme-owner rule that canonical implements
+
+OTHER is defined in two modules, and the single-use _theme_of restates the theme-owner rule that canonical implements
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r8 · finding [open] (reviewer: in scope) · Measuring helpers are roundabout: a dead None branch in _sized, the total as _rest with no globs, and the unmatched files computed twice
+
+Measuring helpers are roundabout: a dead None branch in _sized, the total as _rest with no globs, and the unmatched files computed twice
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r9 · finding [open] (reviewer: in scope) · _other_issues copies the anchor-numbering loop of fragments._anchor
+
+_other_issues copies the anchor-numbering loop of fragments._anchor
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r10 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r10 · finding [open] (reviewer: in scope) · The details.show-all CSS is copied into Architecture and Origins, now three copies, instead of living beside components.show_all
+
+The details.show-all CSS is copied into Architecture and Origins, now three copies, instead of living beside components.show_all
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r11 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r11 · finding [open] (reviewer: in scope) · fragments._dated is a fragment-mapping parser whose Entry is unpacked and rebuilt by _entry; the name does not say so
+
+fragments._dated is a fragment-mapping parser whose Entry is unpacked and rebuilt by _entry; the name does not say so
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r12 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r12 · finding [open] (reviewer: in scope) · Origins keeps _pct beside the new share, so one page has two rounding rules (299 of 300 is 100% or >99%)
+
+Origins keeps _pct beside the new share, so one page has two rounding rules (299 of 300 is 100% or >99%)
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r13 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r13 · finding [open] (reviewer: in scope) · shape.md says an entry needs a measured commit and holds before and after, but the first entry is written with neither
+
+shape.md says an entry needs a measured commit and holds before and after, but the first entry is written with neither
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r14 created=2026-12-31T10:59:58+00:00 state=open review_scope=out -->
+### l-simplicity-r14 · finding [open] (reviewer: out of scope) · A subsystem named `other` in lowercase gets the same HTML id as the Other card
+
+A subsystem named `other` in lowercase gets the same HTML id as the Other card
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-audit guide and skill say an unmeasured render records nothing, but the first definitions entry is written without a measurement
+
+fr-audit guide and skill say an unmeasured render records nothing, but the first definitions entry is written without a measurement
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-audit skill says order in subsystems.yaml is no change, but an order that moves a shared theme to another subsystem is recorded
+
+fr-audit skill says order in subsystems.yaml is no change, but an order that moves a shared theme to another subsystem is recorded
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · fr-triage guide calls Coverage the first section, but a manifest that does not name it gets it after its own entries
+
+fr-triage guide calls Coverage the first section, but a manifest that does not name it gets it after its own entries
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · fr-audit skill and AGENTS.md put the generated Architecture sections before the fragments, but unnamed sections come after the manifest's entries
+
+fr-audit skill and AGENTS.md put the generated Architecture sections before the fragments, but unnamed sections come after the manifest's entries
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · fr-audit.md documents the definition record but its covers list omits definitions.py and triage_architecture_cmd.py
+
+fr-audit.md documents the definition record but its covers list omits definitions.py and triage_architecture_cmd.py
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · _write_pages docstring still says Architecture measures only on the first pass and a wave-finish pass
+
+_write_pages docstring still says Architecture measures only on the first pass and a wave-finish pass
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-31T10:59:58+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: out of scope) · fr-triage guide says the Origins page ends with causes, but the conclusion is third and Every issue is last
+
+fr-triage guide says the Origins page ends with causes, but the conclusion is third and Every issue is last
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-31T10:59:58+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: out of scope) · fr-origins skill says the state is never committed, but origins.yaml and its fragments are pushed on the state branch
+
+fr-origins skill says the state is never committed, but origins.yaml and its fragments are pushed on the state branch
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2026-12-31T10:59:58+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: out of scope) · fr-triage skill says the state lives in the workspace, contradicting its own cache directory statement and the code
+
+fr-triage skill says the state lives in the workspace, contradicting its own cache directory statement and the code
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10 created=2026-12-31T10:59:58+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r10 · finding [open] (reviewer: out of scope) · fr-audit skill's refresh advice names overview and origins collect, which Architecture does not read, instead of fr triage collect
+
+fr-audit skill's refresh advice names overview and origins collect, which Architecture does not read, instead of fr triage collect
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11 created=2026-12-31T10:59:58+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r11 · finding [open] (reviewer: out of scope) · fr-audit skill's usage collect harness list omits omp
+
+fr-audit skill's usage collect harness list omits omp
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12 created=2026-12-31T10:59:58+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r12 · finding [open] (reviewer: out of scope) · fr-origins skill lists the board as a page with fragments, but Batches takes none
+
+fr-origins skill lists the board as a page with fragments, but Batches takes none
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13 created=2026-12-31T10:59:58+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r13 · finding [open] (reviewer: out of scope) · fr-triage skill names .fr/settings.yaml for triage.state_repo without saying it is on fr-config under quiet
+
+fr-triage skill names .fr/settings.yaml for triage.state_repo without saying it is on fr-config under quiet
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r14 created=2026-12-31T10:59:58+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r14 · finding [open] (reviewer: out of scope) · AGENTS.md describes a durable copy and README in docs/triage/, which is not in the tree
+
+AGENTS.md describes a durable copy and README in docs/triage/, which is not in the tree
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · test_the_same_manifest_with_and_without_a_mapping renders twice on the real clock and fails when the two renders fall in different seconds (it did in the baseline run)
+
+test_the_same_manifest_with_and_without_a_mapping renders twice on the real clock and fails when the two renders fall in different seconds (it did in the baseline run)
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · No test covers an added subsystem or a changed baseline ref in Definition changes; dropping either from the page still passes
+
+No test covers an added subsystem or a changed baseline ref in Definition changes; dropping either from the page still passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · "Not collected yet" is never computed over a group or org scope; matching by issue number or ignoring the repo of a cut list still passes
+
+"Not collected yet" is never computed over a group or org scope; matching by issue number or ignoring the repo of a cut list still passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · The closed-issue case of the full-issue-list test sorts behind the cut, so dropping the open-only filter still passes
+
+The closed-issue case of the full-issue-list test sorts behind the cut, so dropping the open-only filter still passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · The "collect times cannot be compared" path has no test (a count instead of a dash passes), nor does a creation time with a UTC offset
+
+The "collect times cannot be compared" path has no test (a count instead of a dash passes), nor does a creation time with a UTC offset
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · No test that a measurement under old definitions stays hidden when measuring again fails; falling back to it passes (R15)
+
+No test that a measurement under old definitions stays hidden when measuring again fails; falling back to it passes (R15)
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · --now-ref is only ever tested as HEAD; ignoring it or recording "HEAD" in a permanent entry still passes
+
+--now-ref is only ever tested as HEAD; ignoring it or recording "HEAD" in a permanent entry still passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r8 · finding [open] (reviewer: in scope) · Other's "then" figure with an unresolvable shared then_ref is untested; zero instead of a dash passes
+
+Other's "then" figure with an unresolvable shared then_ref is untested; zero instead of a dash passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r9 · finding [open] (reviewer: in scope) · Unreadable record entries are tested only as broken JSON; removing the file-name check passes and a misnamed entry would crash the next change
+
+Unreadable record entries are tested only as broken JSON; removing the file-name check passes and a misnamed entry would crash the next change
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r10 · finding [open] (reviewer: in scope) · Coverage's empty-window state ("no issue was collected", dash share) is untested; the wrong sentence passes
+
+Coverage's empty-window state ("no issue was collected", dash share) is untested; the wrong sentence passes
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r11 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-tests-r11 · finding [open] (reviewer: in scope) · shape.md says every new definitions entry needs a measured commit and holds before -> after; the first entry needs none and holds the definitions alone
+
+shape.md says every new definitions entry needs a measured commit and holds before -> after; the first entry needs none and holds the definitions alone
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r15 created=2026-12-31T10:59:58+00:00 state=open review_scope=in -->
+### l-simplicity-r15 · finding [open] (reviewer: in scope) · Overview's "Show all" control lost its CSS: render.py dropped the details.show-all rule but still calls show_all (lines 1023, 1069) and never adds components.SHOW_ALL_CSS to its CS
+
+Overview's "Show all" control lost its CSS: render.py dropped the details.show-all rule but still calls show_all (lines 1023, 1069) and never adds components.SHOW_ALL_CSS to its CSS
+
+<!-- fr:journal kind=decision scope=plan id=definition-numbers created=2026-12-31T10:59:58+00:00 -->
+### definition-numbers · decision · Definition entries are numbered files, not named for a time
+
+The spec's Design names an entry `<stamp>.json` as snapshots are. A clock-based name needed a bump past the newest name, a stored back-reference and a collapse at read time (p2-r3, p2-r11, p2-r12, l-simplicity-r1). A number after the newest entry's does all of it with the link that never replaces a file. R11 to R13 hold unchanged; recorded_at keeps the time.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-12-31T10:59:58+00:00 -->
+### lens-review · review · Lens review: docs-accuracy, errors, simplicity, tests
+
+37 findings in scope, all fixed in 026e7c8815 and 99b9620a60 and checked by CheckLensA and CheckLensB; 9 out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: An unquoted impossible classified_at date in origins.yaml escapes load_origins as a ValueError, so check and render show a traceback that does not name the file
+
+load_origins refuses any value YAML cannot read, naming the file.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: A failed measurement (bad --now-ref, git error) gives no reason or warning, and silently holds back a pending definition change
+
+Each ref git gave nothing for is named with its reason in a warning and a page note.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: A definition record that cannot be written stops the whole Architecture page, and a definitions/ that cannot be listed reads as empty and gets a false first entry
+
+A failed write is a note and the page still renders; a directory that cannot be listed is unreadable, never empty.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: Origins render drops why facts.json is unreadable and why a repo was skipped, and offers collect even when the remedy is to upgrade fr
+
+The reason is a warning and a note; a skipped repo carries its own; for a newer schema no collect command is offered.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: A state fetch deletes or replaces local definitions/ entries without reporting it, so unpushed intermediate changes vanish unseen
+
+The fetch warns of each entry it replaced before it was pushed.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: "Changes are recorded since" gives the first readable entry's date as the start of the record when an older entry is unreadable
+
+With an unreadable entry the page says which readable entry is the oldest.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: The definition record's clock-based names need a clock bump, a persisted `after`, `_repeats` and a read-time collapse; a sequence number with the existing os.link removes them all
+
+Entries are numbered; the link refuses a taken number. The clock bump, `after`, `_repeats` and the collapse are gone. See decision definition-numbers.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: Record names mislead: Entry.after is a file name while Moved.after is a count, append and effect are ambiguous at the call site, and only a test reads append's bool
+
+write_entry and measure_effect; `after` is gone; no unused return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r3 -->
+### l-simplicity-r3-resolved · finding [fixed] · resolves l-simplicity-r3: Two YYYY-MM-DD readers, one per phase, disagree: classified_at accepts 20261201 and 2026-W49-2, authored refuses both
+
+One parse_day in timestamps.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r4 -->
+### l-simplicity-r4-resolved · finding [fixed] · resolves l-simplicity-r4: origins._coverage builds four parts with nested states and a repeated show_all call, and recomputes check_origins; split it
+
+Split into _not_collected, _refresh_steps and _coverage.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r5 -->
+### l-simplicity-r5-resolved · finding [fixed] · resolves l-simplicity-r5: Checkout.text_line_counts has no production caller left, only the test that guards the moved-HEAD case
+
+Removed; the test measures.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r6 -->
+### l-simplicity-r6-resolved · finding [fixed] · resolves l-simplicity-r6: state_ref.observed repeats the entry-matching rule already in _allowed
+
+One _listed.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r7 -->
+### l-simplicity-r7-resolved · finding [fixed] · resolves l-simplicity-r7: OTHER is defined in two modules, and the single-use _theme_of restates the theme-owner rule that canonical implements
+
+One OTHER and one theme_owners.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r8 -->
+### l-simplicity-r8-resolved · finding [fixed] · resolves l-simplicity-r8: Measuring helpers are roundabout: a dead None branch in _sized, the total as _rest with no globs, and the unmatched files computed twice
+
+A _Tree with sized and held; the unmatched files are worked out once.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r9 -->
+### l-simplicity-r9-resolved · finding [fixed] · resolves l-simplicity-r9: _other_issues copies the anchor-numbering loop of fragments._anchor
+
+One unique_id in components.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r10-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r10 -->
+### l-simplicity-r10-resolved · finding [fixed] · resolves l-simplicity-r10: The details.show-all CSS is copied into Architecture and Origins, now three copies, instead of living beside components.show_all
+
+One rule beside show_all, in every page.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r11-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r11 -->
+### l-simplicity-r11-resolved · finding [fixed] · resolves l-simplicity-r11: fragments._dated is a fragment-mapping parser whose Entry is unpacked and rebuilt by _entry; the name does not say so
+
+_fragment_entry, and replace().
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r12-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r12 -->
+### l-simplicity-r12-resolved · finding [fixed] · resolves l-simplicity-r12: Origins keeps _pct beside the new share, so one page has two rounding rules (299 of 300 is 100% or >99%)
+
+_pct is gone.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r13-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r13 -->
+### l-simplicity-r13-resolved · finding [fixed] · resolves l-simplicity-r13: shape.md says an entry needs a measured commit and holds before and after, but the first entry is written with neither
+
+shape.md says what the first entry holds.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r14-resolved created=2026-12-31T10:59:58+00:00 state=open resolves=l-simplicity-r14 out_of_scope=true -->
+### l-simplicity-r14-resolved · finding [out-of-scope] · resolves l-simplicity-r14: A subsystem named `other` in lowercase gets the same HTML id as the Other card
+
+Older than this change; the lens reviewer tagged it out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-audit guide and skill say an unmeasured render records nothing, but the first definitions entry is written without a measurement
+
+The text now says what the code does.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-audit skill says order in subsystems.yaml is no change, but an order that moves a shared theme to another subsystem is recorded
+
+The text now says what the code does.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: fr-triage guide calls Coverage the first section, but a manifest that does not name it gets it after its own entries
+
+The text now says what the code does.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: fr-audit skill and AGENTS.md put the generated Architecture sections before the fragments, but unnamed sections come after the manifest's entries
+
+The text now says what the code does.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: fr-audit.md documents the definition record but its covers list omits definitions.py and triage_architecture_cmd.py
+
+The text now says what the code does.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: _write_pages docstring still says Architecture measures only on the first pass and a wave-finish pass
+
+The text now says what the code does.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-31T10:59:58+00:00 state=open resolves=l-docs-accuracy-r7 out_of_scope=true -->
+### l-docs-accuracy-r7-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r7: fr-triage guide says the Origins page ends with causes, but the conclusion is third and Every issue is last
+
+Older than this change; the lens reviewer tagged it out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-31T10:59:58+00:00 state=open resolves=l-docs-accuracy-r8 out_of_scope=true -->
+### l-docs-accuracy-r8-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r8: fr-origins skill says the state is never committed, but origins.yaml and its fragments are pushed on the state branch
+
+Older than this change; the lens reviewer tagged it out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2026-12-31T10:59:58+00:00 state=open resolves=l-docs-accuracy-r9 out_of_scope=true -->
+### l-docs-accuracy-r9-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r9: fr-triage skill says the state lives in the workspace, contradicting its own cache directory statement and the code
+
+Older than this change; the lens reviewer tagged it out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved created=2026-12-31T10:59:58+00:00 state=open resolves=l-docs-accuracy-r10 out_of_scope=true -->
+### l-docs-accuracy-r10-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r10: fr-audit skill's refresh advice names overview and origins collect, which Architecture does not read, instead of fr triage collect
+
+Older than this change; the lens reviewer tagged it out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11-resolved created=2026-12-31T10:59:58+00:00 state=open resolves=l-docs-accuracy-r11 out_of_scope=true -->
+### l-docs-accuracy-r11-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r11: fr-audit skill's usage collect harness list omits omp
+
+Older than this change; the lens reviewer tagged it out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12-resolved created=2026-12-31T10:59:58+00:00 state=open resolves=l-docs-accuracy-r12 out_of_scope=true -->
+### l-docs-accuracy-r12-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r12: fr-origins skill lists the board as a page with fragments, but Batches takes none
+
+Older than this change; the lens reviewer tagged it out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13-resolved created=2026-12-31T10:59:58+00:00 state=open resolves=l-docs-accuracy-r13 out_of_scope=true -->
+### l-docs-accuracy-r13-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r13: fr-triage skill names .fr/settings.yaml for triage.state_repo without saying it is on fr-config under quiet
+
+Older than this change; the lens reviewer tagged it out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r14-resolved created=2026-12-31T10:59:58+00:00 state=open resolves=l-docs-accuracy-r14 out_of_scope=true -->
+### l-docs-accuracy-r14-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r14: AGENTS.md describes a durable copy and README in docs/triage/, which is not in the tree
+
+Older than this change; the lens reviewer tagged it out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: test_the_same_manifest_with_and_without_a_mapping renders twice on the real clock and fails when the two renders fall in different seconds (it did in the baseline run)
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: No test covers an added subsystem or a changed baseline ref in Definition changes; dropping either from the page still passes
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: "Not collected yet" is never computed over a group or org scope; matching by issue number or ignoring the repo of a cut list still passes
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: The closed-issue case of the full-issue-list test sorts behind the cut, so dropping the open-only filter still passes
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: The "collect times cannot be compared" path has no test (a count instead of a dash passes), nor does a creation time with a UTC offset
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: No test that a measurement under old definitions stays hidden when measuring again fails; falling back to it passes (R15)
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: --now-ref is only ever tested as HEAD; ignoring it or recording "HEAD" in a permanent entry still passes
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r8 -->
+### l-tests-r8-resolved · finding [fixed] · resolves l-tests-r8: Other's "then" figure with an unresolvable shared then_ref is untested; zero instead of a dash passes
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r9 -->
+### l-tests-r9-resolved · finding [fixed] · resolves l-tests-r9: Unreadable record entries are tested only as broken JSON; removing the file-name check passes and a misnamed entry would crash the next change
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r10 -->
+### l-tests-r10-resolved · finding [fixed] · resolves l-tests-r10: Coverage's empty-window state ("no issue was collected", dash share) is untested; the wrong sentence passes
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r11-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-tests-r11 -->
+### l-tests-r11-resolved · finding [fixed] · resolves l-tests-r11: shape.md says every new definitions entry needs a measured commit and holds before -> after; the first entry needs none and holds the definitions alone
+
+Tested (or, for the shape file, corrected).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r15-resolved created=2026-12-31T10:59:58+00:00 state=fixed resolves=l-simplicity-r15 -->
+### l-simplicity-r15-resolved · finding [fixed] · resolves l-simplicity-r15: Overview's "Show all" control lost its CSS: render.py dropped the details.show-all rule but still calls show_all (lines 1023, 1069) and never adds components.SHOW_ALL_CSS to its CS
+
+The rule is in the CSS every page carries, with a test over the six pages.
