@@ -164,6 +164,25 @@ assert.strictEqual(p.history.state.y, 120, "activating a link keeps the position
 
 
 @needs_node
+def test_the_position_is_set_again_at_load_unless_the_reader_moved_meanwhile() -> None:
+    _node("""
+let p = load("", { navigation: "back_forward", state: { fr: 1, y: 300 } });
+p.window.scrollY = 298;  // a font came in and the browser kept the lines' shift
+p.fireWindow("load");
+assert.strictEqual(p.window.scrollY, 300, "set again");
+p = load("", { navigation: "reload", state: { fr: 1, y: 300 } });
+p.fireWindow("wheel");
+p.window.scrollY = 500;
+p.fireWindow("load");
+assert.strictEqual(p.window.scrollY, 500, "the reader's own move wins");
+p = load("", { state: { fr: 1, y: 300 } });
+p.window.scrollY = 40;
+p.fireWindow("load");
+assert.strictEqual(p.window.scrollY, 40, "a visit restores nothing");
+""")
+
+
+@needs_node
 def test_no_entry_of_the_page_restores_a_position_so_forward_moves_nothing() -> None:
     _node("""
 const p = load("");

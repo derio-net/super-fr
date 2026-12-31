@@ -141,13 +141,26 @@ var frAddress = (function () {
     }
   });
   // A return through the history opens the sections around the anchor as a visit does, then
-  // the reader's position wins over the anchor's; a reload keeps the page as it was.
+  // the reader's position wins over the anchor's; a reload keeps the page as it was. The
+  // position is set again once the fonts are in and at `load`, unless the reader has moved:
+  // a font that comes in later shifts the lines, and the browser keeps the shift.
+  var left = how !== "navigate" && marked(entry) && typeof entry.y === "number" ? entry.y : -1;
+  var moved = false;
+  function restore() { if (left >= 0 && !moved) { window.scrollTo(0, left); } }
+  ["wheel", "touchstart"].forEach(function (t) {
+    window.addEventListener(t, function () { moved = true; });
+  });
+  ["keydown", "pointerdown"].forEach(function (t) {
+    document.addEventListener(t, function () { moved = true; });
+  });
   document.addEventListener("DOMContentLoaded", function () {
     if (cur.anchor && how !== "reload") { emit("fr:anchor", { id: cur.anchor }); }
-    if (how !== "navigate" && marked(entry) && typeof entry.y === "number") {
-      window.scrollTo(0, entry.y);
+    restore();
+    if (left >= 0 && document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(restore);
     }
   });
+  window.addEventListener("load", restore);
   return {
     // How the page was reached: `navigate`, `reload` or `back_forward`.
     how: how,

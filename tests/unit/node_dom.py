@@ -260,6 +260,8 @@ function openPage(body, script, opts) {
     },
     resize: (width) => { window.innerWidth = width; fire(won, "resize"); },
     scroll: (y) => { window.scrollY = Math.round(y); fire(won, "scroll"); },
+    // The window's own events: `load`, and the reader's `wheel`.
+    fireWindow: (t) => fire(won, t),
     ready: () => fire(on, "DOMContentLoaded"),
     hide: () => {
       const kept = entries.map((e) => Object.assign({}, e));
