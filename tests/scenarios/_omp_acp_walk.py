@@ -1,8 +1,8 @@
 """The mock model and the ACP client of tests/scenarios/omp-command-visibility.sh (super-fr#2390).
 
-    python3 omp_acp_walk.py walk <project> <steps.json> <out.json>
-    python3 omp_acp_walk.py get <out.json> <step> <field>
-    python3 omp_acp_walk.py tui <project> <steps.json> <line>...
+    python3 _omp_acp_walk.py walk <project> <steps.json> <out.json>
+    python3 _omp_acp_walk.py get <out.json> <step> <field>
+    python3 _omp_acp_walk.py tui <project> <steps.json> <line>...
 
 `walk` starts a mock OpenAI-compatible model on 127.0.0.1, writes omp's model and approval
 config into $HOME (which must be a throwaway HOME, never the operator's), and runs the real
@@ -160,7 +160,7 @@ def _end(proc: subprocess.Popen) -> None:
 def walk(project: Path, steps: list[dict], out: Path) -> int:
     home = Path(os.environ["HOME"]).resolve()
     if home == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve():
-        print("omp_acp_walk: HOME is the operator's home; refusing to touch it", file=sys.stderr)
+        print("_omp_acp_walk: HOME is the operator's home; refusing to touch it", file=sys.stderr)
         return 2
     model = _model(steps)
     _configure(home, model.server_address[1])
@@ -250,7 +250,7 @@ def walk(project: Path, steps: list[dict], out: Path) -> int:
         until(3)
         code = 0
     except (TimeoutError, EOFError, KeyError, StopIteration, queue.Empty) as error:
-        print(f"omp_acp_walk: {error!r}\n{err.read_text()[-3000:]}", file=sys.stderr)
+        print(f"_omp_acp_walk: {error!r}\n{err.read_text()[-3000:]}", file=sys.stderr)
         code = 1
     finally:
         _end(proc)
@@ -258,7 +258,9 @@ def walk(project: Path, steps: list[dict], out: Path) -> int:
     result["steps"] = [calls[i] for i in order]
     out.write_text(json.dumps(result, indent=1))
     if code == 0 and len(order) != len(steps):
-        print(f"omp_acp_walk: {len(steps)} steps, omp reported {len(order)} calls", file=sys.stderr)
+        print(
+            f"_omp_acp_walk: {len(steps)} steps, omp reported {len(order)} calls", file=sys.stderr
+        )
         code = 1
     return code
 
@@ -268,7 +270,7 @@ def tui(project: Path, steps: list[dict], typed: list[str]) -> int:
     A line that is no `!` command prompts the model, which answers with `steps`."""
     home = Path(os.environ["HOME"]).resolve()
     if home == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve():
-        print("omp_acp_walk: HOME is the operator's home; refusing to touch it", file=sys.stderr)
+        print("_omp_acp_walk: HOME is the operator's home; refusing to touch it", file=sys.stderr)
         return 2
     model = _model(steps)
     _configure(home, model.server_address[1])
@@ -309,7 +311,7 @@ def tui(project: Path, steps: list[dict], typed: list[str]) -> int:
             os.write(main_fd, b"\r")
             drain(3)
         if proc.poll() is not None:
-            print(f"omp_acp_walk: omp ended early\n{screen[-3000:]!r}", file=sys.stderr)
+            print(f"_omp_acp_walk: omp ended early\n{screen[-3000:]!r}", file=sys.stderr)
             return 1
         return 0
     finally:

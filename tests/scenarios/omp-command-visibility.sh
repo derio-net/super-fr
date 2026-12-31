@@ -5,7 +5,7 @@
 #
 # The real omp, in a throwaway HOME (never the operator's ~/.omp, and no approval setting but the
 # walk's own rule `git status*: allow`), with this checkout's plugin installed through
-# `omp plugin`, a mock model on 127.0.0.1, and an ACP client and a terminal (omp_acp_walk.py).
+# `omp plugin`, a mock model on 127.0.0.1, and an ACP client and a terminal (_omp_acp_walk.py).
 # It checks:
 #   1. `git status --short` runs with no card, as written;
 #   2. another command raises a card whose title and input are the command as written;
@@ -35,7 +35,7 @@ for tool in omp bun python3 zsh; do
 done
 cand="$(command -v fr)" # the candidate, first on PATH
 py="$(candidate_python)"
-walker="$here/omp_acp_walk.py"
+walker="$here/_omp_acp_walk.py"
 
 world="$(mktemp -d)"
 world="$(cd "$world" && pwd -P)"
