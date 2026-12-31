@@ -511,7 +511,52 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
           fix_checks: 1:FixCheckOne:667f30ab472d..54c9ae748c4b
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-31T19:55:56+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-31T19:55:56+00:00'
+          ticket:
+            id: 6e1b58a2262d0275d35dc1de05d70c85f4c82eff9de8f20fcc9b9f2afbb4ae3c
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-handback-test-policy
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-handback-test-policy--handback-tests
+              journal:plan: journal:plan:2026-12-batch-handback-test-policy--handback-tests
+            effect: command
+            inputs:
+              plan: 685dc4cc7741f554f54ae04db7bf82b506b35552f4cb49b443ed9fabffa5486f
+              journal:plan: 9f572ddcc021a341f032e6270e8c027035955215401e03608b7720f9a11ec90a
+            product_head: 54c9ae748c4bd650717d1d6028ccd81f75fc0952
+            code_tree: e059597c534b39bedcc02ff00da200c269af9b9916b98db8a8b6b48e010bf21a
+            changes: []
+            predecessor: 1fe3e4af66f49ab431d9ac21a4e642af9b7f1aa61111395c960e65a875077368
+            revision: 208ae1d0e849e6a4274e93abf214d12693d0a2d3f70c29b3b5dc188b961bc9b0
+            transitions: []
   lens-review:
     state: pending
   deliver:
