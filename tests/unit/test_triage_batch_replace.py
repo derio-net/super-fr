@@ -1,5 +1,6 @@
 """Replacement CLI uses fake forge/checkout/runner; never touches live panes."""
 
+import subprocess
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
@@ -70,6 +71,8 @@ def env(tmp_path, monkeypatch):
         }
     )
     save_batches(target / "judgements.yaml", [b], read=j.batches)
+    # a clone: replace reads its branch's record of landings (prerequisite-ancestry R14)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     checkout = FakeCheckout(tmp_path)
     monkeypatch.setattr(cmd, "make_checkout", lambda p: checkout)
     gh = FakeGhClient()

@@ -88,8 +88,8 @@ JOURNAL_V6 = (
     .replace("run_gate: devops\nrun_kind", "run_gate: ops-post\nrun_kind")
     .replace(" gate=devops -->", " gate=ops-post -->")
 )
-JOURNAL_V7 = JOURNAL_V6.replace("journal-schema=6", "journal-schema=7", 1)
-"""What the whole chain leaves: the 6 -> 7 hop only moves the stamp."""
+JOURNAL_CURRENT = JOURNAL_V6.replace("journal-schema=6", "journal-schema=8", 1)
+"""What the whole chain leaves: the 6 -> 7 and 7 -> 8 hops only move the stamp."""
 
 STRATEGY = """verification: mine
 schema: 2
@@ -134,8 +134,8 @@ def test_the_spec_chain_reaches_four_hop_by_hop() -> None:
     assert chain[-1].fn.__module__ == "fr.artifacts.gate_names"
 
 
-def test_the_journal_chain_from_one_reaches_seven_hop_by_hop() -> None:
-    assert ARTIFACT_KINDS["journal"].current_version == 7
+def test_the_journal_chain_from_one_reaches_eight_hop_by_hop() -> None:
+    assert ARTIFACT_KINDS["journal"].current_version == 8
     chain = MIGRATIONS.chain("journal", 1)
     assert [(m.from_version, m.to_version) for m in chain] == [
         (1, 2),
@@ -144,9 +144,11 @@ def test_the_journal_chain_from_one_reaches_seven_hop_by_hop() -> None:
         (4, 5),
         (5, 6),
         (6, 7),
+        (7, 8),
     ]
-    assert chain[-2].fn.__module__ == "fr.artifacts.gate_names"
-    assert chain[-1].fn.__module__ == "fr.artifacts.journal_same_as"
+    assert chain[-3].fn.__module__ == "fr.artifacts.gate_names"
+    assert chain[-2].fn.__module__ == "fr.artifacts.journal_same_as"
+    assert chain[-1].fn.__module__ == "fr.artifacts.journal_op_binding"
 
 
 def test_the_spec_hop_rewrites_gate_lines_and_tags_and_nothing_else(repo: Path) -> None:
@@ -191,7 +193,7 @@ def test_the_journal_hop_rewrites_tokens_and_the_baseline_and_nothing_else(repo:
     path = _write(repo, f"{ARTIFACT_ROOT}/journals/specs/x.md", JOURNAL_V5)
     report = run_migrations(repo, dry_run=False)
     assert report.ok, report.failed
-    assert path.read_text() == JOURNAL_V7
+    assert path.read_text() == JOURNAL_CURRENT
 
 
 def test_a_journal_already_in_the_new_form_is_only_stamped(repo: Path) -> None:
@@ -202,7 +204,7 @@ def test_a_journal_already_in_the_new_form_is_only_stamped(repo: Path) -> None:
     )
     report = run_migrations(repo, dry_run=False)
     assert report.ok, report.failed
-    assert path.read_text() == JOURNAL_V7
+    assert path.read_text() == JOURNAL_CURRENT
 
 
 def test_a_strategy_manifest_is_repaired_without_a_stamp(repo: Path) -> None:
@@ -226,7 +228,7 @@ def test_the_strategy_repair_applies_only_to_a_devops_gate_line(tmp_path: Path) 
 
 def test_both_hops_run_in_memory_for_a_frozen_root() -> None:
     assert migrate_text("spec", SPEC_V3, suffix=".md") == SPEC_V4
-    assert migrate_text("journal", JOURNAL_V5, suffix=".md") == JOURNAL_V7
+    assert migrate_text("journal", JOURNAL_V5, suffix=".md") == JOURNAL_CURRENT
 
 
 def test_the_validators_refuse_the_old_name_at_the_new_stamp(tmp_path: Path) -> None:
@@ -263,7 +265,7 @@ def test_a_write_that_raises_a_journal_stamp_rewrites_its_old_names(tmp_path: Pa
     )
     append_journal_entry(path, "x", entry)
     text = path.read_text()
-    assert text.startswith(JOURNAL_V7)
+    assert text.startswith(JOURNAL_CURRENT)
     assert "gate=devops" not in text
 
 
@@ -325,4 +327,4 @@ def test_a_decision_with_an_owner_gate_raises_the_journal_stamp(tmp_path: Path) 
         gate="ops-post",
     )
     append_journal_entry(path, "x", entry)
-    assert path.read_text().startswith("<!-- fr:journal-schema=7 -->\n")
+    assert path.read_text().startswith("<!-- fr:journal-schema=8 -->\n")

@@ -1,21 +1,29 @@
 """`fr ops stub` (spec 2026-11-01-ops-gate-probes R11, §D): one op stub per devops
-command step, and the `(op: step-<n>)` pointer that points the step at it.
+command step, and the `(op: step-<n>)` pointer that points the step at it; and one op
+`walk-<row-id>` per acceptance row a person walks before the merge that no op names (spec
+2026-12-batch-premerge-ops-coverage R9), carrying the walk's commands.
 
-`propose` is pure. The stub's `check:` is the `TODO` sentinel (`fr.ops.model.TODO_CHECK`):
-`fr ops status` reports it UNVERIFIABLE and `fr plan self-review` refuses it, so a stub
-that nobody finished cannot pass for a probe.
+`propose` and `propose_walks` are pure. The stub's `check:` is the `TODO` sentinel
+(`fr.ops.model.TODO_CHECK`): `fr ops status` reports it UNVERIFIABLE and `fr plan
+self-review` refuses it, so a stub that nobody finished cannot pass for a probe.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Set
+import shlex
+from collections.abc import Callable, Collection, Sequence, Set
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from fr.gates import READ_TAG_ALTERNATION, read_old_gate
 from fr.ops.gap import command_steps, step_apply_parts
 from fr.ops.model import TODO_CHECK
 from fr.spec import _step, test_plan_steps
+
+if TYPE_CHECKING:
+    from fr.ops.coverage import OwedRow
+    from fr.verification.model import StrategyManifest
 
 SUMMARY_MAX = 80
 """The longest `summary:` a stub carries; a longer step text is clipped with `…`."""
@@ -86,6 +94,99 @@ def propose(
         new = f"{lead.rstrip()} (op: {op_id})" + (f" {rest}" if rest else "")
         edits.append(SpecEdit(cs.n, op_id, first, new, step.line))
     return ops, edits
+
+
+_NOT_IN_OP_ID = re.compile(r"[^\w.-]+")
+_PLACEHOLDER = re.compile(r"(\{\w+\})")
+TO_FILL = ("<run-id>", "<branch>")
+"""What the caller passes for a run or a branch it cannot tell: left for a person to fill."""
+
+
+def _word(value: str) -> str:
+    return value if value in TO_FILL else shlex.quote(value)
+
+
+def walk_commands(
+    manifest: StrategyManifest, row_id: str, scenario: str | None, run: str, branch: str
+) -> list[str]:
+    """What an operator runs, from the repo root, to walk one row on *manifest*'s strategy.
+    `fr verification walk` for most; for a `source: prerelease` strategy, which `walk` refuses,
+    the route: cut the rc (`fr verification prerelease` prints its `<source>`), then ONE shell
+    line that installs it into a throwaway prefix through the repo's install contract
+    (`UV_TOOL_*` inside the prefix, as the walk does, so the operator's own `fr` is untouched)
+    and runs the scenario in the client repo with the prefix first on PATH. It runs as written
+    once `<source>` and `<client-repo>` are filled."""
+    if manifest.source != "prerelease":
+        return [
+            f"fr verification walk --run {_word(run)} --model <model> --strategy "
+            f"{shlex.quote(manifest.verification)} --client <client-repo> --row "
+            f"{shlex.quote(row_id)}"
+        ]
+    values = {
+        "prefix": ('"$prefix"',),
+        "bin": ('"$prefix/bin"',),
+        "source": ("<source>",),
+        "repo": ('"$repo"',),
+        "worktree": ('"$repo"',),
+        "client": ("<client-repo>",),
+        "fixture": ("<client-repo>",),
+        "scenario": ('"$repo"/', shlex.quote(scenario) if scenario else "<scenario>"),
+    }
+
+    def shell(argv: Sequence[str]) -> str:
+        """*argv* as one shell line: each `{name}` its value, everything else quoted."""
+        return " ".join(
+            "".join(
+                "".join(values[part[1:-1]])
+                if part[1:-1] in values and part[:1] == "{"
+                else shlex.quote(part)
+                for part in _PLACEHOLDER.split(arg)
+                if part
+            )
+            or "''"
+            for arg in argv
+        )
+
+    install = shell(manifest.install or ())
+    walk = shell(("sh", *(manifest.scenario or ("{scenario}",))))
+    return [
+        f"fr verification prerelease --branch {_word(branch)}",
+        f'repo=$(pwd) prefix=$(mktemp -d) && UV_TOOL_DIR="$prefix/uv-tools" '
+        f'UV_TOOL_BIN_DIR="$prefix/bin" {install} && cd <client-repo> && '
+        f'PATH="$prefix/bin:$PATH" {walk}',
+    ]
+
+
+def walk_op_id(row_id: str) -> str:
+    """The id of the op that walks *row_id*: `walk-<row-id>`, anything an op id cannot hold
+    made a `-`."""
+    return "walk-" + (_NOT_IN_OP_ID.sub("-", row_id).strip("-") or "row")
+
+
+def propose_walks(
+    rows: Sequence[OwedRow],
+    existing_ops: Collection[str],
+    commands: Callable[[OwedRow], list[str]],
+) -> list[dict[str, object]]:
+    """One op stub per row in *rows* (the rows no op names), as `ops.yaml` mappings:
+    `walk-<row-id>`, pre-merge, `rows: [<row-id>]`, the walk's *commands* and `check: TODO`.
+    A row whose `walk-<row-id>` is already declared is left alone."""
+    out: list[dict[str, object]] = []
+    for row in rows:
+        op_id = walk_op_id(row.id)
+        if op_id in existing_ops:
+            continue
+        out.append(
+            {
+                "id": op_id,
+                "summary": f"Walk the acceptance row {row.id} ({row.strategy}) before the merge",
+                "phase": "pre-merge",
+                "rows": [row.id],
+                "commands": commands(row),
+                "check": TODO_CHECK,
+            }
+        )
+    return out
 
 
 def apply_edits(spec_text: str, edits: list[SpecEdit]) -> str:

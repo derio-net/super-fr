@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from fr._urls import is_cross_repo_spec
 from fr.artifacts.paths import KIND_DIRS
@@ -14,6 +14,9 @@ from fr.parser import Plan
 from fr.plan_review.journal import _spec_journal_entries, plan_names
 from fr.render import plan_locally_complete
 from fr.version_floor import CEILING_VERSION, PRE_4_20_PROBES, admits
+
+if TYPE_CHECKING:
+    from fr.ops.coverage import Coverage
 
 
 @dataclass(frozen=True)
@@ -677,6 +680,68 @@ def _ops_gap_issues(plan: Plan) -> list[ReviewIssue]:
                     message=(
                         f"op `{lo.op.id}` ({lo.where}) still has the stub `check: {TODO_CHECK}`"
                         " — write a real probe"
+                    ),
+                )
+            )
+    return issues
+
+
+def _premerge_coverage_issues(plan: Plan) -> list[ReviewIssue]:
+    """Spec 2026-12-batch-premerge-ops-coverage R3, R6, R12: an error while a row of the
+    plan's spec that a person walks before the merge has neither an op that names it nor a
+    written reason, or while the rows the ops name are wrong (`fr.ops.coverage`). An input that
+    cannot be read is a warning: the checks that own that input report it, and `deliver`
+    refuses it."""
+    from dataclasses import replace
+
+    from fr.ops.coverage import (
+        CoverageError,
+        coverage_message,
+        plan_coverage,
+        plan_shape_default,
+        refusals_off,
+    )
+
+    root = plan.repo_root
+    if root is None or refusals_off(root):  # R8: nothing is refused or read (p1-r15)
+        return []
+    spec_rel = plan.spec_path or plan.meta.spec
+    if not spec_rel or is_cross_repo_spec(spec_rel):
+        return []
+    try:
+        found = plan_coverage(root, spec_rel, plan.dir, plan_shape_default(plan))
+    except CoverageError as e:
+        return [ReviewIssue(severity="warn", message=f"pre-merge rows not checked: {e}")]
+    if found is None:
+        return []
+    # an unresolved strategy and a stub's TODO each have their own error here (p1-r4, p1-r11)
+    message = coverage_message(replace(found, unresolved=(), unfinished=()))
+    issues = [] if message is None else [ReviewIssue(severity="error", message=message)]
+    return issues + _print_only_scenarios(root, found)
+
+
+def _print_only_scenarios(root: Path, found: Coverage) -> list[ReviewIssue]:
+    """Spec 2026-12-batch-premerge-ops-coverage R25: a warning per pre-merge row whose
+    `scenario:` is a script that only prints instructions (`fr.ops.lint.script_print_only`):
+    the steps it prints are a person's, so they belong in the op that walks the row."""
+    from fr.ops.lint import script_print_only
+
+    issues = []
+    for row in found.rows:
+        path = root / row.scenario if row.scenario else None
+        try:
+            text = path.read_text() if path is not None and path.is_file() else None
+        except OSError, UnicodeDecodeError:
+            continue  # unread: the warning errs toward silence
+        if text is not None and script_print_only(text):
+            issues.append(
+                ReviewIssue(
+                    severity="warn",
+                    message=(
+                        f"row `{row.id}` ({row.strategy}): its scenario `{row.scenario}` only "
+                        "prints instructions. A person walks this row, so those steps are the "
+                        "`commands:` of the op that names it in `rows:` "
+                        f"(`{found.stub}` proposes it), not a scenario"
                     ),
                 )
             )

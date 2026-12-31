@@ -15,7 +15,7 @@ from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Literal
 
-from fr.settle.managed import MANAGED_SENTENCE
+from fr.settle.managed import MANAGED_SENTENCE, MERGE_TARGET_SENTENCE
 from fr.triage.model import Batch, ConflictEvent
 
 if TYPE_CHECKING:  # `fr.triage.wave_queue` imports this module: read at run time lazily
@@ -133,6 +133,7 @@ def conflict_brief(
             "once its checks are green.",
             *renewal(batch),
             MANAGED_SENTENCE,
+            MERGE_TARGET_SENTENCE,
             NO_APPROVAL_LINE,
         ]
     )
@@ -453,6 +454,7 @@ def carry_brief(
             "it drops must not reach `main`.",
             *renewal(batch),
             MANAGED_SENTENCE,
+            MERGE_TARGET_SENTENCE,
             NO_APPROVAL_LINE,
         ]
     )

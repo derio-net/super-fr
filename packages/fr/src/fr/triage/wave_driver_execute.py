@@ -22,7 +22,7 @@ from fr.placement.forge_guard import StealthForgeWriteError
 from fr.triage import ci_rerun
 from fr.triage.approval import settle_approvals
 from fr.triage.approval_labels import ensure_approval_label, facts_without_label
-from fr.triage.batch import batch_repo, pr_open_queue
+from fr.triage.batch import Unread, batch_repo, pr_open_queue
 from fr.triage.batch_dispatch import TRIAGE_CONFIG_PATH
 from fr.triage.batch_drive import (
     Snapshot,
@@ -254,7 +254,7 @@ class ExecuteMixin(DriverState):
         self._trust = {}  # one label-trust reader per repo per pass (release-app-hardening-2)
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
-        self._patch_ids, self._queue_again = {}, set()
+        self._patch_ids, self._queue_again, self._hold_again = {}, set(), {}
         self._push_logs = {}  # one log for the settle and the snapshot
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)
@@ -283,6 +283,9 @@ class ExecuteMixin(DriverState):
         self._pass_workers = None if self.queue_only else self._read_workers(facts, judgements)
         self._failed_starts(facts, judgements)  # the order a failed start leaves (p1-r12)
         snap = self.snapshot(facts, judgements, self.ports.now(), carried, in_pass=True)
+        self._told.obligations = {
+            d: w for d, w in snap.dep_lifecycle.items() if not isinstance(w, Unread)
+        }
         if self.yes:  # batch-landing-evidence R5: kept before the pass acts
             self._keep_baselines(facts, judgements)
         if paced is not None and paced.dispatch_held is not None:
@@ -484,6 +487,7 @@ class ExecuteMixin(DriverState):
             # A different repo's post-merge restart sweeps the entire runner.
             if refused := facts.release_refusals():
                 exclude.extend(refused_handles(snap, refused))
+            exclude.extend(self._kept_sessions(snap))  # prerequisite-ancestry R14
         except Exception as exc:  # noqa: BLE001 - an unread state restarts nothing
             self._report_once(f"restart-state\0{exc}", f"no session restarted this pass: {exc}")
             return
@@ -637,6 +641,7 @@ class ExecuteMixin(DriverState):
                 rerun_memo=self._rerun_memo,
                 told=self._told,
                 matrix=clone.path if clone is not None else None,
+                scope_args=self.scope_args,
             )
             snap = written.snapshot
             store = finished

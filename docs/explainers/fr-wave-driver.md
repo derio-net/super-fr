@@ -64,14 +64,18 @@ A batch carries two optional fields:
 - **`wave`**, a number. Batches of the same wave may run at the same time. Lower waves go first.
 - **`after`**, a list of batch ids that must be done before this one may start. A **merged**
   batch meets an `after` once its pull request owes no post-merge operation (`gate:ops-post`). If
-  the driver cannot tell whether one is owed, it waits. An **obsolete** batch (never dispatched,
-  and every issue in it is closed or waits for a live walk) meets it too. A dispatch, or an open pull request, is not enough.
+  the driver cannot tell whether one is owed, it waits. A dispatch, or an open pull request, is
+  not enough. An **obsolete** batch (never dispatched, and every issue in it is closed or waits
+  for a live walk) has nothing that landed, so it no longer meets an `after` by itself: the
+  dependent is **blocked** until you waive the prerequisite or remove it from `after`. A batch
+  dispatched before this rule is left alone.
 
-You set them with `fr triage batch create` and `fr triage batch edit` (`--wave N`,
+You set `wave` and `after` with `fr triage batch create` and `fr triage batch edit` (`--wave N`,
 `--after ID`, the second repeatable). These verbs refuse a batch id that does not exist, a
 batch that names itself and a cycle, and leave the file as it was. If a batch's dependency
-ends up cancelled, abandoned, `partial` or `left-scope` (its repo left the scope), the driver reports the batch as **blocked** and
-never dispatches it; that one needs you. A batch is also blocked while one of its issues is
+ends up cancelled, abandoned, `partial`, obsolete or `left-scope` (its repo left the scope), the
+driver reports the batch as **blocked** and never dispatches it until you waive the dependency or
+remove it from `after`; that one needs you. A batch is also blocked while one of its issues is
 from an outside author that no operator admitted. `fr triage admit <key>` on that issue lifts
 the block, and the next pass dispatches the batch. The label alone does not, and an edit to
 the issue after admission blocks the batch again.
@@ -107,6 +111,88 @@ that order, where B shares a file with A and C shares a file only with B, the qu
 B. A pull request already built never moves. A close-out is never in the queue. A pull
 request whose files fr could not read shares nothing; the driver says so once for each pull
 request and head. The order moves nothing between waves.
+
+### The landings a dependent starts from
+
+A merged prerequisite is not enough on its own. Its **landing** is the commit its pull request put
+on the default branch: the merge commit the forge names, never the pull request's own head, so a
+squash merge counts too. Before it dispatches a batch with prerequisites, the driver fetches each
+repository, reads each merge commit and checks that the default branch holds it. On a runner whose
+sessions run on this host it also checks that the batch's **start** holds the landings of its
+prerequisites in its own repository: the HEAD of its workspace, else its local branch, else its
+branch on origin. When there is none, it makes the branch at the default branch's commit it just
+checked. A prerequisite in another repository is proven on that repository's default branch
+alone, and a waived one's landing is not proven at all. Before the launch it records the landings for the branch in the
+clone's git configuration, and the worker's brief says to enter with
+`fr isolation up --branch <branch> --requires <sha>`, which refuses a checkout without them. On a
+remote runner (`claude-cloud`) the driver checks only origin's default branch, and the worker makes
+the same check in its own clone. `fr triage batch dispatch` and `fr triage batch adopt` ask the same
+rule first (merged, no `ops-post` owed, the typed obligations read, or waived) and then make the
+same proof. A prerequisite in another repository is checked in that repository's clone: give the
+driver one with `--checkout <owner/repo>=<path>`. Without one, the dependent is held, and the
+hold says to give the clone, waive the prerequisite or remove it from `after`. A command run by
+hand reads only its own repository's clone, so for a prerequisite in another repository it says
+to let the driver start the batch, given `--checkout <owner/repo>=<path>`, or to waive the
+prerequisite or remove it from `after`; its other holds say "run the same command again" where
+the driver's say the next pass. A merged prerequisite whose typed obligations cannot be read
+waits, and the driver says why once, with the forge's error. The next pass checks again, for 10
+passes; after that, the next pass that plans does. A command run by hand says to run it again. A forge that cannot list a pull request's comments (GitLab,
+Gitea) never answers, and a waiver does not lift it: to start the
+dependent without it, remove it from `after` with the printed `fr triage batch edit`, which
+takes an `--after` change at every stage a batch is dispatched from (proposed, cancelled or
+abandoned). A forge answer that cannot be read at all, whatever went wrong, is the same: that
+batch waits or holds, and the pass goes on.
+
+What it cannot prove **holds** the batch, and the hold says which prerequisite, the landing
+expected, what was found, and how to recover:
+
+| Hold | When | What to do |
+|------|------|------------|
+| `fetch-failed` | the repository could not be fetched, its default branch could not be named, or the driver has no clone of it | nothing, the next pass tries again; if origin's default branch was renamed, the printed `git -C <clone> remote set-head origin --auto`; with no clone, `--checkout` or the printed waive or edit |
+| `landing-unread` | the forge read failed, or names no merge commit | nothing, or waive it if the forge never names one |
+| `other-base` | the pull request merged into another branch | if origin's default branch is now that branch, the printed `remote set-head`; else bring that branch into the default branch, then waive it |
+| `not-landed` | the default branch lacks the merge commit | nothing: the next pass checks again (see below) |
+| `shallow` | a shallow clone cannot answer | `git -C <clone> fetch --unshallow origin` |
+| `stale-start` | the batch's branch or workspace lacks a landing | the printed steps: fetch the default branch and merge it in |
+| `start-unread` | the workspace, the branch or its record cannot be read | what git says, at the path it names; for a record value that names no landing, the printed `git config` command that removes it |
+| `branch-taken` | a batch never dispatched whose branch is already on origin | adopt the session working on it (`fr triage batch adopt`), or cancel the batch; nothing is deleted |
+
+A hold takes no in-flight slot and stops no other batch. The next pass checks it again, for 10
+passes; after that, the next pass that plans does (one after a change on the forge or in the
+judgements, or the next full pass). Each hold counts its 10 passes on its own: a
+hold whose kind or finding changes is a new one, one that clears is forgotten, and neither another
+hold nor the merge queue's own retries use them up. The batch starts once the last landing arrives, with nothing
+more from you. A failed read of a merged pull request is asked once per pass and once per page
+render, however many batches wait on it. A later move of the default
+branch holds nothing. fr never changes a branch or workspace that exists, and the driver does not
+replace, restart or start afresh a session whose branch lacks a landing recorded for it. `batch
+adopt` of a batch with prerequisites needs the same proof. `batch dispatch` of a batch that is
+already dispatched is refused as before, with no proof asked. A driver stopped at any point launches
+the batch once when it starts again. The Batches and Overview pages show the hold; where they could
+not read the clones, where a clone cannot be read, or where a clone's `origin/HEAD` names no
+default branch, a batch with
+prerequisites reads "its prerequisites' landings were not checked here" and is never shown as
+next: the pages never contact origin or write a clone. A batch that waits for a prerequisite's
+post-merge ops or for typed obligations that cannot be read is a Waiting card that says so, as
+Next up does, whether its prerequisite's labels or the gate put it there, and waits for that
+prerequisite. The
+commands the pages print carry the page's own `--repo` or `--org` and `--dir` or
+`--workspace`, so they read the same state.
+
+### Waiving a prerequisite
+
+`fr triage batch waive <batch> --after <prerequisite> --reason <text>` lets a batch start without
+that prerequisite's landing. It takes only a prerequisite the batch names and that is finished
+(merged, partial, obsolete, cancelled, abandoned or left-scope), and keeps the stage it was waived
+at: if the prerequisite moves to another stage, the waiver no longer counts, and neither does a
+waiver older than the prerequisite's last dispatch or cancel. A prerequisite that is reopened and
+then becomes obsolete again without a dispatch keeps its waiver: nothing records that move. It
+never lifts an `ops-post` hold. `fr triage batch edit` that removes a prerequisite from `after`
+removes its waiver too, so adding it back waits for it again. When a waived prerequisite's
+landing is recorded for the branch already, the next dispatch or adopt takes it out of the
+record, and so it does for a prerequisite removed from `after` (an entry `--requires` added, with
+no batch named, stays). A second waiver of the same prerequisite replaces the first. The waiver is the
+batch's `waivers` list, not an event, and the brief names the waived prerequisite.
 
 ## What does one pass do?
 
@@ -311,7 +397,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     for its own checks, and the driver says why once. The queue has two kinds of entry: a
     batch's pull request, and a pull request you add yourself (below). Both enter under one
     rule: open, approved at its head, its own checks green, no conflict, and no `gate:ops-pre`
-    still open. fr's own close-out, archive and housekeeping pull requests are not entries:
+    still open. A batch whose delivery relies on the merge queue also needs the queue proven
+    enforced in that pass ([below](#when-does-it-merge-and-what-does-it-refuse)). fr's own
+    close-out, archive and housekeeping pull requests are not entries:
     in a repo the driver serves, a close-out opens no pull request at all. A record an
     older driver wrote with such an entry shows that entry as `legacy`. If a collected
     close-out from that driver blocks a placement move, stop the driver and
@@ -424,6 +512,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     - A release there is not finished, a close-out has just become due, or one that an older
       driver started is not archived. A close-out that was refused waits for the next pass that
       reads the repo.
+    - A batch there is held: a prerequisite's landing or its start is not proven, or a
+      prerequisite's typed obligations could not be read. For 10 passes each hold reads its repo
+      again (see [The landings a dependent starts from](#the-landings-a-dependent-starts-from)).
 
     A change to the batches themselves, for example with `fr triage batch edit`, also wakes the
     driver: the next pass plans again and may dispatch, without reading a repo for it. So does
@@ -617,8 +708,14 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
 
 4. **Dispatches what may start.** It starts the next batch by wave, then merge order, then
    id, while both limits have room (see [Why are there two limits?](#why-are-there-two-limits)).
-   A batch with an `after` that is not met, one a claim or intake holds, and one that waits
-   for a live walk takes no slot: it is reported for that reason first. A pull request on the
+   A batch with an `after` that is not met or a landing that is not proven, one a claim or
+   intake holds, and one that waits for a live walk takes no slot. Each is reported with its
+   reason first: a prerequisite that can never be met as blocked, a landing or a start that is
+   not proven as held. A batch that only waits for a prerequisite is not reported: the pass line
+   counts it as pending and the pages say why. That is one whose prerequisite is not finished
+   yet, owes its post-merge operations (a `gate:ops-post` label or typed obligations), or has
+   pull request labels that could not be read. One whose prerequisite's typed obligations could
+   not be read is counted as pending too, and the driver says why once. A pull request on the
    waiting list (its wave's gates are not open) holds no outstanding slot, so later waves'
    finished work never starves a batch of the open wave. The planning step and the step that
    starts sessions count the same way: the plan names who holds each slot, and the second
@@ -844,7 +941,29 @@ The driver refuses to merge any of these:
   not take the repo for one with no CI, and a queue set to `ci: none` is held with the reason;
 - a pull request without your label;
 - a pull request from a fork or a foreign author;
-- a batch another scope holds.
+- a batch another scope holds;
+- a batch whose delivery relies on the merge queue, in a pass that did not prove the queue
+  enforced.
+
+A batch's run can deliver on green CI from an older `main` when the forge enforces the queue's
+own proof (queue-verified delivery, described in the workflow shapes reference). The queue
+still builds and tests the combination that lands, so the batch needs no new CI run when
+`main` moves. The driver admits such a batch only after it reads, once in the pass for each
+repo with one, that the repo still meets every condition: the `queue:` block, the rulesets
+with their strict gate checks and force-push block, and empty bypass lists. Until then the
+card reads "Approved, held: its evidence relies on the merge queue, and <reason>", and
+`fr triage batch merge` says the same. When a condition no longer holds, the batch leaves its
+train. Restore what the reason names, or have the session deliver again on the current
+base: it reopens the run's `deliver` step, fetches the base, and gives a full-suite log. CI
+counts then only from a newer pull-request run that also reports the new base. Reopening a debug
+run also reopens its declaration and its review, so the fix is reviewed again first. The
+workflow shapes reference has the commands. When the read failed for now, the driver reads
+it again on the next pass, and an open
+train that holds such a batch waits as it is, landing nothing. The driver says the cause once,
+and once it has lasted `queue.stall_hours` it asks for you on every pass. The hold does not
+change whether the batch counts as delivered, whether a red pull request goes back to its
+session, or whether the board asks for your label. A board drawn without live reads, and a
+facts file collected by an older fr, hold the batch too.
 
 It refuses to guess. When a push alters a batch's diff, fr removes the label, and you label
 it again: you approved those changes, not a branch.

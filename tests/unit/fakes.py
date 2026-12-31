@@ -147,6 +147,11 @@ class FakeGhClient(TrustAnswers):
         # (repo, sha) -> `commit_checks` records (spec 2026-10-07-cloud-triage §I),
         # loaded by a test from captured fixtures; an unknown sha reports none.
         self.commit_checks_by_sha: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        # (repo, ruleset id) -> the `ruleset` reply (queue-delivery-evidence R1); an
+        # exception there is raised, an unknown id answers like a 404.
+        self.rulesets: dict[tuple[str, int], Any] = {}
+        # (repo, check run id) -> its `check_annotations` (R3); an unknown id has none.
+        self.annotations: dict[tuple[str, int], Any] = {}
         # (repo, number) -> `pr_required_checks` rows.
         self.required_checks: dict[tuple[str, int], list[dict[str, Any]]] = {}
         # (repo, base branch) -> `required_check_names` (spec §I, p2-r1).
@@ -553,6 +558,22 @@ class FakeGhClient(TrustAnswers):
         if isinstance(reply, Exception):
             raise reply
         return reply
+
+    def ruleset(self, repo: str, ruleset_id: int) -> Any:
+        self.calls.append(("ruleset", {"repo": repo, "id": ruleset_id}))
+        reply = self.rulesets.get((repo, ruleset_id))
+        if reply is None:
+            raise FakeGhError(f"HTTP 404: Not Found (repos/{repo}/rulesets/{ruleset_id})")
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    def check_annotations(self, repo: str, check_run_id: int) -> list[dict[str, Any]]:
+        self.calls.append(("check_annotations", {"repo": repo, "id": check_run_id}))
+        reply = self.annotations.get((repo, check_run_id), [])
+        if isinstance(reply, Exception):
+            raise reply
+        return list(reply)
 
     def required_check_names(self, repo: str, base: str) -> list[str]:
         self.calls.append(("required_check_names", {"repo": repo, "base": base}))

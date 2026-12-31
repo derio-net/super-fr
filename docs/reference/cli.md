@@ -217,6 +217,7 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage batch adopt`: Put a running session under the wave driver as an existing batch; launches nothing.
     - `fr triage batch merge`: Merge pr-open batch PRs through the wave merge queue, in the foreground.
     - `fr triage batch drive`: Drive batches to completion: merge what is ready, close out what merged, dispatch what may start (wave order, then merge order, then id) while both limits have room: --max-inflight counts this drive's batches dispatched and not landed, --max-workers every active worker of the scope.
+    - `fr triage batch waive`: Let a batch start without a finished prerequisite's landing; it counts while that prerequisite stays at the stage it is at now, and never lifts an ops-post hold.
   - `fr triage architecture`: The architecture page: measured sections plus authored fragments.
     - `fr triage architecture render`: Write the Architecture page from facts.json, judgements.yaml, subsystems.yaml and the clone's line counts, with the fragments `architecture/manifest.yaml` places among its sections, and record a change of subsystems.yaml in definitions/.
   - `fr triage scope`: This triage scope's identity and config.
@@ -313,7 +314,8 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr ops secret`: Read a value live and pass it to COMMAND on stdin; never to stdout.
   - `fr ops clip`: Put a value on the clipboard.
   - `fr ops scratch`: Run COMMAND, then --cleanup on success, failure, Ctrl-C or SIGTERM.
-  - `fr ops stub`: Propose an op stub per ops-post command step of a plan's spec, or with --run preview a planless fix's checklist.
+  - `fr ops stub`: Propose an op stub per ops-post command step of a plan's spec and per acceptance row a person walks before the merge that no op names, or with --run preview a planless fix's checklist.
+  - `fr ops publish`: Publish a delivered run's changed ops on its open PR: its gate labels and its marker.
   - `fr ops gate`: The DevOps stage, in 8 recorded stages.
 - `fr tester`: The tester gate: walk a delivered run's post-merge tester steps, or a planless fix's pre-merge ones.
   - `fr tester gate`: Walk the next held tester gate instance of a delivered run, or with --phase pre-merge a planless fix's pre-merge steps.

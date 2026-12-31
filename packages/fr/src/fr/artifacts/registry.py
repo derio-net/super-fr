@@ -644,7 +644,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 7: `same-as` on a finding that came back (spec
             # `2026-12-batch-review-convergence` R16), migration `fr.artifacts.journal_same_as`
             # — stamp-only.
-            current_version=7,
+            # 8: `head`, `text`, `harness` and `model` in an `op` entry's body (spec
+            # `2026-12-batch-premerge-ops-coverage` R11, R15), migration
+            # `fr.artifacts.journal_op_binding` — stamp-only.
+            current_version=8,
             locator=repo_glob("journal", "**/*.md"),
             clean=("journal-specs", "journal-plans", "journal-debug", "journal-epics"),
             stamp="`<!-- fr:journal-schema=N -->` header comment",
@@ -839,7 +842,11 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
         ),
         ArtifactKind(
             name="followup",
-            current_version=1,
+            # A planless debug run's reviewed declaration. 2 adds `rows:` on a pre-merge op and
+            # `rows_without_op:` (spec 2026-12-batch-premerge-ops-coverage), migration
+            # `fr.artifacts.ops_rows`, stamp only. A run pins its text by digest, so the pin
+            # reads it at version 1 (`pinned_at`) and a delivered run keeps its digest.
+            current_version=2,
             locator=repo_glob("run", "*.followup.yml"),
             clean=("followup",),
             stamp="`schema_version` in the followup yaml",
@@ -847,6 +854,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             write_version=_write_yaml_stamp,
             validate=validate_followup,
             viewed_as_itself=True,
+            pinned_at=1,
+            stamp_span=_yaml_stamp_span,
         ),
         ArtifactKind(
             name="tester-results",
@@ -903,8 +912,11 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `fr.artifacts.record_reopened`, stamp only. 13 -> 14: issued tickets
             # and input edits; no attempt inferred on migration. 14 -> 15 for
             # `JournalItem.same_as` (spec `2026-12-batch-review-convergence` R16),
-            # migration `fr.artifacts.record_same_as`, stamp only.
-            current_version=15,
+            # migration `fr.artifacts.record_same_as`, stamp only. 15 -> 16: the debug
+            # record's `followup` may carry `rows:` and `rows_without_op:` (spec
+            # `2026-12-batch-premerge-ops-coverage`), migration `fr.artifacts.ops_rows`, stamp
+            # only.
+            current_version=16,
             locator=repo_glob("run", f"*{RECORDS_SUFFIX}/*.yaml"),
             clean=("records:*.yaml",),
             stamp="`schema_version` in the record yaml",
@@ -991,8 +1003,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `2026-10-22-fr-ops-design` R1, R2, R17). Born at 1; 2 adds the
             # `none:` acknowledgement (spec 2026-11-01-ops-gate-probes R4, stamp only).
             # 3 adds `env:` on a post-merge op (spec 2026-11-29-tester-gate-walker R2),
-            # migration `fr.artifacts.ops_env`, stamp only.
-            current_version=3,
+            # migration `fr.artifacts.ops_env`, stamp only. 4 adds `rows:` on a pre-merge op
+            # and `rows_without_op:` (spec 2026-12-batch-premerge-ops-coverage R1, R5),
+            # migration `fr.artifacts.ops_rows`, stamp only.
+            current_version=4,
             locator=repo_glob("plan", "*/ops.yaml"),
             clean=("plan:ops.yaml",),
             stamp="`schema_version` in `ops.yaml`",

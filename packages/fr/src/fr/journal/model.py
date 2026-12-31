@@ -87,7 +87,11 @@ STEP_OUTCOME_RE = re.compile(r"^test-plan-step-(\d+)(?:-\d+)?$")
 OWED_FIELDS = ("what", "why", "how", "owed_key")
 """The body lines an `owed` entry carries, in this order (spec §E)."""
 
-OP_BODY_KEYS = ("op", "result", "identity", "reason", "phase", "attested_by")
+OP_BINDING_KEYS = ("head", "text", "harness", "model")
+"""What a proof or an attestation of an op that names rows is bound to (spec
+2026-12-batch-premerge-ops-coverage R11, R15): the PR head it was made on, the digest of the
+op's definition, and who walked its rows. Journal kind 8."""
+OP_BODY_KEYS = ("op", "result", "identity", "reason", "phase", "attested_by", *OP_BINDING_KEYS)
 """The body lines an `op` entry may carry, in this order (spec 2026-10-22-fr-ops
 R7). The ONE key set: `op_body` writes it and `op_fields` folds it, so the writer
 and the fold cannot disagree. Never secret material."""

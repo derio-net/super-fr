@@ -10,6 +10,7 @@ atomic push and runs the repo's `post_merge` once per landing.
 
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 import sys
@@ -19,13 +20,16 @@ from typing import Any
 import pytest
 import yaml
 from fr.commands import triage_batch_cmd
+from fr.gh import GhError
 from fr.triage import ci_none, queue_exec
 from fr.triage.gitseam import Checkout
 from fr.triage.model import QueueBuiltEvent, QueueLandEvent, load_judgements
 from fr.triage.queue_exec import slot_ref
 
+from tests.unit.test_queue_enforcement import REQUIRE, RULES, RULESETS
 from tests.unit.test_triage_batch_dispatch import FakeRunner
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
+    DELIVERED,
     REPO,
     World,
     _batch,
@@ -571,3 +575,94 @@ def test_a_driver_whose_lease_is_taken_after_its_renewal_lands_nothing_and_stops
     assert not any(e.kind == "queue_land" for e in _queue(tmp_path).events)
     assert other in _git(bare, "show", f"{ref}:lease.yaml")
     assert _git(bare, "rev-parse", ref) == taken[0]  # no push of this driver's over it
+
+
+class EnforcedForge:
+    """This repo's captured rules and rulesets, served to the driver's enforcement read
+    (queue-delivery-evidence R1), each fact as the test sets it, with `ci-ok` green on every
+    slot."""
+
+    def __init__(self, qw: QueueWorld, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.rulesets = copy.deepcopy(RULESETS)
+        self.down = False
+        self.asked = 0
+        checks = [{"name": "ci-ok", "bucket": "pass", "status": "completed",
+                   "conclusion": "success"}]  # fmt: skip
+        monkeypatch.setattr(qw, "branch_rules", self.rules)
+        monkeypatch.setattr(qw, "ruleset", lambda repo, i: self.rulesets[i], raising=False)
+        monkeypatch.setattr(qw, "required_check_names", lambda repo, base: ["ci-ok"])
+        monkeypatch.setattr(qw, "commit_checks", lambda repo, sha: checks)
+        monkeypatch.setattr(ci_none, "ci_is_none", lambda path: False)
+
+    def rules(self, repo: str, branch: str) -> list[dict[str, Any]]:
+        self.asked += 1
+        if self.down:
+            raise GhError("HTTP 502: Bad Gateway", returncode=1)
+        return copy.deepcopy(RULES)
+
+    def bypass(self, *actors: str) -> None:
+        self.rulesets[REQUIRE]["bypass_actors"] = [{"actor_type": a} for a in actors]
+
+
+def _relying_world(
+    origin: Origin, qw: QueueWorld, monkeypatch: pytest.MonkeyPatch, *, relies: bool = True
+) -> EnforcedForge:
+    config = {"queue": {"ci": "push", "depth": 2}}
+    origin.configure(config)
+    qw.config = config
+    for pr in qw.prs.values():
+        pr["cursor"] = DELIVERED.model_copy(update={"queue_evidence": relies})
+    return EnforcedForge(qw, monkeypatch)
+
+
+def test_the_drive_lands_relying_batches_only_in_a_pass_that_proved_the_queue_enforced(
+    tmp_path: Path, queue: tuple[Origin, QueueWorld, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """queue-delivery-evidence R7, through the real pass: held while a fact is lapsed, built
+    once proven, left as it is (green slots and all) while the read fails, out of its train
+    when the fact lapses again, and landed once it is proven."""
+    origin, qw, _ = queue
+    forge = _relying_world(origin, qw, monkeypatch)
+    base = origin.sha("refs/heads/main")
+
+    def events(kind: str) -> list[Any]:
+        records = load_judgements(tmp_path / "judgements.yaml").queues
+        return [e for r in records for e in r.events if e.kind == kind]
+
+    forge.bypass("RepositoryRole")
+    (out,) = _passes(tmp_path, 1)
+    held = _lines(out, "held")
+    assert len(held) == 2 and all("lets 1 actor(s) bypass it" in line for line in held), out
+    assert not events("queue_built")
+
+    forge.bypass()
+    (out,) = _passes(tmp_path, 1)
+    assert len(events("queue_built")) == 2, out
+
+    forge.down = True
+    (out,) = _passes(tmp_path, 1)
+    assert "waits as it is" in out and "HTTP 502" in out, out
+    assert origin.sha("refs/heads/main") == base and not events("train_end"), out
+
+    forge.down = False
+    forge.bypass("RepositoryRole")
+    (out,) = _passes(tmp_path, 1)
+    assert events("train_end") and origin.sha("refs/heads/main") == base, out
+
+    forge.bypass()
+    _passes(tmp_path, 2)
+    (land,) = events("queue_land")
+    assert [e.batch for e in land.entries] == ["b1", "b2"]
+    assert origin.sha("refs/heads/main") == land.main != base
+
+
+def test_the_drive_never_asks_the_rules_for_batches_that_do_not_rely_on_the_queue(
+    tmp_path: Path, queue: tuple[Origin, QueueWorld, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R7: current-base evidence needs no proof, so an unreadable rule holds nothing."""
+    origin, qw, _ = queue
+    forge = _relying_world(origin, qw, monkeypatch, relies=False)
+    forge.down = True
+    base = origin.sha("refs/heads/main")
+    _passes(tmp_path, 2)
+    assert origin.sha("refs/heads/main") != base and forge.asked == 0

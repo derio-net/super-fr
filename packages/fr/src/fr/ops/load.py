@@ -23,7 +23,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, ValidationError
 
 from fr.config.space import config_space, rel
-from fr.ops.model import LegacyOp, LegacyState, Op
+from fr.ops.model import LegacyOp, LegacyState, Op, check_left_out
 from fr.yamlio import compose_foreign, load_foreign
 
 if TYPE_CHECKING:
@@ -232,12 +232,23 @@ def _ops_yaml_data(plan_dir: Path) -> tuple[Path, yaml.Node | None, dict[str, An
     data = _safe_load(text, path, 0) or {}
     if not isinstance(data, dict):
         raise OpsLoadError(f"{path}:1: expected `schema_version` and `ops:`")
-    unknown = sorted(set(data) - {"schema_version", "ops", "none"})
+    unknown = sorted(set(data) - {"schema_version", "ops", "none", "rows_without_op"})
     if unknown:
         raise OpsLoadError(
             f"{path}:{_key_line(root, unknown[0], 1)}: unknown key {unknown[0]!r} "
-            "(expected `schema_version` and `ops:`, or `none:`)"
+            "(expected `schema_version`, `ops:` and `rows_without_op:`, or `none:`)"
         )
+    if "rows_without_op" in data:
+        left_out = data["rows_without_op"]
+        line = _key_line(root, "rows_without_op", 1)
+        if not isinstance(left_out, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in left_out.items()
+        ):
+            raise OpsLoadError(f"{path}:{line}: `rows_without_op:` maps a row id to its reason")
+        try:
+            check_left_out(left_out, data.get("none"))
+        except ValueError as exc:
+            raise OpsLoadError(f"{path}:{line}: {exc}") from exc
     if "none" in data:
         none = data["none"]
         line = _key_line(root, "none", 1)
@@ -265,6 +276,15 @@ def _ops_yaml(plan_dir: Path) -> list[LoadedOp]:
         line = int(node.start_mark.line) + 1 if node is not None else 1
         out.append(_to_loaded(_validate(Op, item, path, line, node), path, line, runbook=False))
     return out
+
+
+def ops_left_out(plan_dir: Path) -> dict[str, str]:
+    """The plan's `rows_without_op:` (spec 2026-12-batch-premerge-ops-coverage R5): each
+    row nobody walks before this merge, with its reason; empty without the key or the file."""
+    if not plan_dir.is_dir():
+        return {}
+    read = _ops_yaml_data(plan_dir)
+    return dict(read[2].get("rows_without_op") or {}) if read is not None else {}
 
 
 def ops_none(plan_dir: Path) -> str | None:

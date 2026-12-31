@@ -50,12 +50,10 @@ from fr.triage.batch import (
     batch_item_id,
     batch_pr,
     batch_repo,
-    dependency_why,
     derive_batch_stage,
     foreign_batch_prs,
     is_open,
     last_dispatch,
-    meets_dependency,
     merged_labels,
     pr_open_queue,
 )
@@ -109,6 +107,7 @@ from fr.triage.model import (
     RedHandbackEvent,
     Severity,
 )
+from fr.triage.prerequisites import pass_gate
 from fr.triage.queue_exec import queue_config
 from fr.triage.queue_reports import QUEUE_REPORT_KEY
 from fr.triage.readiness import (
@@ -296,7 +295,13 @@ def drive_snapshot(
         repos=repos,
         wave_queues=queue_cfg,
         queue_records=tuple(judgements.queues),
-        scope_args=tuple(facts_scope_args(facts) if scope_args is None else scope_args),
+        scope_args=tuple(
+            scope_args
+            if scope_args is not None
+            else reads.scope_args
+            if reads is not None and reads.scope_args
+            else facts_scope_args(facts)
+        ),  # fmt: skip: the page's own options first (p2-r15)
         scope_id=driven_by,
         now=collected(facts) if now is None else now,
         max_inflight=limits.max_inflight if limits is not None else DEFAULT_MAX_INFLIGHT,
@@ -306,6 +311,7 @@ def drive_snapshot(
         failed_starts=dict(limits.failed) if limits is not None else {},
         merged_at=merged_at,
         dep_labels=merged_labels(batches, stages, facts),
+        dep_lifecycle=dict(reads.lifecycle) if reads is not None else {},  # p2-r22
         gated_merged=gated_lists[0],
         gated_unread=gated_lists[1],
         final_envs=dict(final_envs or {}),
@@ -325,6 +331,7 @@ def drive_snapshot(
         queue_operator=_admitted_entries(facts, judgements, entry_verdicts, driven_by, ci_none),
         cursors=fact_cursors(queue),
         cursor_details=fact_cursor_details(queue),
+        queue_enforcement=dict(reads.enforcement) if reads is not None else {},  # R7: else unread
         ledgers=fact_ledgers(batches, facts, stages),  # labels only: no clone (R13)
         ledger_unknown=fact_ledger_unknown(batches, facts, stages),
         post_merge_repos=frozenset(
@@ -336,6 +343,8 @@ def drive_snapshot(
         queue_pending=pending,
         queue_removed=removed,
         refused_builds=reads.refused_builds if reads is not None else {},
+        proofs=reads.proofs if reads is not None else {},  # none read: "not checked here"
+        enforcement_since=reads.enforcement_since if reads is not None else {},
     )
 
 
@@ -869,11 +878,14 @@ def next_up(
     *,
     limits: Record | None = None,
     now: datetime | None = None,
+    reads: BoardReads | None = None,
 ) -> list[NextRow]:
     """What would start next, in the driver's order: the batches its plan dispatches,
     then the proposed batches it would hold (and why, in the plan's own words), then the
-    ranked features that still have open issues. *limits* and *now* as `drive_snapshot`'s."""
-    snap = drive_snapshot(facts, judgements, limits=limits, now=now)
+    ranked features that still have open issues. *limits* and *now* as `drive_snapshot`'s.
+    *reads* carry the landings' proofs (prerequisite-ancestry R12): without them a batch with
+    prerequisites reads as not checked, never next."""
+    snap = drive_snapshot(facts, judgements, limits=limits, now=now, reads=reads)
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
     issues = judgements.issues
@@ -914,15 +926,8 @@ def next_up(
             continue  # the single per-repo Need covers all of its proposed batches
         if snap.stages.get(b.id) != "proposed" or b.id in started or b.id in skipped:
             continue
-        labels = snap.dep_labels
-        unmerged = [
-            d for d in b.after if not meets_dependency(snap.stages.get(d), labels=labels.get(d, ()))
-        ]
-        if unmerged:
-            owed = [
-                w for d in unmerged if (w := dependency_why(snap.stages.get(d), labels.get(d, ())))
-            ]
-            reason = f"waits for {', '.join(unmerged)} to merge" + "".join(f" ({w})" for w in owed)
+        if (gate := pass_gate(b, snap)) is not None:  # the driver's own rule and proof
+            reason = gate[1]
         else:
             reason = held.get(b.id, "not started this pass")
         rows.append(row(b, reason, True))

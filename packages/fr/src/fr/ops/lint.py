@@ -287,6 +287,130 @@ def print_only(command: str) -> bool:
     return any(w in PRINT_ONLY or _ASSIGNMENT.match(w) for w in map(_word, words))
 
 
+_OPERATORS = re.compile(r"&&|\|\||;;|\|&|>\||&>>|&>|>>|>&|<&|<<<|<<|;|\||&|\(|\)|<|>")
+"""Every shell operator a punctuation token may join, longest first."""
+_CHAIN = frozenset({"&&", "||", ";;", "|&", ";", "|", "&", "(", ")"})
+"""The operators that end a simple command: a chain, a pipe, a group."""
+_NOT_FIRST = frozenset(" \t<>(&|;")
+_NOT_IN_BODY = frozenset("<>;&()`\"'\n")
+_FD_DUP = re.compile(r"&[0-9-]")
+_PATH_CHAR = re.compile(r"[\w/]")
+
+
+def _placeholder_end(command: str, i: int) -> int | None:
+    """The index just past the documentation placeholder (`<id>`, `<my id>`, `<2026-id>`,
+    `<ops-pre|ops-post>`) starting at the `<` at *i*, or None when it is a redirect
+    (p1-r23, p1-r24). In doubt it is a redirect, so the line is not tracked:
+    - the `<` follows no `<`, and its next character is none of a space, `<`, `>`, `(`, `&`,
+      `|`, `;`;
+    - the body, on one line, holds no `<`, `>`, `;`, `&`, a parenthesis, a backtick or a
+      quote; one that holds a `|` holds no space, and no word character or `/` follows it;
+    - the closing `>` has no space just before it and no `&<digit>` or `&-` after it."""
+    if i > 0 and command[i - 1] == "<":
+        return None
+    if i + 1 >= len(command) or command[i + 1] in _NOT_FIRST:
+        return None
+    close = command.find(">", i + 1)
+    if close < 0:
+        return None
+    body = command[i + 1 : close]
+    if any(c in _NOT_IN_BODY for c in body) or body[-1].isspace():
+        return None
+    after = command[close + 1 :]
+    if _FD_DUP.match(after):
+        return None
+    if "|" in body and (any(c.isspace() for c in body) or _PATH_CHAR.match(after)):
+        return None
+    return close + 1
+
+
+def _placeholders_as_words(command: str) -> str:
+    """*command* with each placeholder outside quotes made one inert word (p1-r20, p1-r21)."""
+    out: list[str] = []
+    quote: str | None = None
+    i = 0
+    while i < len(command):
+        c = command[i]
+        if c == "\\" and quote != "'":
+            out.append(command[i : i + 2])
+            i += 2
+            continue
+        if quote is None and c in "'\"":
+            quote = c
+        elif c == quote:
+            quote = None
+        elif quote is None and c == "<" and (end := _placeholder_end(command, i)) is not None:
+            out.append(_SUB)
+            i = end
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def simple_commands(command: str) -> list[list[str]] | None:
+    """Every simple command of *command* as its words: the parts of its chain (`&&`, `||`, `;`,
+    `|`, `&`, a group, a newline) and of every substitution's body. A placeholder (`<id>`) is
+    one word; a redirect keeps its operand. None when the scan cannot balance it."""
+    try:
+        tokens, bodies = _tokens(_placeholders_as_words(command))
+    except ValueError:
+        return None
+    out: list[list[str]] = []
+    argv: list[str] = []
+    for tok in [*tokens, ";"]:
+        # a punctuation token cut into its operators: a chain or group one ends the command,
+        # a redirect stays in it, and so does the word after it, its operand
+        for part in _OPERATORS.findall(tok) if set(tok) <= _PUNCT else [tok]:
+            if part in _CHAIN:
+                if argv:
+                    out.append(argv)
+                argv = []
+            else:
+                argv.append(part)
+    for body in bodies:
+        inner = simple_commands(body)
+        if inner is None:
+            return None
+        out += inner
+    return out
+
+
+SCRIPT_QUIET = PRINT_ONLY | frozenset({"read", "local", "return", "shift"})
+"""First words a whole script may use and still only print (spec
+2026-12-batch-premerge-ops-coverage R25): the printing builtins, and the terminal questions
+around them (`read -r -p …`), which change no state outside the script."""
+_TESTS = frozenset({"test", "[", "[["})
+"""A test checks something, unless it only asks whether a terminal is there (`[ -t 0 ]`)."""
+
+
+def script_print_only(text: str) -> bool:
+    """Whether a whole script (a scenario) only prints: shell options, `exit`, the terminal
+    questions around them and functions that only print do not count as acting; running `fr`,
+    `git`, any other program, a sourced file (`.`, `source`) or a function that acts does.
+    Anything the scan cannot balance counts as acting, so the warning errs toward silence."""
+    if not text.strip():
+        return False
+    try:
+        tokens, _ = _tokens(text)
+    except ValueError:
+        return False
+    functions = {
+        name
+        for i, name in enumerate(tokens[:-1])
+        if tokens[i + 1] == "()" or (i > 0 and tokens[i - 1] == "function")
+    }
+
+    def quiet(word: str, nxt: str | None) -> bool:
+        if word in _TESTS:
+            return nxt == "-t"  # p1-r8: any other test checks something
+        return word in SCRIPT_QUIET or word in functions or word == "function"
+
+    if _acts(text, quiet):
+        return False
+    return any(_word(t) in PRINT_ONLY - {"exit", "set", ":", "true", "false"} for t in tokens)
+
+
 _GREP_STOPS = frozenset("qml")  # `-q`, `-m N` and `-l` stop at a match
 _GREP_TAKES = frozenset("efABCDd")  # the rest of the cluster is this option's value
 _WRAPPER = frozenset({"env", "nice", "nohup", "stdbuf", "sudo", "timeout"})

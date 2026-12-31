@@ -467,10 +467,10 @@ def test_the_shipped_runner_never_writes_to_a_closed_world_artifact(tmp_path: Pa
     # (spec 2026-10-22-fr-ops §D) and 3 -> 4 (spec 2026-11-12-review-lenses §3.B)
     # and 4 -> 5 (spec 2026-11-29-epics-architect R5) and 5 -> 6 (spec
     # 2026-12-09-gates-and-queue R29b, no old gate name here) and 6 -> 7 (spec
-    # 2026-12-batch-review-convergence R16): a stamp line is prepended, and nothing else of
-    # the body moves.
+    # 2026-12-batch-review-convergence R16) and 7 -> 8 (spec 2026-12-batch-premerge-ops-coverage):
+    # a stamp line is prepended, and nothing else of the body moves.
     assert paths["journal"].read_text() == (
-        "<!-- fr:journal-schema=7 -->\n"
+        "<!-- fr:journal-schema=8 -->\n"
         "<!-- fr:journal kind=discovery scope=plan id=d created=2026-08-30 -->\n"
     )
     # And the closed-world models still parse — the failure mode the finding

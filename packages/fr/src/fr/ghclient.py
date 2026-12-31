@@ -649,8 +649,24 @@ class GhClient(Protocol):
         none), `run_attempt` its attempt (0 when none), `run_created_at` its `created_at` (""
         when none; spec 2026-11-30-queue-followups-2 R8d), `run_prs` the PR numbers its
         `pull_requests` lists ([] when none; review p3-sec1), `run_pr_bases` the base branch
-        each of those entries names, by PR number ({} when none; l-security-r1). Spec
+        each of those entries names, by PR number ({} when none; l-security-r1), and
+        `check_run_id` the check run's own id (0 for a commit status; spec
+        2026-12-batch-queue-delivery-evidence R3). Spec
         2026-10-07-cloud-triage §I: CI as test evidence. Empty when nothing is reported (yet)."""
+        ...
+
+    def check_annotations(self, repo: str, check_run_id: int) -> list[dict[str, Any]]:
+        """Every annotation of check run *check_run_id*, all pages (`GET
+        check-runs/{id}/annotations`): where fr reads a gate's `fr-tested-merge` notice (spec
+        2026-12-batch-queue-delivery-evidence R3). A forge without check runs raises
+        `UnsupportedForgeOperation`."""
+        ...
+
+    def ruleset(self, repo: str, ruleset_id: int) -> Any:
+        """Ruleset *ruleset_id* of *repo* as the forge answers it (`GET rulesets/{id}`: its
+        `enforcement` and, for a token that may see it, `bypass_actors`), raising the forge's
+        own error (spec 2026-12-batch-queue-delivery-evidence R1). A forge without rulesets
+        raises `UnsupportedForgeOperation`."""
         ...
 
     def rerun_workflow_run(self, repo: str, run_id: int) -> None:
@@ -969,6 +985,12 @@ class UnsupportedBatchOps:
 
     def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
         raise self._unsupported("commit_checks")
+
+    def check_annotations(self, repo: str, check_run_id: int) -> list[dict[str, Any]]:
+        raise self._unsupported("check_annotations")
+
+    def ruleset(self, repo: str, ruleset_id: int) -> Any:
+        raise self._unsupported("ruleset")
 
     def rerun_workflow_run(self, repo: str, run_id: int) -> None:
         raise self._unsupported("rerun_workflow_run")

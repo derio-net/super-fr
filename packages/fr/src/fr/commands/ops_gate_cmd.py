@@ -10,20 +10,25 @@ previews by default and acts with `--yes`. Registered on `fr ops` by `ops_cmd`.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
 
+from fr.commands.common import echo
 from fr.git_policy.writer import RemoteWriteGate, gate_for
 
 if TYPE_CHECKING:
+    from fr.ops.gate import Gate, GateTarget
+    from fr.ops.load import LoadedOp
     from fr.ops.placement import Located
+    from fr.run.model import RunState
 
 
 def _refuse(message: str) -> NoReturn:
-    typer.echo(f"fr ops gate: {message}", err=True)
+    echo(f"fr ops gate: {message}", err=True)
     raise typer.Exit(code=2)
 
 
@@ -160,6 +165,57 @@ class OpsWorkspace:
         git(["fetch", "--quiet", "origin"], self.path)  # objects only, as merge_commit
         return git_ok(["merge-base", "--is-ancestor", sha, "HEAD"], self.path)
 
+    def here(self, shas: Sequence[str]) -> bool:
+        from fr.ops.gate import SHA_RE
+        from fr.triage.gitseam import git_ok
+
+        return all(
+            SHA_RE.match(s) and git_ok(["cat-file", "-e", f"{s}^{{commit}}"], self.path)
+            for s in shas
+        )
+
+    def show_bytes(self, ref: str, path: str) -> bytes | None:
+        from fr.triage.gitseam import show_bytes
+
+        return show_bytes(self.path, ref, path)
+
+    def made_on(self, branch: str) -> frozenset[str]:
+        from fr.ops.own_records import made_on
+
+        return made_on(self.path, branch)
+
+    def follows(self, head: str, earlier: Sequence[str]) -> bool:
+        from fr.triage.gitseam import git_ok
+
+        return all(git_ok(["merge-base", "--is-ancestor", e, head], self.path) for e in earlier)
+
+    def replay_bound(self, head: str, earlier: Sequence[str]) -> str:
+        return self._tree.replay_bound(head, earlier)
+
+    def holds(self, head: str, earlier: Sequence[str]) -> bool:
+        from fr.triage.gitseam import git, git_ok
+
+        if self.branch() == "HEAD":  # detached: a rebase is half-way
+            return False
+        if git_ok(["rev-parse", "--quiet", "--verify", "MERGE_HEAD"], self.path):
+            return False  # a merge is
+        if self.head() == head:
+            return True
+        if not earlier or not self.here(earlier) or not self.is_ancestor(head):
+            return False
+
+        def beyond(*args: str) -> set[str]:
+            return set(git(["rev-list", *args, f"^{head}"], self.path).split())
+
+        if beyond("HEAD") & beyond(*earlier):
+            return False
+        # a plain rebase copied the old commits: `=` marks one whose patch an earlier head has too
+        return not any(
+            line.startswith("=")
+            for e in earlier
+            for line in beyond("--cherry-mark", "--right-only", "--no-merges", f"{e}...HEAD")
+        )
+
     def in_default(self, sha: str, default: str) -> bool:
         from fr.ops.gate import SHA_RE
         from fr.triage.gitseam import GitError, git, git_ok
@@ -256,7 +312,7 @@ class HostCheckout:
         except GitError as exc:  # a deleted branch: the PR head may still be here
             if strict:
                 raise
-            typer.echo(f"fr ops gate: warning: {exc}", err=True)
+            echo(f"fr ops gate: warning: {exc}", err=True)
 
     def materialise(self, ref: str, paths: Sequence[str]) -> Path:
         """*paths* as *ref* carries them, in a fresh temporary directory: one `git archive
@@ -351,6 +407,19 @@ class HostCheckout:
             return Checkout.at(self.primary).landed_succession(verified, head)
         except GitError:
             return False
+
+    def proof_covers(self, proved: str, head: str, at: Path) -> bool:
+        from fr.git import GitUnavailableError
+        from fr.ops.gate import StageFailed
+        from fr.triage.gitseam import Checkout, GitError
+
+        try:
+            return Checkout.at(at).proof_covers(proved, head)
+        except (GitError, GitUnavailableError, OSError, UnicodeDecodeError) as exc:
+            raise StageFailed(
+                f"cannot tell whether the PR's head {head[:12]} is still the build proven at "
+                f"{proved[:12]}: {exc}"
+            ) from exc
 
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
         from fr.git import GitUnavailableError
@@ -525,7 +594,6 @@ def gate(
     from fr.commands.gate_cmd import resolve_target
     from fr.git import repo_root as git_repo_root
     from fr.ops import gate as engine
-    from fr.run.closeout import primary_checkout
 
     if before is not None and (not why or not why.strip()):
         _refuse("--before needs --why: a skip of the landing order is recorded with its reason")
@@ -562,26 +630,14 @@ def gate(
     if unit is not None:
         _refuse_unserved(root, chosen, unit)
     profiles = _ops_profiles(root)
-    target = engine.GateTarget(
-        run=state,
-        repo=repo,
-        pr=pr,
-        plan_rel=plan_rel,
-        profile=chosen,
-        primary=primary_checkout(root),
-        placement=located.placement,
-        owner_branch=located.feature_branch,
-        stealth_ref=located.stealth_ref,
-        feature_root=located.feature_root,
-        debug_journal=debug_journal,
-    )
+    target = _target(root, located, repo, pr, plan_rel, debug_journal, chosen)
     prompt = _prompt()
     g = engine.Gate(
         target,
         HostCheckout(target.primary),
         _forge(root),
         prompt,
-        typer.echo,
+        echo,
         engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
         _remote_gate(target.primary, prompt),
     )
@@ -607,10 +663,177 @@ def gate(
         except unread as exc:  # the forge could not be read: named, never a traceback
             _refuse(f"cannot read PR #{pr} of {repo} on {host}: {exc}; nothing done")
         for line in lines:
-            typer.echo(line)
+            echo(line)
         return
     result = engine.run(g) if unit is None else engine.run(g, unit)
     raise typer.Exit(code=result.code)
+
+
+def _target(
+    root: Path,
+    located: Located,
+    repo: str,
+    pr: int,
+    plan_rel: str | None,
+    debug_journal: str | None,
+    profile: str,
+) -> GateTarget:
+    from fr.ops.gate import GateTarget
+    from fr.run.closeout import primary_checkout
+
+    return GateTarget(
+        run=located.state,
+        repo=repo,
+        pr=pr,
+        plan_rel=plan_rel,
+        profile=profile,
+        primary=primary_checkout(root),
+        placement=located.placement,
+        owner_branch=located.feature_branch,
+        stealth_ref=located.stealth_ref,
+        feature_root=located.feature_root,
+        debug_journal=debug_journal,
+    )
+
+
+def recorded_open(
+    root: Path, state: RunState, repo: str, pr: int, forge: Any, passed: str
+) -> list[str]:
+    """What is open before the merge although the `ops-pre` pass given for PR head *passed* is on
+    the PR, for `fr ops publish`, judged on the PR's live head. First what any machine can tell:
+    the product code moved since *passed*, so no proof the pass stood on counts. Then the gate's
+    own evidence (`fr.ops.gate.recorded_open`), read where the ops-pre unit left it, and only
+    with this host's record of the unit behind that pass. Asks nothing and runs no op.
+    `StageFailed` says why it cannot be read."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.git import GitUnavailableError
+    from fr.hostclient import FORGE_ERRORS
+    from fr.ops import gate as engine
+    from fr.ops.load import OpsLoadError
+    from fr.ops.placement import locate_run
+    from fr.ops.source import run_source
+    from fr.run.cursors import RunLookupError
+    from fr.scratch import ScratchError
+    from fr.settings import SettingsError
+    from fr.triage.gitseam import GitError
+
+    unread: tuple[type[Exception], ...] = (
+        AcceptanceError, GitError, GitUnavailableError, OpsLoadError, RunLookupError, ScratchError,
+        SettingsError, OSError, ValueError, *FORGE_ERRORS,
+    )  # fmt: skip
+    emitted = {k: v for r in state.steps.values() for k, v in (r.emitted or {}).items()}
+    plan_rel = emitted.get("plan")
+    prompt = _prompt()
+    try:
+        source = run_source(root, state.run, state=state)
+        journal = None if plan_rel else source.journal_name
+        located = locate_run(root, state.run, None)
+        target = _target(root, located, repo, pr, plan_rel, journal, "")
+        gate = engine.Gate(
+            target, HostCheckout(target.primary), forge, prompt, lambda _line: None,
+            engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
+            RemoteWriteGate("ask", "ask", prompt),
+        )  # fmt: skip
+        live = _live_head(gate)
+        proven = _proven_ops(source.load().ops)
+        moved = engine.build_moved(gate, OpsWorkspace(root), passed, live) if proven else None
+        if moved is not None:
+            return [f"op {', '.join(proven)}: the pass was given for {passed[:12]}, and {moved}"]
+        if (changed := _ops_moved_here(gate, root, passed)) is not None:
+            return [changed]
+        with _evidence_checkout(gate, root) as tree:
+            return engine.recorded_open(gate, tree, live)
+    except unread as exc:
+        raise engine.StageFailed(str(exc), code=2) from exc
+
+
+def _proven_ops(ops: Sequence[LoadedOp]) -> list[str]:
+    """The pre-merge ops that a pass stood on by a proof or an attestation, which is bound to the
+    build (R15): those that name a row which no op closes by a check."""
+    pre = [lo.op for lo in ops if lo.op.phase == "pre-merge"]
+    checked = {r for op in pre if op.check is not None and not op.is_proof for r in op.rows}
+    return [op.id for op in pre if set(op.rows) - checked]
+
+
+def _ops_moved_here(gate: Gate, root: Path, passed: str) -> str | None:
+    """Hold this host's record of the ops-pre unit to the pass given for PR head *passed*: its
+    evidence tells nothing of a pass that another machine gave, whether later or with other ops,
+    and `StageFailed` says so. The unit must be finished here (`GateState.finished`) for that head
+    and for the ops as they are now. Under quiet the ops can move while the head does not. A
+    schema-2 pass names the ops it was given for, which are the ones now, so a record of others
+    is not the one behind it; a schema-1 pass names none, and the returned line says that they
+    moved since this machine passed them."""
+    from fr.ops.gate import StageFailed
+    from fr.ops.placement import artifact_checkout
+    from fr.ops.publish import PASSED_ELSEWHERE
+    from fr.ops.refresh import _artifact_drift
+    from fr.run.model import workflow_schema
+
+    t, own = gate.target, gate.state.finished()
+    given = f"the pass on PR #{t.pr} was given for {passed[:12]}, and this machine"
+    if own is None:
+        raise StageFailed(f"{given} has no finished record of that unit: {PASSED_ELSEWHERE}")
+    if own != passed:
+        raise StageFailed(f"{given}'s record of that unit is for {own[:12]}: {PASSED_ELSEWHERE}")
+    if (co := artifact_checkout(gate)) is None:
+        return None
+    if t.planless:  # its ops are the declaration the run pinned; a changed one is delivered again
+        return None
+    seen = gate.state.artifact_seen() or gate.state.artifact_pin()
+    assert seen is not None  # stage 1 pins before anything else, and a pass reads the pin
+    d = _artifact_drift(co, OpsWorkspace(root), t.plan, None, seen, co.head(), "pre-merge")
+    moved = ", ".join([*d.added, *d.removed, *d.changed])
+    if not moved:
+        return None
+    if workflow_schema(t.run) == 2:
+        raise StageFailed(f"{given}'s record of that unit is of other ops: {PASSED_ELSEWHERE}")
+    return f"the ops changed since this machine passed them ({moved})"
+
+
+def _live_head(gate: Gate) -> str:
+    """The PR's head as the forge names it now, once the run's branch and the default branch,
+    which a merge in it is judged against, were read from `origin` and the commit is here."""
+    from fr.ops.gate import StageFailed, valid_sha
+    from fr.triage.gitseam import Checkout
+
+    t = gate.target
+    head = valid_sha(str(gate.view().get("head_oid") or ""), f"PR #{t.pr}'s head")
+    checkout = Checkout.at(t.primary)
+    for branch in (t.feature, gate.default):
+        checkout.refresh_remote_branch(branch)
+    if gate.host.rev_parse(head) is None:
+        raise StageFailed(
+            f"PR #{t.pr}'s head {head[:12]} cannot be read: it is not on origin/{t.feature}"
+        )
+    return head
+
+
+@contextmanager
+def _evidence_checkout(gate: Gate, root: Path) -> Iterator[OpsWorkspace]:
+    """A checkout that holds what the ops-pre unit recorded: under `repo` the ops branch, in its
+    workspace or, without one, in a temporary checkout of it; under quiet the artifact branch,
+    which the feature's own checkout *root* reads too."""
+    from fr.ops.gate import StageFailed
+    from fr.ops.publish import PASSED_ELSEWHERE
+    from fr.scratch import detached_worktree
+
+    t = gate.target
+    if t.placement != "repo":
+        yield OpsWorkspace(root)
+        return
+    if (up := gate.host.workspace(t.ops_branch)) is not None:
+        tree = OpsWorkspace(up.path)
+        if (here := tree.branch()) != t.ops_branch:  # a rebase half-way holds only some of it
+            raise StageFailed(f"the ops workspace {up.path} is on {here}, not on {t.ops_branch}")
+        yield tree
+        return
+    tip = gate.host.rev_parse(f"refs/heads/{t.ops_branch}")
+    if tip is None:
+        raise StageFailed(
+            f"the evidence is on the branch {t.ops_branch}, which is not here: {PASSED_ELSEWHERE}"
+        )
+    with detached_worktree(t.primary, tip, "fr-ops-publish-") as path:
+        yield OpsWorkspace(path)
 
 
 def _planless_journal(

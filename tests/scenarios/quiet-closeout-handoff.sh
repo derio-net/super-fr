@@ -60,7 +60,7 @@ push_head() {
 # return_step <step> [<emitted line>]: return the step the last brief issued, done, and stay there
 return_step() {
   mkdir -p "$(dirname "$RECORD")"
-  printf 'schema_version: 15\nrun: %s\nstep: %s\nticket: %s\noutcome: done\n' \
+  printf 'schema_version: 16\nrun: %s\nstep: %s\nticket: %s\noutcome: done\n' \
     "$a" "$1" "$(brief_ticket "$BRIEF")" > "$RECORD"
   [ -z "${2:-}" ] || printf 'emitted:\n  %s\n' "$2" >> "$RECORD"
   run_fr out run resolve "$a" --step "$1" --record "$RECORD" --no-advance

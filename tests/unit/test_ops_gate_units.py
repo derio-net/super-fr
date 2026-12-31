@@ -108,6 +108,7 @@ def test_the_post_unit_starts_on_a_host_with_no_state(ops_root: Path) -> None:
     forge.pr["head_oid"] = "f" * 40
     forge.passed_at("f" * 40)  # the pre-merge unit passed on another host
     gate, host, tree, forge, prompt, said = _gate(ops_root, forge=forge)
+    tree.here = lambda shas: False  # type: ignore[method-assign]  # nor that head's commit
     result = run(gate, "ops-post")
     assert result.ok, said
     assert result.ran == (1, 3, 4, 5, 6)

@@ -64,9 +64,9 @@ def _op_entry(eid: str = "op-a-1", result: str = "done") -> JournalEntry:
 # --- the `ops` artifact kind ---------------------------------------------------
 
 
-def test_ops_is_a_registered_kind_at_version_three() -> None:
+def test_ops_is_a_registered_kind_at_version_four() -> None:
     kind = ARTIFACT_KINDS["ops"]
-    assert kind.current_version == 3
+    assert kind.current_version == 4  # 4: `rows:` and `rows_without_op:` (test_migration_ops_rows)
     assert kind.locator == f"{ARTIFACT_ROOT}/plans/*/ops.yaml"
 
 

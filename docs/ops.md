@@ -82,6 +82,7 @@ ops:
 | `disables` | The consequence when this optional dependency is missing; such an op is never N/A. |
 | `escalate` | A probe: while the op is not done, a passing `escalate` means the thing the op guards against is already happening (ESCALATE). |
 | `vacuous_if` | Prose: what the check would look like if it proved nothing (`fr ops status --explain`). |
+| `rows` | Pre-merge only: the acceptance rows the op proves (`rows: [<row-id>, …]`). Closing the op walks them (see "Rows a person walks before the merge"). Needs `schema_version: 4`. |
 | `commands`, `verify` | Human prose, kept for the reader. |
 
 An unknown key is not accepted. The error names the key and its file and line.
@@ -137,6 +138,192 @@ A removed label does not erase a typed obligation. A read that fails refuses.
 shape. Its ops are read only into an explicit selection (`--runbook`, or an id a plan
 op names in `needs`), never into a plan's default set.
 
+## Rows a person walks before the merge
+
+Some acceptance rows can only be walked by a person, before the merge: their effective
+strategy is pre-merge and driven by the operator (`client-live`, `prerelease`). Each such row
+that is not walked yet has an op, or a written reason. (Spec:
+`2026-12-batch-premerge-ops-coverage`.)
+
+### The link
+
+A pre-merge op names the rows it proves:
+
+```yaml
+schema_version: 4
+ops:
+  - id: walk-cloud-grant
+    summary: Walk a real Cloud session on a pre-release of this branch
+    phase: pre-merge
+    rows: [cloud-grant-live-walk]
+    check: proof
+    commands:
+      - fr verification prerelease --branch feat/cloud-grant
+      - start a disposable session on it, ask for a grant, sign it
+```
+
+A debug run writes the same key in its `followup.ops`. `fr plan self-review` reports an
+error, and `deliver` refuses, while such a row has neither. The message names each row, its
+strategy and where the op goes. Spec review warns about the same rows before a plan exists.
+`fr ops stub --plan <dir> --yes` writes one op `walk-<row-id>` per row: `rows: [<row-id>]`,
+the walk's commands in `commands:`, and `check: TODO`. Self-review refuses the `TODO` until
+you read the commands and write `check: proof` or a real check. A row that names harnesses
+cannot be walked by a check, so its op closes by `check: proof` or an attestation.
+`fr ops stub --run <id>` lists the rows of a debug run and writes nothing.
+
+Put the row in the `rows:` of each op whose result depends on the build, not only of the last
+one. Only an op that names a row is bound to the build, so in a walk of several ops the others
+are not asked for again after a code change.
+
+### The reason
+
+When nobody walks a row before this merge, say why, beside the ops:
+
+```yaml
+schema_version: 4
+rows_without_op:
+  cloud-grant-live-walk: only a disposable Cloud session shows it; walked after the release
+```
+
+The row keeps its status, and the PR body says it was not walked and why. The whole-file
+`none: <reason>` leaves out every such row; the two keys together are refused. Self-review
+and `deliver` also refuse a `rows:` or `rows_without_op:` id that is no such row of the run,
+a row that is both covered and left out, and a blank reason. In a debug run's `followup`,
+`rows_without_op:` needs an op or a tester step beside it. When the fix has no other step,
+write `none: <reason>`, which leaves out every such row. Under `artifacts.acceptance:
+off` or `artifacts.gates: off` none of this is checked.
+
+### Closing the op walks the row
+
+When an op that names rows closes, fr writes a passing walk on each row in the same commit as
+the op's evidence: `fr ops apply` (a check that passes), `attest` and `prove` alike. When
+several ops name a row, the walk is written once all of them are closed and one is DONE, and
+its evidence names each op's entry (`ops: <op> (<entry>), …`). An op closed as N/A walks
+nothing; a row whose every op is N/A holds the gate until it is left out with a reason. A
+later `failed` or `open` record of the op writes a failing walk and sets the row to
+`walk-owed`. The walk names its source: `operator` and `human` for a proof or an
+attestation (`--harness` and `--model` name another, for a row that names its harnesses), and
+`fr-ops-probe` and `op:<id>` for a check.
+
+For a plan op that names rows, a command names the run too: `--plan <dir> --run <id>`.
+Two runs on one plan cannot be told apart without it. The DevOps stage prints the full
+command.
+
+### What a proof is bound to
+
+A proof or an attestation of an op that names rows records two things: the PR head it was made
+on (`head`, the merge base of the ops workspace and the run's branch) and a digest of the op's
+definition (`text`). It counts only while both still hold:
+
+- the op's definition is the same; and
+- the product code of the PR has not changed since that head. fr follows the PR's own commits
+  back from the head to the one that was proven. A commit that only changes fr's own artifacts
+  keeps the proof, and so does a clean merge of the default branch, in any order. So does a
+  change that is reverted before the next merge. Anything else asks for the proof again: a merge
+  that was edited by hand, dropped the default branch's side or brought in another branch, and a
+  branch rewritten without the proven commit.
+
+When a record does not count, the `ops-pre` unit says why, and prints the full command that
+records it again. One of the two moved, or whether the build moved could not be read, or the
+recorded head is no full commit sha. Under `repo` there are two more reasons: nothing shows that
+`fr ops` made the record on the ops branch in this clone (see "What the stage trusts"), or the PR
+carries another record with the same id. So under `repo` a proof made in another clone or on
+another machine, or before this release, is asked for again. A record with no head or no digest
+does not count. An op that closes by a check is bound to nothing: the unit looks at it again on
+each run. When its record does not count here, for example because the PR head or the artifact
+pin already carries it, the unit runs `fr ops apply <op> --again`, which records the check again
+as a new entry, with a new walk of its rows. An op that names no row is not bound to the build.
+
+The `ops-pre` unit passes only when, for every row its ops name, each op is closed by
+evidence that counts, and the row has a passing walk (one per harness it names) that counts.
+Under quiet and stealth that is a walk that neither the PR head nor the artifact pin carried.
+Under `repo` it is a walk that `fr ops` wrote on the ops branch in this clone: one made by hand
+with `fr acceptance set-status --walk` does not count. The unit works this out from the ops each
+time, never from the row's status. `fr run dod` lists those rows in its `ops-pre` group.
+
+### Late ops: `fr ops publish`
+
+An op added or corrected after `deliver` reaches the open PR with one command, from the
+feature's workspace:
+
+```bash
+fr ops publish --run <id>
+```
+
+It reads the run's ops, brings the `verification:*` and `gate:*` labels to the run's exit and
+replaces the run's obligations marker in place. It needs no new delivery. Under quiet it needs
+no new PR head either. Under `repo` the ops are files of the PR, so the commit that changes them
+moves the head.
+It prints the labels it added and removed, and the old and new digest; a second run with
+nothing changed writes nothing.
+
+It removes `gate:ops-pre-passed` when that pass no longer covers what the run owes: the
+obligations changed, the pass was given for others, or a pre-merge op or a row it names is open.
+It reads what is open from the gate's own evidence, and judges each proof on the PR's head as it
+is now: a code commit pushed after the pass takes the pass off, a clean merge of the default
+branch does not. A run of a schema-1 workflow (`fr-goal@1`) publishes no digest. Under `repo` its
+ops are compared with the ones at the PR head the pass was given for; under quiet no PR head
+holds them, so only the machine that passed the run can tell that they changed.
+
+What the PR tells by itself takes the pass off on any machine: another digest, or, when a proof
+or an attestation closed a row, product code that changed since the head the pass names. For the
+rest, only the machine whose pass is on the PR
+can tell which evidence is the gate's own: its record of the unit is kept there, outside every
+checkout. A machine that has not finished the ops-pre unit refuses, and the pass stays: it never
+ran it, stopped in it, or was sent back to stage 1 by a changed op. So does one that finished it
+for another head or, on a run that publishes a digest, for other ops. So does every machine for a
+pass label with no marker behind it. On a schema-1 run under quiet nothing on the PR names the
+ops: a machine that finished the unit for that head takes the pass off when the ops changed since,
+even when another machine has passed the changed ops at the same head. With no pass on, any
+machine will do. If that machine or its record is gone, run `fr ops gate --run <id>
+--yes --gate ops-pre` on the one you have. It asks for the proofs again, because none from before
+counts there, and the pass can then be judged there.
+
+The marker is written first. A pass names the digest it was given for, so a new digest voids the
+old pass at once, whatever the labels say. Then the `gate:ops-pre` hold goes on, if it is not on
+already, and the pass comes off. When a write fails, the error says how the PR reads now, held
+or passed, and that the same command must run again. It can read as passed: when the marker
+itself was not written, and, where the digest did not change or the run publishes none, until
+the pass label is off. The command never adds a pass label, and never removes a hold the run
+still owes.
+
+It refuses, and writes nothing, when: the run's `deliver` is not done; the PR is not open; the
+ops cannot be read, or self-review would refuse them (a row with no op, a wrong row, a
+`check: TODO`, the other op checks); under `repo`, the checkout is on another branch than the
+run's, or the PR is of another one; the ops are not committed, or `origin` holds others (it
+names the push, the pull, or both); the evidence or the record of a pass, the PR's head, or a
+branch it is judged by cannot be read; the run's exit cannot
+be read; `forge.labels` is off, or the forge cannot label a PR; `forge.comments` is off while
+the run owes something; `artifacts.gates` is off; the run is under stealth. A debug run's
+changed declaration is reviewed again: `fr ops publish` names `fr run reshape <id>
+--reopen-debug --yes`. With an unchanged declaration it works as for a plan.
+
+A pass refused for published obligations that differ names the fix: `fr ops publish --run
+<id>` for a planned run, the review route for a debug run, and, when the ops workspace does
+not hold the PR head, the command that cuts it again.
+
+### The loop
+
+When an op is wrong, change the op, never hand over loose commands. Each step is recorded:
+
+1. **Change the op** in `ops.yaml` (or the debug run's `followup`, which is reviewed again).
+2. **Commit and push it.** Under quiet and stealth that is the artifact branch: the commit is
+   its record. Under `repo` the op is a file of the PR, so the commit moves the PR head.
+3. **Publish it:** `fr ops publish --run <id>`. The PR's labels and obligations marker are the
+   record. Under stealth nothing is published, and the command refuses.
+4. **Trust it again:** the next `fr ops gate --run <id> --yes --gate ops-pre` shows what
+   changed, and the grant is recorded (`op-trust-<n>`).
+5. **Run it again.** Under quiet and stealth, a plan's pre-merge op that changed after stage 1 is
+   named, asked about, opened again, and the unit goes back to stage 1. The op's evidence and
+   its rows' walks are one commit, and the pass is a marker bound to the head and, for a
+   schema-2 run, the digest.
+
+Under `repo`, the changed `ops.yaml` moves the PR head, so the unit asks for the ops
+workspace to be cut again: `fr isolation down --repo <primary> --branch chore/ops-<slug>`,
+then the gate again. `down` asks for `--force` while the PR is not merged; the ops branch keeps
+its evidence commits. A proof of an op that did not change stays valid, because the product code
+did not change either; the pass is bound to the head, so it is given again.
+
 ## Where a post-merge step goes
 
 A step that someone must do after a PR merges has one tracked place: an op in the plan's
@@ -154,6 +341,13 @@ Do not write a post-merge step as prose. fr refuses it in two places:
   `## Verification` sections are not searched.
 - The `deliver` step refuses a live PR body that has a hand-written after-merge heading
   or bold label. The headings that fr writes itself are permitted.
+
+A step that a person does before the merge has the same place: an op with `phase: pre-merge`.
+The same three steps refuse a spec, and `deliver` refuses a live PR body, with a command in a
+section whose heading contains `before merge`, `before merging`, `before the merge`,
+`pre-merge`, `pre merge`, `operator walk` or `manual step`. In a PR body, a bold label counts as
+a heading. An `fr ops` or `fr tester` command is permitted there, and so is text with no
+command. In a spec, the `## Test Plan` and `## Verification` sections are not searched.
 
 There is no flag that skips these checks. Move the step into `ops.yaml`, or remove the
 command from that section. The same steps refuse a spec file that is there and cannot be
@@ -225,10 +419,14 @@ strips control characters from everything it shows you before it asks.
 
 ```bash
 fr ops status [--plan <dir>] [--phase pre-merge|post-merge] [<op>] [--json] [--explain] [--ready]
-fr ops apply <op> | --phase pre-merge|post-merge [--yes] [--yes-mutating]
-fr ops attest <op> --note "<what you did and saw>"
-fr ops prove <op> --note "<what you ran and saw>"
+fr ops apply <op> | --phase pre-merge|post-merge [--yes] [--yes-mutating] [--again]
+fr ops attest <op> --note "<what you did and saw>" [--harness <h>] [--model <m>]
+fr ops prove <op> --note "<what you ran and saw>" [--harness <h>] [--model <m>]
+fr ops publish --run <id>    # a delivered run's changed ops, on its open PR
 ```
+
+`status`, `apply`, `attest` and `prove` take `--plan <dir>` or `--run <id>`, and both for a
+plan op that names rows.
 
 | Status | Meaning |
 |---|---|
@@ -281,7 +479,9 @@ match. Plan self-review gives a warning for such a pipe. Use a reader that reads
 input: `grep 'x' >/dev/null` or `sed -n 1p`.
 
 Make the check examine each thing that the `apply` sets up. A check that examines one part
-reads DONE while the other parts are missing. When the `apply` is a setup script, look for a
+reads DONE while the other parts are missing. Make it read what the op did, not something
+that changes by itself: a check of "the latest release" reopens the op each time someone
+releases. When the `apply` is a setup script, look for a
 read-only check in the script itself. For example, the check for
 `scripts/setup-config-app.sh <owner>/<repo>` is the same command with `--check`.
 
@@ -289,7 +489,8 @@ read-only check in the script itself. For example, the check for
 
 Every apply result, recorded check, proof and attestation is an `op` entry in the plan's
 journal. The entry has `key: value` lines (`op`, `result`, `identity`, `reason`, `phase`,
-`attested_by`), never secret material. The latest entry per op wins. A `done` entry from
+`attested_by`), never secret material. A proof or an attestation of an op that names rows also
+has `head`, `text`, `harness` and `model`. The latest entry per op wins. A `done` entry from
 `apply` gives its `reason`. Either the check passed after fr ran the apply, or the check
 passed first and fr did not run the apply. `deliver` renders
 a `## Manual operations` PR-body section from the recorded evidence (no live probe). It
@@ -450,9 +651,9 @@ housekeeping PR (see "Under quiet and stealth" below).
 
 | Stage | |
 |---|---|
-| 1 | Before anything comes up, stop on a PR that changes the ops profile itself. That is a PR whose own diff, from the merge base, touches `.devcontainer/<ops>/**`, `.fr/profiles.yaml` or the older `.devcontainer/fr-profiles.yaml`. That change must merge in its own PR first. (Under quiet the profile declarations, `.fr/profiles.yaml`, are on `fr-config`, and a change to them is a pull request into that branch.) Bring up or reuse the ops workspace `chore/ops-<slug>` on the ops profile. Cut it from exactly the PR head, or from the default branch's tip once the PR has merged (a merged head can never be rebased). Stop on a cut whose profile is not the same as the default branch's, because the workspace runs the cut's copy with the ops credentials. Rebase an open PR onto the default branch; a merged PR's stale workspace is cut again. Grant trust on the host if the op set changed. Then show the pre-merge status, then each open op. Each op is confirmed on the host terminal and run as `fr isolation exec --branch chore/ops-<slug> -- fr ops apply <id> --yes [--yes-mutating]`. Records the head it cut from. |
-| 2 | Pass `gate:ops-pre`, only when all of these are true: no pre-merge op is open; the PR's required checks are green on that head; the head is unchanged since stage 1; the operator confirms a terminal prompt that names the PR, its head and the pre-merge state (asked even under `--yes`). It then posts the marker comment `<!-- fr:gate-pass ops-pre head=<sha> patch-id=<id> -->` (for a schema-2 run, `<!-- fr:gate-pass ops-pre head=<sha> patch-id=<id> run=<run> obligations=<digest> -->`, naming the run and the digest of the reviewed obligations its delivery published) and adds the label `gate:ops-pre-passed`, and merges nothing. The driver records the pass only at that diff: a push after stage 2 is no pass, and the driver removes the label. A label with no marker is none. An older `fr-queue:release` label with its own marker is read as the same pass. The label and the marker count only when an account with write, maintain or admin permission on the repo added the label and wrote the marker. A label that a bot account adds never counts. If the label does not count, the driver names the account and its permission: an account with write permission removes the label and adds it again. When stage 2 finds the label on the PR from such an account, it does not treat the PR as released: it asks, then removes the label and adds it again itself. The stage never edits a marker comment that such an account wrote. It says why that marker does not count and posts its own. The queue then lands the PR like any other entry. A repo with no `queue:` in `.fr/triage.yaml` (on `fr-config` under quiet) has no queue: stage 2 still passes `gate:ops-pre`, says so, and you merge the PR by hand. The run stops until the forge reads the PR as merged. Then a Needs-you entry names `fr ops gate --run <id>`, which resumes at stage 3. If fr cannot add the label, the stage stops and names it. |
-| 3 | `fr isolation verify-merge`. Then take the merged head from the forge, checked as the post-merge unit above says. Then rebase the ops branch onto the default branch (it then carries only its own evidence commits). This is the one rewrite of the ops branch, made before its first push: stage 3 refuses once a push is recorded, unless the branch still holds the recorded push and the merged PR head, which stage 3 then finishes without a rebase. Then every `ready:`. |
+| 1 | Before anything comes up, stop on a PR that changes the ops profile itself. That is a PR whose own diff, from the merge base, touches `.devcontainer/<ops>/**`, `.fr/profiles.yaml` or the older `.devcontainer/fr-profiles.yaml`. That change must merge in its own PR first. (Under quiet the profile declarations, `.fr/profiles.yaml`, are on `fr-config`, and a change to them is a pull request into that branch.) Bring up or reuse the ops workspace `chore/ops-<slug>` on the ops profile. Cut it from exactly the PR head, or from the default branch's tip once the PR has merged (a merged head can never be rebased). The branch `chore/ops-<slug>` can still be there from an earlier cut, without the head of the open PR. Then bring it to that head: by a merge commit when the PR only gained commits, or by a replay of the branch's own commits, which get new ids, when the PR was rewritten. When that cannot be done, stop with exit 2, push nothing, keep the evidence commits and print the commands to run by hand. Stop on a cut whose profile is not the same as the default branch's, because the workspace runs the cut's copy with the ops credentials. Rebase an open PR onto the default branch; a merged PR's stale workspace is cut again. Grant trust on the host if the op set changed. Then show the pre-merge status, then each open op. Each op is confirmed on the host terminal and run as `fr isolation exec --branch chore/ops-<slug> -- fr ops apply <id> --yes [--yes-mutating]`. Records the head it cut from. |
+| 2 | Pass `gate:ops-pre`, only when all of these are true: no pre-merge op is open; every row that those ops name has a walk that counts (see "What a proof is bound to"; not asked under `artifacts.acceptance: off`); the PR's required checks are green on that head; the head is unchanged since stage 1; the operator confirms a terminal prompt that names the PR, its head and the pre-merge state (asked even under `--yes`). It then posts the marker comment `<!-- fr:gate-pass ops-pre head=<sha> patch-id=<id> -->` (for a schema-2 run, `<!-- fr:gate-pass ops-pre head=<sha> patch-id=<id> run=<run> obligations=<digest> -->`, naming the run and the digest of the reviewed obligations its delivery published) and adds the label `gate:ops-pre-passed`, and merges nothing. The driver records the pass only at that diff: a push after stage 2 is no pass, and the driver removes the label. A label with no marker is none. An older `fr-queue:release` label with its own marker is read as the same pass. The label and the marker count only when an account with write, maintain or admin permission on the repo added the label and wrote the marker. A label that a bot account adds never counts. If the label does not count, the driver names the account and its permission: an account with write permission removes the label and adds it again. When stage 2 finds the label on the PR from such an account, it does not treat the PR as released: it asks, then removes the label and adds it again itself. The stage never edits a marker comment that such an account wrote. It says why that marker does not count and posts its own. The queue then lands the PR like any other entry. A repo with no `queue:` in `.fr/triage.yaml` (on `fr-config` under quiet) has no queue: stage 2 still passes `gate:ops-pre`, says so, and you merge the PR by hand. The run stops until the forge reads the PR as merged. Then a Needs-you entry names `fr ops gate --run <id>`, which resumes at stage 3. If fr cannot add the label, the stage stops and names it. |
+| 3 | `fr isolation verify-merge`. Then take the merged head from the forge, checked as the post-merge unit above says. Then rebase the ops branch onto the default branch (it then carries only its own evidence commits). This is the one rewrite of the ops branch after the merge, made before its first push: stage 3 refuses once a push is recorded, unless the branch still holds the recorded push and the merged PR head, which stage 3 then finishes without a rebase. Then every `ready:`. |
 | 4 | Post-merge status and apply, for the ops of the gate instance being walked (below). An op that a check already shows DONE still goes through `fr ops apply --yes`. That runs nothing and records the closure, so stage 6 can fold it. The stage says nothing to the merge queue: post-merge ops hold no later landing, and the wave drains while they are open. |
 | 5 | Each Test Plan step whose effective gate is the ops-post instance being walked. A pointed step's probe runs (see Test Plan probes), and the stage asks about the others. Each answer is recorded with `fr closeout outcome`: `ran`, `na`, or `owed` (stage 6 then stops on it; see below). Then each row of that instance that is still not walked is asked about: `ran <evidence>` walks it, `owed <why>` sets it to `walk-owed` (see Rows a gate owns). |
 | 6 | Lists what the ops-post instance still owes (its ops, steps and rows), with the PR head's own walks and outcomes left out. While anything is owed, the stage stops without running `fr gate pass` and prints the command that records each open step and one walk command for each harness a row still owes. Otherwise it runs `fr gate pass --gate <instance> --run <id>` from the ops workspace. The stage is done only when the host state records it. A `gate:<instance>-passed` label that stage 6 has not recorded is re-checked by stage 6 itself. An unreadable fragment, section or setting stops the stage with its message. |
@@ -540,7 +741,9 @@ product branch holds them. The stage then works as follows:
   have moved the checkout past that commit already. Then fr compares the newer commit. It
   asks again when more changed, and records the newer commit. It merges nothing into the ops branch. The pin
   does not move. Other fr commands can move the shared checkout between two refreshes. The
-  trust check below asks again when a moved plan or ops config changed what runs.
+  trust check below asks again when a moved plan or ops config changed what runs. Stage 2 makes
+  the same comparison for a plan's pre-merge ops only. A change that you confirm there sends the
+  unit back to stage 1.
 - **Trust.** Each `fr ops` call of the stage gives the full path of the plan directory on the
   artifact checkout. The trust grant also covers each file of that plan directory and the
   `.fr/ops.yaml` of the configuration branch, by blob. A change to one of them asks for trust
@@ -605,18 +808,29 @@ close anything:
 
 - **Its state** is host-side, per operator, and outside every checkout. It holds each
   stage's completion (per gate instance for stages 4 to 7) and the PR head stage 1 cut
-  from. It also holds the sha of the last push of the ops branch. The path is
+  from. It keeps every head that stage 1 cut from or asked the workspace to be brought to, also
+  after a new cut. It also holds the sha of the last push of the ops branch. The path is
   `$XDG_STATE_HOME/fr/ops-gate/<repo-key>/<run-id>.json`, by default
   `~/.local/state/fr/ops-gate/` (`FR_OPS_GATE_DIR` overrides). fr still commits a
   `gate-stage-<n>` decision to the plan journal. It is an audit trail that no one reads back.
 - **An op** closes only by its live status row (DONE or N/A). A closure can come from
-  the journal (an attestation, a proof, a recorded N/A). Under the `repo` placement it
-  counts only when its entry was added on the ops branch after the recorded head. Under
-  quiet and stealth the journal is on the artifact branch. An entry counts only when it was
-  added after the artifact pin: what the pin already holds never counts. A closure that
-  the PR already carries never counts.
-- **A Test Plan outcome** counts the same way. One that the PR carries is asked for again.
-  Under quiet and stealth, so is one that the artifact pin holds.
+  the journal (an attestation, a proof, a recorded N/A). Under the `repo` placement its entry,
+  and the walk of a row that a pre-merge op names, count only when `fr ops` made them on the ops
+  branch in this clone. fr notes each one, by a digest of its content, in
+  `fr/ops-records` below the clone's git directory, which no commit, merge or checkout can
+  change. Under quiet and stealth the journal is on the artifact branch. An entry counts only
+  when it was added after the artifact pin: what the pin already holds never counts. A closure
+  that the PR already carries never counts.
+- **A Test Plan outcome** that the PR head carries is asked for again. Under `repo`, so is one
+  that an earlier head in the host state carried. Under quiet and stealth, so is one that the
+  artifact pin holds.
+- **An earlier head that cannot be read** never holds the gate, because no commit can repair it.
+  It does not count as clean either. When one of its files does not parse, the stage leaves out
+  only what that file could have carried: an outcome with an id that is in it, a walk with its
+  time, a `[manual]` tick with its state. When its commit is no longer in the clone, the stage
+  leaves out the outcomes, walks and ticks that the ops workspace held when fr first missed it.
+  What you record after that counts. fr names each such head and file once in a run. The op
+  records and the walks of pre-merge rows need no such read: fr's own notes decide them.
 
 - **The default branch** comes from the forge's repo metadata, never from the PR's base ref.
   The stage cross-checks it with the base clone's `origin/HEAD`, and stops when they disagree.
@@ -625,7 +839,9 @@ close anything:
   It stops on a PR based on any other branch. It also stops on one that adds or changes files
   under `docs/fr/implemented/journals/`, where the `repo` placement archives journals. The
   stage checks that path in the PR's diff under every placement.
-- **A PR-carried journal that cannot be parsed** is a refusal, never an empty exclusion.
+- **A journal, acceptance fragment or phase file that cannot be parsed at the PR's current head**
+  is a refusal, never an empty exclusion. The refusal names the head and the file: repair it on
+  the PR, push, and run the stage again.
 
 Under the `repo` placement, before the merge, each stage commits on the ops branch LOCALLY
 only. (Under quiet and stealth the evidence goes on the artifact branch instead, as "Under
@@ -656,8 +872,8 @@ stay valid.
 ### When the default branch moved
 
 This section describes the `repo` placement. Under quiet and stealth, stages 4 to 7 compare
-with the fetched tip of the artifact branch instead. They merge nothing into the ops branch
-(see "Refresh" under "Under quiet and stealth" above).
+with the fetched tip of the artifact branch instead, and so does stage 2 for a plan's pre-merge
+ops. They merge nothing into the ops branch (see "Refresh" under "Under quiet and stealth" above).
 
 Under `repo`, stages 4, 5, 6 and 7 first fetch `origin/<default>` and compare the ops workspace with it.
 They do this each time they run, reruns too. If the fetch fails, the stage stops with exit 2
@@ -685,7 +901,7 @@ If you confirm, the stage does these steps in order:
 4. It pushes the ops branch, leased on the sha that fr last pushed.
 5. It asks for trust again, on the merged content, before a probe or an apply runs.
 
-The stage-3 rebase is the one rewrite of the ops branch. It keeps ordinary commits and drops
+The stage-3 rebase is the one rewrite of the ops branch after the merge. It keeps ordinary commits and drops
 merge commits. If a merge commit that you made by hand also holds a change of its own, stage
 3 stops before the rebase. It names the commit and the files, and prints the commands that make your evidence
 one ordinary commit. The rebase occurs before the first push of
@@ -785,13 +1001,17 @@ run their checks, and does not have to ask.
 - **`fr ops stub [--plan <dir>] [--yes]`.** For each ops-post command step without a
     pointer, it proposes the op `step-<n>` and the `(op: step-<n>)` pointer. The op has
     `phase: post-merge`, `apply:` the step's commands joined with ` && `, and `mutating: true`.
-    Without `--yes` it prints both and writes nothing. With `--yes` it writes `ops.yaml`
-    (stamped `schema_version: 2`) and the spec.
+    For each acceptance row a person walks before the merge that no op names, it proposes the
+    op `walk-<row-id>` with `phase: pre-merge`, `rows: [<row-id>]` and the walk's commands in
+    `commands:` (see "The link"). Without `--yes` it prints them and writes nothing. With
+    `--yes` it writes `ops.yaml`, stamped with the current `schema_version` (4), and the spec.
 
-    It stops, and writes nothing, on a declared id, a
-    `none:` file or a plan with no spec. Each stub's `check:` is the sentinel `TODO`.
+    It stops, and writes nothing, on a declared `step-<n>` id, a `none:` file or a plan with
+    no spec. A `walk-<row-id>` that is already declared is left as it is, and the rest is
+    written. When that op does not name its row, fr says so. Each stub's `check:` is the
+    sentinel `TODO`.
     `fr ops status` reports it UNVERIFIABLE ("write a real probe"), and self-review shows an
-    error on it until you replace it.
+    error on it until you replace it (with `proof` for a walk a person proves).
 
 - **`none: <reason>`.** When the steps have no ops on purpose, say so in `ops.yaml`
     (`schema_version: 2`, `none: <reason>`, no `ops:`). It is not accepted beside `ops:` or a
@@ -833,9 +1053,11 @@ no walk, a failed latest walk, or the harnesses still owed. `fr gate pass` that 
 hand judges the rows as the checkout holds them.
 
 Inside the DevOps stage the rule is stricter. The PR controls its head, so a walk or a
-status that the head carries never discharges a row. The stage reads those walks from every
-fragment on the head that holds a row it judges. A row is walked only when each harness it
-owes has a latest passing walk that the head does not carry. Its status does not count.
+status that the head carries never discharges a row, and neither does a walk that an earlier
+head of the PR in the host state carried. The stage reads those walks from every
+fragment on those heads. A row is walked only when each harness it
+owes has a latest passing walk that none of those heads carries. Its status does not count. For
+a row that a pre-merge op names, see "What a proof is bound to".
 
 - **The pointer.** A step may name the rows it proves with `(rows: <id>, …)`, after the
     optional gate tag and `(op: <id>)` pointer, then a space:

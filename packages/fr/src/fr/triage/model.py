@@ -146,8 +146,17 @@ from fr.triage.stage import Stage, derive_stage
 # index discloses: `to_json` dumps it, `[]` included, which a closed-world schema-27 reader
 # rejects; a file below 28 reads it as `[]`, so no prerequisite in another chart warns until
 # the next collect, and one below 28 that holds links is refused.
-FACTS_SCHEMA: Final[int] = 28
+# 29 adds (2026-12-batch-queue-delivery-evidence R7) `CursorPosition.queue_evidence`, whether
+# the run's `deliver` evidence relies on the merge queue: `to_json` dumps it, which a
+# closed-world schema-28 reader rejects; a file below 29 reads it as True
+# (`Facts._queue_evidence_before_29`), so such a batch holds until the next collect.
+FACTS_SCHEMA: Final[int] = 29
+QUEUE_EVIDENCE_SCHEMA: Final[int] = 29
+_PR_GROUPS: Final = frozenset({"prs", "batch_prs", "judged_prs", "gated_prs", "passed_prs"})
+"""The `Facts` lists of collected PRs (an issue's own `prs` beside them)."""
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
+# 21 adds a batch's `waivers`: each a prerequisite of its `after` the operator let it start
+# without, at the stage it was waived at (2026-12-batch-prerequisite-ancestry R9).
 # 20 adds an approval's `fragment`, the digest of the PR's change fragment on `fr` when it was
 # recorded, and `voided_by: fragment` on a void the change fragment caused, both on a batch's
 # `approval` and the queue's (2026-12-batch-release-fragment-pin R6, R7).
@@ -174,7 +183,7 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[20] = 20
+JUDGEMENTS_SCHEMA: Literal[21] = 21
 JUDGEMENTS_READS: tuple[int, ...] = tuple(range(1, JUDGEMENTS_SCHEMA + 1))
 
 ScopeKind = Literal["repo", "org", "group"]
@@ -405,6 +414,11 @@ class CursorPosition(_Strict):
     """Why `pre_ops` is True by doubt rather than by a pre-merge op read in the plan (lens
     l-errors-r7): the board and the queue name it on the hold; None when the plan was read."""
     planless_debug: PlanlessDebug | None = None
+    queue_evidence: bool = False
+    """Whether `deliver`'s `tests` evidence relies on the merge queue (`;landing=queue`, spec
+    2026-12-batch-queue-delivery-evidence R7): such a batch is admitted only in a pass that
+    proved the queue enforced. Set by `fr.triage.cursor.cursor_position`; a facts file older
+    than `QUEUE_EVIDENCE_SCHEMA` reads it as True."""
 
 
 CursorRead = Literal["read", "unread", "no-clone"]
@@ -1156,6 +1170,36 @@ class Facts(_Strict):
         ):
             raise ValueError("epic relationships need facts schema 26")
         return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def _queue_evidence_before_29(cls, data: object) -> object:
+        """A cursor in a file older than `QUEUE_EVIDENCE_SCHEMA` was collected before fr
+        could say whether its evidence relies on the merge queue: what is not known holds
+        until it is collected again (R7)."""
+        if not isinstance(data, dict):
+            return data
+        schema = data.get("schema")
+        if not isinstance(schema, int) or schema >= QUEUE_EVIDENCE_SCHEMA:
+            return data
+
+        def held(group: object) -> object:
+            if not isinstance(group, list):
+                return group
+            return [
+                {**pr, "cursor": {**pr["cursor"], "queue_evidence": True}}
+                if isinstance(pr, dict) and isinstance(pr.get("cursor"), dict)
+                and "queue_evidence" not in pr["cursor"]
+                else pr
+                for pr in group
+            ]  # fmt: skip
+
+        out = {k: held(v) if k in _PR_GROUPS else v for k, v in data.items()}
+        issues = out.get("issues")
+        if isinstance(issues, list):
+            out["issues"] = [{**i, "prs": held(i["prs"])} if isinstance(i, dict) and "prs" in i
+                             else i for i in issues]  # fmt: skip
+        return out
 
     @model_validator(mode="after")
     def _links_need_schema_28(self) -> Facts:
@@ -2215,6 +2259,30 @@ BatchEvent = Annotated[
 ]
 
 
+WaivableStage = Literal["merged", "partial", "obsolete", "cancelled", "abandoned", "left-scope"]
+"""The finished stages a prerequisite may be waived at (2026-12-batch-prerequisite-ancestry R9):
+`fr.triage.batch.CLOSED_OUT`."""
+
+
+class Waiver(_Strict):
+    """The operator let a batch start without *prerequisite*'s landing (spec
+    2026-12-batch-prerequisite-ancestry R9). It counts only while the prerequisite stays at
+    *stage*; it never lifts an `ops-post` hold. Not an event: a batch with no events reads as
+    never dispatched. Needs judgements schema 21. Written by `fr triage batch waive` only."""
+
+    prerequisite: str
+    stage: WaivableStage
+    reason: str = Field(min_length=1)
+    at: AwareDatetime
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_is_said(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("a waiver needs a reason")
+        return v
+
+
 class Batch(_Strict):
     """A group of judged issues delivered as one run (spec §3.A).
 
@@ -2231,11 +2299,12 @@ class Batch(_Strict):
     rationale: str = ""
     order: int | None = None
     wave: int | None = None
-    after: list[str] = []  # ids of batches it waits for, `batch.meets_dependency` (schema 3)
+    after: list[str] = []  # ids of batches it waits for, `batch.dependency_state_at` (schema 3)
     bump: Bump = "patch"
     skill: BatchSkill = "goal"
     launch: Launch = Launch()
     events: list[BatchEvent] = []
+    waivers: list[Waiver] = []  # prerequisites it may start without (schema 21)
 
     @field_validator("id", mode="before")
     @classmethod
@@ -2277,6 +2346,15 @@ class Batch(_Strict):
     def _events_are_time_ordered(cls, v: list[BatchEvent]) -> list[Any]:
         return _time_ordered(v, "batch")
 
+    @field_validator("waivers")
+    @classmethod
+    def _one_waiver_per_prerequisite(cls, v: list[Waiver]) -> list[Waiver]:
+        named = [w.prerequisite for w in v]
+        twice = sorted({p for p in named if named.count(p) > 1})
+        if twice:
+            raise ValueError(f"a batch waives {', '.join(twice)} more than once")
+        return v
+
     @property
     def repo_name(self) -> str:
         """The `<repo-name>` part every member key shares."""
@@ -2312,8 +2390,8 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] = Field(
-        1, alias="schema"
+    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] = (
+        Field(1, alias="schema")
     )
     ranked_at: date | None = None
     tiers: list[Tier] = []
@@ -2481,6 +2559,10 @@ class Judgements(_Strict):
             e.fragment is not None or e.voided_by is not None for e in approvals
         ):
             raise ValueError("an approval's `fragment` and `voided_by` need schema 20")
+        if self.schema_ < 21 and any(b.waivers for b in self.batches):
+            raise ValueError(
+                f"a batch's `waivers` need schema 21; this file is stamped schema {self.schema_}"
+            )
         if self.schema_ < 14 and any(
             isinstance(e, ConflictEvent) and (e.onto is not None or e.reissue)
             for b in self.batches

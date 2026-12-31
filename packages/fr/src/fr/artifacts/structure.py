@@ -196,6 +196,14 @@ def validate_journal(path: Path) -> list[str]:
             f"carries `same-as` on {', '.join(linked)} but is stamped journal schema {version} "
             "— it needs schema 7"
         )
+    from fr.artifacts.journal_op_binding import is_bound
+
+    bound = [e.id for e in entries if e.kind == "op" and is_bound(e.body)]
+    if bound and version is not None and version < 8:
+        problems.append(
+            f"carries `head`, `text`, `harness` or `model` on op entr(ies) {', '.join(bound)} "
+            f"but is stamped journal schema {version} — they need schema 8"
+        )
     from fr.artifacts.gate_names import JOURNAL_VERSION, OLD_NAMES, old_journal_gates
 
     if version is not None and version >= JOURNAL_VERSION:
@@ -213,6 +221,9 @@ def validate_journal(path: Path) -> list[str]:
 OPS_NONE_VERSION = 2
 OPS_ENV_VERSION = 3
 """The `ops` kind version that introduced `none:` (spec 2026-11-01-ops-gate-probes R4)."""
+OPS_ROWS_VERSION = 4
+"""The `ops` kind version that introduced `rows:` and `rows_without_op:` (spec
+2026-12-batch-premerge-ops-coverage R1, R5)."""
 
 
 def validate_ops(path: Path) -> list[str]:
@@ -221,6 +232,7 @@ def validate_ops(path: Path) -> list[str]:
     acknowledgement needs a version-2 stamp (spec 2026-11-01-ops-gate-probes R4): no fr
     that wrote version 1 knew the key."""
     from fr.artifacts.ops_env import carries_env
+    from fr.artifacts.ops_rows import rows_keys
     from fr.ops.model import OpsFile
 
     data, problems = _load_mapping(path)
@@ -233,6 +245,12 @@ def validate_ops(path: Path) -> list[str]:
         return [
             f"an op's `env:` needs `schema_version: {OPS_ENV_VERSION}` or later (stamped {stamp})"
         ]
+    if not (isinstance(stamp, int) and stamp >= OPS_ROWS_VERSION):
+        if keys := rows_keys(data):
+            return [
+                f"`{k}:` needs `schema_version: {OPS_ROWS_VERSION}` or later (stamped {stamp})"
+                for k in keys
+            ]
     problems = _model_problems(OpsFile, data)
     if problems:
         return problems

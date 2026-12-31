@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -193,18 +194,22 @@ def _delivered(product: CleanProduct) -> dict[str, Any]:
 DECLARATION = "schema_version: 1\nnone: Copy only\n"
 
 
-def _type(product: CleanProduct, doc: dict[str, Any], contract: dict[str, str]) -> None:
-    """Make *doc* a schema-2 run whose three steps were accepted at the branch's pushed head."""
+def accept(
+    doc: dict[str, Any], root: Path, declaration: str, contract: dict[str, str], *, space: str
+) -> None:
+    """Make *doc* a schema-2 run whose three steps were accepted at the pushed head of its branch
+    in *root*, the fix's *declaration* pinned and reviewed."""
     from fr.run.code_tree import code_tree
+    from fr.run.followup import followup_digest
     from fr.run.model import current_run_schema_version
-    from fr.run.ticket_inputs import content_digest, digest
+    from fr.run.ticket_inputs import digest
     from fr.run.tickets import ticket_id
 
     doc.update(
         workflow="fr-debugging@2", schema_version=current_run_schema_version(), execution=contract
     )
-    head = Checkout(product.root).rev_parse(f"origin/{BRANCH}")
-    token = content_digest(DECLARATION)
+    head = Checkout(root).rev_parse(f"origin/{doc['branch']}")
+    token = followup_digest(declaration)
     for step, evidence in (
         ("debug", {"followup": token}),
         ("review", {"review": "review", "reviewer": "child", "findings": "none"}),
@@ -216,7 +221,7 @@ def _type(product: CleanProduct, doc: dict[str, Any], contract: dict[str, str]) 
             ),
             number=1,
             contract=digest(contract),
-            space="quiet",
+            space=space,
             repo=REPO,
             feature=doc["run"],
             station="reviewer" if step == "review" else "developer",
@@ -226,7 +231,7 @@ def _type(product: CleanProduct, doc: dict[str, Any], contract: dict[str, str]) 
             changes=[],
             references={"followup": "followup:" + doc["run"]} if step != "debug" else {},
             inputs={"followup": token} if step != "debug" else {},
-            code_tree=code_tree(product.root, head),
+            code_tree=code_tree(root, head),
             predecessor="before",
             revision="issued",
             receipt="accepted",
@@ -244,6 +249,11 @@ def _type(product: CleanProduct, doc: dict[str, Any], contract: dict[str, str]) 
                 ],
             }
         }
+
+
+def _type(product: CleanProduct, doc: dict[str, Any], contract: dict[str, str]) -> None:
+    """`accept` for the run of feature `a`, written with its declaration."""
+    accept(doc, product.root, DECLARATION, contract, space="quiet")
     product.write(
         "a", {"runs/a/run.yaml": yaml.safe_dump(doc), "runs/a/followup.yaml": DECLARATION}
     )

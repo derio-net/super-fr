@@ -20,6 +20,16 @@ if TYPE_CHECKING:
     from fr.states import GhState, RenderedState
 
 
+def echo(text: str, *, err: bool = False) -> None:
+    """Print *text* for a person, without control characters: what `fr ops` says quotes ids,
+    summaries and paths that anyone who can commit to the PR chooses."""
+    import typer
+
+    from fr.ops.mask import strip_control
+
+    typer.echo(strip_control(text), err=err)
+
+
 def models_errors_exit[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     """Command decorator: a broken models.yaml (`fr.models.ModelsError`) is
     reported as `fr: <message>` on stderr and exit 2, never a traceback. One

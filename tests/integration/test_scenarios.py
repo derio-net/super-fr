@@ -446,6 +446,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "opencode-core-delivery",
         "triage-closed-recovery",
         "run-leftovers",
+        "ops-premerge-coverage",
+        "ops-premerge-publish",
         "s1-followups",
         "quiet-config-trust",
         "acceptance-reports-derived-published",
@@ -572,11 +574,20 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "fr-branch-unconverted",
         "run-found-anywhere",
         "host-capacity",
+        "isolation-requires",
+        "prerequisite-landings",
+        "queue-delivery-evidence",
         "triage-shell",
         "triage-origins-freshness",
         "triage-architecture-coverage",
     }
     assert on_disk == here
+
+
+def test_prerequisite_landings(installed: Path, tmp_path: Path) -> None:
+    """Spec 2026-12-batch-prerequisite-ancestry: a dependent starts only from its prerequisites'
+    landings, exactly once, or with a waiver; the stub worker enters isolation itself."""
+    _scenario("prerequisite-landings", installed, tmp_path)
 
 
 def test_solo_tickets(installed: Path, tmp_path: Path) -> None:
@@ -908,6 +919,13 @@ def test_auto_migrate_workspace(installed: Path, tmp_path: Path) -> None:
     _scenario("auto-migrate-workspace", installed, tmp_path)
 
 
+def test_isolation_requires(installed: Path, tmp_path: Path) -> None:
+    """`fr isolation up` and `fr run start` refuse a new, reused or resumed checkout that lacks
+    a landing recorded for its branch, and change nothing; a branch with no record behaves as
+    before (spec 2026-12-batch-prerequisite-ancestry R7, R8, R15)."""
+    _scenario("isolation-requires", installed, tmp_path)
+
+
 def test_auto_migrate_ci_in_place(installed: Path, tmp_path: Path) -> None:
     _scenario("auto-migrate-ci-in-place", installed, tmp_path)
 
@@ -1088,6 +1106,18 @@ def test_fr_ops_gate_probes(installed: Path, tmp_path: Path) -> None:
 
 def test_ops_gate_split(installed: Path, tmp_path: Path) -> None:
     _scenario("ops-gate-split", installed, tmp_path)
+
+
+def test_ops_premerge_coverage(installed: Path, tmp_path: Path) -> None:
+    """Rows premerge-row-needs-op, premerge-row-left-out-with-reason, debug-premerge-row-needs-op
+    and premerge-steps-not-prose (spec 2026-12-batch-premerge-ops-coverage)."""
+    _scenario("ops-premerge-coverage", installed, tmp_path)
+
+
+def test_ops_premerge_publish(installed: Path, tmp_path: Path) -> None:
+    """Rows late-ops-published, op-closes-with-its-row and op-proof-bound-to-build (spec
+    2026-12-batch-premerge-ops-coverage)."""
+    _scenario("ops-premerge-publish", installed, tmp_path)
 
 
 def test_opencode_store_v2(installed: Path, tmp_path: Path) -> None:
@@ -1306,6 +1336,16 @@ def test_host_capacity(installed: Path, tmp_path: Path) -> None:
     2026-12-batch-host-capacity R1-R10): the installed fr's ledger against a stub herdr and
     docker, its HOME, config and host cache in scratch directories."""
     _scenario("host-capacity", installed, tmp_path)
+
+
+def test_queue_delivery_evidence(installed: Path, tmp_path: Path) -> None:
+    """Rows queue-evidence-main-advances, -lapse and -standalone (spec
+    2026-12-batch-queue-delivery-evidence R1-R7, R9, R10): the installed build delivers with
+    `fr run resolve` after two main advances, recovers an interrupted delivery after a third,
+    rechecks the recorded witness under each weakened fact and a failed read, is held and then
+    landed by the driver, binds a local log across an advance, and keeps the current-base
+    rule on a branch that is not a batch branch. The forge is a fake `gh`."""
+    _scenario("queue-delivery-evidence", installed, tmp_path)
 
 
 def test_triage_shell(installed: Path, tmp_path: Path) -> None:

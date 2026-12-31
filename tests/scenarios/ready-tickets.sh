@@ -200,7 +200,7 @@ run_fr out plan create --slug p --target-repo "$FAKE_REPO" --workflow planned \
   --phases-file "$root/phases.yaml"
 require_exit 0 "$out"
 walk_resolve "$month-p" plan <<EOF
-schema_version: 15
+schema_version: 16
 run: $month-p
 step: plan
 outcome: done

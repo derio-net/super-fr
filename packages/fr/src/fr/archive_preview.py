@@ -50,6 +50,8 @@ READS = frozenset(
         "pr_required_checks",
         "pr_checks",
         "commit_checks",
+        "check_annotations",
+        "ruleset",
         "required_check_names",
         "base_rules",
         "branch_rules",

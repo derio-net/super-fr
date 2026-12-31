@@ -278,7 +278,12 @@ verification owed". It lists one whose strategy runs before the merge under "Pre
 verification owed". `fr acceptance status` lists the row as open only while its status is debt or
 the fold marks the row contested. See [verification strategies](../verification-strategies.md).
 
-To record the proof, use a walk:
+A row that a person walks before the merge (`client-live`, `prerelease`) is proven by closing the
+op that names it, or every such op when several do, with `fr ops gate --run <id> --yes --gate
+ops-pre`. That records the walk. A walk you record by hand does not pass the gate while an op is
+open, and under `repo` it never counts for that gate. A written reason can leave the row out instead (the [fr ops guide](../ops.md)).
+
+To record the proof of a row walked after the merge, use a walk:
 
 ```bash
 fr acceptance set-status --id <row> --walk <log-or-note> \

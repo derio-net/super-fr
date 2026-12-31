@@ -64,6 +64,11 @@ class PacingState:
     # {repo: `probe.queue_marks`' digest} as of the last planned pass that read the repo: a
     # repo whose queue has another one now is read by the next pass (batch-driver-fixes R12).
     queue_marks: dict[str, str] = field(default_factory=dict)
+    # {hold: (its repo, the planned passes since it was first seen)} of the last planned pass
+    # (2026-12-batch-prerequisite-ancestry p2-r19): a hold is `batch\0kind\0finding`, and its
+    # repo is read by the next pass while the count is below `pacing.QUEUE_TRIES`; one that
+    # cleared is gone. Counted apart from *retrying*: neither uses up the other.
+    holds: dict[str, tuple[str, int]] = field(default_factory=dict)
 
 
 def _stamp(value: datetime | None) -> str | None:
@@ -116,6 +121,8 @@ def _from_json(data: object) -> PacingState:
     retrying = retrying if isinstance(retrying, dict) else {}
     marks = data.get("queue_marks")  # an unusable one is no mark: its repo is read once
     marks = marks if isinstance(marks, dict) else {}
+    holds = data.get("holds")  # an unusable one is none: the next hold counts afresh
+    holds = holds if isinstance(holds, dict) else {}
     digest = data.get("judgements_digest")
     budget = data.get("budget")
     summary = data.get("summary")
@@ -140,6 +147,7 @@ def _from_json(data: object) -> PacingState:
         releasing=tuple(releasing),
         retrying={r: (t[0], t[1]) for r, t in retrying.items() if _is_try(t)},
         queue_marks={r: m for r, m in marks.items() if isinstance(m, str)},
+        holds={h: (t[0], t[1]) for h, t in holds.items() if _is_try(t) and t[0] is not None},
     )
 
 

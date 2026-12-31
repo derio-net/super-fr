@@ -16,16 +16,22 @@ from pathlib import Path
 from rich.markup import escape
 
 from fr.run.evidence import refusal
-from fr.run.evidence.suite import TESTS_CI
+from fr.run.evidence.suite import TESTS_CI, host_refused
 from fr.run.verdict import Verdict
 
 
 def ci_tests_witness(
-    key: str, repo_root: Path, *, done: bool, expected_base: str | None = None
+    key: str,
+    repo_root: Path,
+    *,
+    done: bool,
+    expected_base: str | None = None,
+    recorded: str | None = None,
 ) -> Verdict[str]:
     """`tests: ci`: on a `done` resolve the `verify_ci` witness, else the bare
     claim (a failed unit vouches for no tree, and asks no forge). A pending gate
     refuses with `CI_PENDING_EXIT` and any other refusal with 2, both before any write.
+    *recorded* is the witness a `tests: reuse` rechecks, by the rule it recorded.
 
     gh#1395: a failed forge read (`FORGE_ERRORS`: a timeout, an EOF, a 5xx) exits
     `CI_PENDING_EXIT` too, in one line naming it — never a traceback and exit 1,
@@ -40,15 +46,11 @@ def ci_tests_witness(
     try:
         if expected_base is None:
             return Verdict(ci_evidence.verify_ci(repo_root))
-        return Verdict(ci_evidence.verify_ci(repo_root, expected_base=expected_base))
-    except HostRefusedError as e:
         return Verdict(
-            None,
-            refusal=refusal(
-                f"[red]{key}: tests: ci — the forge refused the host: {escape(str(e))}. "
-                "Nothing was recorded.[/red]"
-            ),
+            ci_evidence.verify_ci(repo_root, expected_base=expected_base, recheck=recorded)
         )
+    except HostRefusedError as e:
+        return host_refused(key, "tests: ci", e)
     except FORGE_ERRORS as e:
         stderr = str(getattr(e, "stderr", "") or "")
         detail = " ".join(f"{e} {stderr if stderr not in str(e) else ''}".split())
@@ -57,6 +59,15 @@ def ci_tests_witness(
             refusal=refusal(
                 f"[yellow]{key}: tests: ci — could not read CI from the forge ({escape(detail)}). "
                 "Nothing was recorded: resolve again.[/yellow]"
+            ),
+            exit_code=ci_evidence.CI_PENDING_EXIT,
+        )
+    except ci_evidence.EnforcementUnread as e:  # spec 2026-12-batch-queue-delivery-evidence R1
+        return Verdict(
+            None,
+            refusal=refusal(
+                f"[yellow]{key}: tests: ci — {escape(str(e))}. Nothing was recorded: "
+                "resolve again.[/yellow]"
             ),
             exit_code=ci_evidence.CI_PENDING_EXIT,
         )
