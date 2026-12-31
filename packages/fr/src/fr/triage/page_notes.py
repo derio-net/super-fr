@@ -20,9 +20,12 @@ from html import escape
 from typing import Literal
 
 from fr.triage.drive_limits import (
+    BLOCKED,
     NO_LEDGER,
     NO_REPO,
     UNKNOWN,
+    WAITS,
+    WORKING,
     Look,
     Record,
     counts_line,
@@ -164,7 +167,7 @@ def session_notes(
         )))  # fmt: skip
     told = list(dict.fromkeys(b for u in cold for b in u.batches if not live(b)))
     if told:
-        notes.append(_information(told, cold, {u.runner for u in hot}, waves, notes))
+        notes.append(_information(told, cold, {u.runner for u in hot}, waves, notes, limits))
     return notes
 
 
@@ -197,10 +200,12 @@ def _warning(
         parts.append(
             f"The {'card' if one else 'cards'}{whose} {'shows' if one else 'show'} unknown."
         )
-    watched = [b for b in batches if looked_at[b] == "watched"]
-    free = [b for b in batches if b not in watched and limits is not None
-            and b not in limits.workers]  # fmt: skip
-    keep = [b for b in batches if b not in watched and b not in free]
+    counted = limits.workers if limits is not None else {}
+    past = [b for b in batches if looked_at[b] == "watched"]
+    held = _read_active(past, limits)
+    watched = [b for b in past if b not in held]
+    free = [b for b in batches if b not in past and limits is not None and b not in counted]
+    keep = [b for b in batches if b not in past and b not in free]
     for group, one_, many in (
         (keep, "keeps a worker slot while in flight, and for 24 hours after it lands, is "
                "cancelled or last moves",
@@ -208,6 +213,10 @@ def _warning(
                "cancelled or last move"),
         (free, "held no worker slot at the driver's last pass",
                "held no worker slot at the driver's last pass"),
+        (held, "is past its 24 hours and held a worker slot at the driver's last pass: it keeps "
+               "the slot while the driver still reads it as working or blocked",
+               "are past their 24 hours and held a worker slot each at the driver's last pass: "
+               "they keep the slots while the driver still reads them as working or blocked"),
         (watched, "was last seen working or blocked and is past its 24 hours: it holds no "
                   "worker slot, and the next pass reads it again",
                   "were last seen working or blocked and are past their 24 hours: they hold no "
@@ -229,23 +238,35 @@ def _warning(
     return Note(SESSIONS, "warning", " ".join(parts), details)
 
 
+def _read_active(batches: Iterable[str], limits: Record | None) -> list[str]:
+    """Those of *batches* that the driver's last pass read as working or blocked, so counted a
+    slot for: the other words count a batch without a read."""
+    counted = limits.workers if limits is not None else {}
+    return [b for b in batches if counted.get(b) in (WORKING, WAITS, BLOCKED)]
+
+
 def _information(
     told: list[str],
     cold: Sequence[Unread],
     warned: Collection[str],
     waves: Mapping[str, int | None],
     above: Sequence[Note],
+    limits: Record | None,
 ) -> Note:
-    """The line for the batches the driver no longer looks at (R9). A cause a note *above*
-    gives is not repeated; a runner the warning names too was *warned* of."""
+    """The line for the batches the driver no longer looks at, and the archived ones past their
+    24 hours (R9). A cause a note *above* gives is not repeated; a runner the warning names
+    too was *warned* of."""
     runners = {u.runner for u in cold}
     also = bool(runners & set(warned))
     one = len(told) == 1
     count = f"{len(told)} {'batch' if one else 'batches'} out of flight for over 24 hours"
     verb = "also could not be read for" if also else "could not be read, only for"
+    slot = f"{'It holds' if one else 'They hold'} no worker slot."
+    if held := _read_active(told, limits):
+        slot = f"The driver's last pass read {', '.join(held)} itself and counted a worker slot."
     text = (
-        f"Runner {_runners(runners)} {verb} {count}. {'It holds' if one else 'They hold'} no "
-        f"worker slot. No action is needed{(' for it' if one else ' for them') if also else ''}."
+        f"Runner {_runners(runners)} {verb} {count}. {slot} No action is "
+        f"needed{(' for it' if one else ' for them') if also else ''}."
     )
     given = [d for n in above for d in n.details]
     fresh = [u for u in cold if not any((u.said or _cause_line(u)) in d for d in given)]

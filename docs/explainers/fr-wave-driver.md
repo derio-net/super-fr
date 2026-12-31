@@ -934,7 +934,7 @@ held batch, even when nothing changed on the forge, unless the quota is below it
 Each note under the title of the Batches page and Overview is a warning or information:
 
 - **A warning** starts with the word *Warning* and has an amber bar. It says what fr could not
-  read or do, and may need you to act.
+  read or do, or what it found out of order. It may need you to act.
 - **Information** is grey and says that no action is needed.
 
 The limits are information, also when a limit is full or no driver has run on this host. A
@@ -948,7 +948,9 @@ worker slot:
 - A batch in flight or inside its 24 hours keeps its slot. When the driver's last pass did not
   count the batch, for example because it read the session as idle, the warning says that the
   batch held none.
-- A batch past its 24 hours that was last seen working or blocked holds no slot, and the next
+- A batch past its 24 hours keeps its slot when the driver's last pass read it as working or
+  blocked, and only the page could not read it.
+- A batch past its 24 hours that the driver could not read either holds no slot, and the next
   pass reads it again.
 
 The warning says what to do: check that the runner can be reached from this host. Leave the
@@ -964,9 +966,9 @@ past its 24 hours is always there, even if it was last seen working. The line th
 shows the driver's record of a session it could not read is information too.
 
 The error behind an unread session is given once on the page, in details that you open. The
-details stay open when the page reloads. A runner's own words are quoted as its own. Any advice in them is for new work and
-does not move a running session. `fr triage drive status` also gives a cause that many batches
-share once, with those batches.
+details stay open when the page reloads. A runner's own words are quoted as its own. Any
+advice in them is for new work and does not move a running session. `fr triage drive status`
+also gives a cause that many batches share once, with those batches.
 
 fr never stops a worker, closes a session or drops a pull request to free a slot. The
 host's own capacity ledger ([Host capacity](../host-capacity.md)) is a separate count, which
