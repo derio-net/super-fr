@@ -140,7 +140,7 @@ describe("the operator's `!` commands", () => {
     const host = load();
     await start(host);
     const commands = ["fr status", "cd sub && fr status", "cd sub; fr status", "cd sub\nfr status", "cdx"];
-    for (const command of [...commands, "cd $(fr x)", "cd `fr x`", 'cd "$(fr x)"', "cd <(fr x)", "cd a*", "cd 'open"]) {
+    for (const command of [...commands, "cd $(fr x)", "cd `fr x`", 'cd "$(fr x)"', "cd <(fr x)", `cd "\\"'$(fr x)'"\\"`, "cd a*", "cd 'open"]) {
       expect(await user(host, command)).toBeUndefined();
       expect(omp(host)).toBe(PREFIX);
     }

@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:ec93ae5b1a1d040f24d16af154615590be64602ddc1f0e0f2f99e401f08683e5 body:d96cfac65a2b4bc84c06f0764df7dfc31998a578b57c10fc9e1dc1498af5bd93
+// fr-omp-extension sha256:c598fba9534bde4c22240266eed5a4d4dd16c0156c9cc16e14cb3685b1903b5e body:ace5f61fe922fd28967a1cc415996f599aba084cc7d62fee8e6e79f1a8586f39
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -2191,7 +2191,7 @@ function astEditScope(base, target, resolve8, left = () => Infinity) {
 // packages/fr-omp-extension/src/shell-prefix.ts
 var PREFIX_ENV = "PI_SHELL_PREFIX";
 var LEGACY_PREFIX_ENV = "CLAUDE_CODE_SHELL_PREFIX";
-var LONE_CD = /^\s*cd(?:[ \t]+(?:'[^'\n]*'|"[^"$`\n]*"|\\[^\n]|[^\s'"\\$`;&|<>(){}*?[\]])+)*[ \t]*$/;
+var LONE_CD = /^\s*cd(?:[ \t]+(?:'[^'\n]*'|"[^"\\$`\n]*"|\\[^\n]|[^\s'"\\$`;&|<>(){}*?[\]])+)*[ \t]*$/;
 
 class ShellPrefix {
   #config;

@@ -19,7 +19,7 @@ export type ShellConfig = { prefix?: unknown };
 
 /** A `!cd <dir>` alone, which omp runs in its kept shell to move the session there: `cd` and
  * plain, escaped or quoted words. Nothing the shell would run or expand, as in omp's own rule. */
-const LONE_CD = /^\s*cd(?:[ \t]+(?:'[^'\n]*'|"[^"$`\n]*"|\\[^\n]|[^\s'"\\$`;&|<>(){}*?[\]])+)*[ \t]*$/;
+const LONE_CD = /^\s*cd(?:[ \t]+(?:'[^'\n]*'|"[^"\\$`\n]*"|\\[^\n]|[^\s'"\\$`;&|<>(){}*?[\]])+)*[ \t]*$/;
 
 export class ShellPrefix {
   #config: () => ShellConfig | undefined;
