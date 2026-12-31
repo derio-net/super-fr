@@ -1,12 +1,17 @@
 // The fr-binary pin's decision half — super-fr#746 (spec 2026-12-15-omp-harness R4, R8).
 //
 // A harness shell can reach a different `fr` than the one the plugin resolves (zsh re-reads
-// ~/.zshenv and may rebuild PATH), so each adapter exports the plugin's `fr --identity` into
-// every shell command as FR_HARNESS_FR, and `fr` refuses at CLI entry when a PATH-reached
-// `fr` disagrees (fr/binary_identity.py). This module holds what every adapter shares: the
-// identity, asked once, and the fixed command prefix an adapter writes when its harness has
-// no env to merge into (omp: `export FR_HARNESS_FR='<identity>' FR_HARNESS=omp; `). How the
-// value reaches the shell (an env object, a rewritten command) is the adapter's.
+// ~/.zshenv and may rebuild PATH), so each adapter puts the plugin's `fr --identity` into the
+// environment of every shell command as FR_HARNESS_FR, and `fr` refuses at CLI entry when a
+// PATH-reached `fr` disagrees (fr/binary_identity.py). This module holds what every adapter
+// shares: the two variable names, the identity, asked once, and the two forms of the pin. How
+// the value reaches the shell is the adapter's:
+//   - OpenCode merges FR_HARNESS_FR into each shell's `env` object.
+//   - omp has no such object (super-fr#2390). Its extension writes `pinEnv` into its own
+//     process.env during session_start, and omp builds every later shell's environment from it
+//     (measured in omp 19.9.1). A call whose shell, per omp's own shell config, does not hold
+//     that value gets the fixed command prefix instead, `export FR_HARNESS_FR='<identity>'
+//     FR_HARNESS=omp; ` (fr-omp-extension/src/shell-pin.ts decides which).
 //
 // The prefix is fixed so that a reader can remove it exactly: `stripPinPrefix` takes away
 // what `pinPrefix` writes and nothing else, and guard.ts's `commandFirstLine` uses it for an
@@ -50,13 +55,30 @@ export function shellQuote(value: string): string {
 
 const HARNESS_NAME = /^[a-z][a-z0-9-]*$/;
 
-/** The fixed prefix that pins a shell command: `export FR_HARNESS_FR='<identity>'
- * FR_HARNESS=<harness>; `, or `export FR_HARNESS=<harness>; ` when no identity is known.
- * `harness` is one of fr's harness names. */
-export function pinPrefix(identity: string | undefined, harness: string): string {
+/** The pin as environment variables: FR_HARNESS_FR=<identity> and FR_HARNESS=<harness>, or
+ * FR_HARNESS alone when no identity is known. `harness` is one of fr's harness names. */
+export function pinEnv(identity: string | undefined, harness: string): Record<string, string> {
   if (!HARNESS_NAME.test(harness)) throw new Error(`not a harness name: ${JSON.stringify(harness)}`);
-  const pin = identity ? `${PIN_ENV_KEY}=${shellQuote(identity)} ` : "";
-  return `export ${pin}${HARNESS_ENV_KEY}=${harness}; `;
+  return identity ? { [PIN_ENV_KEY]: identity, [HARNESS_ENV_KEY]: harness } : { [HARNESS_ENV_KEY]: harness };
+}
+
+/** The fixed prefix that pins a shell command: `export FR_HARNESS_FR='<identity>'
+ * FR_HARNESS=<harness>; `, or `export FR_HARNESS=<harness>; ` when no identity is known. The
+ * harness name needs no quoting; the identity is always quoted, so the form stays fixed. */
+export function pinPrefix(identity: string | undefined, harness: string): string {
+  const words = Object.entries(pinEnv(identity, harness)).map(([key, value]) =>
+    key === PIN_ENV_KEY ? `${key}=${shellQuote(value)}` : `${key}=${value}`
+  );
+  return `export ${words.join(" ")}; `;
+}
+
+/** Either variable as a whole word: what a command or a direnv file that may change the pin
+ * mentions. Reading it counts too, which only costs a prefix. */
+const NAMES_PIN = new RegExp(`(?<![A-Za-z0-9_])(?:${PIN_ENV_KEY}|${HARNESS_ENV_KEY})(?![A-Za-z0-9_])`);
+
+/** Whether `text` names FR_HARNESS_FR or FR_HARNESS. */
+export function namesPin(text: string): boolean {
+  return NAMES_PIN.test(text);
 }
 
 /** What `pinPrefix` writes, anchored at the start: a quoted word is runs of non-quote
