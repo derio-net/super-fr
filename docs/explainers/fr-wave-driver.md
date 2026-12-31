@@ -15,6 +15,8 @@ covers:
   - packages/fr/src/fr/triage/handback_rules.py
   - packages/fr/src/fr/triage/handback_plan.py
   - packages/fr/src/fr/triage/ci_rerun.py
+  - packages/fr/src/fr/triage/ci_timeout.py
+  - packages/fr/src/fr/triage/queue_timeout.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
   - packages/fr/src/fr/commands/triage_queue_cmd.py
   - packages/fr/src/fr/triage/wave_driver*.py
@@ -345,7 +347,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     and a later one tries again (see **What wakes the driver**). After `queue.check_wait_minutes` of such tries the queue halts
     and names the cause.
 
-    When no pull request is ready and no release is blocked, the driver asks the program whether
+    When no pull request is ready, no release is blocked and none is on an infrastructure hold
+    (see **When a job runs out of time**), the driver asks the program whether
     a release is owed for the base branch as it stands, for example after `fr gate pass` passed
     the last gate. If one is, it forms a train that holds only the release commit, and lands it
     once CI is green on it. `fr triage queue release --version <X>` asks for a train with that
@@ -354,13 +357,14 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     requests keep landing. When the driver cannot read what the release is made from, or the
     program crashes, the ask stands and a later pass tries again. An unread gate state does the
     same to an asked final, but an asked release candidate can still be made. While an ask
-    stands and no release is blocked, no new train of pull requests starts; `fr triage queue
-    release --cancel` drops an asked number. A release that landed but has no tag yet is not
+    stands and no release is blocked or on an infrastructure hold, no new train of pull
+    requests starts; while a release is on that hold, trains of pull requests go on and land
+    first, ask or not. `fr triage queue release --cancel` drops an asked number. A release that landed but has no tag yet is not
     owed again, so the driver does not run the program for it. A base branch that stands at a
     tagged release candidate can still owe its final, so there the program is asked. `drive`
     keeps running until such a train lands, even when every batch is closed out. It stops with
-    exit 3 when the release is blocked, or could not be made in ten passes in a row, since then
-    it needs you. The release workflow only checks the tip of the base branch and tags it, on
+    exit 3 when the release is blocked or on an infrastructure hold, or could not be made in ten
+    passes in a row, since then it needs you. The release workflow only checks the tip of the base branch and tags it, on
     every push to it and once a day; it tags only the number the program makes from the inputs
     the release commit records. See the merge protection page. A missing `release:` behaves as
     `none`, which runs the queue without releases. A repo still set to `workflow` is held
@@ -451,12 +455,18 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     runner … has exceeded the maximum execution time …"). The driver reads those
     notes for the cancelled jobs of a red combination. When every failure is explained by the
     time limit, the combination has a *confirmed timeout*: no test failed and no job was
-    cancelled for another reason. The driver then re-runs the failed jobs on the same commit,
+    cancelled for another reason. A failed required check counts as explained only when it is
+    shown to sum up the cut-off jobs, as `ci-ok` does: it ran in their run and started after
+    every one of them had ended. A required ordinary job that really failed beside a timeout,
+    or a check whose start or end the forge does not give, keeps the recovery above. The
+    driver then re-runs the failed jobs on the same commit,
     at most twice for one head of the pull request, so its CI runs three times. One re-run
     counts once, however many runs it starts again. It records each re-run in the queue's
     record before it asks the forge, and then that the forge answered, so a driver that
     restarts neither counts one twice nor skips asking for it: at worst it asks again, and the
-    forge answers that the re-run is already going. The count holds across a restart, a
+    forge answers that the re-run is already going. While a re-run the record holds is going,
+    the combination waits on it: one failed read of its checks does not make it red. The
+    count holds across a restart, a
     rebuild and a move of the base branch. Only the front-most combination that timed out is
     re-run: the ones behind it hold the same pull requests and wait. When the re-runs are
     spent, or a re-run does not start within `queue.check_wait_minutes` of the driver's first
@@ -470,7 +480,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     to do next, and **Needs you now** shows it once.
     After spent re-runs, a change that makes tests hang looks the same, so read the logs of
     the named jobs first. After a re-run that did not start, the hold says what the forge
-    answered (a missing permission to re-run, say), so fix that first. Then
+    last answered (a missing permission to re-run, say), so fix that first. Then
     `fr triage queue retry <owner/repo> --yes` lifts the hold and gives the pull request fresh
     re-runs, and a new push to its branch lifts its own hold. Either way it joins a new
     combination, which needs its own green CI. A timeout is never a pass, but the merge-ref
@@ -481,7 +491,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     move of the base branch. Ending this way neither adds to nor clears the count of release
     faults in a row; a pull request held in a train leaves that count to the train's own end.
     While the notes of a cancelled job cannot be read, the combination waits, no proof lands
-    it, and after
+    it, the driver says why once for that commit and cause, and after
     `queue.check_wait_minutes` **Needs you now** says why. Under `--yes` the queue's record
     holds when that began, so a driver that runs one process per pass asks too; a read that
     works again ends it, and a later failure counts from its own start. A real test failure,
@@ -519,8 +529,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     request you added that the driver has not yet built is on the list too. Each queued pull
     request also carries one comment that starts with `<!-- fr-queue -->`. The driver edits it
     as the pull request moves: queued at a place, testing in a combination, ejected (with
-    why, and what to do), or landed. Only a pull request in the queue has one, and the place
-    counts entries that are in testing. The driver trusts only a comment
+    why, and what to do), set aside on an infrastructure hold (with why, and what to do), or
+    landed. Only a pull request the queue knows has one: one in the queue, or one it set aside
+    on such a hold. The place counts entries that are in testing. The driver trusts only a comment
     that a trusted author wrote. No comment is written where `forge.comments` is `off`. Problems go to **Needs you now**, each with a command to paste. A report lists
     the pull requests that the queue landed or ejected. It shows the CI cycles, the wall time
     and the approvals of each, and it goes on the Batches page. A record that an older driver
