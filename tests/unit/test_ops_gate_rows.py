@@ -519,7 +519,7 @@ def test_what_an_earlier_head_carried_stays_out_after_a_new_cut(rows_root: Path)
     then = {fragment: _fragment(rows_root).read_text(),
             f"{ARTIFACT_ROOT}/journals/specs/{SPEC_SLUG}.md": outcome}  # fmt: skip
     tree.show = lambda ref, path: then.get(path) if ref == OTHER else None  # type: ignore[method-assign]
-    tree.list_files = lambda ref, folder: [fragment] if ref == OTHER else []  # type: ignore[method-assign]
+    tree.list_files = lambda ref, folder: [p for p in then if ref == OTHER and p.startswith(folder)]  # type: ignore[method-assign]
     carried = placement.exclusions(gate, tree)
     assert "test-plan-step-1" in carried.entries_spec
     assert [w.evidence for w in carried.walks["r1"]] == [WALK["evidence"]]

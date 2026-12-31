@@ -254,18 +254,26 @@ class FakeTree:
     def is_ancestor(self, sha: str) -> bool:
         return sha in self.contains
 
+    def show_bytes(self, ref: str, path: str) -> bytes | None:
+        text = self.show(ref, path)
+        return None if text is None else text.encode()
+
     def here(self, shas: Sequence[str]) -> bool:
         return True
 
     def made_on(self, branch: str) -> Any:
         """Everything but what the PR head carries was made here: `test_ops_forged_records`
         has the records nobody made."""
+        from fr.acceptance.walks import fragment_walks
         from fr.journal.model import parse_journal
-        from fr.ops.own_records import entry_digest
+        from fr.ops.own_records import entry_digest, walk_digest
 
         carried = {entry_digest(e) for path, text in self.head_files.items()
                    if path.endswith(".md") and "/journals/" in path
                    for e in parse_journal(text)}  # fmt: skip
+        fragments = [(p, t) for p, t in self.head_files.items() if "/acceptance/" in p]
+        carried |= {walk_digest(rid, w) for rid, walks in fragment_walks(fragments).items()
+                    for w in walks}  # fmt: skip
 
         class Made:
             def __contains__(self, digest: object) -> bool:

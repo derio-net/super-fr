@@ -824,6 +824,13 @@ close anything:
 - **A Test Plan outcome** that the PR head carries is asked for again. Under `repo`, so is one
   that an earlier head in the host state carried. Under quiet and stealth, so is one that the
   artifact pin holds.
+- **An earlier head that cannot be read** never holds the gate, because no commit can repair it.
+  It does not count as clean either. When one of its files does not parse, the stage leaves out
+  only what that file could have carried: an outcome with an id that is in it, a walk with its
+  time, a `[manual]` tick with its state. When its commit is no longer in the clone, the stage
+  leaves out the outcomes, walks and ticks that the ops workspace held when fr first missed it.
+  What you record after that counts. fr names each such head and file once in a run. The op
+  records and the walks of pre-merge rows need no such read: fr's own notes decide them.
 
 - **The default branch** comes from the forge's repo metadata, never from the PR's base ref.
   The stage cross-checks it with the base clone's `origin/HEAD`, and stops when they disagree.
@@ -832,7 +839,9 @@ close anything:
   It stops on a PR based on any other branch. It also stops on one that adds or changes files
   under `docs/fr/implemented/journals/`, where the `repo` placement archives journals. The
   stage checks that path in the PR's diff under every placement.
-- **A PR-carried journal that cannot be parsed** is a refusal, never an empty exclusion.
+- **A journal, acceptance fragment or phase file that cannot be parsed at the PR's current head**
+  is a refusal, never an empty exclusion. The refusal names the head and the file: repair it on
+  the PR, push, and run the stage again.
 
 Under the `repo` placement, before the merge, each stage commits on the ops branch LOCALLY
 only. (Under quiet and stealth the evidence goes on the artifact branch instead, as "Under

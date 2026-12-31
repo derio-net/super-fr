@@ -174,6 +174,11 @@ class OpsWorkspace:
             for s in shas
         )
 
+    def show_bytes(self, ref: str, path: str) -> bytes | None:
+        from fr.triage.gitseam import show_bytes
+
+        return show_bytes(self.path, ref, path)
+
     def made_on(self, branch: str) -> frozenset[str]:
         from fr.ops.own_records import made_on
 

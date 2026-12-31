@@ -202,7 +202,7 @@ def _settle_pending_merge(gate: Gate, tree: OpsTree, co: ArtifactCheckout | None
     if ops:
         slug = gate.target.slug
         merged_in = (
-            head_entry_ids(tree, pending, "plan", slug)
+            head_entry_ids(tree, pending, "plan", slug, pr=False)
             if co is None
             else journal_entry_ids(co, pending, "plan", slug)
         )

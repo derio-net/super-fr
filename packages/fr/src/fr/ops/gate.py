@@ -220,6 +220,10 @@ class OpsTree(Protocol):
         """Whether each of *shas* is a commit this repository still has."""
         ...
 
+    def show_bytes(self, ref: str, path: str) -> bytes | None:
+        """*path*'s exact content at *ref*, or None when it does not exist there."""
+        ...
+
     def made_on(self, branch: str) -> Container[str]:
         """The digests of the op records and walks `fr ops` wrote on *branch* in this clone
         (`fr.ops.own_records`); `OSError` when that cannot be read."""
@@ -415,6 +419,10 @@ class GateState(Protocol):
 
     def heads(self) -> list[str]: ...
 
+    def gone(self) -> tuple[frozenset[str], frozenset[str]]: ...
+
+    def set_gone(self, heads: Iterable[str], held: Iterable[str]) -> None: ...
+
     def pushed(self) -> str | None: ...
 
     def set_pushed(self, sha: str) -> None: ...
@@ -516,6 +524,21 @@ class HostGateState:
         kept = [str(s) for s in raw] if isinstance(raw, list) else []
         named = [str(s) for s in (data.get("cut"), data.get("head")) if s is not None]
         return list(dict.fromkeys([*kept, *named, *self.asked()]))
+
+    def gone(self) -> tuple[frozenset[str], frozenset[str]]:
+        """The earlier heads git could not give when they were read, and what evidence the ops
+        workspace held when each was first missed (`fr.ops.earlier_heads`)."""
+        raw = self._data().get("gone")
+        raw = raw if isinstance(raw, dict) else {}
+
+        def names(key: str) -> frozenset[str]:
+            value = raw.get(key)
+            return frozenset(str(i) for i in value) if isinstance(value, list) else frozenset()
+
+        return names("heads"), names("held")
+
+    def set_gone(self, heads: Iterable[str], held: Iterable[str]) -> None:
+        self._write({**self._data(), "gone": {"heads": sorted(heads), "held": sorted(held)}})
 
     def pushed(self) -> str | None:
         """The ops branch's sha fr last pushed: the lease of the next push."""
@@ -844,6 +867,8 @@ class Gate:
     instance: str | None = None
     walk: tuple[str, ...] = ()  # the instances `run` walks, in R3's order
     passed_here: set[str] = field(default_factory=set)  # instances this run passed
+    # the files and heads `fr.ops.earlier_heads` already said it cannot read, each said once
+    said_unread: set[str] = field(default_factory=set, repr=False)
     # The last walker's close-out under quiet and stealth (spec 2026-12-03 R8, R9; review
     # p8-r1): `fr.closeout.close_out` in this process, so its holds arrive structured.
     close_out: Callable[[Path, str], Any] = field(
@@ -1198,9 +1223,14 @@ def _evidence(gate: Gate, tree: OpsTree) -> Any:
     return JournalEvidence(tree.path, gate.target.slug)
 
 
-def head_entry_ids(tree: OpsTree, head: str, scope: str, slug: str) -> set[str]:
+REPAIR = "While the PR is open, repair it there, push, and run this again"
+"""What clears a refusal over an unreadable file of the PR's current head."""
+
+
+def head_entry_ids(tree: OpsTree, head: str, scope: str, slug: str, *, pr: bool = True) -> set[str]:
     """The ids of the journal entries the PR head itself carries: PR-controlled, so none
-    of them closes anything inside the stage (p4-r2)."""
+    of them closes anything inside the stage (p4-r2). Without *pr*, *head* is the default
+    branch's commit that a refresh brings in."""
     from fr.journal.model import JournalParseError, journal_read_rels, parse_journal
 
     ids: set[str] = set()
@@ -1213,9 +1243,10 @@ def head_entry_ids(tree: OpsTree, head: str, scope: str, slug: str) -> set[str]:
         try:
             ids |= {e.id for e in parse_journal(text)}
         except JournalParseError as exc:  # never an empty exclusion: a refusal
+            whose, fix = ("the PR's head", f". {REPAIR}") if pr else ("the default branch's", "")
             raise StageFailed(
-                f"the PR head's journal {rel} cannot be read ({exc}); nothing it carries "
-                "can be told apart from the ops branch's own evidence",
+                f"the journal {rel} at {whose} {head[:12]} cannot be read ({exc}); nothing "
+                f"it carries can be told apart from the ops branch's own evidence{fix}",
                 code=2,
             ) from exc
     return ids
@@ -2806,8 +2837,8 @@ def head_walks(tree: OpsTree, head: str) -> dict[str, set[Walk]]:
         return fragment_walks(texts)
     except AcceptanceError as exc:
         raise StageFailed(
-            f"the PR head's acceptance fragments cannot be read ({exc}); their walks cannot "
-            "be told apart from the ops branch's own",
+            f"the acceptance fragments at the PR's head {head[:12]} cannot be read ({exc}); their "
+            f"walks cannot be told apart from the ops branch's own. {REPAIR}",
             code=2,
         ) from exc
 
@@ -2994,48 +3025,70 @@ def _head_exclusions(gate: Gate, tree: OpsTree) -> tuple[set[str], dict[str, set
 
 
 def head_manual_ticks(
-    tree: Any, head: str, run: RunState, plan_rel: str, *, where: str = "the PR head's"
+    tree: Any, head: str, run: RunState, plan_rel: str, *, where: str | None = None
 ) -> set[int]:
     """The `[manual]` phases whose tick the pinned PR head itself carries (R20): complete in
     a copy of the phase file the head holds, at ANY location `run_plan_dir` can resolve
     (the live plan and the archived one, security review), with the same step and
     completion state there as in the ops workspace. PR-controlled, so such a tick counts
     as not there inside the stage; one the ops branch makes (or re-records) after the head
-    changes the state and counts."""
+    changes the state and counts. *where*: whose files those are, for a refusal (default: the PR
+    head's)."""
     import yaml
 
-    from fr.verification.exit import run_plan_dir
-
-    plan_dir = run_plan_dir(tree.path, run)  # live, or archived by stage 8
-    if plan_dir is None:
-        return set()
     homes = (plan_rel, repo_rel("plan-archived", Path(plan_rel).name))
     out: set[int] = set()
-    for local in sorted(plan_dir.glob("[0-9][0-9].yaml")):
-        try:
-            here = yaml.safe_load(local.read_text()) or {}
-            if not isinstance(here, dict):
-                raise yaml.YAMLError("not a mapping")
-        except (OSError, yaml.YAMLError) as exc:
-            raise StageFailed(f"{local} cannot be read ({exc})", code=2) from exc
+    for local, here in local_phases(tree.path, run):
         for home in homes:
             rel = f"{home}/{local.name}"
             text = tree.show(head, rel)
             if not text:
                 continue
             try:
-                at_head = yaml.safe_load(text) or {}
-            except yaml.YAMLError as exc:  # never an empty exclusion: a refusal
-                raise StageFailed(f"{where} {rel} cannot be read ({exc})", code=2) from exc
-            phase = at_head.get("phase") if isinstance(at_head, dict) else None
-            number = phase.get("number") if isinstance(phase, dict) else None
-            if not isinstance(phase, dict) or not isinstance(number, int) or number is True:
-                # fail closed (l-errors-r9): a malformed head copy is never "not ticked"
-                raise StageFailed(f"{where} {rel} is not a plan phase file", code=2)
-            state = at_head.get("state")
-            if phase.get("tag") == "manual" and _ticked(state) and state == here.get("state"):
+                number = carried_tick(text, here.get("state"))
+            except (yaml.YAMLError, ValueError) as exc:  # never an empty exclusion: a refusal
+                whose = where or f"the PR's head {head[:12]}:"
+                fix = "" if where else f". {REPAIR}"
+                raise StageFailed(f"{whose} {rel} cannot be read ({exc}){fix}", code=2) from exc
+            if number is not None:
                 out.add(number)
     return out
+
+
+def local_phases(root: Path, run: RunState) -> list[tuple[Path, dict[str, Any]]]:
+    """The run's phase files in the ops workspace at *root*, live or archived by stage 8, and
+    what each holds; one that cannot be read refuses."""
+    import yaml
+
+    from fr.verification.exit import run_plan_dir
+
+    plan_dir = run_plan_dir(root, run)
+    out: list[tuple[Path, dict[str, Any]]] = []
+    for local in sorted(plan_dir.glob("[0-9][0-9].yaml")) if plan_dir is not None else ():
+        try:
+            here = yaml.safe_load(local.read_text()) or {}
+            if not isinstance(here, dict):
+                raise yaml.YAMLError("not a mapping")
+        except (OSError, yaml.YAMLError) as exc:
+            raise StageFailed(f"{local} cannot be read ({exc})", code=2) from exc
+        out.append((local, here))
+    return out
+
+
+def carried_tick(text: str, state: Any) -> int | None:
+    """The number of the `[manual]` phase that the phase file *text* ticks with the same *state*;
+    None when it ticks none so. A `yaml.YAMLError` or a `ValueError` for a file that is no plan
+    phase file (l-errors-r9): a malformed copy is never "not ticked"."""
+    import yaml
+
+    carried = yaml.safe_load(text) or {}
+    phase = carried.get("phase") if isinstance(carried, dict) else None
+    number = phase.get("number") if isinstance(phase, dict) else None
+    if not isinstance(phase, dict) or not isinstance(number, int) or number is True:
+        raise ValueError("it is not a plan phase file")
+    theirs = carried.get("state")
+    same = phase.get("tag") == "manual" and _ticked(theirs) and theirs == state
+    return number if same else None
 
 
 def _ticked(state: Any) -> bool:
@@ -3138,7 +3191,7 @@ def _recovery(gate: Gate, tree: OpsTree) -> str:
     instance = gate.instance_of(OPS)
     at_head, head = _head_exclusions(gate, tree)  # head-free, as the refusal it explains
     open_steps = [
-        (s, kind)
+        s
         for s, kind in gated_steps(tree.path, t.run, instance, exclude=at_head)
         if kind != "discovery"
     ]
@@ -3148,12 +3201,14 @@ def _recovery(gate: Gate, tree: OpsTree) -> str:
     if not open_steps and not rows:
         return ""
     exec_ = f"  fr isolation exec --repo {t.primary} --branch {t.ops_branch} -- fr "
-    # A step already recorded (owed) is recorded over only with --supersede: an owed
-    # outcome may already be filed as an fr:owed issue, so it is never overwritten silently.
+    # A step already recorded is recorded over only with --supersede: an owed outcome may
+    # already be filed as an fr:owed issue, so it is never overwritten silently, and one that
+    # does not count (its id is one a PR head carried) is still in the way (l-errors-r6).
+    recorded = {s.n for s, kind in gated_steps(tree.path, t.run, instance) if kind is not None}
     lines = [
         f"{exec_}closeout outcome --run {t.run.run} --step {s.n} --ran --evidence "
-        "'<what it showed>'" + (" --supersede" if kind is not None else "") + " --no-discharge"
-        for s, kind in open_steps
+        "'<what it showed>'" + (" --supersede" if s.n in recorded else "") + " --no-discharge"
+        for s in open_steps
     ]
     # R14: each unwalked ops-post row, one command per harness it still owes (head-free)
     lines += [exec_ + shlex.join(a) for r, k, w in rows for a in recovery_argvs(t.run, r, k, w)]

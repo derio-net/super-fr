@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
     from fr.acceptance.model import Walk
     from fr.journal.model import JournalEntry
+    from fr.ops.earlier_heads import EarlierHeads
     from fr.ops.gate import Gate, GateTarget, OpsTree
     from fr.placement.stealth import StealthRef
     from fr.placement.view import PlacementView
@@ -720,9 +721,10 @@ class Exclusions:
     (ops-gate-truth R12) and, under quiet and stealth, what the artifact pin carries (spec
     2026-12-01-gate-blockers-shared R7). Under repo also what an earlier head of the PR carried,
     which a merge may have left in the workspace: step outcomes, walks and ticks of every head
-    the host state knows, and every op record and walk of a pre-merge row that `fr ops` did not
-    note as its own (`fr.ops.own_records`, spec 2026-12-batch-premerge-ops-coverage R14). Built
-    only by `exclusions`; each set is read when first asked for."""
+    the host state knows (`fr.ops.earlier_heads`), and every op record and walk of a pre-merge
+    row that `fr ops` did not note as its own (`fr.ops.own_records`, spec
+    2026-12-batch-premerge-ops-coverage R14). Built only by `exclusions`; each set is read when
+    first asked for."""
 
     def __init__(self, gate: Gate, tree: OpsTree, pin: _AtPin | None) -> None:
         self._gate = gate
@@ -734,11 +736,13 @@ class Exclusions:
         return self._gate.pinned_head()
 
     @cached_property
-    def _heads(self) -> list[str]:
-        """The pinned head, then each other head of the PR the host state knows that is still
-        here: one that is not was dropped with its commits (`fr.ops.gate._hold_head`)."""
-        others = [h for h in self._gate.state.heads() if h != self._head and self._tree.here([h])]
-        return [self._head, *others]
+    def _earlier(self) -> EarlierHeads:
+        """The other heads of the PR the host state knows. None under quiet and stealth: no PR
+        head is ever merged into the artifact branch, which holds the evidence there."""
+        from fr.ops.earlier_heads import EarlierHeads
+
+        known = self._gate.state.heads() if self._pin is None else []
+        return EarlierHeads(self._gate, self._tree, [h for h in known if h != self._head])
 
     @cached_property
     def _made_here(self) -> Container[str]:
@@ -786,19 +790,18 @@ class Exclusions:
 
     @cached_property
     def pre_merge_walks(self) -> dict[str, set[Walk]]:
-        """`walks`, and under repo every walk that `fr ops` did not write on this branch: what
-        does not count for a row the pre-merge ops name."""
+        """The walks that do not count for a row the pre-merge ops name: under repo every one
+        that `fr ops` did not write on this branch, which needs no read of any PR head
+        (l-errors-r6); under quiet and stealth `walks`."""
         from fr.acceptance.fold import effective
         from fr.ops.own_records import walk_digest
 
-        out = {row: set(walks) for row, walks in self.walks.items()}
-        if self._pin is None:
-            for row in effective(self._tree.path).matrix.rows:
-                mine = self._made_here
-                out.setdefault(row.id, set()).update(
-                    w for w in row.walks if walk_digest(row.id, w) not in mine
-                )
-        return out
+        if self._pin is not None:
+            return self.walks
+        return {
+            row.id: {w for w in row.walks if walk_digest(row.id, w) not in self._made_here}
+            for row in effective(self._tree.path).matrix.rows
+        }
 
     @cached_property
     def entries_spec(self) -> set[str]:
@@ -806,9 +809,9 @@ class Exclusions:
         from fr.ops.gate import _spec_slug, head_entry_ids
 
         slug = _spec_slug(self._gate.target.run)
-        ids: set[str] = set()
-        for head in self._heads if slug else ():
-            ids |= head_entry_ids(self._tree, head, "spec", slug or "")
+        if not slug:
+            return set()
+        ids = head_entry_ids(self._tree, self._head, "spec", slug) | self._earlier.step_outcomes()
         return ids | (set(self._pin.entries_spec) if self._pin else set())
 
     @cached_property
@@ -826,8 +829,8 @@ class Exclusions:
         from fr.ops.gate import head_walks
 
         out: dict[str, set[Walk]] = {}
-        carried = [head_walks(self._tree, head) for head in self._heads]
-        for each in (*carried, self._pin.walks if self._pin else {}):
+        pinned = self._pin.walks if self._pin else {}
+        for each in (head_walks(self._tree, self._head), self._earlier.walks(), pinned):
             for row, walks in each.items():
                 out.setdefault(row, set()).update(walks)
         return out
@@ -840,10 +843,9 @@ class Exclusions:
         t = self._gate.target
         if t.plan_rel is None:  # a planless run has no phase to tick
             return set()
-        ticks = set(self._pin.manual_ticks) if self._pin else set()
-        for head in self._heads:
-            ticks |= head_manual_ticks(self._tree, head, t.run, t.plan_rel)
-        return ticks
+        ticks = head_manual_ticks(self._tree, self._head, t.run, t.plan_rel)
+        ticks |= self._earlier.manual_ticks()
+        return ticks | (set(self._pin.manual_ticks) if self._pin else set())
 
 
 @dataclass(frozen=True)
