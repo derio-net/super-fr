@@ -58,9 +58,12 @@ rows:
       mean.
     origin:
     - spec:2026-12-batch-archived-worker-slots#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_docs_check.py
+    status: ci
+    notes: read in full by the docs-accuracy lens; the docs-check job keeps the pages
+      current
     verify: none
   - id: batches-notes-say-what-to-do
     capability: triage board
