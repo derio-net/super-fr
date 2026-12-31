@@ -580,6 +580,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "triage-shell",
         "triage-origins-freshness",
         "triage-architecture-coverage",
+        "handback-test-policy",
     }
     assert on_disk == here
 
