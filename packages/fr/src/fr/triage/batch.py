@@ -457,6 +457,7 @@ members still open (wave-driver §A), or obsolete, which has no landing (spec
 prerequisite is waived (`Batch.waivers`) or removed from its `after`."""
 
 LANDED_STAGES: frozenset[BatchStage] = frozenset({"merged", "partial"})
+"""The stages whose PR merged, so whose `ops-post` gate an `after` on them waits for."""
 
 
 @dataclass(frozen=True)
@@ -470,7 +471,6 @@ class Unread:
 Obligations = str | Unread
 """What a landed batch's typed obligations still owe an `after` on it: "" none, the reason
 they owe, or `Unread`."""
-"""The stages whose PR merged, so whose `ops-post` gate an `after` on them waits for."""
 
 
 def check_dependencies(batches: Sequence[Batch]) -> None:
