@@ -574,6 +574,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "host-capacity",
         "queue-delivery-evidence",
         "triage-shell",
+        "ci-timings-handoff",
     }
     assert on_disk == here
 
@@ -1323,6 +1324,15 @@ def test_triage_shell(installed: Path, tmp_path: Path) -> None:
     state share one bar, date their sources, embed their fonts, load nothing and carry the
     fold attributes."""
     _scenario("triage-shell", installed, tmp_path)
+
+
+def test_ci_timings_handoff(installed: Path, tmp_path: Path) -> None:
+    """Row ci-timings-handoff (spec 2026-12-batch-ci-reliability R1-R5): ci.yml's own
+    commands, on a real queue run's shard files, seal its timings, store them on the
+    landing with no test run and split a later plan by them; a cut-off shard, an incomplete
+    set, another run's file, an older one and a corrupt one leave them as they were, and
+    with nothing stored the plan takes the committed `.test_durations` and says so."""
+    _scenario("ci-timings-handoff", installed, tmp_path)
 
 
 for _name, _fn in list(globals().items()):
