@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2390":
+    tier: 3
+    theme: omp
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "The omp extension prefixes ordinary bash commands with an export. In ACP the prefix displaces the operator's command in approval cards and prevents whole-command allow rules from matching."
+    note: "Keep the user's command visible and eligible for its existing approval rule. Preserve the fr identity check, harness detection and approval guards, including for commands that invoke fr indirectly."
   "super-fr#2391":
     tier: 3
     theme: ci-reliability
@@ -63732,6 +63741,21 @@ batches:
     runner: herdr-core
     handle: t1st
     branch: feat/batch-handback-test-policy
+- id: omp-command-visibility
+  title: Show the original bash command in omp approval cards and honor existing allow rules
+  ids:
+  - super-fr#2390
+  rationale: Independent wave 40 omp integration defect. Keep bash commands readable in ACP and preserve
+    normal allow-rule matching without relaxing approval policy or the binary pin, including indirect
+    calls. Keep harness detection and transcript compatibility. Use isolated verification, no changes
+    to live harnesses or approval settings. Use targeted checks and configured fast tier, full suite in
+    CI. Keep PR draft; do not approve or merge.
+  order: 22
+  wave: 40
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
