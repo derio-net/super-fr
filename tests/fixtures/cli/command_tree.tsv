@@ -1,0 +1,245 @@
+# Every path of the `fr` command tree, depth first in the order `fr --help` lists it, with
+# its kind and whether it is hidden. Taken from fr.cli before command groups loaded when used
+# (#2354); tests/cli_tree.py reads it. A command added, moved or removed changes this file.
+apply	command	shown
+status	command	shown
+archive	command	shown
+undispatch	command	shown
+pickup	command	shown
+repair	command	shown
+push	command	shown
+skills	command	shown
+services	command	shown
+acceptance	group	shown
+acceptance check	command	shown
+acceptance report	command	shown
+acceptance comment	command	shown
+acceptance pages-check	command	shown
+acceptance status	command	shown
+acceptance summary	command	shown
+acceptance set-status	command	shown
+acceptance amend	command	shown
+acceptance add	command	shown
+acceptance init	command	shown
+acceptance repin	command	shown
+acceptance backfill	command	shown
+acceptance digest	command	shown
+plan	group	shown
+plan create	command	shown
+plan edit	command	shown
+plan rework	command	shown
+plan rework-add	command	shown
+plan rework-list	command	shown
+plan self-review	command	shown
+plan proportionality	command	shown
+spec	group	shown
+spec status	command	shown
+spec show	command	shown
+migrate	group	shown
+migrate v1-to-v2	command	shown
+migrate dirs	command	shown
+migrate artifacts	command	shown
+isolation	group	shown
+isolation up	command	shown
+isolation exec	command	shown
+isolation restart	command	shown
+isolation rebuild	command	shown
+isolation stop	command	shown
+isolation status	command	shown
+isolation down	command	shown
+isolation attach	command	shown
+isolation detach	command	shown
+isolation verify-merge	command	shown
+isolation gc	command	shown
+init	group	shown
+init scaffold	command	shown
+init agents	command	shown
+init validator-wrapper	command	shown
+cloud	group	shown
+cloud doctor	command	shown
+cloud setup-script	command	shown
+repos	group	shown
+repos sync	command	shown
+journal	group	shown
+journal add	command	shown
+journal resolve	command	shown
+journal file	command	shown
+journal render	command	shown
+journal check	command	shown
+journal handoff	command	shown
+models	group	shown
+models set	command	shown
+models check	command	shown
+models get	command	shown
+models resolve	command	shown
+models apply	command	shown
+harness	group	shown
+harness parity	command	shown
+hermes	group	shown
+hermes install	command	shown
+hermes uninstall	command	shown
+workflow	group	shown
+workflow check	command	shown
+verification	group	shown
+verification list	command	shown
+verification check	command	shown
+verification exit	command	shown
+verification set	command	shown
+verification walk	command	shown
+verification prerelease	command	shown
+run	group	shown
+run start	command	shown
+run reshape	command	shown
+run adopt	command	shown
+run target	command	shown
+run status	command	shown
+run cost	command	shown
+run advance	command	shown
+run resolve	command	shown
+run claim	command	shown
+run fix-check	command	shown
+run dispatch-model	command	shown
+run check	command	shown
+run gates	command	shown
+run dod	command	shown
+run ready	command	shown
+validate	group	shown
+validate artifacts	command	shown
+validate plans	command	shown
+triage	group	shown
+triage collect	command	shown
+triage check	command	shown
+triage clean-labels	command	shown
+triage overview	command	shown
+triage render	command	hidden
+triage backlog	command	hidden
+triage admit	command	shown
+triage batches	command	shown
+triage board	command	hidden
+triage reconcile-closeout	command	shown
+triage batch	group	shown
+triage batch focus	command	shown
+triage batch list	command	shown
+triage batch create	command	shown
+triage batch edit	command	shown
+triage batch cancel	command	shown
+triage batch defer	command	hidden
+triage batch requeue	command	hidden
+triage batch queue-retry	command	hidden
+triage batch suggest	command	shown
+triage batch replace	command	shown
+triage batch dispatch	command	shown
+triage batch adopt	command	shown
+triage batch merge	command	shown
+triage batch drive	command	shown
+triage architecture	group	shown
+triage architecture render	command	shown
+triage scope	group	shown
+triage scope show	command	shown
+triage scope retire	command	shown
+triage claim	group	shown
+triage claim list	command	shown
+triage claim sync	command	shown
+triage claim take	command	shown
+triage claim release	command	shown
+triage lease	group	shown
+triage lease show	command	shown
+triage lease take	command	shown
+triage drive	group	shown
+triage drive pass	command	shown
+triage drive record	command	shown
+triage drive failures	command	shown
+triage drive status	command	shown
+triage drive log	command	shown
+triage history	group	shown
+triage history render	command	shown
+triage issue	group	shown
+triage issue show	command	shown
+triage origins	group	shown
+triage origins collect	command	shown
+triage origins check	command	shown
+triage origins render	command	shown
+triage queue	group	shown
+triage queue add	command	shown
+triage queue list	command	shown
+triage queue remove	command	shown
+triage queue retry	command	shown
+triage queue release	command	shown
+triage state	group	shown
+triage state export	command	shown
+triage state push	command	shown
+triage state fetch	command	shown
+triage state import	command	shown
+usage	group	shown
+usage collect	command	shown
+usage report	command	shown
+usage backfill	command	shown
+usage compare	command	shown
+debt	group	shown
+debt issue	command	shown
+debt archive-pr	command	shown
+settings	group	shown
+settings init	command	shown
+settings trust	command	shown
+settings show	command	shown
+settings paths	command	shown
+settings sync	command	shown
+settings check	command	shown
+placement	group	shown
+placement move	command	shown
+placement convert	command	shown
+placement migrate-branch	command	shown
+docs	group	shown
+docs check	command	shown
+docs status	command	shown
+lenses	group	shown
+lenses list	command	shown
+lenses show	command	shown
+lenses check	command	shown
+lenses status	command	shown
+lenses reset	command	shown
+hosts	group	shown
+hosts capacity	command	shown
+hosts release	command	shown
+hosts check	command	shown
+change	group	shown
+change add	command	shown
+epic	group	shown
+epic create	command	shown
+epic render	command	shown
+epic publish	command	shown
+epic check	command	shown
+epic child	command	shown
+epic links	command	shown
+epic status	command	shown
+epic edit	command	shown
+epic save	command	shown
+epic close	command	shown
+gate	group	shown
+gate pass	command	shown
+gate backfill	command	shown
+ops	group	shown
+ops status	command	shown
+ops apply	command	shown
+ops attest	command	shown
+ops prove	command	shown
+ops trust	command	shown
+ops seal	command	shown
+ops secret	command	shown
+ops clip	command	shown
+ops scratch	command	shown
+ops stub	command	shown
+ops gate	command	shown
+tester	group	shown
+tester gate	command	shown
+release	group	shown
+release status	command	shown
+release fragments	command	shown
+release protection	command	shown
+closeout	group	shown
+closeout outcome	command	shown
+closeout feature	command	shown
+pr	group	shown
+pr create	command	shown
+pr settle	command	shown
+pr request-ci	command	shown

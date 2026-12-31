@@ -18,6 +18,7 @@ from fr.cli import app
 from fr.commands import gate_cmd
 from typer.testing import CliRunner
 
+from tests.cli_tree import pinned
 from tests.unit.fakes import FakeGhClient, FakeGhError
 from tests.unit.gatebackfill_fixtures import ME, STRANGER, commit_at, git, row, write_matrix
 from tests.unit.test_merge_evidence import _write_plan
@@ -491,7 +492,9 @@ def test_a_new_fr_command_literal_in_an_emitter_must_be_covered() -> None:
     from fr.cli import app
     from typer.main import get_command
 
-    tops = "|".join(sorted(get_command(app).commands))  # type: ignore[attr-defined]
+    names = sorted(get_command(app).commands)  # type: ignore[attr-defined]
+    assert names == sorted(e.path for e in pinned() if " " not in e.path)
+    tops = "|".join(names)
     pattern = re.compile(rf"(?<![\w/.\-])fr ((?:{tops})(?: [a-z][a-z-]*)?)")
     repo = Path(__file__).resolve().parents[2]
     found = {
