@@ -126,7 +126,8 @@ remembered for every page of the scope. Below 900px it covers the window, and it
 control returns to the list.
 
 The address names the issue: `issues.html#inspect=super-fr%232311`, the `#` of the key
-written `%23`. Open that address and the page opens the issue and brings it into view. The
+written `%23`; a key names one issue, as a group may not hold two repos of one name. Open
+that address and the page opens the issue and brings it into view. The
 browser's Back closes the inspector and Forward opens it again; a reload keeps the issue, the
 page's position and the sections you opened.
 

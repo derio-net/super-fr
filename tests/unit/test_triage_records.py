@@ -5,11 +5,14 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
+from pathlib import Path
 
+import pytest
+from fr.cli import app
 from fr.triage.components import Linker
 from fr.triage.kanban import build_board
 from fr.triage.kanban_render import render_board
-from fr.triage.model import PullRequest
+from fr.triage.model import Facts, PullRequest, Scope
 from fr.triage.origins import Origin, OriginIssue, Origins, OriginsFacts, render_origins
 from fr.triage.records import (
     TITLE_WITHHELD,
@@ -191,6 +194,49 @@ def test_two_repositories_with_one_number_stay_apart() -> None:
     assert 'gears/issues/1" rel="noopener noreferrer" data-inspect="gears#1">' in out
     assert 'widgets/issues/1" rel="noopener noreferrer" data-inspect="widgets#1">' in out
     assert out.endswith(" then #1"), "a bare number names no repo of a scope of two"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["overview"], ["batches"], ["origins", "render"], ["architecture", "render"],
+     ["history", "render"], ["batch", "drive"]],
+)  # fmt: skip
+def test_a_scope_of_two_owners_repos_sharing_a_name_never_reaches_a_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: list[str]
+) -> None:
+    """`one/same#5` and `two/same#5` would share the key `same#5`, its record and its
+    `#inspect=` address. Every page's command refuses that scope before it reads a fact,
+    even with facts for it on disk, so no page can show one as the other (first-review-19)."""
+    from typer.testing import CliRunner
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    repos = ["one/same", "two/same"]
+    planted = Facts.model_validate(
+        {
+            "schema": 4, "scope": Scope.group(repos).name, "kind": "group",
+            "collected_at": "2026-10-02T12:00:00+00:00", "repos": repos,
+            "issues": [issue(5, repo=r, url=f"https://github.com/{r}/issues/5") for r in repos],
+        }
+    )  # fmt: skip
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "facts.json").write_text(planted.model_dump_json(by_alias=True), encoding="utf-8")
+    result = CliRunner().invoke(
+        app, ["triage", *command, "--repo", ",".join(repos), "--dir", str(state)]
+    )
+    assert result.exit_code == 2, result.output
+    assert "share the repo name same" in " ".join(result.output.split())
+    assert sorted(p.name for p in state.iterdir()) == ["facts.json"], "nothing is written"
+
+
+def test_a_reference_to_another_owners_repo_of_the_same_name_is_never_marked() -> None:
+    """The only items a page's Linker holds are its scope's, so `other-org/widgets#1`, whose
+    key `widgets#1` is the scope's inspectable issue, stays text: no link, no marker."""
+    linker, _ = _records()
+    text = "other-org/widgets#1 is not example-org/widgets#1"
+    out = linker.prose(text)
+    assert out.startswith("other-org/widgets#1 is not <a ")
+    assert out.count("data-inspect") == 1 and "example-org/widgets/issues/1" in out
 
 
 # --------------------------------------------------------------------- pages and templates
