@@ -293,3 +293,10 @@ Request review-rounds-feat-batch-prerequisite-ancestry-4d9def8386a6 (open: p2-r2
 ### review-limit-lens-answered-by-delegate · decision · The lens review's extra round was chosen by the operator's orchestrator session, on the operator's delegation
 
 Request review-rounds-feat-batch-prerequisite-ancestry-3883372441c5 (open: l-errors-r9, l-docs-accuracy-r13) was answered 'One more round' in the form by the orchestrating agent, which said so itself; the operator did not type it. It rests on the same delegation as review-limit-p2-answered-by-delegate. fr's own record of the form names no delegate; this entry does.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-31T07:46:40+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: every behaviour runs before the merge against throwaway repositories and a stub runner.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
