@@ -665,6 +665,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     --feature <branch>` yourself: the driver sees that the feature is closed out and records
     it.
 
+    Once the driver records a close-out as archived, that landing is closed out for good. No
+    later pass, and no driver started later, adopts it or closes it out again. This holds
+    even when the close-out pull request that the record names was closed without merging.
+
     A close-out can also be refused, for example when the forge cannot be read. A refused
     close-out writes nothing, so the driver shows the refusal under Needs you now and tries
     again on each pass that reads the repo, at least every 15 minutes unless the quota is low. If the driver cannot read where a repo keeps fr's files, it starts
@@ -905,9 +909,12 @@ driver has two limits, and a batch starts only when both have room.
   newer fr, and a hand-back waits until that is done; and when fr cannot read its state. A state fr
   cannot read is never a free slot. Any other worker that is idle or done with nothing in the
   background, or gone, holds no slot. A batch that landed or was cancelled is looked at for
-  24 hours. After that it counts only while its worker still works, waits for your answer or
-  is blocked. If fr cannot read that worker then, it holds no slot, and fr reads it again on
-  the next pass.
+  24 hours from its landing or its last event. These events count: a dispatch, a close-out
+  that a runner started, a hand-back, a replacement, a cancel. A record that the batch was
+  archived, or that its claims were released, is not about a worker, so it does not count.
+  After the 24 hours a batch counts only while its worker still works, waits for your answer
+  or is blocked. If fr cannot read that worker then, it holds no slot, and fr reads it again
+  on the next pass.
 
 When a limit holds a batch, the line names the limit with its option and number, each batch
 in it with why it counts, and what frees a slot:
@@ -923,6 +930,27 @@ from that record, with when it was read. So does `fr triage drive status`, unles
 host holds the lease. Without a record, or with one that cannot be read, they say so and use
 the defaults. When a worker goes idle and both limits then have room, the next pass starts a
 held batch, even when nothing changed on the forge, unless the quota is below its floor.
+
+Each note under the title of the Batches page and Overview is a warning or information:
+
+- **A warning** starts with the word *Warning* and is amber. It needs you to act.
+- **Information** is grey and says that no action is needed.
+
+The limits are information, also when a limit is full or no driver has run on this host. A
+record of the limits that is there and cannot be read is a warning.
+
+When fr cannot read the session of a batch that the driver still looks at, there is one
+warning. It names each batch with its wave. It says what that costs: the card shows unknown,
+and the batch keeps its worker slot while it is in flight or inside its 24 hours. It says what
+to do: check that the runner can be reached from this host. Leave the batch as it is, because
+its session may still work. When fr cannot read a runner only for batches that have been out
+of flight for over 24 hours, that is one line of information. So is the line that says a page
+shows the driver's record of a session it could not read.
+
+Each cause is given once, in details that you open. The details stay open when the page
+reloads. A runner's own words are quoted as its own. Any advice in them is for new work and
+does not move a running session. `fr triage drive status` also gives a cause that many batches
+share once, with those batches.
 
 fr never stops a worker, closes a session or drops a pull request to free a slot. The
 host's own capacity ledger ([Host capacity](../host-capacity.md)) is a separate count, which

@@ -327,6 +327,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     words, the hold line and `drive-limits.json` (0600, host-local); `wave_driver_slots.py` reads
     the workers through the `observe` port before each plan, counts again before each start
     from the plan's sets, and writes that record, which the pages and `drive status` read.
+    `drive_limits.looked_at` is the one rule of which batches the driver still reads (an
+    archived close-out and a claim release are records, not a worker's activity: `is_record`),
+    and an archived `closeout` event is final (`batch_drive.closeout_of`, super-fr#2383).
+    `fr/triage/page_notes.py` (pure) words every note Batches and Overview give of unread
+    sessions and of the limits, as a warning or information (`Note`), from
+    `read_sessions`' `Unread` and that rule; both pages ask every runner.
     `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
     effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
     and the structural protocols the moved code types against (`RunnerLike` and the session
