@@ -187,10 +187,7 @@ def run_cmd(
     grant = claimed.grant
     fitted = fit(argv, env, grant.hold.granted)
     lowered = f"; lowered: {', '.join(fitted.lowered)}" if fitted.lowered else ""
-    _say(
-        f"{grant.hold.id}: asked {ask.asked}, granted {grant.hold.granted} "
-        f"({claimed.reason}){lowered}"
-    )
+    _say(f"{grant.hold.id}: {claimed.reason}{lowered}")
     run_env = {**fitted.env, **grant.env}
     if container:
         _contained(cap, grant, path, fitted.argv, run_env)
