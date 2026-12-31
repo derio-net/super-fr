@@ -10,11 +10,19 @@ of why: a manual cancel and a lost runner read the same.
 check run's annotations. It answers *timed-out*, naming each run with its attempt and the
 jobs that ran out of time, when every failure is explained by the time limit: apart from the
 gate checks the only failed checks are jobs concluded `timed_out`, the runs are finished
-`ci.yml` runs of the queue's event, and every job of them concluded `cancelled` carries
-GitHub's own annotation that it exceeded its maximum execution time. Any other read is *not*
-a timeout, and today's rules (`fr.triage.ci_rerun`) judge it; a forge with no annotations is
-one. Annotations are read only for the cancelled jobs of runs that otherwise qualify; a read
-that fails is *unread*, with its cause, and the candidate waits.
+`ci.yml` runs of the queue's event, every job of them concluded `cancelled` carries GitHub's
+own annotation that it exceeded its maximum execution time, and each failed gate is shown to
+be an aggregator of those cut-off jobs: it belongs to their run and started at or after every
+one of them had completed (l-security-r1; a time missing or unreadable shows nothing, so a
+required ordinary job that really failed beside a timeout stays a real failure, R16). Any
+other read is *not* a timeout, and today's rules (`fr.triage.ci_rerun`) judge it; a forge
+with no annotations is one. Annotations are read only for the cancelled jobs of runs that
+otherwise qualify; a read that fails is *unread*, with its cause, and the candidate waits.
+
+A run still going is *going* when the queue's record holds a timeout retry for it, or when a
+job of it concluded `timed_out` and it is going again (l-errors-r1): the retry is running,
+decided from the checks already read, so the candidate waits and today's rules are not asked.
+Any other run still going is *not* (a first attempt keeps today's path).
 
 A job can print a line that looks like the annotation, so a timeout earns at most a retry and
 then a hold, never a pass. No subprocess and no command-layer import.
@@ -23,7 +31,7 @@ then a hold, never a pass. No subprocess and no command-layer import.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
@@ -63,11 +71,12 @@ class TimedOutRun:
 
 @dataclass(frozen=True)
 class Timeout:
-    """What `judge` read: `timed-out` with its *runs*, `not`, or `unread` with *why*. *since*
+    """What `judge` read: `timed-out` with its *runs*, `not`, `going` (a timeout's retry is
+    running), or `unread` with *why*. *since*
     is when the queue's record says this unread spell began (`fr.triage.queue_facts.UNREAD`),
     set by `fr.triage.queue_exec.read_slots` for an `unread` one."""
 
-    kind: Literal["timed-out", "not", "unread"]
+    kind: Literal["timed-out", "not", "unread", "going"]
     runs: tuple[TimedOutRun, ...] = ()
     why: str = ""
     since: datetime | None = None
@@ -84,6 +93,7 @@ class Timeout:
 
 
 NOT = Timeout("not")
+GOING = Timeout("going")
 
 
 def _conclusion(check: Mapping[str, Any]) -> str:
@@ -92,6 +102,24 @@ def _conclusion(check: Mapping[str, Any]) -> str:
 
 def _run_of(check: Mapping[str, Any]) -> int:
     return int(check.get("run_id") or 0)
+
+
+def _at(value: Any) -> datetime | None:
+    """A check's `started_at` or `completed_at`, None when missing or unreadable (a time with
+    no zone among them included: it cannot be ordered against GitHub's)."""
+    try:
+        at = datetime.fromisoformat(str(value or ""))
+    except ValueError:
+        return None
+    return at if at.tzinfo is not None else None
+
+
+def _aggregates(gate: Mapping[str, Any], cut_off: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether failed *gate* is shown to aggregate its run's *cut_off* jobs: it started at or
+    after every one of them had completed (l-security-r1)."""
+    started = _at(gate.get("started_at"))
+    ends = [_at(c.get("completed_at")) for c in cut_off]
+    return started is not None and all(end is not None and started >= end for end in ends)
 
 
 def _exceeded(notes: Sequence[Mapping[str, Any]]) -> bool:
@@ -108,9 +136,11 @@ def judge(
     annotations: Annotations,
     *,
     event: str = QUEUE_EVENT,
+    retried: Collection[int] = (),
 ) -> Timeout:
     """R10 over *checks*, whose *gates* ran on *event*; *annotations* is asked only for the
-    cancelled jobs of runs that otherwise qualify."""
+    cancelled jobs of runs that otherwise qualify. *retried* are the runs the queue's record
+    holds a timeout retry for."""
     every = _unreplaced([dict(c) for c in checks])
     failing = [c for c in every if _finished(c) and verdict_of(_conclusion(c)) == "fail"]
     if not failing or any(
@@ -119,16 +149,25 @@ def judge(
         return NOT  # nothing failed, or a real failure beside the gates (R16)
     runs = sorted({_run_of(c) for c in failing})
     cancelled: list[dict[str, Any]] = []
+    going = False
     for run in runs:
         mine = [c for c in every if _run_of(c) == run]
         if run <= 0 or not all(_rerunnable(c, event) for c in mine):
             return NOT  # another workflow's or event's check
         if any(not _finished(c) or _run_going(c) for c in mine):
+            if run in retried or any(_conclusion(c) == "timed_out" for c in mine):
+                going = True  # a timeout's retry is running (l-errors-r1)
+                continue
             return NOT  # the run is still going: its conclusion is to come
         out = [c for c in mine if _conclusion(c) in ("cancelled", "timed_out")]
         if not out:
             return NOT  # a gate failed with no job cut off
+        if not all(_aggregates(c, out) for c in failing
+                   if _run_of(c) == run and _conclusion(c) != "timed_out"):  # fmt: skip
+            return NOT  # a failed check not shown to aggregate the cut-off jobs (R16)
         cancelled += [c for c in out if _conclusion(c) == "cancelled"]
+    if going:
+        return GOING
     for check in cancelled:
         ident = int(check.get("check_run_id") or 0)
         if ident <= 0:

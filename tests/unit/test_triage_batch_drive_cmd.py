@@ -6265,8 +6265,12 @@ def test_a_combination_that_timed_out_is_retried_once_recorded_never_rebuilt(
     ran = {"workflow": "CI", "status": "completed", "run_id": 7, "run_attempt": 1,
            "run_event": "push", "run_path": ".github/workflows/ci.yml",
            "run_status": "completed"}  # fmt: skip
-    checks = [{**ran, "name": "test", "conclusion": "failure", "check_run_id": 1},
-              {**ran, "name": "shard-3", "conclusion": "cancelled", "check_run_id": 2}]  # fmt: skip
+    # the gate `test` started once the shard was cut off: it sums the shard up (l-security-r1)
+    checks = [{**ran, "name": "test", "conclusion": "failure", "check_run_id": 1,
+               "started_at": "2026-11-20T10:21:00Z", "completed_at": "2026-11-20T10:21:09Z"},
+              {**ran, "name": "shard-3", "conclusion": "cancelled", "check_run_id": 2,
+               "started_at": "2026-11-20T10:00:00Z",
+               "completed_at": "2026-11-20T10:20:58Z"}]  # fmt: skip
     notes = [{"annotation_level": "failure",
               "message": "The job has exceeded the maximum execution time of 20m0s"},
              {"annotation_level": "failure", "message": "The operation was canceled."}]  # fmt: skip
@@ -6305,8 +6309,12 @@ def test_an_unread_timeout_starts_its_clock_in_the_record_only_with_yes(
     ran = {"workflow": "CI", "status": "completed", "run_id": 7, "run_attempt": 1,
            "run_event": "push", "run_path": ".github/workflows/ci.yml",
            "run_status": "completed"}  # fmt: skip
-    checks = [{**ran, "name": "test", "conclusion": "failure", "check_run_id": 1},
-              {**ran, "name": "shard-3", "conclusion": "cancelled", "check_run_id": 2}]  # fmt: skip
+    # the gate `test` started once the shard was cut off: it sums the shard up (l-security-r1)
+    checks = [{**ran, "name": "test", "conclusion": "failure", "check_run_id": 1,
+               "started_at": "2026-11-20T10:21:00Z", "completed_at": "2026-11-20T10:21:09Z"},
+              {**ran, "name": "shard-3", "conclusion": "cancelled", "check_run_id": 2,
+               "started_at": "2026-11-20T10:00:00Z",
+               "completed_at": "2026-11-20T10:20:58Z"}]  # fmt: skip
 
     def unread(repo: str, ident: int) -> list[dict[str, Any]]:
         raise GhError("HTTP 502: Bad Gateway")

@@ -67,6 +67,7 @@ from fr.triage.model import (
     QueueReleaseTrainEvent,
     QueueSlotLostEvent,
     QueueSlotRelease,
+    QueueTimeoutEvent,
     QueueTrainEndEvent,
     QueueTrainOpenEvent,
     QueueTrialEvent,
@@ -1491,8 +1492,9 @@ def safe_answer(answer: Enforcement) -> Enforcement:
 RerunRead = Callable[[str], "RerunVerdict | None"]
 """`fr.triage.ci_rerun.read_verdict` for a combination's commit: what its failing CI asks."""
 
-TimeoutRead = Callable[[str, Sequence[Mapping[str, Any]]], "Timeout"]
-"""`fr.triage.ci_timeout.judge` for a combination's commit and its checks (ci-reliability)."""
+TimeoutRead = Callable[[str, Sequence[Mapping[str, Any]], frozenset[int]], "Timeout"]
+"""A combination's tip, its checks and the runs its record holds a timeout retry for -> what
+`fr.triage.ci_timeout.judge` reads of them (ci-reliability)."""
 
 
 def read_slots(
@@ -1531,8 +1533,10 @@ def read_slots(
     Before that, a failing combination is asked of *timeout* (spec 2026-12-batch-ci-reliability
     R10, R17): a confirmed timeout stays failing and carries what timed out, for the planner to
     retry or hold; one whose evidence could not be read is pending, carrying why and since when
-    *record* says it has been unread (R17: a driver may run one process per pass); only one
-    that is no timeout goes on to *rerun*. The `queue_wait` events that clock needs (an unread
+    *record* says it has been unread (R17: a driver may run one process per pass); one whose
+    timeout retry is running (`going`, decided from the checks already read) is pending with
+    nothing more read (l-errors-r1); only one that is no timeout goes on to *rerun*. The
+    `queue_wait` events that clock needs (an unread
     spell begun at *now*, `UNREAD`, or one ended, `READ`) are appended to *waits*, for the
     caller to record under `--yes` only; with no *waits* nothing is owed."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
@@ -1546,6 +1550,8 @@ def read_slots(
     rep = replay(record)
     standing = [*rep.combos.values(), *([rep.release_train] if rep.release_train else [])]
     spells = check_waits([record])  # R17: when each tip's timeout evidence was first unread
+    retried = frozenset(r.run for e in record.events if isinstance(e, QueueTimeoutEvent)
+                        and not e.held for r in e.runs)  # fmt: skip
     for combo in standing:
         absent = False
         try:
@@ -1559,7 +1565,8 @@ def read_slots(
         verdict, late = slot_check(
             checks, required, built_at=since, now=now, wait_minutes=wait_minutes
         )
-        judged = timeout(combo.tip, checks) if verdict.verdict == "failing" and timeout else None
+        judged = (timeout(combo.tip, checks, retried)
+                  if verdict.verdict == "failing" and timeout else None)  # fmt: skip
         began = spells.get(UNREAD + combo.tip)
         unread = judged is not None and judged.kind == "unread"
         if waits is not None and (began is None) == unread:  # a spell begins, or ends
@@ -1570,6 +1577,8 @@ def read_slots(
         elif judged is not None and unread:
             judged = replace(judged, since=began or now)
             verdict, late = SlotCheck("pending", timeout=judged), ()
+        elif judged is not None and judged.kind == "going":  # its retry is running
+            verdict, late = SlotCheck("pending"), ()
         elif verdict.verdict == "failing" and rerun is not None:
             asked = rerun(combo.tip)
             first = check_waits([record]).get(RERUN + combo.tip, now)

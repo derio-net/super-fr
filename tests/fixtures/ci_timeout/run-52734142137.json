@@ -1,5 +1,5 @@
 {
- "source": "gh api, cut to the fields fr reads. Attempt 2: commits/<sha>/check-runs?filter=latest, commits/<sha>/status and actions/runs?head_sha=<sha> through fr.real_ghrestclient._commit_check_records (what commit_checks answered after the second attempt). Attempt 1: actions/runs/<run>/attempts/1 and its jobs, one record per job (a job's id is its check run's). Annotations: check-runs/<id>/annotations of every cancelled or failed check.",
+ "source": "gh api, cut to the fields fr reads. Attempt 2: commits/<sha>/check-runs?filter=latest, commits/<sha>/status and actions/runs?head_sha=<sha> through fr.real_ghrestclient._commit_check_records (what commit_checks answered after the second attempt). Attempt 1: actions/runs/<run>/attempts/1 and its jobs, one record per job (a job's id is its check run's). Annotations: check-runs/<id>/annotations of every cancelled or failed check. Each check's started_at and completed_at: its check run's (attempt 2: commits/<sha>/check-runs?filter=latest; attempt 1: actions/runs/<run>/attempts/1/jobs), read again on 2026-12-31 by check run id.",
  "repo": "derio-net/super-fr",
  "sha": "cc2469b7dce2148f191753b03972512964aeadb4",
  "run": 52734142137,
@@ -18,7 +18,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211147172
+     "check_run_id": 163211147172,
+     "started_at": "2026-12-30T10:49:03Z",
+     "completed_at": "2026-12-30T10:49:02Z"
     },
     {
      "name": "ci-ok",
@@ -31,7 +33,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163222316596
+     "check_run_id": 163222316596,
+     "started_at": "2026-12-30T11:09:54Z",
+     "completed_at": "2026-12-30T11:10:02Z"
     },
     {
      "name": "classify",
@@ -44,7 +48,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163210842011
+     "check_run_id": 163210842011,
+     "started_at": "2026-12-30T10:48:46Z",
+     "completed_at": "2026-12-30T10:49:02Z"
     },
     {
      "name": "collect",
@@ -57,7 +63,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211143918
+     "check_run_id": 163211143918,
+     "started_at": "2026-12-30T10:49:08Z",
+     "completed_at": "2026-12-30T10:50:08Z"
     },
     {
      "name": "coverage",
@@ -70,7 +78,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163222318928
+     "check_run_id": 163222318928,
+     "started_at": "2026-12-30T11:09:42Z",
+     "completed_at": "2026-12-30T11:09:42Z"
     },
     {
      "name": "defer",
@@ -83,7 +93,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211146436
+     "check_run_id": 163211146436,
+     "started_at": "2026-12-30T10:49:03Z",
+     "completed_at": "2026-12-30T10:49:02Z"
     },
     {
      "name": "docs-check",
@@ -96,7 +108,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211143994
+     "check_run_id": 163211143994,
+     "started_at": "2026-12-30T10:49:08Z",
+     "completed_at": "2026-12-30T10:49:28Z"
     },
     {
      "name": "lint",
@@ -109,7 +123,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211143997
+     "check_run_id": 163211143997,
+     "started_at": "2026-12-30T10:49:10Z",
+     "completed_at": "2026-12-30T10:49:23Z"
     },
     {
      "name": "opencode-plugin-test (2.0.32)",
@@ -122,7 +138,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211143952
+     "check_run_id": 163211143952,
+     "started_at": "2026-12-30T10:49:10Z",
+     "completed_at": "2026-12-30T10:51:03Z"
     },
     {
      "name": "opencode-plugin-test (2.1.0)",
@@ -135,7 +153,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211144006
+     "check_run_id": 163211144006,
+     "started_at": "2026-12-30T10:49:08Z",
+     "completed_at": "2026-12-30T10:50:52Z"
     },
     {
      "name": "plan",
@@ -148,7 +168,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211144057
+     "check_run_id": 163211144057,
+     "started_at": "2026-12-30T10:49:08Z",
+     "completed_at": "2026-12-30T10:49:16Z"
     },
     {
      "name": "scoped-tests",
@@ -161,7 +183,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211146295
+     "check_run_id": 163211146295,
+     "started_at": "2026-12-30T10:49:02Z",
+     "completed_at": "2026-12-30T10:49:02Z"
     },
     {
      "name": "site-build",
@@ -174,7 +198,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211144100
+     "check_run_id": 163211144100,
+     "started_at": "2026-12-30T10:49:10Z",
+     "completed_at": "2026-12-30T10:49:42Z"
     },
     {
      "name": "split-check",
@@ -187,7 +213,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163222318880
+     "check_run_id": 163222318880,
+     "started_at": "2026-12-30T11:09:42Z",
+     "completed_at": "2026-12-30T11:09:42Z"
     },
     {
      "name": "test (1)",
@@ -200,7 +228,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211269411
+     "check_run_id": 163211269411,
+     "started_at": "2026-12-30T10:49:23Z",
+     "completed_at": "2026-12-30T11:08:42Z"
     },
     {
      "name": "test (2)",
@@ -213,7 +243,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211269373
+     "check_run_id": 163211269373,
+     "started_at": "2026-12-30T10:49:24Z",
+     "completed_at": "2026-12-30T11:07:16Z"
     },
     {
      "name": "test (3)",
@@ -226,7 +258,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211269531
+     "check_run_id": 163211269531,
+     "started_at": "2026-12-30T10:49:24Z",
+     "completed_at": "2026-12-30T11:09:42Z"
     },
     {
      "name": "test (4)",
@@ -239,7 +273,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211269492
+     "check_run_id": 163211269492,
+     "started_at": "2026-12-30T10:49:25Z",
+     "completed_at": "2026-12-30T11:06:30Z"
     },
     {
      "name": "test (5)",
@@ -252,7 +288,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211269414
+     "check_run_id": 163211269414,
+     "started_at": "2026-12-30T10:49:23Z",
+     "completed_at": "2026-12-30T11:06:23Z"
     },
     {
      "name": "test (6)",
@@ -265,7 +303,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211269362
+     "check_run_id": 163211269362,
+     "started_at": "2026-12-30T10:49:22Z",
+     "completed_at": "2026-12-30T11:01:35Z"
     },
     {
      "name": "test (7)",
@@ -278,7 +318,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211269405
+     "check_run_id": 163211269405,
+     "started_at": "2026-12-30T10:49:23Z",
+     "completed_at": "2026-12-30T11:05:58Z"
     },
     {
      "name": "typecheck",
@@ -291,7 +333,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211144016
+     "check_run_id": 163211144016,
+     "started_at": "2026-12-30T10:49:20Z",
+     "completed_at": "2026-12-30T10:49:50Z"
     },
     {
      "name": "validate-artifacts",
@@ -304,7 +348,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211143987
+     "check_run_id": 163211143987,
+     "started_at": "2026-12-30T10:49:09Z",
+     "completed_at": "2026-12-30T10:50:41Z"
     },
     {
      "name": "version-sync",
@@ -317,7 +363,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 1,
-     "check_run_id": 163211143965
+     "check_run_id": 163211143965,
+     "started_at": "2026-12-30T10:49:09Z",
+     "completed_at": "2026-12-30T10:49:29Z"
     }
    ],
    "annotations": {
@@ -353,7 +401,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225588244
+     "check_run_id": 163225588244,
+     "started_at": "2026-12-30T11:15:44Z",
+     "completed_at": "2026-12-30T10:49:02Z"
     },
     {
      "name": "ci-ok",
@@ -366,7 +416,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163236349978
+     "check_run_id": 163236349978,
+     "started_at": "2026-12-30T11:36:10Z",
+     "completed_at": "2026-12-30T11:36:17Z"
     },
     {
      "name": "classify",
@@ -379,7 +431,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225523307
+     "check_run_id": 163225523307,
+     "started_at": "2026-12-30T10:48:46Z",
+     "completed_at": "2026-12-30T10:49:02Z"
     },
     {
      "name": "collect",
@@ -392,7 +446,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225612168
+     "check_run_id": 163225612168,
+     "started_at": "2026-12-30T10:49:08Z",
+     "completed_at": "2026-12-30T10:50:08Z"
     },
     {
      "name": "coverage",
@@ -405,7 +461,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163236352004
+     "check_run_id": 163236352004,
+     "started_at": "2026-12-30T11:36:03Z",
+     "completed_at": "2026-12-30T11:36:03Z"
     },
     {
      "name": "defer",
@@ -418,7 +476,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225571118
+     "check_run_id": 163225571118,
+     "started_at": "2026-12-30T11:15:42Z",
+     "completed_at": "2026-12-30T10:49:02Z"
     },
     {
      "name": "docs-check",
@@ -431,7 +491,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225613799
+     "check_run_id": 163225613799,
+     "started_at": "2026-12-30T10:49:08Z",
+     "completed_at": "2026-12-30T10:49:28Z"
     },
     {
      "name": "lint",
@@ -444,7 +506,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225575737
+     "check_run_id": 163225575737,
+     "started_at": "2026-12-30T10:49:10Z",
+     "completed_at": "2026-12-30T10:49:23Z"
     },
     {
      "name": "opencode-plugin-test (2.0.32)",
@@ -457,7 +521,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225592340
+     "check_run_id": 163225592340,
+     "started_at": "2026-12-30T10:49:10Z",
+     "completed_at": "2026-12-30T10:51:03Z"
     },
     {
      "name": "opencode-plugin-test (2.1.0)",
@@ -470,7 +536,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225525040
+     "check_run_id": 163225525040,
+     "started_at": "2026-12-30T10:49:08Z",
+     "completed_at": "2026-12-30T10:50:52Z"
     },
     {
      "name": "plan",
@@ -483,7 +551,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225524899
+     "check_run_id": 163225524899,
+     "started_at": "2026-12-30T10:49:08Z",
+     "completed_at": "2026-12-30T10:49:16Z"
     },
     {
      "name": "scoped-tests",
@@ -496,7 +566,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225524061
+     "check_run_id": 163225524061,
+     "started_at": "2026-12-30T11:15:36Z",
+     "completed_at": "2026-12-30T10:49:02Z"
     },
     {
      "name": "site-build",
@@ -509,7 +581,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225603718
+     "check_run_id": 163225603718,
+     "started_at": "2026-12-30T10:49:10Z",
+     "completed_at": "2026-12-30T10:49:42Z"
     },
     {
      "name": "split-check",
@@ -522,7 +596,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163236352139
+     "check_run_id": 163236352139,
+     "started_at": "2026-12-30T11:36:03Z",
+     "completed_at": "2026-12-30T11:36:03Z"
     },
     {
      "name": "test (1)",
@@ -535,7 +611,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225525431
+     "check_run_id": 163225525431,
+     "started_at": "2026-12-30T10:49:23Z",
+     "completed_at": "2026-12-30T11:08:42Z"
     },
     {
      "name": "test (2)",
@@ -548,7 +626,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225525588
+     "check_run_id": 163225525588,
+     "started_at": "2026-12-30T10:49:24Z",
+     "completed_at": "2026-12-30T11:07:16Z"
     },
     {
      "name": "test (3)",
@@ -561,7 +641,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225523775
+     "check_run_id": 163225523775,
+     "started_at": "2026-12-30T11:15:44Z",
+     "completed_at": "2026-12-30T11:36:03Z"
     },
     {
      "name": "test (4)",
@@ -574,7 +656,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225526519
+     "check_run_id": 163225526519,
+     "started_at": "2026-12-30T10:49:25Z",
+     "completed_at": "2026-12-30T11:06:30Z"
     },
     {
      "name": "test (5)",
@@ -587,7 +671,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225525122
+     "check_run_id": 163225525122,
+     "started_at": "2026-12-30T10:49:23Z",
+     "completed_at": "2026-12-30T11:06:23Z"
     },
     {
      "name": "test (6)",
@@ -600,7 +686,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225526855
+     "check_run_id": 163225526855,
+     "started_at": "2026-12-30T10:49:22Z",
+     "completed_at": "2026-12-30T11:01:35Z"
     },
     {
      "name": "test (7)",
@@ -613,7 +701,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225526741
+     "check_run_id": 163225526741,
+     "started_at": "2026-12-30T10:49:23Z",
+     "completed_at": "2026-12-30T11:05:58Z"
     },
     {
      "name": "typecheck",
@@ -626,7 +716,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225608797
+     "check_run_id": 163225608797,
+     "started_at": "2026-12-30T10:49:20Z",
+     "completed_at": "2026-12-30T10:49:50Z"
     },
     {
      "name": "validate-artifacts",
@@ -639,7 +731,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225524575
+     "check_run_id": 163225524575,
+     "started_at": "2026-12-30T10:49:09Z",
+     "completed_at": "2026-12-30T10:50:41Z"
     },
     {
      "name": "version-sync",
@@ -652,7 +746,9 @@
      "run_status": "completed",
      "run_conclusion": "cancelled",
      "run_attempt": 2,
-     "check_run_id": 163225524423
+     "check_run_id": 163225524423,
+     "started_at": "2026-12-30T10:49:09Z",
+     "completed_at": "2026-12-30T10:49:29Z"
     }
    ],
    "annotations": {

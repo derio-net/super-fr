@@ -35,22 +35,37 @@ from fr.triage.queue_trust import Proof
 from fr.triage.wave_queue import Combo, QueueConfig, QueueSnapshot, replay
 
 from tests.integration.queue_git import REPO, FakeForge, World, git, identity, world
-from tests.integration.test_queue_resume import _REL, Driver, KilledError
+from tests.integration.test_queue_resume import _REL, Driver, KilledError, _PendingMain
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "ci_timeout" / "run-52734142137.json"
 GATES = ["ci-ok"]
 CAPTURED = json.loads(FIXTURE.read_text())["attempts"][0]
 
 
+SECOND = 0x10000000
+"""What a combination's second push run's id adds to its first's (`TimeoutForge.runs`)."""
+
+
 class TimeoutForge(FakeForge):
-    """Each combination's `ci.yml` push run, attempt by attempt, from *script*."""
+    """Each combination's `ci.yml` push run, attempt by attempt, from *script* (or its entry's
+    in *scripts*, by `key_of` its sha). Outcomes: `timeout` as captured, `green`, `running`,
+    `rerunning` (the cut-off shard runs again; the old failed gate is still the latest),
+    `timedout-going` (the shard concluded `timed_out`, another job still runs) and `mixed`
+    (`test (5)` really failed beside the timed-out shard). With *runs* 2, every check is also
+    reported by a second workflow's run."""
 
     def __init__(self, w: World, worker: Path) -> None:
         super().__init__(w, worker)
         self.script: list[str] = ["timeout"]
+        self.scripts: dict[str, list[str]] = {}
+        self.key_of: Callable[[str], str] = lambda sha: ""
+        self.gates: list[str] = list(GATES)
+        self.runs = 1
         self.attempt: dict[str, int] = {}
         self.reruns: list[tuple[str, int]] = []
+        self.asked: list[int] = []  # each run a re-run was asked of
         self.refuse: str | None = None  # what the forge answers to a re-run
+        self.answers: dict[int, str] = {}  # what it answers a re-run of the k-th run
         self.unseen = False  # the forge accepts a re-run and never shows it
         self.before_rerun: Callable[[int], None] = lambda run: None
 
@@ -59,44 +74,60 @@ class TimeoutForge(FakeForge):
 
     def outcome(self, sha: str) -> str:
         n = self.attempt.setdefault(sha, 1)
-        return self.script[min(n, len(self.script)) - 1]
+        script = self.scripts.get(self.key_of(sha), self.script)
+        return script[min(n, len(script)) - 1]
 
     def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
         n, outcome = self.attempt.setdefault(sha, 1), self.outcome(sha)
         out = []
-        for i, c in enumerate(CAPTURED["checks"]):
-            c = {**c, "run_id": self.run_of(sha), "run_attempt": n, "check_run_id": n * 1000 + i}
+        for k, i in ((k, i) for k in range(self.runs) for i in range(len(CAPTURED["checks"]))):
+            c = {**CAPTURED["checks"][i], "run_id": self.run_of(sha) + k * SECOND,
+                 "run_attempt": n, "check_run_id": n * 1000 + k * 100 + i}  # fmt: skip
+            c["workflow"] = f"{c['workflow']} {k + 1}" if k else c["workflow"]
             if outcome == "green" and c["conclusion"] in ("cancelled", "failure"):
                 c["conclusion"] = "success"
             elif outcome == "green" and c["name"] in ("split-check", "coverage"):
                 c["conclusion"] = "success"
             elif outcome == "running" and c["conclusion"] in ("cancelled", "failure", "skipped"):
                 c.update(status="in_progress", conclusion="")
-            c["run_status"] = "in_progress" if outcome == "running" else "completed"
+            elif outcome == "rerunning" and c["conclusion"] == "cancelled":
+                c.update(status="in_progress", conclusion="", completed_at="")
+            elif outcome == "timedout-going" and c["conclusion"] == "cancelled":
+                c["conclusion"] = "timed_out"
+            elif outcome == "timedout-going" and c["name"] == "coverage":
+                c.update(status="in_progress", conclusion="", completed_at="")
+            elif outcome == "mixed" and c["name"] == "test (5)":
+                c["conclusion"] = "failure"
+            going = outcome in ("running", "rerunning", "timedout-going")
+            c["run_status"] = "in_progress" if going else "completed"
             out.append(c)
         return out
 
     def check_annotations(self, repo: str, check_run_id: int) -> list[dict[str, Any]]:
-        captured = CAPTURED["checks"][check_run_id % 1000]["check_run_id"]
+        captured = CAPTURED["checks"][check_run_id % 100]["check_run_id"]
         return list(CAPTURED["annotations"].get(str(captured), []))
 
     def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
         self.before_rerun(run_id)
-        sha = next(s for s in self.attempt if self.run_of(s) == run_id)
+        sha = next(s for s in self.attempt if (run_id - self.run_of(s)) % SECOND == 0)
         self.reruns.append((sha, self.attempt[sha]))
+        self.asked.append(run_id)
         if self.refuse is not None:
             raise GhError(self.refuse)
+        if (said := self.answers.get((run_id - self.run_of(sha)) // SECOND)) is not None:
+            raise GhError(said)
         if not self.unseen:
             self.attempt[sha] += 1
 
     def required_check_names(self, repo: str, base: str) -> list[str]:
-        return list(GATES)
+        return list(self.gates)
 
 
 class TimeoutDriver(Driver):
     """`Driver` with its slots read as the wave driver reads them."""
 
     prove: Callable[[Combo], Proof | None] | None = None
+    rerun: Callable[[str], Any] | None = None  # today's rule for a red slot (`ci_rerun`)
     yes = True  # the driver writes what its reads owe only under --yes
 
     def snapshot(self) -> QueueSnapshot:
@@ -107,9 +138,10 @@ class TimeoutDriver(Driver):
         assert isinstance(f, TimeoutForge)
         waits: list[QueueWaitEvent] = []
         slots, _, _ = read_slots(
-            f, REPO, self.records[-1], GATES, now=self.clock,
-            wait_minutes=self.config.check_wait_minutes, prove=self.prove,
-            timeout=lambda tip, checks: judge(checks, GATES, partial(f.check_annotations, REPO)),
+            f, REPO, self.records[-1], f.gates, now=self.clock,
+            wait_minutes=self.config.check_wait_minutes, prove=self.prove, rerun=self.rerun,
+            timeout=lambda tip, checks, retried: judge(
+                checks, f.gates, partial(f.check_annotations, REPO), retried=retried),
             waits=waits,
         )  # fmt: skip
         for event in waits if self.yes else ():
@@ -117,7 +149,11 @@ class TimeoutDriver(Driver):
         return replace(snap, slots=slots)
 
 
-def _driver(tmp_path: Path, *, fresh: bool = False, prs: int = 1) -> TimeoutDriver:
+def _driver(
+    tmp_path: Path, *, fresh: bool = False, prs: int = 1, pending_main: bool = False
+) -> TimeoutDriver:
+    """A driver over *prs* PRs; with *pending_main*, its clone is `_PendingMain`, whose landing
+    push the default branch refuses while its `pending` is set."""
     w = world(tmp_path)
     for n in range(1, prs + 1):
         w.pr(n, {f"f{n}.txt": f"{n}\n"})
@@ -126,7 +162,13 @@ def _driver(tmp_path: Path, *, fresh: bool = False, prs: int = 1) -> TimeoutDriv
     git(tmp_path, "clone", "--quiet", str(w.origin), str(worker))
     identity(worker)
     config = QueueConfig(ci="push", depth=2, check_wait_minutes=30)
-    return TimeoutDriver(w, TimeoutForge(w, worker), config=config, fresh=fresh)
+    checkout = _PendingMain(w.clone) if pending_main else None
+    d = TimeoutDriver(w, TimeoutForge(w, worker), config=config, fresh=fresh, checkout=checkout)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    built = lambda: (e for r in d.records for e in r.events if isinstance(e, QueueBuiltEvent))  # noqa: E731
+    f.key_of = lambda sha: next((e.entry.batch or "" for e in built() if e.sha == sha), "")
+    return d
 
 
 def _passes(d: TimeoutDriver, n: int, minutes: int = 1) -> list[list[str]]:
@@ -236,8 +278,11 @@ def test_a_refused_or_unseen_rerun_becomes_a_hold_after_the_wait(tmp_path: Path,
     else:
         f.unseen = True
     base = d.w.main()
-    _passes(d, 4, minutes=5)
+    passes = _passes(d, 4, minutes=5)
     assert [e.held for e in _timeouts(d)] == [False]  # asked again, never counted again
+    if how == "refused":  # l-tests-r5: a refused repeat request moved nothing: a quiet line
+        (again,) = [ln for ln in passes[-1] if "queue-timeout-retry" in ln]
+        assert "not re-run" in again and again in d.executor.quiet
     _passes(d, 4, minutes=10)
     assert [e.held for e in _timeouts(d)] == [False, True]
     assert d.w.main() == base and not d.events(QueueLandEvent)
@@ -498,3 +543,153 @@ def test_the_merge_ref_proof_still_lands_a_retried_candidate(tmp_path: Path) -> 
     _passes(d, 2)
     (land,) = d.events(QueueLandEvent)
     assert proofs and land.main == d.w.main()
+
+
+# ------------------------------------------- a retry that is running is its own answer
+
+
+def _today(d: TimeoutDriver) -> list[str]:
+    """Today's rule for a red slot (`ci_rerun.read_verdict`), whose second read of the checks
+    fails: it answers nothing, "handing back as failing". The tips it was asked."""
+    asked: list[str] = []
+
+    def rerun(tip: str) -> None:
+        asked.append(tip)
+
+    d.rerun = rerun
+    return asked
+
+
+def test_a_running_timeout_retry_waits_without_a_second_read(tmp_path: Path) -> None:
+    """l-errors-r1: while the recorded retry runs, the old failed gate is still the latest;
+    the slot is pending from the checks already read, and today's rule is never asked."""
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    f.script = ["timeout", "rerunning"]
+    asked = _today(d)
+    _passes(d, 2)  # built; timed out: retry 1 recorded and asked
+    assert [e.held for e in _timeouts(d)] == [False]
+    lines = [ln for p in _passes(d, 4) for ln in p]
+    (check,) = d.snapshot().slots.values()
+    assert check.verdict == "pending" and asked == [], lines
+    assert len(d.events(QueueBuiltEvent)) == 1 and [e.held for e in _timeouts(d)] == [False]
+    assert not [e for r in d.records for e in r.events if e.kind == "queue_eject"]
+
+
+def test_a_run_going_again_beside_a_timed_out_job_waits(tmp_path: Path) -> None:
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    f.script = ["timedout-going"]
+    asked = _today(d)
+    _passes(d, 4)
+    (check,) = d.snapshot().slots.values()
+    assert check.verdict == "pending" and asked == []
+    assert len(d.events(QueueBuiltEvent)) == 1 and _timeouts(d) == []
+
+
+# ------------------------------------- a required ordinary job's real failure (R16)
+
+
+def _ejected(d: TimeoutDriver) -> list[str]:
+    return [e.detail for r in d.records for e in r.events if e.kind == "queue_eject"]
+
+
+@pytest.mark.parametrize("script", [["mixed"], ["timeout", "mixed"]], ids=["first", "re-run"])
+def test_a_required_job_failing_beside_a_timeout_is_handed_back_red(
+    tmp_path: Path, script: list[str]
+) -> None:
+    """l-security-r1: `test (5)` is required as well as `ci-ok`, and really failed beside the
+    timed-out shard, on the first attempt or on the retry's: today's recovery (a fresh build,
+    whose candidate starts its script again, then the red hand-back), which names it, and never
+    an infrastructure hold."""
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    f.gates, f.script = ["ci-ok", "test (5)"], script
+    base = d.w.main()
+    lines = [ln for p in _passes(d, 6) for ln in p]
+    assert not [e for e in _timeouts(d) if e.held], lines
+    assert len(_timeouts(d)) == 2 * (len(script) - 1)  # a retry on each build, then red
+    assert len(d.events(QueueBuiltEvent)) == 2
+    (eject,) = _ejected(d)
+    assert "test (5)" in eject, eject
+    assert d.w.main() == base
+
+
+# ---------------------------------------- a hold behind a landing that did not land (R13)
+
+
+def test_a_hold_behind_a_refused_landing_is_recorded_once_it_lands(tmp_path: Path) -> None:
+    """l-tests-r1: slot 1 is green and slot 2's retries are spent, so the plan lands slot 1
+    and holds b2. While the landing push is refused, neither the hold nor the train's end is
+    recorded; once it lands, both are."""
+    d = _driver(tmp_path, prs=2, pending_main=True)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    checkout = d._checkout
+    assert isinstance(checkout, _PendingMain)
+    f.scripts = {"b1": ["green"], "b2": ["timeout"]}
+    checkout.pending = True
+    lines = [ln for p in _passes(d, 6) for ln in p]
+    assert [e.held for e in _timeouts(d)] == [False, False], lines
+    assert any("not done, the landing ahead did not land" in ln for ln in lines), lines
+    assert d.events(QueueTrainEndEvent) == [] and not d.events(QueueLandEvent)
+    checkout.pending = False
+    lines = [ln for p in _passes(d, 2) for ln in p]
+    assert [e.held for e in _timeouts(d)] == [False, False, True], lines
+    assert len(d.events(QueueLandEvent)) == 1 and len(d.events(QueueTrainEndEvent)) == 1
+
+
+# --------------------------------------------------------- a retry of two runs (p3-r7)
+
+
+def test_a_retry_of_two_runs_asks_both_past_one_already_running(tmp_path: Path) -> None:
+    """l-tests-r2: the candidate's two push runs timed out; the forge answers the first's
+    re-run `already running`, and the second is still asked for."""
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    f.runs, f.answers = 2, {0: "HTTP 403: This workflow is already running"}
+    _passes(d, 2)
+    (built,) = d.events(QueueBuiltEvent)
+    first = f.run_of(built.sha)
+    assert f.asked == [first, first + SECOND]
+    (retry,) = _timeouts(d)
+    assert sorted(r.run for r in retry.runs) == [first, first + SECOND]
+    assert _asks(d)[0].refused == ""
+
+
+# ------------------------------------------------- the latest refusal (l-errors-r2)
+
+
+@pytest.mark.parametrize(
+    ("answers", "quoted"),
+    [(["HTTP 502: Bad Gateway", "HTTP 403: Resource not accessible by integration"],
+      "Resource not accessible by integration"),
+     ([None, "HTTP 403: Resource not accessible by integration"],
+      "Resource not accessible by integration")],
+    ids=["502-then-403", "accepted-then-refused"],
+)  # fmt: skip
+def test_a_hold_quotes_the_latest_refusal_and_keeps_the_first_requests_clock(
+    tmp_path: Path, answers: list[str | None], quoted: str
+) -> None:
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    f.unseen = True  # an accepted request never shows its re-run
+    f.refuse = answers[0]
+    _passes(d, 2)  # built; retry 1 recorded, the first request answered
+    f.refuse = answers[1]
+    _passes(d, 3, minutes=5)
+    asks = _asks(d)
+    assert [a.refused for a in asks] == [
+        "" if answers[0] is None else answers[0], answers[1]]  # fmt: skip
+    _passes(d, 2, minutes=5)  # 25 min since the first request
+    assert len(_asks(d)) == 2  # the same answer again is not recorded again
+    assert not [e for e in _timeouts(d) if e.held]
+    _passes(d, 1, minutes=10)  # 35 min since the first request: held
+    hold = _timeouts(d)[-1]
+    assert (hold.held, hold.cause) == (True, "unstarted")
+    assert quoted in hold.refused and "Bad Gateway" not in hold.refused

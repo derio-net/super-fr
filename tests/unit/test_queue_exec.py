@@ -1777,3 +1777,21 @@ def test_a_proof_made_after_all_ends_its_wait_and_no_other() -> None:
     assert set(check_waits([_record(*events)])) == {"s1", "proof:s2"}
     again = check_waits([_record(*events, wait("proof:s1", 4))])
     assert again["proof:s1"].minute == 4
+
+
+def test_an_unread_timeout_clock_ends_with_its_train_or_its_lost_slot() -> None:
+    """l-tests-r5 (spec 2026-12-batch-ci-reliability R17): nothing stands between trains, and
+    a lost slot's combination never reached CI, so neither keeps an unread clock; another
+    sha's, and every other kind of wait, are kept until then."""
+    from fr.triage.queue_facts import check_waits
+
+    def wait(sha: str, minute: int) -> dict[str, Any]:
+        return {"kind": "queue_wait", "at": f"2026-11-20T10:{minute:02}:00Z", "sha": sha}
+
+    unread = [wait("timeout-unread:s1", 0), wait("timeout-unread:s2", 1), wait("proof:s3", 2)]
+    lost = {"kind": "queue_slot_lost", "at": "2026-11-20T10:03:00Z", "slot": 1, "sha": "s1"}
+    assert set(check_waits([_record(*unread, lost)])) == {"timeout-unread:s2", "proof:s3"}
+    end = {"kind": "train_end", "at": "2026-11-20T10:03:00Z"}
+    assert set(check_waits([_record(*unread, end)])) == {"proof:s3"}
+    again = check_waits([_record(*unread, end, wait("timeout-unread:s1", 4))])
+    assert again["timeout-unread:s1"].minute == 4

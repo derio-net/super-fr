@@ -652,14 +652,21 @@ class QueueMixin(DriverState):
 
     def _slot_timeout(
         self, client: Any, repo: str, required: Sequence[str], sha: str,
-        checks: Sequence[Mapping[str, Any]],
+        checks: Sequence[Mapping[str, Any]], retried: frozenset[int],
     ) -> ci_timeout.Timeout:  # fmt: skip
         """ci-reliability R10, R17: whether combination *sha*'s red CI is a confirmed timeout,
-        over its push run's checks and its cancelled jobs' annotations. An unread one is read
-        again next pass; since when it is unread is the record's (`read_slots`' *waits*)."""
+        over its push run's checks, its cancelled jobs' annotations and the runs its record
+        holds a retry for (*retried*). An unread one is said once per repo, commit and cause,
+        like the reads beside it (l-errors-r3), and read again next pass, since a read that
+        recovers changes no probe; since when it is unread is the record's (`read_slots`'
+        *waits*)."""
         judged = ci_timeout.judge(checks, required,
-                                  lambda ident: client.check_annotations(repo, ident))  # fmt: skip
+                                  lambda ident: client.check_annotations(repo, ident),
+                                  retried=retried)  # fmt: skip
         if judged.kind == "unread":
+            self._report_once(f"timeout-unread\0{repo}\0{sha}\0{judged.why}",
+                              f"{repo}: whether combination {sha[:12]} timed out could not be "
+                              f"read: {judged.why}; it waits, read again next pass")  # fmt: skip
             self._queue_again.add(repo)
         return judged
 

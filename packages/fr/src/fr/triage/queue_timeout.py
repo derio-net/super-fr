@@ -73,8 +73,9 @@ def ci_runs(retries: int, cause: str) -> int:
 class Count:
     """One head's (or one release's) timeouts: the retries recorded (p3-r7: each a retry,
     however many runs it re-ran), each run and attempt they covered with when it was recorded
-    (what recognises an attempt already recorded), and the first request for each with the
-    forge's refusal ("" when it started)."""
+    (what recognises an attempt already recorded), and the first request for each (whose time
+    the wait runs from) with the forge's latest answer to a request for it (its refusal, ""
+    when it accepted; l-errors-r2)."""
 
     retries: int = 0
     seen: dict[Attempt, datetime] = field(default_factory=dict)
@@ -116,9 +117,9 @@ class TimeoutFold:
                 self.held[key] = hold
             else:
                 self.held_releases[where] = hold
-        elif event.asked:
+        elif event.asked:  # the first request's time, the latest answer (l-errors-r2)
             for run in runs:
-                mine.asked.setdefault(run, (event.at, event.refused))
+                mine.asked[run] = (mine.asked.get(run, (event.at, ""))[0], event.refused)
         elif any(run not in mine.seen for run in runs):  # an attempt recorded again counts once
             mine.retries += 1
             for run in runs:
@@ -165,7 +166,7 @@ def step(rep: Replay, combo: Combo, t: Timeout, qs: QueueSnapshot) -> Step:
 
 
 def _refusal(rep: Replay, combo: Combo, t: Timeout) -> str:
-    """What the forge answered the first request for *t*'s re-run ("": it accepted it)."""
+    """What the forge last answered a request for *t*'s re-run ("": it accepted it)."""
     asked = _counted(rep, combo).asked
     return next((asked[a][1] for a in t.attempts if a in asked and asked[a][1]), "")
 
@@ -194,7 +195,8 @@ def retry_action(qs: QueueSnapshot, rep: Replay, combo: Combo, t: Timeout) -> Qu
         f"job time limit ({said})", entries=combo.chain[-1:], sha=combo.tip,
         head=combo.heads[-1] if combo.heads else "", base=combo.base,
         version=combo.released.version if combo.released and not combo.chain else "",
-        runs=tuple(r.run for r in t.runs), reason=how, timeout=t)  # fmt: skip
+        runs=tuple(r.run for r in t.runs), reason=how, timeout=t,
+        refused=_refusal(rep, combo, t) if how == "ask-again" else "")  # fmt: skip
 
 
 def hold_action(qs: QueueSnapshot, rep: Replay, combo: Combo, t: Timeout) -> QueueAction:
@@ -396,8 +398,10 @@ def event_of(
 def act(ports: Any, action: QueueAction, record: QueueRecord | None) -> tuple[str, bool]:
     """Run a timeout *action* (R11-R13): a hold is recorded. A `retry` is recorded, then the
     forge is asked, then that it answered (`asked`, with its refusal); an `ask` (a recorded
-    retry never asked for) skips the first write, an `ask-again` writes nothing. Returns what
-    it came to, and whether it moved anything: an ask-again the forge refused is said only."""
+    retry never asked for) skips the first write, an `ask-again` writes its answer only when it
+    differs from the last one recorded (*action*'s `refused`; l-errors-r2), so a hold quotes
+    the latest. Returns what it came to, and whether it moved anything: an ask-again the forge
+    refused as before is said only."""
     if action.kind == "queue-timeout-hold":
         ports.record(event_of(action, record, ports.now()))
         lifts = "a move of main" if not action.entries else "a new head"
@@ -413,7 +417,8 @@ def act(ports: Any, action: QueueAction, record: QueueRecord | None) -> tuple[st
                 continue  # a re-run is going, as if this ask had started it
             refused = safe_reason(exc, 300)
             break
-    first = action.reason in ("retry", "ask")
-    if first:  # the wait for the re-run to show runs from here (p3-r2)
+    first = action.reason in ("retry", "ask")  # the wait for the re-run runs from here (p3-r2)
+    changed = first or refused != action.refused
+    if changed:
         ports.record(event_of(action, record, ports.now(), asked=True, refused=refused))
-    return (f"not re-run: {refused}" if refused else "re-ran"), first or not refused
+    return (f"not re-run: {refused}" if refused else "re-ran"), changed or not refused

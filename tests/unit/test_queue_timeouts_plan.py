@@ -93,6 +93,16 @@ def test_one_retry_of_two_runs_spends_one_retry() -> None:
     assert retry.reason == "retry" and "retry 2 of 2" in retry.detail
 
 
+def test_a_timeout_of_one_recorded_run_and_one_new_is_a_new_retry() -> None:
+    """l-tests-r2: a retry is recorded only when every run of the timeout is: one run known
+    and one new is the next retry, never an ask for the one already recorded."""
+    known = (timeout("b", 7, 1, sha="s2"), timeout("b", 7, 1, sha="s2", asked=True))
+    both = SlotCheck("failing", ("ci-ok",), timeout=Timeout("timed-out", (
+        TimedOutRun(7, 1, ("test (3)",)), TimedOutRun(8, 1, ("test (3)",)))))  # fmt: skip
+    retry = _one(_train(*known, slots={"s1": GREEN, "s2": both}), "queue-timeout-retry")
+    assert retry.reason == "retry" and "retry 2 of 2" in retry.detail
+
+
 def test_a_hold_after_a_rebuild_counts_the_ci_runs_that_timed_out() -> None:
     """p3-r9: the rebuilt candidate's run is at attempt 1, yet three runs timed out."""
     rebuilt = (timeout("b", 7, 1, sha="s2"),
@@ -176,6 +186,19 @@ def _release(*extra: dict[str, Any], slot: SlotCheck, base: str = MAIN) -> Queue
     train = {"kind": "release_train", "at": AT, "base": MAIN, "slot": 1,
              "release": {"sha": "r1", "kind": "final", "version": "9.6.0"}}  # fmt: skip
     return plan_queue(_abc(train, *extra, config=TRAIN, base=base, slots={"r1": slot}))
+
+
+def test_an_unread_release_only_train_waits_and_is_one_need_after_the_check_wait() -> None:
+    """l-tests-r3: a release-only train whose timeout evidence cannot be read waits as a PR
+    train does, and after `check_wait_minutes` is one Need naming its commit."""
+
+    def unread(minutes: int) -> SlotCheck:
+        since = NOW - timedelta(minutes=minutes)
+        return SlotCheck("pending", timeout=Timeout("unread", why="HTTP 502", since=since))
+
+    assert _release(slot=unread(5)).actions == ()
+    (need,) = _release(slot=unread(61)).actions
+    assert need.kind == "queue-need" and "HTTP 502" in need.detail and "r1" in need.detail
 
 
 def test_a_release_only_train_retries_then_holds_with_no_fault() -> None:

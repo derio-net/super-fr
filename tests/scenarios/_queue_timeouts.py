@@ -338,7 +338,8 @@ def snapshot(w: World, forge: Forge, memo: Any, records: list[QueueRecord],
         slots, _, _ = read_slots(
             forge, REPO, records[-1], GATES, now=clock,
             wait_minutes=w.config().check_wait_minutes,
-            rerun=rerun, timeout=lambda tip, checks: judge(checks, GATES, notes),
+            rerun=rerun, timeout=lambda tip, checks, retried: judge(checks, GATES, notes,
+                                                                    retried=retried),
         )  # fmt: skip
     stages = {k: "merged" if pr.state == "MERGED" else "pr-open" for k, pr in live.items()}
     return QueueSnapshot(

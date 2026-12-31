@@ -638,7 +638,7 @@ class GhClient(Protocol):
     def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
         """Every check on commit *sha*: `{name, workflow, status, conclusion, url, base_sha,
         run_id, run_event, run_path, run_status, run_conclusion, run_attempt, run_created_at,
-        run_prs, run_pr_bases}` —
+        run_prs, run_pr_bases, check_run_id, started_at, completed_at}` —
         check runs (latest per workflow and name, so a failed attempt re-run green is one green
         record) and commit statuses (latest per context; `workflow` ""). `status` is
         `completed` once finished; `conclusion` GitHub's word (`success`, `failure`,
@@ -651,7 +651,9 @@ class GhClient(Protocol):
         `pull_requests` lists ([] when none; review p3-sec1), `run_pr_bases` the base branch
         each of those entries names, by PR number ({} when none; l-security-r1), and
         `check_run_id` the check run's own id (0 for a commit status; spec
-        2026-12-batch-queue-delivery-evidence R3). Spec
+        2026-12-batch-queue-delivery-evidence R3), and `started_at`/`completed_at` the check
+        run's own times as GitHub reports them ("" when none: a commit status, or a check run
+        not started or not completed; spec 2026-12-batch-ci-reliability, l-security-r1). Spec
         2026-10-07-cloud-triage §I: CI as test evidence. Empty when nothing is reported (yet)."""
         ...
 

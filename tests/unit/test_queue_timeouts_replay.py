@@ -83,14 +83,19 @@ def test_one_retry_of_two_runs_counts_once() -> None:
     assert got.retries == 1 and sorted(got.seen) == [(7, 1), (8, 1)]
 
 
-def test_the_first_ask_of_an_attempt_is_kept_with_its_refusal_and_counts_nothing() -> None:
+def test_an_ask_keeps_the_first_requests_time_and_the_latest_answer_and_counts_nothing() -> None:
+    """l-errors-r2: the wait runs from the first request; the hold quotes the latest answer."""
     rep = _rec(_open("a"), _built(1, "s1", "a"), timeout("a", 7, 1),
-               timeout("a", 7, 1, asked=True, refused="HTTP 403", at=LATER),
-               timeout("a", 7, 1, asked=True, at=LATEST))  # fmt: skip
+               timeout("a", 7, 1, asked=True, refused="HTTP 502", at=LATER),
+               timeout("a", 7, 1, asked=True, refused="HTTP 403", at=LATEST))  # fmt: skip
     got = rep.timeouts.retries[("a", "head-a")]
     assert got.retries == 1
     when, refused = got.asked[(7, 1)]
     assert when.isoformat().startswith("2026-11-20T10:30") and refused == "HTTP 403"
+    accepted = _rec(_open("a"), _built(1, "s1", "a"), timeout("a", 7, 1),
+                    timeout("a", 7, 1, asked=True, refused="HTTP 403", at=LATER),
+                    timeout("a", 7, 1, asked=True, at=LATEST))  # fmt: skip
+    assert accepted.timeouts.retries[("a", "head-a")].asked[(7, 1)][1] == ""
 
 
 @pytest.mark.parametrize(
