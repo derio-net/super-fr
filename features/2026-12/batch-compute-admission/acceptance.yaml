@@ -1,0 +1,99 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-compute-admission
+repo: derio-net/super-fr
+rows:
+  - id: host-compute-one-budget
+    capability: Local tests and builds share one CPU budget per host
+    acceptance: Commands started at the same time from different repos and worktrees
+      never hold more CPUs together than the host's budget, no single one holds more
+      than its share, and it works with or without a reserved session
+    origin:
+    - spec:2026-12-batch-compute-admission#R1
+    - spec:2026-12-batch-compute-admission#R2
+    - spec:2026-12-batch-compute-admission#R3
+    - spec:2026-12-batch-compute-admission#R5
+    - spec:2026-12-batch-compute-admission#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/host-compute.sh
+  - id: host-compute-fits-command
+    capability: Local tests and builds share one CPU budget per host
+    acceptance: A parallel pytest or build runs no more workers than it was granted,
+      whether its count was explicit or automatic, and a command inside another one
+      shares the outer grant
+    origin:
+    - spec:2026-12-batch-compute-admission#R4
+    - spec:2026-12-batch-compute-admission#R8
+    - spec:2026-12-batch-compute-admission#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/host-compute.sh
+  - id: host-compute-queue
+    capability: Local tests and builds share one CPU budget per host
+    acceptance: When the budget is used up the longest waiter goes first and is told
+      why it waits, a request that can never fit is refused at once, and no wait lasts
+      for ever
+    origin:
+    - spec:2026-12-batch-compute-admission#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/host-compute.sh
+  - id: host-compute-ends-with-its-processes
+    capability: Local tests and builds share one CPU budget per host
+    acceptance: A command's CPUs are free once it finished, failed or was cancelled,
+      and stay taken while any worker it left behind still runs; what fr cannot judge
+      stays taken until the operator releases it
+    origin:
+    - spec:2026-12-batch-compute-admission#R9
+    - spec:2026-12-batch-compute-admission#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/host-compute.sh
+  - id: host-compute-shown
+    capability: Local tests and builds share one CPU budget per host
+    acceptance: fr hosts capacity shows the CPU budget, what is granted and free, who
+      holds and who waits and why, apart from the session slots, and an older fr keeps
+      counting sessions on the same host
+    origin:
+    - spec:2026-12-batch-compute-admission#R1
+    - spec:2026-12-batch-compute-admission#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/host-compute.sh
+  - id: host-compute-own-runs
+    capability: Local tests and builds share one CPU budget per host
+    acceptance: fr's verification walk and super-fr's own parallel test runs take their
+      CPUs from the budget without a special command, with the same tests and the same
+      evidence as before
+    origin:
+    - spec:2026-12-batch-compute-admission#R13
+    - spec:2026-12-batch-compute-admission#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: host-compute-guards
+    capability: Local tests and builds share one CPU budget per host
+    acceptance: A command that only the operator may run is refused behind fr hosts
+      run as it is without it
+    origin:
+    - spec:2026-12-batch-compute-admission#R16
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
