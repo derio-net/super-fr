@@ -96,3 +96,38 @@ Returned by PhaseOneReviewer to a review that was abandoned (ticket e0df80979ce7
 ### p1-r4 · finding [open] (reviewer: out of scope) · operator_fr_fingerprint reads the identity string in FR_HARNESS_FR as a path, so a walk in a pinned shell cannot notice that the operator's fr changed (phase 1)
 
 Returned by PhaseOneReviewer to a review that was abandoned (ticket e0df80979ce7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2026-12-31T20:17:52+00:00 phase=1 state=open review_scope=in -->
+### p1-r10 · finding [open] (reviewer: in scope) · Spec R4 and "The mark" still say a backgrounded or status-less naming call stays open for the session, which the code and docs no longer do (phase 1)
+
+Returned by PhaseOneReviewerB to a review that was abandoned (ticket a05468d5e490); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11 created=2026-12-31T20:17:52+00:00 phase=1 state=open review_scope=out same-as=p1-r4 -->
+### p1-r11 · finding [open] (reviewer: out of scope) (same as p1-r4) · operator_fr_fingerprint still reads the identity string in FR_HARNESS_FR as a path, so a walk in a pinned shell cannot notice a changed operator fr (same as p1-r4) (phase 1)
+
+Returned by PhaseOneReviewerB to a review that was abandoned (ticket a05468d5e490); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-31T20:17:52+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · A prefixed call with a shell syntax error never runs the export but clears the re-pin mark, so every later call is unprefixed and unpinned (phase 1)
+
+Returned by PhaseOneReviewerB to a review that was abandoned (ticket a05468d5e490); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-31T20:17:52+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · A call judged unchanged that waits on its approval card runs without pin or prefix when a naming call of the same turn runs first (phase 1)
+
+Returned by PhaseOneReviewerB to a review that was abandoned (ticket a05468d5e490); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-31T20:17:52+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · /reload drops the re-pin marks and the remembered absolute fr path while omp keeps the shell, so a lost pin is never restored and fr's children start another fr (phase 1)
+
+Returned by PhaseOneReviewerB to a review that was abandoned (ticket a05468d5e490); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-31T20:17:52+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · leadingCd skips omp's path normalisation (file://, leading ":" or "@", Unicode spaces), so an .envrc there replaces the pin with no prefix (phase 1)
+
+Returned by PhaseOneReviewerB to a review that was abandoned (ticket a05468d5e490); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2026-12-31T20:17:52+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · A backgrounded naming call collected with omp's wait tool never counts as ended, so the prefix stays for the rest of the session (phase 1)
+
+Returned by PhaseOneReviewerB to a review that was abandoned (ticket a05468d5e490); kept by fr at the abandon.
