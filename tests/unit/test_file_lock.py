@@ -105,6 +105,7 @@ def test_a_probe_exit_other_than_0_or_3_is_unconfirmed_never_unenforced(
 
 import os  # noqa: E402
 import stat  # noqa: E402
+from pathlib import Path  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
 
