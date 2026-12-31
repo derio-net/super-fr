@@ -155,6 +155,8 @@ QUEUE_EVIDENCE_SCHEMA: Final[int] = 29
 _PR_GROUPS: Final = frozenset({"prs", "batch_prs", "judged_prs", "gated_prs", "passed_prs"})
 """The `Facts` lists of collected PRs (an issue's own `prs` beside them)."""
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
+# 21 adds the queue's `queue_timeout` event, a confirmed CI timeout's retry or hold
+# (2026-12-batch-ci-reliability R11-R13, R19).
 # 20 adds an approval's `fragment`, the digest of the PR's change fragment on `fr` when it was
 # recorded, and `voided_by: fragment` on a void the change fragment caused, both on a batch's
 # `approval` and the queue's (2026-12-batch-release-fragment-pin R6, R7).
@@ -181,7 +183,7 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[20] = 20
+JUDGEMENTS_SCHEMA: Literal[21] = 21
 JUDGEMENTS_READS: tuple[int, ...] = tuple(range(1, JUDGEMENTS_SCHEMA + 1))
 
 ScopeKind = Literal["repo", "org", "group"]
@@ -2026,6 +2028,45 @@ class QueueReleaseRetryEvent(_Strict):
     cancel: bool = False
 
 
+class QueueTimeoutRun(_Strict):
+    """One run of a confirmed CI timeout (spec 2026-12-batch-ci-reliability R10): its id, its
+    attempt and the jobs that ran out of time."""
+
+    run: int = Field(ge=1)
+    attempt: int = Field(ge=1)
+    jobs: list[str] = Field(min_length=1)
+
+
+class QueueTimeoutEvent(_Strict):
+    """A confirmed CI timeout of the candidate at *sha* (spec 2026-12-batch-ci-reliability R11,
+    R12, R13, R19): *entry* at *head*, or for a release-only train the release at *version* on
+    *base*; *runs* each with its attempt and its timed-out jobs. *held* False is one retry,
+    written before the forge is asked to re-run those runs' failed jobs; True is the
+    infrastructure hold, until the operator's `fr triage queue retry` or (for an entry) a new
+    head. `fr.triage.wave_queue.replay` folds both. Needs judgements schema 21. Written by the
+    engine only."""
+
+    kind: Literal["queue_timeout"]
+    at: AwareDatetime
+    sha: str = Field(min_length=1)
+    entry: QueueEntryRef | None = None
+    head: str | None = None
+    base: str | None = None
+    version: str | None = None
+    runs: list[QueueTimeoutRun] = Field(min_length=1)
+    held: bool = False
+
+    @model_validator(mode="after")
+    def _an_entry_at_its_head_or_a_release_on_its_base(self) -> QueueTimeoutEvent:
+        entry = (self.entry is not None, bool(self.head), self.version is None, self.base is None)
+        release = (self.entry is None, self.head is None, bool(self.version), bool(self.base))
+        if not (all(entry) or all(release)):
+            raise ValueError(
+                "a queue timeout names an entry and its head, or a release's version and base"
+            )
+        return self
+
+
 class QueueReleaseRefusedEvent(_Strict):
     """The release program refused the release the operator asked for (review p10-r1): the ask
     is dropped so PR trains go on, and one Need names *reason* until the operator asks again or
@@ -2060,7 +2101,8 @@ QueueEvent = Annotated[
     | QueueReleaseTrainEvent
     | QueueReleaseBlockedEvent
     | QueueReleaseRetryEvent
-    | QueueReleaseRefusedEvent,
+    | QueueReleaseRefusedEvent
+    | QueueTimeoutEvent,
     Field(discriminator="kind"),
 ]
 
@@ -2201,6 +2243,10 @@ a release's block and retry (R53) and an asked release's refusal (review p10-r1)
 `refused` (R35d), a slot's `release` and retest (R35a, R53), a train end's `release_fault` and a
 landing with no entry (R52)."""
 
+SCHEMA_21_EVENTS: frozenset[str] = frozenset({"queue_timeout"})
+"""The event kinds only a schema 21 `judgements.yaml` may carry (2026-12-batch-ci-reliability
+R11): a confirmed CI timeout's retry or hold."""
+
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
 """The event kinds only a schema 3 `judgements.yaml` may carry (wave-driver §A)."""
 SCHEMA_5_EVENTS = frozenset({"conflict"})
@@ -2231,6 +2277,7 @@ _EVENT_SCHEMAS: tuple[tuple[int, frozenset[str]], ...] = (
     (15, SCHEMA_15_EVENTS),
     (16, SCHEMA_16_EVENTS),
     (17, SCHEMA_17_EVENTS),
+    (21, SCHEMA_21_EVENTS),
 )
 
 
@@ -2354,8 +2401,8 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] = Field(
-        1, alias="schema"
+    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] = (
+        Field(1, alias="schema")
     )
     ranked_at: date | None = None
     tiers: list[Tier] = []

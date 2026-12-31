@@ -49,6 +49,7 @@ from fr.triage.model import (
     QueueRetryEvent,
     QueueSlotLostEvent,
     QueueSlotRelease,
+    QueueTimeoutEvent,
     QueueTrainEndEvent,
     QueueTrainOpenEvent,
 )
@@ -64,9 +65,11 @@ from fr.triage.queue_handback import (
     trial_ejects,
     unread_files_warns,
 )
+from fr.triage.queue_timeout import TimeoutFold, Timeouts
 from fr.triage.regen import is_generated
 
 if TYPE_CHECKING:
+    from fr.triage.ci_timeout import Timeout
     from fr.triage.readiness import Readiness
 
 QueueActionKind = Literal[
@@ -86,6 +89,10 @@ QueueActionKind = Literal[
     "queue-release-train",  # R52: a train of the release commit alone, on `base`
     "queue-release-block",  # R53: the release at `version` is blocked until `--retry`
     "queue-rerun",  # super-fr#1816: start the failed jobs of `runs` again at `sha`, once
+    # ci-reliability R11, R12: re-run a confirmed timeout's failed jobs at `sha`, recorded
+    # first (`reason` retry) or asked again for a recorded one (`reason` ask)
+    "queue-timeout-retry",
+    "queue-timeout-hold",  # R13, R19: set the entry (or the release) aside, recorded
 ]
 REPORT_KINDS: frozenset[str] = frozenset({"queue-held", "queue-need", "queue-warn"})
 """The actions that only say something: the driver runs them before the executor exists
@@ -161,6 +168,9 @@ class SlotCheck:
     # super-fr#1816: pending because its gate failed only on cancelled jobs: the runs whose
     # failed jobs are to be started again, once
     rerun: tuple[int, ...] = ()
+    # ci-reliability R10, R17: failing on a confirmed timeout (`timed-out`), or pending while
+    # whether it is one could not be read (`unread`); None when not asked or not one
+    timeout: Timeout | None = None
 
 
 @dataclass(frozen=True)
@@ -319,6 +329,9 @@ class QueueAction:
     release_fault: str = ""
     version: str = ""
     runs: tuple[int, ...] = ()  # rerun: the CI runs to start again, at `sha`
+    # timeout retry and hold (ci-reliability R11-R13): what was read, and the runs a hold counts
+    timeout: Timeout | None = None
+    attempts: int = 0
 
 
 @dataclass(frozen=True)
@@ -619,6 +632,8 @@ class Replay:
     refused: QueueReleaseRefusedEvent | None = None  # p10-r1: until asked again or cancelled
     # a plain `release --retry` that no train, build, block, refusal or cancel came after
     retried: bool = False
+    # ci-reliability R11-R15, R19: confirmed timeouts' retries and holds, until `queue_retry`
+    timeouts: Timeouts = field(default_factory=Timeouts)
 
 
 _ANSWERS_RETRY = (
@@ -644,6 +659,7 @@ def replay(record: QueueRecord) -> Replay:
     faults, blocked, asked = 0, None, None
     refused: QueueReleaseRefusedEvent | None = None
     retried = False
+    timeouts, hold_ends = TimeoutFold(), False
     for event in record.events:
         if isinstance(event, QueueReleaseRetryEvent):
             retried = not event.cancel and event.version is None
@@ -656,7 +672,17 @@ def replay(record: QueueRecord) -> Replay:
         elif isinstance(event, QueueTrainEndEvent):
             # R35b: slots after a red one are not kept standing; nothing stands between trains
             train, trains, combos, release_train = None, True, {}, None
-            faults = faults + 1 if event.release_fault else 0
+            if not hold_ends:  # ci-reliability R19: a hold neither adds a fault nor clears one
+                faults = faults + 1 if event.release_fault else 0
+            hold_ends = False
+        elif isinstance(event, QueueTimeoutEvent):  # ci-reliability R11-R13, R19
+            held = entry_key(event.entry) if event.entry is not None else None
+            timeouts.timeout(event, held)
+            if event.held and held is not None:  # out of the queue at its head, not ejected
+                order = [k for k in order if k != held]
+            hold_ends = hold_ends or event.held
+        elif isinstance(event, QueueRetryEvent):  # R15: the operator lifts holds and counts
+            timeouts.retry()
         elif isinstance(event, QueueReleaseTrainEvent):  # R52: the release commit alone
             train, trains, combos, base = Train((), event.base), True, {}, event.base
             release_train = Combo(event.slot, event.base, event.base, (), (), event.base,
@@ -686,6 +712,7 @@ def replay(record: QueueRecord) -> Replay:
             base = event.base
             heads[key] = event.head
             builds[(parent, key, event.head)] = builds.get((parent, key, event.head), 0) + 1
+            timeouts.built(key, event.head)
             ejected.pop(key, None)
             if key not in order:
                 order.append(key)
@@ -739,7 +766,7 @@ def replay(record: QueueRecord) -> Replay:
                 release_train = None  # R52: the release train never reached its slot
     return Replay(base, combos, tuple(order), frozenset(landed), ejected, ejected_at, builds,
                   train, trains, release_train, faults, blocked, asked, refused,
-                  retried)  # fmt: skip
+                  retried, timeouts.done())  # fmt: skip
 
 
 def slot_leases(records: Sequence[QueueRecord]) -> dict[int, str | None]:

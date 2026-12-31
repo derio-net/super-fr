@@ -40,6 +40,9 @@ QUEUE_EVENT = "push"
 EXCEEDED = re.compile(r"The job has exceeded the maximum execution time of \S+")
 """GitHub's own failure annotation on a job it cancelled at its time limit."""
 
+_UNREAD: tuple[type[Exception], ...] = (*_FORGE_FAILURES, OSError)
+"""What a read of annotations can fail with for now: the candidate waits."""
+
 Annotations = Callable[[int], Sequence[Mapping[str, Any]]]
 """A check run's annotations by its id (`check_annotations`)."""
 
@@ -128,7 +131,7 @@ def judge(
             notes = annotations(ident)
         except UnsupportedForgeOperation:
             return NOT  # the forge cannot say why it was cancelled
-        except (*_FORGE_FAILURES, OSError) as exc:
+        except _UNREAD as exc:
             return Timeout("unread", why=safe_reason(
                 f"the annotations of {check.get('name')} (check run {ident}) could not be "
                 f"read: {exc}", 300))  # fmt: skip
