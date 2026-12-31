@@ -520,14 +520,18 @@ def test_every_details_holding_an_inspectable_link_has_a_stable_unique_id_on_all
     """Review p1-r23 (spec 2026-12-batch-triage-interactions R9): the history entry keeps a
     section open by its id, so a reload or a return keeps open every `details` around an
     inspected issue only when each has one. Origins here holds its PR leaderboards' lists."""
+    from tests.unit.test_triage_history import _finished
+    from tests.unit.test_triage_history import _page as history
     from tests.unit.test_triage_shell import six
 
     pages = six()
     pages["origins"] = _page_with_prs(monkeypatch, tmp_path)
+    pages["history"] = history(*_finished())
     assert '<details id="named-new-feature-' in pages["origins"]
     for key, page in pages.items():
         assert _details_without_id(page) == [], key
         main = page[page.index("<main>") : page.index("</main>")]
+        assert ' data-inspect="' in main, f"{key} has no key to inspect: it proves nothing"
         ids = re.findall(r'<details\b[^>]*\sid="([^"]+)"', main)
         assert len(ids) == len(set(ids)), key
     (tmp_path / "again").mkdir()

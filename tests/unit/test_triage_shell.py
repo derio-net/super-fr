@@ -145,6 +145,7 @@ def six(
     from fr.triage.kanban import build_board
     from fr.triage.kanban_render import render_board
     from fr.triage.origins import Origins, render_origins
+    from fr.triage.records import forge_records
     from fr.triage.render import render_issues, render_overview
 
     from tests.unit.test_triage_architecture import _subsystems
@@ -155,12 +156,13 @@ def six(
     if collected is not None:
         f = f.model_copy(update={"collected_at": collected})
         origins = _origins_facts("Example-Org/Widgets", collected)
+    linker, records = forge_records(f, jd, issues_link="issues" in present)
     return {
         "overview": render_overview(f, jd, present=present, rendered_at=at),
         "issues": render_issues(f, jd, present=present, rendered_at=at),
         "batches": render_board(
             build_board(f, jd, {}, now=at), scope_args=["--repo", f.scope], rendered_at=at or AT,
-            refresh=0, notes=[], present=present,
+            refresh=0, notes=[], present=present, linker=linker, records=records,
         ),
         "origins": render_origins(
             origins, Origins(classified_at=date(2026, 12, 20)), present=present, scope=f.scope,

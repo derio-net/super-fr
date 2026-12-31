@@ -26,14 +26,18 @@ from fr.triage.render import render_issues, render_overview
 
 from tests.unit.triage_board_fixtures import (
     REPO,
+    URL,
     batch,
     busy,
     dispatch,
+    element_by_id,
     facts,
     issue,
     j,
     judgements,
+    pr,
 )
+from tests.unit.triage_debt_fixtures import LEGACY, digest, figures
 
 AT = datetime(2026, 12, 30, 9, 0, tzinfo=UTC)
 ALL = ("overview", "issues", "batches", "origins", "architecture", "history")
@@ -67,6 +71,26 @@ def _scope() -> tuple[object, object]:
         patterns=[{"title": "Same root", "ids": ["widgets#1", "widgets#4"], "body": "b"}],
     )  # fmt: skip
     return f, jd
+
+
+def test_a_forge_record_names_the_parent_the_closed_date_and_each_pull_requests_state() -> None:
+    f = facts(
+        [
+            issue(1, native={"state": "open", "complete": True,
+                             "children": {"example-org/widgets#2": "closed"}}),
+            issue(2, state="closed", closed_at="2026-09-30T09:00:00Z",
+                  prs=[pr(10, "fix/two", state="MERGED"), pr(11, "fix/more", state="CLOSED")]),
+        ],
+        schema=28,
+    )  # fmt: skip
+    _, records = forge_records(f, judgements({}), issues_link=False)
+    r = records.record("widgets#2") or ""
+    assert _dd(r, "Closed") == "2026-09-30"
+    parent = _dd(r, "Parent issue") or ""
+    assert 'data-inspect="widgets#1">example-org/widgets#1</a>' in parent
+    assert '>PR #10</a> <span class="mono">merged</span>' in r
+    assert '>PR #11</a> <span class="mono">closed</span>' in r
+    assert _dd(records.record("widgets#1") or "", "Parent issue") is None
 
 
 def _records(issues_link: bool = True):  # noqa: ANN202
@@ -321,6 +345,59 @@ def test_the_hand_written_issue_links_of_issues_are_marked() -> None:
     assert parked.count("data-inspect=") == 3
 
 
+def _marks(page: str, section: str) -> list[str]:
+    """The keys section *section* of *page* marks, each of which must have its record: in a
+    template or in a row."""
+    keys = marked(element_by_id(page, section))
+    rows = re.findall(r'<details class="row" data-key="([^"]+)"', page)
+    assert set(keys) <= {*_templates(page), *rows}, section
+    return keys
+
+
+def test_each_section_that_links_an_issue_marks_it() -> None:
+    """R2, an issue key on any page: the sections of Issues and Overview that write their own
+    links (the parked list has a test of its own)."""
+    f = facts(
+        [
+            issue(1, title="deliver gate refuses the plan"),
+            issue(2, title="deliver gate refuses the plan again"),
+            issue(3, state="closed", closed_at="2026-09-30T09:00:00Z"),
+            digest(4, figures()),
+        ],
+        stale_in_progress=[
+            {"key": "widgets#3", "title": "issue 3", "url": f"{URL}/issues/3",
+             "closed_at": "2026-09-30T09:00:00Z", "state": "stale"},
+        ],
+    )  # fmt: skip
+    page = render_issues(f, judgements({}), present=ALL, rendered_at=AT)
+    assert _marks(page, "possible-duplicates") == ["widgets#1", "widgets#2"]
+    assert _marks(page, "closed-in-progress") == ["widgets#3"]
+    assert _marks(page, "debt") == ["widgets#4"]
+    legacy = facts([digest(4, None, marker=LEGACY)])
+    page = render_issues(legacy, judgements({}), present=ALL, rendered_at=AT)
+    assert _marks(page, "debt") == ["widgets#4"]
+    f, jd = busy()
+    needs = _marks(render_overview(f, jd, present=ALL, rendered_at=AT), "needs-you-now")
+    assert "widgets#9" in needs, "an unplaced issue"
+
+
+def test_history_marks_a_finished_waves_issues_and_embeds_their_records() -> None:
+    from fr.triage.fragments import Entry, Resolved
+    from fr.triage.history import GENERATED, render_history
+
+    cancel = {"kind": "cancel", "at": "2026-10-02T10:00:00Z", "reason": "no longer wanted"}
+    page = render_history(
+        facts([issue(1), issue(2)]),
+        judgements(
+            {"widgets#1": j(), "widgets#2": j()},
+            [batch("a", [1, 2], wave=1, events=[dispatch("a"), cancel])],
+        ),
+        snapshots=[], resolved=Resolved(order=[Entry(g) for g in GENERATED]), present=ALL,
+        rendered_at=AT,
+    )  # fmt: skip
+    assert _marks(page, "finished-waves") == ["widgets#1", "widgets#2"] == _templates(page)
+
+
 def test_without_issues_present_no_record_links_there() -> None:
     f, jd = busy()
     page = render_overview(f, jd, present=("overview",), rendered_at=AT)
@@ -339,7 +416,7 @@ def test_the_batches_members_and_architecture_keys_are_marked() -> None:
     )  # fmt: skip
     assert re.search(r'<li><a href="[^"]+/issues/3" rel="noopener noreferrer" '
                      r'data-inspect="widgets#3">issue 3</a>', board)  # fmt: skip
-    assert "widgets#3" in _templates(board)
+    assert _templates(board) == marked(board.split("</main>", 1)[0])
     arch = render_architecture(
         f, jd, subsystems=Subsystems(),
         measurement=None, resolved=Resolved(order=[Entry("subsystems")]), present=ALL,

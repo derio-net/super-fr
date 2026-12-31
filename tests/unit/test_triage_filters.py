@@ -129,6 +129,44 @@ def test_issues_rows_carry_the_issue_values_and_pull_request_rows_only_theirs() 
         assert 'data-f-verified="no"' in row
 
 
+def test_the_built_in_views_of_issues_select_what_the_older_chips_did() -> None:
+    from fr.triage.render import render_issues
+
+    from tests.unit.triage_board_fixtures import busy
+
+    page = render_issues(*busy())
+    assert re.findall(r"<li data-view ([^>]*)>([^<]*)</li>", page) == [
+        ('data-f-stage="pr-ready pr-draft in-progress"', "In flight"),
+        ('data-f-stage="blocked backlog"', "Untouched"),
+        ('data-f-verified="yes"', "Verified"),
+        ('data-f-size="XS S"', "XS and S"),
+        ('data-f-stage="closed merged"', "Done"),
+        ('data-f-ci="fail"', "Red CI"),
+        ('data-f-conflicts="yes"', "Conflicts"),
+    ]
+
+
+def test_the_bar_offers_every_size_severity_and_kind_the_model_knows() -> None:
+    from typing import get_args
+
+    from fr.triage.model import Cx, Kind, Severity
+    from fr.triage.render import render_issues, render_overview
+
+    from tests.unit.triage_board_fixtures import busy
+
+    def values(page: str, dim: str) -> list[tuple[str, str]]:
+        listed = page.split(f'<li data-dim="{dim}"', 1)[1].split("</ul>", 1)[0]
+        return re.findall(r'<li data-value="([^"]+)"[^>]*>([^<]*)</li>', listed)
+
+    issues, overview = render_issues(*busy()), render_overview(*busy())
+    sizes = [(s, s) for s in get_args(Cx) if s != "-"]
+    assert values(issues, "size") == [*sizes, NOT_SET], "smallest first"
+    severities = [(s, s) for s in reversed(get_args(Severity))]
+    assert values(issues, "severity") == [*severities, NOT_SET], "highest first"
+    kinds = [(k, k) for k in get_args(Kind)]
+    assert values(overview, "kind") == [*kinds, ("unkinded", "no kind")]
+
+
 def test_the_bar_stands_before_the_first_section_it_acts_on_outside_every_fold() -> None:
     from fr.triage.fragments import Entry, Resolved
     from fr.triage.render import render_issues, render_overview
@@ -667,6 +705,64 @@ p.go("#row-3");
 p.settle();
 assert.strictEqual(p.location.hash, "#row-3&sort=priority&filter=none&q=gamma",
   "a target that shows keeps the search, written with the anchor");
+""")
+
+
+@needs_node
+def test_an_address_followed_drops_a_search_still_to_be_written_and_is_not_remembered() -> None:
+    _node("""
+for (const typed of ["", "beta"]) {
+  const p = load();
+  p.add("Size", ["M"]);
+  const kept = p.kept();
+  same(kept.f, { size: ["M"] });
+  if (typed) {
+    const q = p.bar.querySelector("input.fbar-q");
+    q.value = typed;
+    q.fire("input", { target: q });
+  }
+  p.go("#stage=merged");
+  p.settle();
+  same(p.kept(), kept, "what is remembered stays, after " + JSON.stringify(typed));
+  same(p.chips(), ["Stage: merged"]);
+  assert.strictEqual(p.location.hash, "#stage=merged", "the address is the one followed");
+}
+""")
+
+
+@needs_node
+def test_the_bar_wraps_before_the_clicked_row_is_put_back_below_it() -> None:
+    """Review p2-r2: the bar is 40px high, 80px once its chips take a second line, which they
+    do beside the docked inspector; the row clicked at 50px must not end up under it."""
+    _node(
+        """
+const p = load({ after: [], shift: (doc, el) => (el.closest && el.closest("#row-2") ? 550 : 0) });
+const inner = p.bar.querySelector("div.fbar-in");
+Object.defineProperty(inner, "scrollWidth", { value: 900 });
+Object.defineProperty(inner, "clientWidth", {
+  get: () => (p.document.body.classList.contains("inspecting") ? 600 : 1000) });
+p.bar.getBoundingClientRect = () => ({ top: 0, height: p.bar.hasAttribute("data-two") ? 80 : 40 });
+p.settle();
+p.window.scrollY = 500;
+const top = () => p.get("row-2").getBoundingClientRect().top;
+assert.ok(top() === 50 && !p.bar.hasAttribute("data-two"));
+p.click(p.get("row-2").querySelector("a.num"));
+assert.ok(p.bar.hasAttribute("data-two"), "the narrower bar took its second line");
+assert.strictEqual(top(), 80);
+""",
+        script=ADDRESS_SCRIPT + FILTER_SCRIPT + INSPECT_SCRIPT,
+    )
+
+
+@needs_node
+def test_stored_text_that_is_not_json_is_as_nothing_stored() -> None:
+    _node("""
+const p = load({ storage: memory({ "fr-triage:o/r:issues:filters": "{oops",
+  "fr-triage:o/r:issues:views": "{oops" }) });
+assert.ok(!p.bar.hidden, "the bar shows");
+same(p.shown(), ALL);
+p.views();
+same(p.entries(), ["Done", "Red CI", "Save the current view"]);
 """)
 
 

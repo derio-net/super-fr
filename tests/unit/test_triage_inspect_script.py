@@ -493,6 +493,14 @@ p.settle();
 const shut = p.history.state;
 p = load({ hash: "#inspect=k9", navigation: "reload", state: shut });
 assert.ok(!p.get("fold").open && p.window.scrollY === 300, "closed as the reader left it");
+// The same for the section an anchor opened.
+p = load({ hash: "#fold" });
+assert.ok(p.get("fold").open);
+p.get("fold").open = false;
+p.scroll(300);
+p.settle();
+p = load({ hash: "#fold", navigation: "reload", state: p.history.state });
+assert.ok(!p.get("fold").open && p.window.scrollY === 300, "the anchor opens nothing again");
 // p1-r22: an anchor opened the section, Back left the address naming none of it.
 p = load();
 p.go("#fold");
@@ -590,6 +598,69 @@ assert.strictEqual(p.edge().getAttribute("aria-valuenow"), "384", "the width on 
 p = load({ storage: store, scope: "o/other" });
 assert.strictEqual(p.edge().getAttribute("aria-valuenow"), "480", "another scope's own");
 """)
+
+
+@needs_node
+def test_a_width_set_by_dragging_is_kept_and_a_move_without_a_press_changes_nothing() -> None:
+    _node("""
+const store = memory();
+const p = load({ storage: store });
+p.click(p.links("k3")[0]);
+const edge = p.edge();
+edge.fire("pointermove", { clientX: 700 });
+edge.fire("pointerup", {});
+assert.strictEqual(edge.getAttribute("aria-valuenow"), "480");
+assert.deepStrictEqual(store.data, {}, "nothing was dragged");
+edge.fire("pointerdown", { pointerId: 1, preventDefault() {} });
+edge.fire("pointermove", { clientX: 800 });
+edge.fire("pointerup", {});
+assert.strictEqual(store.data["fr-triage:o/r:inspector"], "640", "kept at the release");
+edge.fire("pointermove", { clientX: 700 });
+assert.strictEqual(edge.getAttribute("aria-valuenow"), "640", "the drag is over");
+""")
+
+
+@needs_node
+def test_a_key_in_the_panel_opens_its_record_there_and_one_with_no_record_goes_to_the_forge() -> (
+    None
+):
+    _node("""
+const p = load();
+p.click(p.links("k3")[0]);
+const held = p.body().querySelector("a[data-inspect]");
+held.focus();
+assert.ok(p.click(held).defaultPrevented);
+assert.deepStrictEqual([p.shows(), p.pos()], ["title k2", "2 of 4"]);
+assert.ok(focused === p.body(), "the link is gone with its record: the focus stays in the panel");
+assert.strictEqual(p.entries().length, 2, "a step in the panel adds none to the history");
+p.body().appendChild(link("n#2", 0));
+const lacks = p.body().querySelectorAll("a[data-inspect]")
+  .find((a) => a.getAttribute("data-inspect") === "n#2");
+assert.ok(!p.click(lacks).defaultPrevented && p.shows() === "title k2", "no record: the forge");
+""")
+
+
+@needs_node
+def test_below_900px_the_whole_page_is_out_of_reach_and_from_900px_none_of_it() -> None:
+    _node("""
+let p = load({ width: 899 });
+p.click(p.links("k3")[0]);
+assert.ok(p.main.hasAttribute("inert") && p.bar.hasAttribute("inert"),
+  "neither the page nor its top bar takes Tab");
+assert.ok(!p.key(p.document.body, "/").defaultPrevented && focused === p.body(),
+  "the search field is behind the panel");
+p.key(p.document.body, "Escape");
+assert.ok(!p.main.hasAttribute("inert") && !p.bar.hasAttribute("inert"));
+p = load({ width: 900 });
+p.click(p.links("k3")[0]);
+assert.ok(p.document.body.classList.contains("inspecting"), "docked");
+assert.ok(!p.main.hasAttribute("inert") && !p.bar.hasAttribute("inert"));
+""")
+
+
+def test_the_styles_change_at_the_width_the_script_does() -> None:
+    narrow = re.search(r"NARROW = (\d+)", INSPECT_SCRIPT)
+    assert narrow and f"@media (max-width: {int(narrow[1]) - 1}.98px)" in INSPECT_CSS
 
 
 @needs_node
@@ -732,9 +803,11 @@ assert.ok(p.key(p.edge(), "Escape").defaultPrevented && !p.open());
 def test_the_keys_do_nothing_in_a_field_in_a_menu_or_with_a_modifier() -> None:
     _node("""
 const menu = new El("div", { role: "menu" }, [new El("button", { id: "item" })]);
-const p = load({ extra: [menu] });
+const p = load({ extra: [menu, new El("select", { id: "sort" }),
+  new El("textarea", { id: "t" })] });
 p.click(p.links("k3")[0]);
-for (const [target, init] of [[p.search, {}], [p.get("item"), {}],
+for (const [target, init] of [[p.search, {}], [p.get("item"), {}], [p.get("sort"), {}],
+                              [p.get("t"), {}],
                               [p.document.body, { ctrlKey: true }],
                               [p.document.body, { metaKey: true }],
                               [p.document.body, { altKey: true }]]) {
@@ -778,6 +851,23 @@ assert.ok(!p.key(p.document.body, "j").defaultPrevented && p.shows() === "title 
 assert.ok(!p.key(p.document.body, "?").defaultPrevented);
 p.key(p.document.body, "Escape");
 assert.ok(!p.open(), "Esc still works");
+// Switched on again from the button, which the close gives the focus back to.
+const keys = p.document.body.querySelector("button.keys-btn");
+const again = p.document.body.querySelector("div.keylist"), on = again.querySelector("input");
+keys.focus();
+keys.click();
+assert.ok(!on.checked, "the switch shows what is kept");
+on.checked = true;
+on.fire("change", {});
+p.key(on, "Escape");
+assert.ok(again.hidden && focused === keys, "the focus is back on Keys");
+keys.click();
+again.querySelector("button.keylist-close").click();
+assert.ok(again.hidden && focused === keys, "and after its Close");
+p = load({ storage: store });
+p.click(p.links("k3")[0]);
+p.key(p.document.body, "j");
+assert.strictEqual(p.shows(), "title k5", "the letter keys are back");
 """)
 
 
