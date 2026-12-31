@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from fr.checkstate import verdict_of
+from fr.checkstate import is_superseded, verdict_of
 from fr.ci_request import _FORGE_FAILURES, _attempt, _finished, _rerunnable
 from fr.ghclient import UnsupportedForgeOperation
 from fr.reason_text import safe_reason
@@ -105,6 +105,11 @@ def _conclusion(check: Mapping[str, Any]) -> str:
     return str(check.get("conclusion") or "").lower()
 
 
+def _cut_off(check: Mapping[str, Any]) -> bool:
+    """A job that ended without a result of its own: cancelled, or out of time."""
+    return is_superseded(_conclusion(check)) or _conclusion(check) == "timed_out"
+
+
 def _run_of(check: Mapping[str, Any]) -> int:
     return int(check.get("run_id") or 0)
 
@@ -164,13 +169,13 @@ def judge(
                 going = True  # a timeout's retry is running (l-errors-r1)
                 continue
             return NOT  # the run is still going: its conclusion is to come
-        out = [c for c in mine if _conclusion(c) in ("cancelled", "timed_out")]
+        out = [c for c in mine if _cut_off(c)]
         if not out:
             return NOT  # a gate failed with no job cut off
         if not all(_aggregates(c, out) for c in failing
                    if _run_of(c) == run and _conclusion(c) != "timed_out"):  # fmt: skip
             return NOT  # a failed check not shown to aggregate the cut-off jobs (R16)
-        cancelled += [c for c in out if _conclusion(c) == "cancelled"]
+        cancelled += [c for c in out if is_superseded(_conclusion(c))]
     if going:
         return GOING
     for check in cancelled:
@@ -192,6 +197,6 @@ def judge(
     return Timeout("timed-out", excused=excused, runs=tuple(
         TimedOutRun(run, max(_attempt(c) for c in every if _run_of(c) == run),
                     tuple(sorted(str(c.get("name")) for c in every if _run_of(c) == run
-                                 and _conclusion(c) in ("cancelled", "timed_out"))))
+                                 and _cut_off(c))))
         for run in runs
     ))  # fmt: skip

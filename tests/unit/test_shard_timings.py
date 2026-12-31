@@ -194,7 +194,8 @@ def test_accept_replaces_invalid_stored_timings() -> None:
     assert "not JSON" in message
 
 
-# Deeper than json.loads can recurse: it raises RecursionError, not ValueError.
+# Deeper than json.loads can recurse on some platforms (a RecursionError, "not JSON"), parsed as
+# a list on others ("not a JSON object"): refused with a reason on both.
 NESTED = "[" * 100_000 + "]" * 100_000
 
 
@@ -234,7 +235,7 @@ def _with_duration(value: str) -> str:
         (_tampered(measured_at="2026-12-31T05:00:00+00:00"), "in the future"),
         (_tampered(measured_at="yesterday"), "not a time"),
         (_with_duration("1" + "0" * 400), "duration of"),
-        (NESTED, "not JSON"),
+        (NESTED, "JSON"),
     ],
     ids=[
         "missing",
@@ -389,7 +390,7 @@ def test_choose_takes_valid_stored_timings() -> None:
         ("{not json", "not JSON"),
         (_tampered(tests=3), "tests says 3"),
         (_with_duration("1" + "0" * 400), "duration of"),
-        (NESTED, "not JSON"),
+        (NESTED, "JSON"),
     ],
     ids=["missing", "not JSON", "tests miscounted", "huge integer", "deeply nested"],
 )

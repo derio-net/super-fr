@@ -21,6 +21,8 @@ from typer.testing import CliRunner
 
 from tests.cli_tree import Entry, pinned
 
+pytestmark = pytest.mark.own_artifacts
+
 # How fr.cli registered its root entries before (name, module, attribute, help given there),
 # in that order: the reference each lazily read entry is compared with.
 BEFORE: list[tuple[str, str, str, str | None]] = [

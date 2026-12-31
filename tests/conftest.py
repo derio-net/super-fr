@@ -10,6 +10,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+# The command groups that sibling modules extend, registered in the order `fr` registers them.
+# `fr.cli` imports a group only when it is read (#2354), so a test module that imports one
+# sibling first would otherwise reorder that group for every later test of the process.
+import fr.commands.dod_cmd
+import fr.commands.run_ready_cmd
+import fr.commands.triage  # noqa: F401
 import pytest
 
 from tests.unit.fixture_templates import (
@@ -442,7 +448,6 @@ def _no_live_board_reads(monkeypatch: pytest.MonkeyPatch) -> None:
     Here every first label counts and nothing else is known, as the facts alone say."""
     # The whole command tree first: a sibling module imported before it would register its
     # commands ahead of the others, and the generated cli.md would list them in that order.
-    import fr.commands.triage  # noqa: F401
     from fr.commands import triage_kanban_cmd
     from fr.triage.approval import First
     from fr.triage.batch import pr_open_queue
@@ -468,7 +473,6 @@ def _no_live_rate_limit_read(monkeypatch: pytest.MonkeyPatch) -> None:
     on `_pace_forge`."""
     # Every triage command registered, so a test that invokes `triage_cmd.triage_app`
     # finds the commands its sibling modules add, whichever modules it imported itself.
-    import fr.commands.triage  # noqa: F401
 
     class _Ample:
         # Inlined, not imported from `tests.unit.triage_fixtures`: the suite-isolation tests
