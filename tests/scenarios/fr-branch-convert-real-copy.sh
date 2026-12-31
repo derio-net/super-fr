@@ -66,10 +66,12 @@ git clone -q "$ORIGIN" "$WORK" && mkdir -p "$FRB_TOP/old" \
 only_ours "$WORK" "$FRB_TOP/old/copy"
 says "$RELEASED" "$FRB_TOP/old/copy" "$FRB_TOP/before.json" &
 before_read=$!
+beside "$before_read"
 
 cd "$WORK" || fail "cd $WORK"
 run_fr out placement convert --yes
 wait "$before_read" || fail "the released fr's read of the branch before the conversion"
+alone
 [ "$(git -C "$BEFORE_ORIGIN" rev-parse refs/heads/fr)" = "$found" ] \
   || fail "the released fr's origin moved while it read: its fr is not the old tip $found"
 require_exit 0 "$out"

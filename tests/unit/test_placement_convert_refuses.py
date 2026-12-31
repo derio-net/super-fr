@@ -505,3 +505,19 @@ def test_evidence_in_a_ledger_says_where_it_can_go(repo: Repo) -> None:
     assert "is converted" in repo.convert()
     held = git(repo.origin, "ls-tree", "-r", "--name-only", "fr")
     assert [p for p in held.splitlines() if p.endswith("evidence/x.md")]
+
+
+def test_a_remote_tip_this_clone_lacks_is_fetched_and_converted(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p2-r1: the tip someone else pushed is asked of git, fetched by its id with no ref
+    written, and asked again; the second question must see the object that arrived."""
+    quietly.ensure_worktree(repo.product)
+    theirs = repo.elsewhere(f"features/feat__open/{FR}/plans/2026-12-11-open/_prose.md", "# N\n")
+    lacks = subprocess.run(["git", "-C", str(repo.product), "cat-file", "-e", theirs], check=False)
+    assert lacks.returncode != 0
+    monkeypatch.chdir(repo.product)
+    done = CliRunner().invoke(app, ["placement", "convert", "--yes"])
+    assert done.exit_code == 0, done.output
+    assert "is converted" in done.output
+    assert git(repo.origin, "rev-parse", "fr^1") == theirs
