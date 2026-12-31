@@ -71,6 +71,29 @@ class Missing:
     shallow: bool
 
 
+def shell_join(argv: Iterable[str]) -> str:
+    """*argv* as one shell line with no raw control character in it, which a terminal or a
+    console would turn into something else (a tab into spaces): a word holding one is
+    `$'…'`-quoted with escapes (bash), any other `shlex.quote`d."""
+    return " ".join(_word(arg) for arg in argv)
+
+
+def _word(arg: str) -> str:
+    if all(ch.isprintable() for ch in arg):
+        return shlex.quote(arg)
+    out = []
+    for ch in arg:
+        if ch in "\\'":
+            out.append("\\" + ch)
+        elif ch.isprintable():
+            out.append(ch)
+        elif ord(ch) < 0x100:
+            out.append(f"\\x{ord(ch):02x}")
+        else:
+            out.append(f"\\u{ord(ch):04x}" if ord(ch) < 0x10000 else f"\\U{ord(ch):08x}")
+    return "$'" + "".join(out) + "'"
+
+
 def _key(branch: str, name: str) -> str:
     return f"branch.{branch}.{name}"
 
@@ -154,7 +177,7 @@ def required(root: Path, branch: str, *, run: Runner = subprocess_runner) -> tup
             key = _key(branch, "fr-requires")
             raise MalformedRecordError(
                 f"{key} holds {value.strip()!r}, whose first word is not a full commit id",
-                shlex.join(["git", "-C", str(root), "config", "--local", "--fixed-value",
+                shell_join(["git", "-C", str(root), "config", "--local", "--fixed-value",
                             "--unset-all", key, value]),
             )  # fmt: skip
         out.append(Landing(sha, label.strip()))
@@ -163,7 +186,7 @@ def required(root: Path, branch: str, *, run: Runner = subprocess_runner) -> tup
 
 def clear_command(root: Path, branch: str) -> str:
     """The command that removes *branch*'s whole record of landings."""
-    return shlex.join(["git", "-C", str(root), "config", "--local", "--unset-all",
+    return shell_join(["git", "-C", str(root), "config", "--local", "--unset-all",
                        _key(branch, "fr-requires")])  # fmt: skip
 
 

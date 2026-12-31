@@ -10,7 +10,6 @@ landings on the batch's branch. Real throwaway repositories, fake forge and runn
 
 from __future__ import annotations
 
-import shlex
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -76,9 +75,9 @@ def test_a_record_that_cannot_be_read_does_not_continue(tmp_path: Path) -> None:
 
 
 def _follow(why: str, after: str) -> None:
-    """Run the command *why* prints in backticks right after *after*, as printed."""
+    """Run the command *why* prints in backticks right after *after*, as printed, in bash."""
     command = why.split(after, 1)[1].split("`")[1]
-    subprocess.run(shlex.split(command), check=True, capture_output=True)
+    subprocess.run(["bash", "-c", command], check=True, capture_output=True)
 
 
 def test_a_malformed_record_value_prints_the_one_command_that_removes_it(tmp_path: Path) -> None:
@@ -159,6 +158,25 @@ def test_replace_refuses_a_session_whose_branch_lacks_a_recorded_landing(stale_e
     assert text.endswith("Then run the same command again.")  # a command: no pass comes (p2-r23)
     op: FakeOperation = stale_env[3]
     assert "execute" not in op.calls and path.read_bytes() == before
+
+
+@pytest.mark.parametrize("value", ["abc123  pre", "abc123\tpre", "abc'123 pre", "abc\\123 pre"])
+def test_the_command_replace_prints_removes_the_malformed_value(
+    env: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    """l-errors-r9: the line `batch replace` itself prints, run through bash as printed,
+    removes the value, whatever its spacing, tab, quote or backslash."""
+    from tests.unit.test_triage_batch_dispatch import FakeCheckout
+
+    o = origin(tmp_path / "git")
+    git(o.clone, "branch", "feat/original")
+    git(o.clone, "config", "--add", "branch.feat/original.fr-requires", value)
+    monkeypatch.setattr(cmd, "make_checkout", lambda p: FakeCheckout(o.clone))
+    result = invoke(env, "--model", "new", "--reason", "cost", "--yes")
+    assert result.exit_code == 2, result.output
+    printed = result.output.split("remove it with `", 1)[1].split("`", 1)[0]
+    subprocess.run(["bash", "-c", printed], check=True, capture_output=True)
+    assert _values(o, "feat/original") == [], printed
 
 
 def test_replace_of_a_branch_with_no_record_goes_ahead(

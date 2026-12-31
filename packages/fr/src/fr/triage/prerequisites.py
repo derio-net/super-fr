@@ -42,6 +42,7 @@ from fr.isolation.requires import (
     missing,
     record,
     required,
+    shell_join,
     start_of,
 )
 from fr.isolation.types import IsolationError
@@ -733,7 +734,7 @@ def continuing(root: Path, branch: str, again: str = AGAIN) -> str | None:
             why = clean_text(_words(exc))
         return f"{branch}'s record of landings or its start cannot be read: {why}"
     if start is None:
-        fetch = shlex.join(["git", "-C", str(root), "fetch", "origin"])
+        fetch = shell_join(["git", "-C", str(root), "fetch", "origin"])
         return (
             f"{branch} has a record of landings, and no branch or workspace in {root}: fetch it "
             f"with `{fetch}`; if origin has no {branch} either, remove the record with "
