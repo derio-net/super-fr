@@ -149,7 +149,7 @@ def test_hostile_facts_render_inert_and_never_inside_a_script(tmp_path: Path) ->
     assert "<img src=x" not in page and "<svg onload" not in page
     assert "<code>self_heal()</code>" in page and "<strong>fresh</strong>" in page
     scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", page, flags=re.S | re.I)
-    assert len(scripts) == 2, "the viewer's script, then the shell's"
+    assert len(scripts) == 3, "the address script, the viewer's, then the shell's"
     for needle in ("alert", "super-fr#", "Explainer", "isolation"):
         assert all(needle not in script for script in scripts)
 

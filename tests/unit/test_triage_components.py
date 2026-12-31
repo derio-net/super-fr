@@ -26,6 +26,7 @@ from fr.triage.components import (
 from fr.triage.fragments import Entry, Resolved
 from fr.triage.history import GENERATED as HISTORY_GENERATED
 from fr.triage.history import render_history
+from fr.triage.inspector import ADDRESS_SCRIPT
 from fr.triage.kanban import build_board
 from fr.triage.kanban_render import render_board
 from fr.triage.model import Facts
@@ -201,7 +202,7 @@ function load(hash) {
 
 def _tabs_node(scenario: str) -> None:
     tree = json.dumps(_tree(TAB_FRAGMENT))
-    run_node(DOM + TABS_HARNESS % (json.dumps(TABS_SCRIPT), tree) + scenario)
+    run_node(DOM + TABS_HARNESS % (json.dumps(ADDRESS_SCRIPT + TABS_SCRIPT), tree) + scenario)
 
 
 @needs_node

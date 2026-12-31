@@ -1,0 +1,163 @@
+"""The one owner of the address after `#` (spec 2026-12-batch-triage-interactions R8, R9, R19):
+`ADDRESS_SCRIPT` under node, with a history that pushes, replaces, goes back and forward."""
+
+from __future__ import annotations
+
+import json
+import re
+
+from fr.triage.inspector import ADDRESS_SCRIPT
+
+from tests.unit.node_dom import DOM, needs_node, run_node
+
+# `load(hash, opts)`: a page with a link to `#batch-x`, opened with the address script. `log`
+# holds what it announced: `anchor:<id>` and `state:<how>:<inspected>`.
+HARNESS = """
+const ADDRESS = %s;
+function load(hash, opts) {
+  opts = Object.assign({ hash: hash, loaded: false }, opts || {});
+  const link = new El("a", { href: "#batch-x", id: "to-x" });
+  link.hash = "#batch-x"; link.pathname = "/page.html";
+  const p = openPage(new El("body", {}, [link, new El("div", { id: "batch-x" })]), ADDRESS, opts);
+  const A = p.context.frAddress;
+  p.A = A;
+  p.log = [];
+  p.document.addEventListener("fr:anchor", (e) => p.log.push("anchor:" + e.detail.id));
+  p.document.addEventListener("fr:state", (e) => p.log.push("state:" + e.detail.how + ":" +
+    A.value("inspect")));
+  p.ready();
+  p.link = link;
+  p.marked = () => !!p.history.state && p.history.state.fr === 1;
+  return p;
+}
+const same = (a, b, why) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b), why);
+"""
+
+
+def _node(scenario: str) -> None:
+    run_node(DOM + HARNESS % json.dumps(ADDRESS_SCRIPT) + scenario)
+
+
+def test_the_address_script_is_the_first_of_every_page_and_the_only_one_to_read_the_hash() -> None:
+    from tests.unit.test_triage_shell import six
+
+    for key, page in six().items():
+        code = re.findall(r"<script>(.*?)</script>", page, re.S)
+        assert code[0] == ADDRESS_SCRIPT, key
+        for other in code[1:]:
+            for word in ("location.hash", "hashchange", "popstate", "pushState", "replaceState"):
+                assert word not in other, (key, word)
+
+
+@needs_node
+def test_it_reads_and_writes_the_anchor_and_the_pairs_percent_encoded() -> None:
+    _node("""
+const p = load("#batch-x&inspect=super-fr%232311&stage=pr-ready,in-progress&q=a%26b%3Dc");
+assert.strictEqual(p.A.anchor(), "batch-x");
+assert.strictEqual(p.A.value("inspect"), "super-fr#2311");
+same(p.A.values("stage"), ["pr-ready", "in-progress"]);
+assert.strictEqual(p.A.value("q"), "a&b=c");
+assert.strictEqual(p.A.values("nothing"), null);
+p.A.write({ inspect: ["o/r#7, é"], stage: null }, "replace");
+assert.strictEqual(p.location.hash, "#inspect=o%2Fr%237%2C%20%C3%A9&q=a%26b%3Dc",
+  "the anchor is dropped, a removed name goes, a value is encoded whole");
+assert.strictEqual(p.A.value("inspect"), "o/r#7, é");
+const bad = load("#%E0%A4%A&inspect=k&x=%E0%A4%A");
+assert.strictEqual(bad.A.anchor(), "", "an anchor that does not decode is left out");
+assert.strictEqual(bad.A.value("inspect"), "k");
+assert.strictEqual(bad.A.values("x"), null, "so is a pair");
+""")
+
+
+@needs_node
+def test_a_followed_link_is_marked_gets_the_state_and_announces_its_anchor_once() -> None:
+    _node("""
+const p = load("");
+assert.ok(p.marked(), "the first entry is marked on load");
+p.A.write({ inspect: ["k#1"], stage: ["a"] }, "push");
+p.log.length = 0;
+p.go("#batch-x");
+assert.strictEqual(p.location.hash, "#batch-x&inspect=k%231&stage=a",
+  "the current state follows the anchor");
+assert.ok(p.marked(), "the new entry is marked");
+same(p.log, ["anchor:batch-x"]);
+same(p.entries().length, 3);
+p.go("#inspect=k%232");  // an address typed over: its own state wins
+same(p.log, ["anchor:batch-x", "state:link:k#2"]);
+""")
+
+
+@needs_node
+def test_back_and_forward_take_only_the_inspected_issue_and_keep_the_filters() -> None:
+    _node("""
+const p = load("");
+p.A.write({ stage: ["a"] }, "replace");
+p.A.write({ inspect: ["k#1"] }, "push");
+p.A.write({ stage: ["b"] }, "replace");  // a filter changed while the issue was open
+p.log.length = 0;
+p.back();
+assert.strictEqual(p.location.hash, "#stage=b", "Back closes and keeps the filter");
+same(p.log, ["state:history:"], "no anchor is announced");
+p.forward();
+assert.strictEqual(p.A.value("inspect"), "k#1");
+same(p.A.values("stage"), ["b"]);
+same(p.log, ["state:history:", "state:history:k#1"]);
+assert.strictEqual(p.window.scrollY, 0, "nothing moves the page");
+""")
+
+
+@needs_node
+def test_back_to_an_anchor_entry_reveals_nothing_and_a_second_activation_announces_again() -> None:
+    _node("""
+const p = load("#batch-x");
+same(p.log, ["anchor:batch-x"], "on load, once the page's scripts ran");
+p.click(p.link);
+same(p.log, ["anchor:batch-x", "anchor:batch-x"], "the same anchor again is announced again");
+p.click(p.link, { metaKey: true });
+p.click(p.link, { button: 1 });
+assert.strictEqual(p.log.length, 2, "a modified activation is the browser's");
+p.A.write({ inspect: ["k#1"] }, "push");
+assert.strictEqual(p.location.hash, "#inspect=k%231", "the open drops the anchor");
+p.back();
+assert.strictEqual(p.location.hash, "#batch-x");
+same(p.log, ["anchor:batch-x", "anchor:batch-x", "state:history:"]);
+""")
+
+
+@needs_node
+def test_on_a_reload_or_a_step_through_the_history_no_anchor_is_announced() -> None:
+    _node("""
+for (const how of ["reload", "back_forward"]) {
+  const p = load("#batch-x&inspect=k%231", { navigation: how, state: { fr: 1, opened: 1 } });
+  same(p.log, [], how);
+  assert.ok(p.A.reloaded);
+  same(p.history.state, { fr: 1, opened: 1 }, "the entry keeps its mark across a reload");
+}
+assert.ok(!load("#batch-x").A.reloaded);
+""")
+
+
+@needs_node
+def test_closing_goes_back_only_from_the_entry_the_open_pushed() -> None:
+    _node("""
+let p = load("");
+p.A.write({ inspect: ["k#1"] }, "push");
+p.A.write({ inspect: ["k#2"] }, "replace");
+same(p.entries(), ["", "#inspect=k%232"], "moving to another issue adds no step");
+p.A.write({ inspect: null }, "close");
+p.settle();
+same([p.at(), p.location.hash], [0, ""], "closed by going back");
+same(p.log, [], "the close was fr's own: nothing to announce");
+
+p = load("#inspect=k%231");  // a page opened at the address
+p.A.write({ inspect: null }, "close");
+p.settle();
+same([p.entries(), p.at()], [[""], 0], "replaced in place");
+
+p = load("");
+p.A.write({ inspect: ["k#1"] }, "push");
+p.go("#batch-x");  // an anchor followed meanwhile
+p.A.write({ inspect: null }, "close");
+p.settle();
+same([p.entries(), p.at()], [["", "#inspect=k%231", ""], 2], "replaced, not back");
+""")

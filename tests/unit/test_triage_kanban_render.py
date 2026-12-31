@@ -512,7 +512,7 @@ def test_hostile_titles_are_escaped_and_never_reach_the_script() -> None:
     page = _page(hostile=True)
     assert HOSTILE not in page
     assert html.escape(HOSTILE, quote=True) in page
-    assert page.count("<script") == 2
+    assert page.count("<script") == 3
     assert all("alert" not in s for s in re.findall(r"<script>(.*?)</script>", page, re.S))
     assert "<img" not in page
 
@@ -525,10 +525,12 @@ def test_non_https_urls_are_not_linked() -> None:
 
 
 def test_the_script_element_is_the_module_constant() -> None:
+    from fr.triage.inspector import ADDRESS_SCRIPT
     from fr.triage.shell import SHELL_SCRIPT
 
     for page in (_page(), _page(hostile=True)):
-        assert re.findall(r"<script>(.*?)</script>", page, re.S) == [SCRIPT, SHELL_SCRIPT]
+        scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
+        assert scripts == [ADDRESS_SCRIPT, SCRIPT, SHELL_SCRIPT]
 
 
 def test_refresh_reaches_the_script_as_a_body_attribute() -> None:

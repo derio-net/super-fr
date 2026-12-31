@@ -9,7 +9,7 @@
   (`[data-tabs]`: a `tablist` of buttons with roving `tabindex`, one `tabpanel` each). No
   generated section uses tabs. The markup is complete with scripts off: no panel carries
   `hidden` and the tab row is itself `hidden`, so every pane shows; the script hides all but
-  the selected one, reveals the row, and selects the tab of a panel a URL hash names.
+  the selected one, reveals the row, and selects the tab of a panel an anchor names.
 
 Untrusted text never reaches a script: every one is a constant.
 """
@@ -298,28 +298,17 @@ TABS_SCRIPT = """
     list.hidden = false;
     select(start < 0 ? 0 : start, false);
   });
-  // A URL hash that names a tab panel, or an element inside one, selects that panel's tab
-  // (an outer group first, so a nested one is reached), on load and on every hash change.
-  function fromHash() {
-    var id = "";
-    try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
-    var target = id ? document.getElementById(id) : null;
+  // An anchor the address announces (`fr:anchor`) that names a tab panel, or an element
+  // inside one, selects that panel's tab (an outer group first, so a nested one is reached).
+  document.addEventListener("fr:anchor", function (e) {
+    var target = document.getElementById(e.detail.id);
     if (!target) { return; }
     groups.forEach(function (g) {
       g.panels.forEach(function (p, i) {
         if (p && (p === target || p.contains(target))) { g.select(i, false); }
       });
     });
-  }
-  document.addEventListener("click", function (e) {
-    var a = e.target.closest ? e.target.closest("a[href]") : null;
-    // A new hash fires `hashchange`; only a link to the hash already shown fires nothing.
-    if (a && a.hash && a.hash === location.hash && a.pathname === location.pathname) {
-      fromHash();
-    }
   });
-  window.addEventListener("hashchange", fromHash);
-  fromHash();
 })();
 """
 
@@ -329,9 +318,10 @@ TABS_SCRIPT = """
 # activates its summary, and `seen`, the `data-rev` last shown while it and every `details`
 # around it were open (or the one present on the first visit). On load: the stored `open` is
 # applied, then a closed section whose `data-rev` differs from `seen` is marked `changed`,
-# then the element the URL hash names is revealed: every `details` around it opens and it is
-# scrolled to, on load and on every hash change, without touching storage. Every storage
-# access is guarded. A constant: no page text reaches it.
+# then the element an anchor the address announces (`fr:anchor`, spec
+# 2026-12-batch-triage-interactions R8, R19) names is revealed: every `details` around it
+# opens and it is scrolled to, without touching storage. Every storage access is guarded. A
+# constant: no page text reaches it.
 FOLD_SCRIPT = """
 (function () {
   var body = document.body;
@@ -409,29 +399,19 @@ FOLD_SCRIPT = """
     write(d.id, entry);
     seeInside(d);
   });
-  function reveal() {
-    var id = "";
-    try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
-    var target = id ? document.getElementById(id) : null;
+  document.addEventListener("fr:anchor", function (e) {
+    var target = document.getElementById(e.detail.id);
     if (!target) { return; }
     for (var n = target; n; n = n.parentElement) {
       if (n.tagName === "DETAILS") { n.open = true; }
     }
     target.scrollIntoView();
-  }
-  document.addEventListener("click", function (e) {
-    var a = e.target.closest ? e.target.closest("a[href]") : null;
-    if (a && a.hash && a.hash === location.hash && a.pathname === location.pathname) {
-      reveal();
-    }
   });
-  window.addEventListener("hashchange", reveal);
-  reveal();
 })();
 """
 
 PAGE_SCRIPT = TABS_SCRIPT + FOLD_SCRIPT
-"""What the shell's closing script starts with (R17): tabs, then folds, so a hash link selects
+"""What the shell's closing script starts with (R17): tabs, then folds, so an anchor selects
 its tab before the fold script opens what is around it and scrolls."""
 
 

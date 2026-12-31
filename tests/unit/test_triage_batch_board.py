@@ -221,7 +221,8 @@ def test_the_stage_script_only_checks_the_targets_stage_and_leaves_opening_to_th
     from fr.triage.render import STAGE_FILTER_SCRIPT
 
     assert "dataset.stage" in STAGE_FILTER_SCRIPT and ".hidden" in STAGE_FILTER_SCRIPT
-    assert "hashchange" in STAGE_FILTER_SCRIPT and "location.hash" in STAGE_FILTER_SCRIPT
+    # the anchor comes from the address script (spec 2026-12-batch-triage-interactions R19)
+    assert '"fr:anchor"' in STAGE_FILTER_SCRIPT and "location.hash" not in STAGE_FILTER_SCRIPT
     # opening every ancestor and scrolling are the shared fold script's job, once (p2-r3)
     for duplicated in ('tagName === "DETAILS"', "parentElement", "scrollIntoView"):
         assert duplicated not in STAGE_FILTER_SCRIPT
@@ -238,14 +239,6 @@ def test_an_empty_filter_says_so_and_the_merge_order_follows_it() -> None:
     assert empty and " hidden" in empty.group(0) and "No batches match" in empty.group(1)
     assert ".filter-empty" in STAGE_FILTER_SCRIPT
     assert "ol.merge-order li" in STAGE_FILTER_SCRIPT and "dataset.batch" in STAGE_FILTER_SCRIPT
-
-
-def test_a_link_reveals_once_and_only_the_same_hash_needs_the_click_path() -> None:
-    """Review p2-r4: `hashchange` reveals a new hash; the click handler only covers a link
-    to the hash already shown, which fires no `hashchange`."""
-    from fr.triage.render import STAGE_FILTER_SCRIPT
-
-    assert "a.hash === location.hash" in STAGE_FILTER_SCRIPT
 
 
 def test_wide_tables_show_that_they_scroll() -> None:
@@ -271,37 +264,6 @@ def test_the_merge_plan_hides_whole_when_no_step_is_shown() -> None:
             and 'class="merge-order"' in plan.group(1)
             and "Planned merge order" in plan.group(1)
         )
-
-
-def _attribute_matches(selector: str, value: str) -> bool:
-    """Whether a CSS `[attr op "text"]` selector's operator accepts *value* (the operators
-    the scripts use)."""
-    m = re.search(r'\[[\w-]+([*^$|~]?=)"([^"]*)"\]', selector)
-    assert m, selector
-    op, text = m.groups()
-    return {
-        "=": value == text,
-        "*=": text in value,
-        "^=": value.startswith(text),
-        "$=": value.endswith(text),
-    }[op]
-
-
-def test_the_stage_scripts_link_selector_matches_the_batch_links_the_page_carries() -> None:
-    from fr.triage.render import STAGE_FILTER_SCRIPT
-
-    page = render_overview(FACTS, JUDGEMENTS)
-    hrefs = re.findall(r'<a [^>]*href="([^"]*#batch-[^"]*)"', page)
-    assert hrefs and any(h.startswith("overview.html#batch-") for h in hrefs)
-    selector = re.search(r"closest\('([^']+)'\)", STAGE_FILTER_SCRIPT)
-    assert selector
-    for href in hrefs:
-        assert _attribute_matches(selector.group(1), href), (selector.group(1), href)
-
-
-def test_the_checker_refuses_a_prefix_selector_against_a_page_qualified_href() -> None:
-    assert _attribute_matches('a[href*="#batch-"]', "overview.html#batch-b1")
-    assert not _attribute_matches('a[href^="#batch-"]', "overview.html#batch-b1")
 
 
 # ---------------------------------------------- the Activity panel (batch-train-truth R23)

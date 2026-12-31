@@ -152,7 +152,9 @@ button.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 # One constant script: the shared column toggles, copy buttons, the reload timer, and the
 # expanded cards and scroll position kept across a reload. Nothing from the facts reaches it;
 # the interval is read from `<body data-refresh>`. Every storage access is guarded (it throws
-# in private modes).
+# in private modes). A card the inspector opened only to show an issue carries
+# `data-revealed` and is not kept as opened until the reader uses it (spec
+# 2026-12-batch-triage-interactions R9).
 SCRIPT = (
     COLUMN_SCRIPT
     + """
@@ -166,9 +168,18 @@ SCRIPT = (
   }
   function cards() { return Array.prototype.slice.call(document.querySelectorAll("details.card")); }
   function save() {
-    var open = cards().filter(function (c) { return c.open; }).map(function (c) { return c.id; });
+    var open = cards().filter(function (c) {
+      return c.open && !c.hasAttribute("data-revealed");
+    }).map(function (c) { return c.id; });
     write({ open: open, y: window.scrollY });
   }
+  document.addEventListener("click", function (e) {
+    var s = e.target && e.target.closest ? e.target.closest("summary") : null;
+    var card = s ? s.parentElement : null;
+    if (card && card.tagName === "DETAILS" && card.classList.contains("card")) {
+      card.removeAttribute("data-revealed");
+    }
+  }, true);
   var scope = document.body.dataset.scope || "";
   // The wave cutoff (R18). The server decides which cards the cutoff hides, from the render
   // time (`kanban.cutoff_hidden_waves`), and marks each with `data-cutoff-hidden`; this
@@ -214,8 +225,10 @@ SCRIPT = (
     if (card && card.tagName === "DETAILS") { card.open = true; }
   });
   // The shell's script, which runs after this one, reopens the remembered blocks above the
-  // board; the position is restored once it has, and a hash link's target wins over it.
-  if (typeof saved.y === "number" && !location.hash) {
+  // board; the position is restored once it has. A reload always restores it; on another
+  // visit an anchor or an inspected issue in the address wins over it.
+  var named = frAddress.anchor() !== "" || frAddress.value("inspect") !== "";
+  if (typeof saved.y === "number" && (frAddress.reloaded || !named)) {
     document.addEventListener("DOMContentLoaded", function () { window.scrollTo(0, saved.y); });
   }
   document.addEventListener("toggle", save, true);

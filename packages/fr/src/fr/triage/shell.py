@@ -37,6 +37,7 @@ from fr.triage.components import (
     page,
     when,
 )
+from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_CSS, INSPECT_SCRIPT
 from fr.triage.timestamps import parse_aware
 
 if TYPE_CHECKING:
@@ -132,13 +133,13 @@ details[open] > summary > .changed { display: none; }
 """
     + PAGE_CSS
     + SKEW_CSS
-    + "\n"
+    + INSPECT_CSS
 )
 """The CSS every page carries, byte for byte, after the font rules and before its own: the
 tokens, the base type, the top bar, the width (children up to `--max`; a `.wide` child's
 board edge to edge, the rest of it at the content width), the masthead, the footer, and the
-tab and fold styles. `--bar` is the top bar's height, `--local` a page's own sticky bar's (0
-without one); anchors land below both."""
+tab and fold styles, and the inspector's. `--bar` is the top bar's height, `--local` a page's
+own sticky bar's (0 without one); anchors land below both."""
 
 # The age of each source date (R6), from the `datetime` of its `<time>`, refreshed every 30
 # seconds. A date (`YYYY-MM-DD`) counts UTC days; a time counts seconds, minutes, hours, days.
@@ -191,8 +192,10 @@ BAR_SCRIPT = """
 })();
 """
 
-SHELL_SCRIPT = PAGE_SCRIPT + AGE_SCRIPT + BAR_SCRIPT
-"""The closing script of every page, after the page's own: tabs and folds, ages, the bar."""
+SHELL_SCRIPT = PAGE_SCRIPT + AGE_SCRIPT + BAR_SCRIPT + INSPECT_SCRIPT
+"""The closing script of every page, after the page's own: tabs and folds, ages, the bar, and
+the inspector (spec 2026-12-batch-triage-interactions R1). `ADDRESS_SCRIPT` comes first,
+before the page's own script."""
 
 
 @dataclass(frozen=True)
@@ -293,5 +296,6 @@ def page_shell(
         f"{count_html}{note_html}{banner}</header>\n"
         f"{body}\n"
         f'<footer class="foot">{footer}<p>Rendered by <code>{_esc(command)}</code>.</p></footer>\n'
-        f"</main>\n{templates}{page_script}<script>{SHELL_SCRIPT}</script>\n</body>\n</html>\n"
+        f"</main>\n{templates}<script>{ADDRESS_SCRIPT}</script>\n{page_script}"
+        f"<script>{SHELL_SCRIPT}</script>\n</body>\n</html>\n"
     )

@@ -3,7 +3,15 @@
 `DOM` is JavaScript a test puts before its own setup: `El`, an element with attributes,
 children, listeners and a selector engine for the forms the scripts use (`tag`, `#id`,
 `.class`, `[attr]`, `[attr="v"]`, joined by spaces and commas), and `openPage(body, script,
-opts)`, which runs *script* once in a fresh context, as a page load does."""
+opts)`, which runs *script* once in a fresh context, as a page load does, then fires
+`DOMContentLoaded`.
+
+The page has a history of entries (`history.pushState`, `replaceState`, `back`, `forward`;
+a step through it fires `popstate`, and `hashchange` when the hash differs, on the next
+`settle()`), a `performance` navigation type (`opts.navigation`, `navigate` by default), a
+window `opts.width` wide, and a layout: an element's `getBoundingClientRect().top` is its `y`
+plus `opts.shift(document)` minus the window's scroll, and `getClientRects()` is empty for an
+element that is hidden or inside a closed `details` (but for its summary)."""
 
 from __future__ import annotations
 
@@ -38,26 +46,67 @@ class El {
     this.id = this.attrs.id || ""; this.className = this.attrs.class || "";
     this.open = "open" in this.attrs; this.hidden = "hidden" in this.attrs;
     this.children = []; this.parentElement = null; this.textContent = ""; this.on = {};
+    this.y = 0; this.style = { props: {}, setProperty(n, v) { this.props[n] = v; } };
     const names = () => this.className.split(" ").filter(Boolean);
     this.classList = { contains: (c) => names().includes(c),
-      add: (c) => { this.className = [...new Set([...names(), c])].join(" "); } };
+      add: (c) => { this.className = [...new Set([...names(), c])].join(" "); },
+      remove: (c) => { this.className = names().filter((n) => n !== c).join(" "); },
+      toggle: (c, on) => {
+        const want = on === undefined ? !names().includes(c) : !!on;
+        if (want) { this.classList.add(c); } else { this.classList.remove(c); }
+        return want;
+      } };
     this.dataset = new Proxy({}, { get: (t, k) => this.attrs["data-" + k] });
-    (kids || []).forEach((k) => this.appendChild(k));
+    if (this.tagName === "TEMPLATE") { this.content = new El("#fragment", {}, kids); }
+    else { (kids || []).forEach((k) => this.appendChild(k)); }
   }
-  appendChild(k) { k.parentElement = this; this.children.push(k); return k; }
+  appendChild(k) {
+    if (k.tagName === "#FRAGMENT") {
+      k.children.slice().forEach((c) => this.appendChild(c));
+      return k;
+    }
+    if (k.parentElement) { k.parentElement.removeChild(k); }
+    k.parentElement = this; this.children.push(k); return k;
+  }
   removeChild(k) { this.children = this.children.filter((c) => c !== k); k.parentElement = null; }
+  get firstChild() { return this.children[0] || null; }
   getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; }
-  setAttribute(n, v) { this.attrs[n] = String(v); }
+  setAttribute(n, v) {
+    this.attrs[n] = String(v);
+    if (n === "class") { this.className = String(v); }
+  }
+  removeAttribute(n) { delete this.attrs[n]; }
   hasAttribute(n) { return n in this.attrs; }
   get firstElementChild() { return this.children[0] || null; }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
   fire(t, e) { (this.on[t] || []).forEach((f) => f(e)); return e; }
   focus() { focused = this; }
+  click() { return this.page.click(this); }
   scrollIntoView() { this.scrolled = true; }
+  setPointerCapture() {}
+  cloneNode(deep) {
+    const c = new El(this.tagName.toLowerCase(), Object.assign({}, this.attrs));
+    c.className = this.className; c.textContent = this.textContent;
+    c.y = this.y; c.page = this.page;
+    if (deep) { this.children.forEach((k) => c.appendChild(k.cloneNode(true))); }
+    return c;
+  }
   all() { return this.children.reduce((acc, c) => acc.concat([c], c.all()), []); }
   contains(x) {
     for (let n = x; n; n = n.parentElement) { if (n === this) { return true; } }
     return false;
+  }
+  getClientRects() {
+    for (let n = this, kid = null; n; kid = n, n = n.parentElement) {
+      if (n.hidden) { return []; }
+      if (kid && n.tagName === "DETAILS" && !n.open && kid !== n.firstElementChild) { return []; }
+    }
+    return [{}];
+  }
+  getBoundingClientRect() {
+    const page = this.page;
+    return { top: this.y + (page ? page.shift() : 0) - (page ? page.window.scrollY : 0),
+             height: 20 };
   }
   is(simple) {
     const m = /^([a-z][a-z0-9]*)?(?:#([\w-]+))?(?:\.([\w-]+))?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/
@@ -86,28 +135,98 @@ class El {
 }
 function openPage(body, script, opts) {
   opts = opts || {};
-  const on = { click: [], hashchange: [] };
-  const listen = (t, f) => on[t].push(f);
-  const location = { hash: opts.hash || "", pathname: "/page.html" };
+  focused = null;
+  const on = {}, won = {};
+  const listen = (map) => (t, f) => { (map[t] = map[t] || []).push(f); };
+  const fire = (map, t, e) => { (map[t] || []).slice().forEach((f) => f(e || { type: t })); };
+  const location = { hash: opts.hash || "", pathname: "/page.html", search: "",
+    get href() { return "file:///page.html" + this.hash; } };
+  const hashOf = (url) => { const i = String(url).indexOf("#"); return i < 0 ? "" : url.slice(i); };
+  const entries = [{ state: opts.state === undefined ? null : opts.state, hash: location.hash }];
+  let at = 0;
+  const tasks = [];
+  const copy = (s) => (s === null || s === undefined ? null : JSON.parse(JSON.stringify(s)));
+  const go = (n) => {
+    if (at + n < 0 || at + n >= entries.length) { return; }
+    const was = location.hash;
+    at += n; location.hash = entries[at].hash;
+    fire(won, "popstate", { type: "popstate", state: entries[at].state });
+    if (was !== location.hash) { fire(won, "hashchange"); }
+  };
+  const history = {
+    get state() { return copy(entries[at].state); },
+    get length() { return entries.length; },
+    pushState(s, t, url) {
+      entries.splice(at + 1); entries.push({ state: copy(s), hash: hashOf(url) });
+      at += 1; location.hash = hashOf(url);
+    },
+    replaceState(s, t, url) {
+      entries[at] = { state: copy(s), hash: hashOf(url) };
+      location.hash = hashOf(url);
+    },
+    back() { tasks.push(() => go(-1)); }, forward() { tasks.push(() => go(1)); },
+    go(n) { tasks.push(() => go(n)); },
+  };
+  const window = { addEventListener: listen(won), innerWidth: opts.width || 1440, innerHeight: 900,
+    scrollY: 0, scrollBy(x, y) { this.scrollY += y; }, scrollTo(x, y) { this.scrollY = y; } };
+  const html = new El("html", {}, [body]);
   const get = (id) => body.all().find((e) => e.id === id) || null;
-  vm.runInNewContext(script, {
-    document: { body: body, getElementById: get, addEventListener: listen,
-      querySelector: (s) => body.querySelector(s),
-      querySelectorAll: (s) => body.querySelectorAll(s),
-      createElement: (tag) => new El(tag) },
-    window: { addEventListener: listen }, location: location, localStorage: opts.storage,
-  });
-  return {
-    get: get,
-    location: location,
-    go: (hash) => { location.hash = hash; on.hashchange.forEach((f) => f()); },
-    click: (el) => {
-      const e = { target: el, defaultPrevented: false,
-                  preventDefault() { this.defaultPrevented = true; } };
-      for (let n = el; n; n = n.parentElement) { n.fire("click", e); }
-      on.click.forEach((f) => f(e));
+  const document = { body: body, documentElement: html, getElementById: get,
+    addEventListener: listen(on),
+    dispatchEvent: (e) => { fire(on, e.type, e); return true; },
+    querySelector: (s) => body.querySelector(s),
+    querySelectorAll: (s) => body.querySelectorAll(s),
+    createElement: (tag) => { const e = new El(tag); e.page = page; return e; },
+    createTextNode: (text) => {
+      const e = new El("#text");
+      e.textContent = text; e.page = page;
       return e;
     },
+    get activeElement() { return focused; } };
+  class CustomEvent {
+    constructor(type, init) { this.type = type; this.detail = init && init.detail; }
+  }
+  const page = {
+    window: window, history: history, location: location, document: document, get: get,
+    shift: () => (opts.shift ? opts.shift(document) : 0),
+    entries: () => entries.map((e) => e.hash), at: () => at,
+    settle: () => { while (tasks.length) { tasks.shift()(); } },
+    // A link followed or an address typed: a new entry, unmarked.
+    go: (hash) => {
+      entries.splice(at + 1); entries.push({ state: null, hash: hash }); at += 1;
+      const was = location.hash; location.hash = hash;
+      fire(won, "popstate", { type: "popstate", state: null });
+      if (was !== hash) { fire(won, "hashchange"); }
+    },
+    back: () => { history.back(); page.settle(); },
+    forward: () => { history.forward(); page.settle(); },
+    click: (el, init) => {
+      const e = Object.assign({ target: el, defaultPrevented: false, button: 0, detail: 1,
+                  preventDefault() { this.defaultPrevented = true; } }, init || {});
+      for (let n = el; n; n = n.parentElement) { n.fire("click", e); }
+      fire(on, "click", e);
+      return e;
+    },
+    key: (el, key, init) => {
+      const e = Object.assign({ type: "keydown", key: key, target: el, defaultPrevented: false,
+                  preventDefault() { this.defaultPrevented = true; } }, init || {});
+      for (let n = el; n; n = n.parentElement) { n.fire("keydown", e); }
+      fire(on, "keydown", e);
+      return e;
+    },
+    resize: (width) => { window.innerWidth = width; fire(won, "resize"); },
+    ready: () => fire(on, "DOMContentLoaded"),
   };
+  html.all().forEach((e) => { e.page = page; });
+  const navigation = opts.navigation || "navigate";
+  page.context = {
+    document: document, window: window, location: location, localStorage: opts.storage,
+    history: history, CustomEvent: CustomEvent,
+    performance: { getEntriesByType: () => [{ type: navigation }] },
+  };
+  vm.runInNewContext(script, page.context);
+  if (opts.loaded !== false) { page.ready(); }
+  html.all().forEach((e) => { e.page = page; });
+  return page;
 }
 """
