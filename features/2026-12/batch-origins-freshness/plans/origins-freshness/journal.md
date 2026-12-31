@@ -808,3 +808,8 @@ One issue covers the eight documentation findings.
 ### l-docs-accuracy-r8-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r8: fr-origins skill says the state is never committed, but origins.yaml and its fragments are pushed on the state branch
 
 One issue covers the eight documentation findings.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved-2 created=2026-12-31T11:10:00+00:00 state=open resolves=l-docs-accuracy-r9 tracked_by=derio-net/super-fr#2385 -->
+### l-docs-accuracy-r9-resolved-2 · finding [deferred → derio-net/super-fr#2385] · resolves l-docs-accuracy-r9: fr-triage skill says the state lives in the workspace, contradicting its own cache directory statement and the code
+
+One issue covers the eight documentation findings.
