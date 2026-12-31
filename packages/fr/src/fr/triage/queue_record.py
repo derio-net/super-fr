@@ -66,6 +66,29 @@ def halted(
     }
 
 
+def timeout_holds(
+    records: list[QueueRecord], scope: str, repo: str | None = None
+) -> dict[str, list[str]]:
+    """Each repo whose current record of *scope* sets something aside on an infrastructure
+    hold (spec 2026-12-batch-ci-reliability R15), with a line per hold: what `fr triage queue
+    retry` lifts beside a halt. An entry's hold is listed until a build at a new head or a
+    retry; a release's until a retry."""
+    from fr.triage.queue_timeout import hold_state
+
+    out: dict[str, list[str]] = {}
+    for name in queue_repos(records, scope, repo):
+        record = latest_record(records, scope, name)
+        if record is None:
+            continue
+        t, retry = replay(record).timeouts, f"fr triage queue retry {name}"
+        lines = [f"on {key}: {hold_state(h, retry)}" for key, h in sorted(t.held.items())]
+        lines += [f"on release {version} at {base[:12]}: {hold_state(h, retry)}"
+                  for (version, base), h in sorted(t.held_releases.items())]  # fmt: skip
+        if lines:
+            out[name] = lines
+    return out
+
+
 def queue_repos(records: list[QueueRecord], scope: str, repo: str | None = None) -> list[str]:
     """The repos with a current queue record of *scope* (*repo* alone, when named)."""
     names = {r.repo for r in records if r.scope == scope and (repo is None or r.repo == repo)}
