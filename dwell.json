@@ -135,6 +135,16 @@
       ],
       "truncated": false
     },
+    "handback-test-policy": {
+      "column": "running",
+      "column_since": "2026-12-31T16:27:22.971075Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-31T16:27:22.971075Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "archived-worker-slots": {
       "column": "pr-open",
       "column_since": "2026-12-31T16:16:37.765165Z",
