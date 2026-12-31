@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: An archived close-out is final and holds no worker slot, and Batches and Overview mark a warning only for what needs action
