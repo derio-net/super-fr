@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: Click an issue on any triage page to read it in a panel beside the list without losing your place, with links to an inspected issue, keyboard navigation and a full-screen view on a phone; Issues, Overview and Origins share one compact filter bar with saved views
