@@ -166,7 +166,7 @@ def place(body: Sequence[str], seen: Sequence[str], bar: str) -> list[str]:
 
 
 FILTER_CSS = """
-.fbar { position: sticky; top: var(--bar); z-index: 3; display: flex; flex-wrap: nowrap;
+.fbar { position: sticky; top: var(--bar); z-index: 3; display: flex; flex-wrap: wrap;
   gap: 6px 8px; align-items: center; margin: 12px 0 0; padding: 8px 0;
   background: var(--ground); border-bottom: 1px solid var(--line); min-width: 0; }
 .fbar > * { flex: 0 0 auto; }
@@ -175,7 +175,7 @@ FILTER_CSS = """
   padding: 4px 10px; min-width: 0; }
 .fbar button { cursor: pointer; }
 .fbar input.fbar-q { flex: 0 1 220px; width: 220px; min-width: 110px; }
-.fbar-chips { display: flex; gap: 6px; flex: 1 1 auto; min-width: 0; overflow-x: auto;
+.fbar-chips { display: flex; gap: 6px; flex: 1 1 0; min-width: 0; overflow-x: auto;
   scrollbar-width: none; }
 .fbar-chips::-webkit-scrollbar { display: none; }
 .fbar-chip { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--accent);
@@ -220,8 +220,9 @@ main .fbar-note { flex: 1 0 100%; max-width: none; margin: 0; font-size: .85rem;
   .fbar-note { order: 11; }
 }
 """
-"""The bar's and its menus' styles (R13): one line on a wide window, the chips on their own
-line below 720px, where nothing scrolls sideways."""
+"""The bar's and its menus' styles (R13): one line on a wide window, where the chips take the
+room left and scroll within it; the chips on their own line below 720px, where nothing scrolls
+sideways. A note takes a line of its own."""
 
 # The four sort orders of Issues (R15) read the rows' `data-order`, `data-cxrank`,
 # `data-filed` and `data-num` in each `[data-f-sort]` list; a page without a sort has none.
