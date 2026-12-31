@@ -775,10 +775,13 @@ FILTER_SCRIPT = """
     }
     closeMenu(false);
   });
-  // Tabbing out of the menu closes it, the focus going on where the reader sent it.
-  menu.addEventListener("focusout", function (e) {
-    var to = e.relatedTarget;
-    if (shutting || !to || menu.contains(to) || (opener && opener.contains(to))) { return; }
+  // The focus landing anywhere but the menu or its opener (Tab past its last control, round
+  // to the top bar) closes it, the focus staying where the reader sent it.
+  document.addEventListener("focusin", function (e) {
+    var to = e.target;
+    if (menu.hidden || shutting || !to || menu.contains(to) || (opener && opener.contains(to))) {
+      return;
+    }
     closeMenu(false);
   });
   window.addEventListener("scroll", function () { closeMenu(false); });

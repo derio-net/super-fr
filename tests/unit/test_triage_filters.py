@@ -603,7 +603,7 @@ p.views();
 p.scroll(235);
 assert.ok(p.menu().hidden, "a page scroll closes the menu");
 p.views();
-p.menu().fire("focusout", { relatedTarget: p.document.body.querySelector("#elsewhere") });
+p.document.dispatchEvent({ type: "focusin", target: p.document.body.querySelector("#elsewhere") });
 assert.ok(p.menu().hidden, "the focus leaving the menu closes it");
 """)
 
