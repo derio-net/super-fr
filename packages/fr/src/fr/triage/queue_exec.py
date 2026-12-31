@@ -2345,9 +2345,9 @@ class QueueExecutor:
                 try:
                     said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
                 except PolicyUnreadError as exc:  # handback-test-policy R6: planned again
-                    held = (action.batch, f"policy\0{action.head}\0{exc.reason}")
-                    if held not in self.ports.warned:  # said once per head and reason
-                        self.ports.warned.add(held)
+                    cause = (action.batch, f"policy\0{action.head}\0{exc.reason}")
+                    if cause not in self.ports.warned:  # said once per head and reason
+                        self.ports.warned.add(cause)
                         lines.append(f"{line}: {held_handback(exc)}")
                         self.quiet.add(lines[-1])  # nothing sent or recorded: no act
                     continue
