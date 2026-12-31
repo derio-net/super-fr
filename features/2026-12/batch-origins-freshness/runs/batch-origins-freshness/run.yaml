@@ -536,7 +536,7 @@ steps:
             code_tree: a4463b2225427200c32a3992c585faaa3711af643682b0ac72b792918b363a72
             changes: []
             predecessor: 12c51df45e9572b10631ec8e08629d6e1626b8e6146fc81795a4ee787358464b
-            revision: 19323c54f45297472bf2f6b0810ac0f7f6d4972922d339d85831b368beac28aa
+            revision: 0f110530a06105dcc04b61c43d02187273cb92e9f3214d619bafda8d87e10c86
             transitions:
             - predecessor: 7c1232d78bd32e136f79c1aaaaa8455e627918f0f029cb82618666b229668809
               event: claim
@@ -567,6 +567,23 @@ steps:
                 tree: 1baf0393c275617a0efdbbd1b95f4605dadc92d959614726644baba8dc4e4d83
                 findings: p2-r11
                 opened: '2026-12-31T10:02:51.615913+00:00'
+                session: 2f151700-4407-4619-88d4-610bfc7b267d
+            - predecessor: 19323c54f45297472bf2f6b0810ac0f7f6d4972922d339d85831b368beac28aa
+              event: fix-checked
+              results:
+                round: '2'
+                checker: CheckTwoB
+                answers: p2-r11=fixed
+                raised: p2-r12:in
+            - predecessor: 19323c54f45297472bf2f6b0810ac0f7f6d4972922d339d85831b368beac28aa
+              event: fix-check
+              results:
+                round: '3'
+                from: 0d6ba94404d990e143be136a4dce8c47286b560d
+                to: 196c9255b3f217542b55dead3f1c416c4e52db5a
+                tree: 4b240962635578eedeab1f34d20adfe33e6a234647c042b02f00457be164adb3
+                findings: p2-r12
+                opened: '2026-12-31T10:07:06.727082+00:00'
                 session: 2f151700-4407-4619-88d4-610bfc7b267d
             journaled: 29
           agent: ReviewTwo
