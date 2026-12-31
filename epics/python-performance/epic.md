@@ -74,7 +74,7 @@ and drop the proposed optimization rather than introducing machinery.
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
 |----|------|-------|-------|--------|
-| S1 | command-cost-baselines | | | Make before/after command profiles reproducible on small and history-heavy inputs. Cover the workloads below, with `fr run check --idle` and `fr acceptance status --brief` as frequent-call controls. Distinguish fixed startup cost from work that grows. |
+| S1 | command-cost-baselines | #2376 | | Make before/after command profiles reproducible on small and history-heavy inputs. Cover the workloads below, with `fr run check --idle` and `fr acceptance status --brief` as frequent-call controls. Distinguish fixed startup cost from work that grows. |
 | S2 | plan-review-reads | #1868 | S1 | Reduce repeated settings, spec, workflow and matrix work in `fr plan self-review` and a fixed corpus of reviews. Keep ordered diagnostics, exemptions and gate coverage; independent library calls must still see changes. |
 | S3 | debt-history-reads | | S1 | Make `fr debt --offline` spend less time dating plans as the number of open branches grows. Compare activity from local and pushed history, preserving merge ages, unknown dates, stale classifications and ordering. |
 | S4 | epic-read-scaling | | S1 | Reduce remaining spec and cursor work in `fr epic check --offline` and `fr epic status --offline` as charts and runs accumulate. Preserve archived and cross-feature links, every unreadable input and the distinction between absent and unknown. |
