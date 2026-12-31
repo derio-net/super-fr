@@ -40528,6 +40528,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T05:21:44.329586Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -58631,6 +58638,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T05:22:02.821631Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -62044,6 +62058,12 @@ batches:
     checks:
     - 1 failing check(s)
     delivered: session
+  - kind: approval
+    at: '2026-12-31T05:18:15.771901Z'
+    pr: 2367
+    head: e8638baa5a8dccf2bc4a44132627b5bd9075f754
+    patch_id: dfd66709f920154d45637391ae76a6e37043a3e3
+    fragment: 3938c52fef3f67bde2cd4f443b1011dea5c257533efe42bafa8aa8f9de930193
 - id: epic-parent-offer
   title: Offer optional parent-only publication for undecomposed epics
   ids:
@@ -67881,6 +67901,25 @@ queues:
   - kind: queue_merged
     at: '2026-12-31T03:18:02.034132Z'
     main: 622cdfeb03d474521e17b5d8b5a697dc5e789dba
+  - kind: train_open
+    at: '2026-12-31T05:19:39.918125Z'
+    base: 622cdfeb03d474521e17b5d8b5a697dc5e789dba
+    members:
+    - batch: premerge-ops-coverage
+  - kind: queue_built
+    at: '2026-12-31T05:21:13.207674Z'
+    slot: 1
+    sha: 7f6470d2daa4f2340511b1f256b790afb82560b0
+    entry:
+      batch: premerge-ops-coverage
+    head: e8638baa5a8dccf2bc4a44132627b5bd9075f754
+    patch_id: dfd66709f920154d45637391ae76a6e37043a3e3
+    base: 622cdfeb03d474521e17b5d8b5a697dc5e789dba
+    parent: 622cdfeb03d474521e17b5d8b5a697dc5e789dba
+    release:
+      sha: 98c0998ed15a94cfe50cb795be8c33db4b43a683
+      kind: final
+      version: 11.18.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
