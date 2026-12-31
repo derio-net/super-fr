@@ -58,3 +58,80 @@ Operator's answer to question 3 of 4. The shared page header changes in one plac
 ### verification-candidate · decision · Verified by the candidate strategy, with screenshots of Batches; no post-merge gate
 
 Operator's answer to question 4 of 4.
+
+<!-- fr:journal kind=discovery scope=spec id=first-review-findings created=2026-12-31T10:03:55+00:00 -->
+### first-review-findings · discovery · What the first spec and plan reviewer raised (SpecPlanReview, attempt abandoned since its fixes changed the plan), and how each was settled
+
+Its ids s1 to s11 are of the abandoned attempt; the second reviewer checked s1 to s10 again.
+- s1, R8's cost was false for a batch looked at only through the previous reading: R8 gives the cost by case.
+- s2, a quiet close-out's only record is an archived one: R3 and R5 speak of a close-out that a runner started.
+- s3, R9 called every batch no longer looked at finished: worded by the rule (with s15).
+- s4, Overview skipped runners through notes_only: it goes.
+- s5, _landings was private to the driver and _probes dropped batch ids: both moves are in the Design.
+- s6, two unknown causes are no session read: warnings of their own.
+- s7, an unusable limits record: R7 says it is a warning.
+- s8, the design shape left out the renderers: added.
+- s9, plan, the scenario's "no read of herdr" and the old loop: the assertions changed (with s16).
+- s10, plan, no refactor steps in tasks 1 and 3: added.
+- s11, tagged out: a batch dispatched again after its archive keeps the old archived close-out event,
+  so a second landing is never owed a close-out. True before this change for every archived event.
+  R1 now speaks of the landing that was archived and does not require the gap. Not filed: the
+  operator is told of it at delivery.
+
+<!-- fr:journal kind=finding scope=spec id=s12 created=2026-12-31T10:03:55+00:00 state=open review_scope=in -->
+### s12 · finding [open] (reviewer: in scope) · An archived batch kept in the record's watched is still looked at and gives a warning on every pass while its runner is unreadable
+
+target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s13 created=2026-12-31T10:03:55+00:00 state=open review_scope=in -->
+### s13 · finding [open] (reviewer: in scope) · The warning's details quote herdr's own refusal, which tells the reader to switch runner, against R8
+
+target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s14 created=2026-12-31T10:03:55+00:00 state=open review_scope=in -->
+### s14 · finding [open] (reviewer: in scope) · Note has no stable identity, so its details cannot stay open over a reload when its text changes
+
+target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s15 created=2026-12-31T10:03:55+00:00 state=open review_scope=in -->
+### s15 · finding [open] (reviewer: in scope) · R9's landed or were cancelled misdescribes abandoned and left-scope batches past 24 hours
+
+target: spec.
+
+<!-- fr:journal kind=finding scope=spec id=s16 created=2026-12-31T10:03:55+00:00 state=open review_scope=in -->
+### s16 · finding [open] (reviewer: in scope) · Scenario world: no merged PRs for the archived batches in the stub forge, no herdr stub, and the walk order is not set
+
+target: plan.
+
+<!-- fr:journal kind=review scope=spec id=spec-plan-review created=2026-12-31T10:03:55+00:00 -->
+### spec-plan-review · review · Independent spec and plan review: findings s12 to s16, after a first reviewer whose findings are settled
+
+The first reviewer raised s1 to s11 on the first version. Its corrections changed the plan, so a
+second, fresh reviewer read the corrected spec and plan in full: it found s1, s2, s4 to s8 and
+s10 settled, s3 and s9 settled in part, and raised s12 to s16. Those five are corrected in the
+spec; the plan is as the second reviewer read it.
+
+<!-- fr:journal kind=finding scope=spec id=s12-resolved created=2026-12-31T10:03:55+00:00 state=fixed resolves=s12 -->
+### s12-resolved · finding [fixed] · resolves s12: An archived batch kept in the record's watched is still looked at and gives a warning on every pass while its runner is unreadable
+
+R9 and the Design put an archived batch past its 24 hours under the information line; the watched rule itself stays.
+
+<!-- fr:journal kind=finding scope=spec id=s13-resolved created=2026-12-31T10:03:55+00:00 state=fixed resolves=s13 -->
+### s13-resolved · finding [fixed] · resolves s13: The warning's details quote herdr's own refusal, which tells the reader to switch runner, against R8
+
+R8 limits the rule to fr's own words and quotes the runner's text as the runner's, with a remark on its advice.
+
+<!-- fr:journal kind=finding scope=spec id=s14-resolved created=2026-12-31T10:03:55+00:00 state=fixed resolves=s14 -->
+### s14-resolved · finding [fixed] · resolves s14: Note has no stable identity, so its details cannot stay open over a reload when its text changes
+
+Note has a constant key, one note for each key, and the element id is made from it.
+
+<!-- fr:journal kind=finding scope=spec id=s15-resolved created=2026-12-31T10:03:55+00:00 state=fixed resolves=s15 -->
+### s15-resolved · finding [fixed] · resolves s15: R9's landed or were cancelled misdescribes abandoned and left-scope batches past 24 hours
+
+R9 says batches out of flight for over 24 hours.
+
+<!-- fr:journal kind=finding scope=spec id=s16-resolved created=2026-12-31T10:03:55+00:00 state=fixed resolves=s16 -->
+### s16-resolved · finding [fixed] · resolves s16: Scenario world: no merged PRs for the archived batches in the stub forge, no herdr stub, and the walk order is not set
+
+The Verification section lists the forge, fr branch and herdr fixtures the scenario adds, and the order.

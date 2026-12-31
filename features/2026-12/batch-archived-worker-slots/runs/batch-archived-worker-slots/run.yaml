@@ -3,7 +3,7 @@ run: 2026-12-batch-archived-worker-slots
 workflow: fr-goal-light@2
 branch: feat/batch-archived-worker-slots
 started: '2026-12-31T09:10:35+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -123,8 +123,8 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2026-12-31T09:42:30+00:00'
+    state: done
+    at: '2026-12-31T10:04:08+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -232,12 +232,22 @@ steps:
             - predecessor: 37b368e3e5c645f6021526c00e326c1b1bdf077740073dfc4ee0dc434d253498
               event: claim
               results: {}
+            receipt: 4a64e0d34fc19b78517b2902a68a7f4b6784cb9e3f8975622c962817ef9e444f
+            results:
+              spec: 201cb9d8a11f1ef3ff49ee9f08d2759dc62768e879f12dd7fe1b4b0ec999b19f
           agent: SpecPlanReview2
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: f4780180-bb01-4c83-8742-c65d283022ae
+          returned: '2026-12-31T10:04:06+00:00'
+          outcome: done
+        evidence:
+          review: spec-plan-review
+          reviewer: SpecPlanReview2
+          findings: s12,s13,s14,s15,s16
   plan-review:
     state: pending
   implement:
