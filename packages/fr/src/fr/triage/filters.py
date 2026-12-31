@@ -205,7 +205,8 @@ main .fbar-note { flex: 1 0 100%; max-width: none; margin: 0; font-size: .85rem;
 .fbar-saved { display: flex; gap: 2px; align-items: center; }
 .fbar-menu .fbar-saved button { width: auto; }
 .fbar-menu .fbar-saved button:first-child { flex: 1 1 auto; }
-.fbar-menu .fbar-saved button + button { color: var(--muted); font-size: .8rem; }
+.fbar-menu .fbar-saved button + button { flex: 0 0 auto; color: var(--muted); font-size: .8rem;
+  white-space: nowrap; overflow-wrap: normal; }
 .fbar-save { display: flex; gap: 6px; padding: 6px 8px 2px; border-top: 1px solid var(--line);
   margin-top: 6px; }
 .fbar-save input { flex: 1 1 auto; min-width: 0; font: inherit; color: var(--ink);
