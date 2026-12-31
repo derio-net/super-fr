@@ -309,6 +309,7 @@ JOBS = (
     "change-fragment",
     "docs-check",
     "site-build",
+    "store-timings",
 )
 SHARDS = ("plan", "collect", "test", "split-check", "coverage")
 
@@ -321,13 +322,16 @@ def _needs(default: str, **results: str) -> dict[str, dict[str, object]]:
     return out
 
 
+# `store-timings` runs only in the landed lane (2026-12-batch-ci-reliability R2).
 def _full(**results: str) -> dict[str, dict[str, object]]:
-    return _needs("success", **{"defer": "skipped", "scoped_tests": "skipped", **results})
+    skipped = {"defer": "skipped", "scoped_tests": "skipped", "store_timings": "skipped"}
+    return _needs("success", **{**skipped, **results})
 
 
 def _light(**results: str) -> dict[str, dict[str, object]]:
     shards = {job.replace("-", "_"): "skipped" for job in SHARDS}
-    return _needs("success", **{"defer": "skipped", **shards, **results})
+    skipped = {"defer": "skipped", "store_timings": "skipped"}
+    return _needs("success", **{**skipped, **shards, **results})
 
 
 def test_the_verdict_fixtures_name_exactly_ci_oks_needs() -> None:
@@ -346,7 +350,8 @@ def test_the_light_lane_passes_with_defer_skipped() -> None:
 
 
 def _landed_needs(**results: str) -> dict[str, dict[str, object]]:
-    return _needs("skipped", **{"classify": "success", "validate_artifacts": "success", **results})
+    ran = {"classify": "success", "validate_artifacts": "success", "store_timings": "success"}
+    return _needs("skipped", **{**ran, **results})
 
 
 @pytest.mark.parametrize(
@@ -366,7 +371,7 @@ def test_a_lane_whose_jobs_did_what_it_asks_passes(lane: str, needs: dict) -> No
 
 @pytest.mark.parametrize("bad", ["failure", "cancelled"])
 @pytest.mark.parametrize("lane", ["full", "light", "landed"])
-@pytest.mark.parametrize("job", ["lint", "validate-artifacts", "classify"])
+@pytest.mark.parametrize("job", ["lint", "validate-artifacts", "classify", "store-timings"])
 def test_a_failed_or_cancelled_job_fails_every_lane(lane: str, job: str, bad: str) -> None:
     needs = {"full": _full, "light": _light, "landed": _landed_needs}[lane]()
     needs[job]["result"] = bad
@@ -399,6 +404,18 @@ def test_light_skips_only_the_shard_jobs(job: str) -> None:
     ok, reason = ci_lane.verdict("light", needs)
     assert not ok
     assert job in reason
+
+
+def test_the_landed_lane_passes_with_its_timings_stored() -> None:
+    # 2026-12-batch-ci-reliability R2, R3: storing is the landing's own job, and its steps
+    # continue on error, so it ends a success; a lane it does not run has it skipped.
+    ok, reason = ci_lane.verdict("landed", _landed_needs())
+    assert ok, reason
+    assert _landed_needs()["store-timings"]["result"] == "success"
+    for lane, needs in (("full", _full()), ("light", _light())):
+        assert needs["store-timings"]["result"] == "skipped"
+        ok, reason = ci_lane.verdict(lane, needs)
+        assert ok, reason
 
 
 @pytest.mark.parametrize("job", ["validate-artifacts", "classify"])

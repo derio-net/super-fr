@@ -4,7 +4,7 @@
 
 - `landed` (R5): a push to `main` whose sha already has a successful run of this CI
   workflow, triggered by a push to an `fr-queue/` branch. Only `validate-artifacts`
-  runs again.
+  runs again, and `store-timings` stores that run's shard timings in main's cache.
 - `light` (R15, R16): a pull request whose diff changes nothing installable
   (`installable.is_installable`), nothing under `tests/` and nothing under `.github/`.
   The scoped tests run instead of the shards.
@@ -771,10 +771,13 @@ def landed_lane(sha: str, this_run: str, repo: str, *, runner: Runner) -> dict[s
 
 
 # R17. The shard jobs the `full` lane must have run, and the only jobs the `light` lane
-# may skip: the shards and `defer`, which runs only on the deferred lane (run-state-ci-cost
-# R4). The classifier must succeed in every lane: without it there is no lane.
+# may skip: the shards, `defer`, which runs only on the deferred lane (run-state-ci-cost
+# R4), and `store-timings`, which runs only on the landed lane (2026-12-batch-ci-reliability
+# R2). The classifier must succeed in every lane: without it there is no lane.
 FULL_REQUIRED = ("collect", "test", "split-check", "coverage")
-LIGHT_SKIPPABLE = frozenset({"defer", "plan", "collect", "test", "split-check", "coverage"})
+LIGHT_SKIPPABLE = frozenset(
+    {"defer", "plan", "collect", "test", "split-check", "coverage", "store-timings"}
+)
 LIGHT_REQUIRED = ("scoped-tests",)
 LANDED_REQUIRED = ("validate-artifacts",)
 # R23. The reused lane runs no job but the classifier: ci-ok passes on classify's proof.

@@ -23,6 +23,7 @@ NOT_LANDED = "needs.classify.outputs.lane != 'landed'"
 NOT_DEFERRED = "needs.classify.outputs.lane != 'deferred'"
 DEFERRED = "needs.classify.outputs.lane == 'deferred'"
 NOT_REUSED = "needs.classify.outputs.lane != 'reused'"
+LANDED = "needs.classify.outputs.lane == 'landed'"
 
 
 def _needs(job: str) -> list[str]:
@@ -137,6 +138,7 @@ def test_scoped_tests_runs_the_fr_scope_tier_in_the_light_lane() -> None:
             "defer",
             "scoped-tests",
             "validate-artifacts",
+            "store-timings",
             *SHARD_JOBS,
         }
     ),
@@ -183,21 +185,21 @@ def test_change_fragment_keeps_its_own_condition() -> None:
     )
 
 
-# R7
-def test_split_check_saves_the_plan_on_main_as_before() -> None:
-    saves = [s for s in JOBS["split-check"]["steps"] if "if" in s]
-    assert [s["if"] for s in saves] == [
-        "github.event_name == 'push' && github.ref == 'refs/heads/main'",
-        "github.event_name == 'push' && github.ref == 'refs/heads/main'",
-    ]
-    assert saves[1]["with"]["key"] == "test-durations-${{ github.run_id }}"
-    caches = [
-        s
-        for job in JOBS.values()
+# R7, as changed by 2026-12-batch-ci-reliability R2-R4: on main, split-check (a full run)
+# and store-timings (a landing) are the only jobs that save a cache, and only the timings.
+def test_only_main_saves_the_timings_cache() -> None:
+    saves = {
+        name: s
+        for name, job in JOBS.items()
         for s in job["steps"]
         if "actions/cache/save" in str(s.get("uses", ""))
-    ]
-    assert caches == [saves[1]]
+    }
+    assert set(saves) == {"split-check", "store-timings"}
+    assert saves["split-check"]["if"].startswith(
+        "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    )
+    assert JOBS["store-timings"]["if"] == LANDED
+    assert {s["with"]["key"] for s in saves.values()} == {"${{ steps.accept.outputs.key }}"}
 
 
 # Lens review l-security-r2: the jobs this feature added hold read-only tokens and keep
@@ -256,7 +258,7 @@ def test_ci_ok_needs_defer() -> None:
 @pytest.mark.parametrize("job", sorted(set(JOBS) - {"classify", "defer", "ci-ok"}))
 def test_every_other_job_is_skipped_in_the_deferred_lane(job: str) -> None:
     cond = str(JOBS[job].get("if", ""))
-    assert NOT_DEFERRED in cond or cond in (FULL, LIGHT), f"{job}: {cond!r}"
+    assert NOT_DEFERRED in cond or cond in (FULL, LIGHT, LANDED), f"{job}: {cond!r}"
 
 
 # ── Five lanes: the bookkeeping lane and `artifact-tests` are gone (spec
@@ -330,9 +332,10 @@ def test_every_job_but_classify_and_ci_ok_skips_in_the_reused_lane(event: str) -
 @pytest.mark.parametrize(
     ("lane", "jobs"),
     [
-        ("full", set(JOBS) - {"defer", "scoped-tests", "ci-ok"}),
-        ("light", set(JOBS) - {"defer", "ci-ok", *SHARD_JOBS}),
-        ("landed", {"classify", "validate-artifacts"}),
+        ("full", set(JOBS) - {"defer", "scoped-tests", "store-timings", "ci-ok"}),
+        ("light", set(JOBS) - {"defer", "store-timings", "ci-ok", *SHARD_JOBS}),
+        # 2026-12-batch-ci-reliability R2: the landing stores the queue run's timings.
+        ("landed", {"classify", "validate-artifacts", "store-timings"}),
         ("deferred", {"classify", "defer"}),
     ],
 )
