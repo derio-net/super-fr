@@ -14,8 +14,17 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Literal
+
+from fr.command_prefix import (
+    ENV_VALUED,
+    HOSTS_RUN_VALUED,
+    NICE_VALUED,
+    UV_GLOBAL_VALUED,
+    UV_RUN_VALUED,
+    skip_options,
+)
 
 CPUS_WORD = "{cpus}"
 TOOL_VARIABLES = (
@@ -33,11 +42,11 @@ _JOBSERVER = ("--jobserver-auth", "--jobserver-fds")
 @dataclass(frozen=True)
 class Tool:
     """A tool whose worker count fr reads and lowers. `absent` is what a line without a count
-    runs; `zero` what a count of 0 means; `bare` whether the flag alone means every CPU;
-    `optional` whether its short flag takes the next word only when it is a number; `stop` a
-    word after which nothing is read; `insert` whether a line without a count gets the flag
-    with the grant; `flags` the short options that take no value, which may stand before the
-    count's letter in one word (`-kj8`)."""
+    runs; `zero` what a count of 0 means; `optional` whether the flag alone means every CPU,
+    so that it takes the next word only when that is a number; `stop` a word after which
+    nothing is read; `insert` whether a line without a count gets the flag with the grant;
+    `flags` the short options that take no value, which may stand before the count's letter in
+    one word (`-kj8`)."""
 
     name: str
     programs: tuple[str, ...]
@@ -46,7 +55,6 @@ class Tool:
     words: tuple[str, ...] = ()
     absent: Literal["one", "every"] = "one"
     zero: Literal["none", "every"] = "none"
-    bare: bool = False
     optional: bool = False
     stop: str | None = None
     insert: bool = False
@@ -67,7 +75,6 @@ TOOLS = (
         ("make", "gmake"),
         "-j",
         "--jobs",
-        bare=True,
         optional=True,
         flags="bmBdeihknpqrRsStvwL",
     ),
@@ -78,27 +85,6 @@ _BY_PROGRAM = {p: t for t in TOOLS for p in t.programs}
 
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 _PYTHON = re.compile(r"python[0-9.]*")
-_ENV_VALUED = frozenset({"-u", "--unset", "-C", "--chdir", "-P"})
-_NICE_VALUED = frozenset({"-n", "--adjustment"})
-_UV_GLOBAL_VALUED = frozenset(
-    {"--cache-dir", "--color", "--allow-insecure-host", "--directory", "--project", "--config-file"}
-)
-"""`uv --help`: the options before `run` that take the next word."""
-_UV_VALUED = frozenset(
-    {
-        *_UV_GLOBAL_VALUED,
-        *("--extra", "--no-extra", "--group", "--no-group", "--only-group", "--env-file"),
-        *("-w", "--with", "--with-editable", "--with-requirements", "--package"),
-        *("--python-platform", "--index", "--default-index", "-i", "--index-url"),
-        *("--extra-index-url", "-f", "--find-links", "--index-strategy", "--keyring-provider"),
-        *("-P", "--upgrade-package", "--upgrade-group", "--resolution", "--prerelease"),
-        *("--fork-strategy", "--exclude-newer", "--exclude-newer-package"),
-        *("--no-sources-package", "--reinstall-package", "--link-mode", "-C", "--config-setting"),
-        *("--config-settings-package", "--no-build-isolation-package", "--no-build-package"),
-        *("--no-binary-package", "--refresh-package", "-p", "--python", "--python-preference"),
-    }
-)
-"""`uv run --help`: the options that take the next word."""
 _PY_VALUED = frozenset({"-X", "-W", "-Q"})
 
 
@@ -107,7 +93,7 @@ class Word:
     """The command word: its index, the name a tool is looked up by (a module for `-m`), the
     program that was run, where the command behind the first `fr hosts run` starts (0: it is
     behind none), the `NAME=value` words before it, by name, with their index, and whether
-    `fr isolation exec` stands before that `fr hosts run`."""
+    `fr isolation exec` stands before that `fr hosts run` (behind none: before the word)."""
 
     index: int
     name: str
@@ -139,16 +125,6 @@ class Fitted:
     lowered: tuple[str, ...] = field(default=())
 
 
-def _skip_options(argv: Sequence[str], i: int, valued: frozenset[str]) -> int:
-    """The index of the first word after the options at *i*, `--` consumed."""
-    while i < len(argv) and argv[i].startswith("-") and argv[i] != "-":
-        word = argv[i]
-        if word == "--":
-            return i + 1
-        i += 2 if word in valued else 1
-    return i
-
-
 def _after_dashdash(argv: Sequence[str], i: int) -> int | None:
     try:
         return argv.index("--", i) + 1
@@ -156,73 +132,57 @@ def _after_dashdash(argv: Sequence[str], i: int) -> int | None:
         return None
 
 
-def _hosts_run(argv: Sequence[str], i: int) -> int:
-    """The index of the command after `fr hosts run`'s options at *i*."""
-    return _skip_options(argv, i, frozenset({"--cpus", "--wait"}))
-
-
 def command_word(argv: Sequence[str]) -> Word | None:
     """The command word behind the prefixes, or None when there is none fr can name."""
-    word = _command_word(argv)
-    if word is None or not word.wrapped:
-        return word
-    before = list(argv[: word.wrapped])
-    isolated = any(before[i : i + 2] == ["isolation", "exec"] for i in range(len(before)))
-    return replace(word, isolated=isolated)
+    i, wrapped, isolated = 0, 0, False
+    assigned: dict[str, int] = {}
 
+    def found(index: int, program: str) -> Word:
+        name = os.path.basename(argv[index]) if index == i else argv[index]
+        return Word(index, name, program, wrapped, assigned, isolated)
 
-def _command_word(argv: Sequence[str]) -> Word | None:
-    i, wrapped, assigned = 0, 0, {}
     while i < len(argv):
         word, base = argv[i], os.path.basename(argv[i])
         if _ASSIGNMENT.match(word):
             assigned[word.partition("=")[0]] = i
             i += 1
         elif base == "env":
-            i += 1
-            while i < len(argv) and (argv[i].startswith("-") or _ASSIGNMENT.match(argv[i])):
-                if argv[i] in ("-S", "--split-string") or argv[i].startswith("-S"):
-                    return None
-                if argv[i] == "--":
-                    i += 1
-                    break
-                if _ASSIGNMENT.match(argv[i]):
-                    assigned[argv[i].partition("=")[0]] = i
-                    i += 1
-                else:
-                    i += 2 if argv[i] in _ENV_VALUED else 1
-        elif base == "nice":
-            i = _skip_options(argv, i + 1, _NICE_VALUED)
-        elif base == "uv":
-            j = i + 1
-            while j < len(argv) and argv[j].startswith("-") and argv[j] != "--":
-                j += 2 if argv[j] in _UV_GLOBAL_VALUED else 1
-            if argv[j : j + 1] != ["run"]:
-                return Word(i, base, base, wrapped, assigned)
-            i = _skip_uv(argv, j + 1)
-            if i < len(argv) and argv[i - 1] in ("-m", "--module"):
-                return Word(i, argv[i], "uv", wrapped, assigned)
-        elif base == "fr" and argv[i + 1 : i + 3] == ["isolation", "exec"]:
-            after = _after_dashdash(argv, i + 3)
-            if after is None:
-                return None
+            after = skip_options(argv, i + 1, ENV_VALUED)
+            if any(a.startswith(("-S", "--split-string")) for a in argv[i + 1 : after]):
+                return None  # its command is inside that one word
             i = after
+        elif base == "nice":
+            i = skip_options(argv, i + 1, NICE_VALUED)
+        elif base == "uv":
+            run = skip_options(argv, i + 1, UV_GLOBAL_VALUED)
+            if argv[run : run + 1] != ["run"]:
+                return found(i, base)
+            after = _skip_uv(argv, run + 1)
+            if after < len(argv) and argv[after - 1] in ("-m", "--module"):
+                return found(after, base)
+            i = after
+        elif base == "fr" and argv[i + 1 : i + 3] == ["isolation", "exec"]:
+            command = _after_dashdash(argv, i + 3)
+            if command is None:
+                return None
+            i, isolated = command, isolated or not wrapped
         elif base == "fr" and argv[i + 1 : i + 3] == ["hosts", "run"]:
-            i = _hosts_run(argv, i + 3)
+            i = skip_options(argv, i + 3, HOSTS_RUN_VALUED)
             wrapped = wrapped or i
         elif _PYTHON.fullmatch(base):
-            j = i + 1
-            while j < len(argv) and argv[j].startswith("-") and argv[j] != "-":
-                if argv[j] == "-m":
-                    if j + 1 >= len(argv):
-                        return None
-                    return Word(j + 1, argv[j + 1], base, wrapped, assigned)
-                if argv[j] in ("-c", "--"):
-                    break
-                j += 2 if argv[j] in _PY_VALUED else 1
-            return Word(i, base, base, wrapped, assigned)
+            module = _python_module(argv, i + 1)
+            return None if module == len(argv) else found(module or i, base)
         else:
-            return Word(i, base, base, wrapped, assigned)
+            return found(i, base)
+    return None
+
+
+def _python_module(argv: Sequence[str], i: int) -> int | None:
+    """The index of the module python's options at *i* name with `-m`, None without one."""
+    while i < len(argv) and argv[i].startswith("-") and argv[i] not in ("-", "-c", "--"):
+        if argv[i] == "-m":
+            return i + 1
+        i += 2 if argv[i] in _PY_VALUED else 1
     return None
 
 
@@ -234,7 +194,7 @@ def _skip_uv(argv: Sequence[str], i: int) -> int:
             return i + 1
         if word in ("-m", "--module"):
             return i + 1
-        i += 2 if word in _UV_VALUED else 1
+        i += 2 if word in UV_RUN_VALUED else 1
     return i
 
 
@@ -307,10 +267,10 @@ def _counts(argv: Sequence[str], word: Word, tool: Tool) -> list[_Count] | None:
                 if not ok:
                     return None
                 found.append(_Count(i, "long-equals", tool.long + "=", value))
-            elif nxt is not None and _value(tool, nxt)[0] and (not tool.bare or _number(nxt)):
+            elif nxt is not None and _value(tool, nxt)[0] and (not tool.optional or _number(nxt)):
                 found.append(_Count(i, "long-split", tool.long, _value(tool, nxt)[1]))
                 taken = 2
-            elif tool.bare:
+            elif tool.optional:
                 found.append(_Count(i, "long-bare", tool.long, None))
             else:
                 return None
@@ -424,11 +384,20 @@ def _fit_flags(flags: str, cpus: int) -> str | None:
     return " ".join(words)
 
 
-def fitted(
-    argv: Sequence[str], env: Mapping[str, str], cpus: int
-) -> tuple[list[str], dict[str, str], list[str]]:
-    """*argv* and its `MAKEFLAGS` with every count above *cpus* lowered to it, and the phrases."""
-    line, out = list(argv), dict(env)
+def tool_env(env: Mapping[str, str], cpus: int) -> dict[str, str]:
+    """*env* with `TOOL_VARIABLES` set to *cpus*, a lower whole number of the caller kept."""
+    out = dict(env)
+    out["FR_COMPUTE_CPUS"] = str(cpus)
+    for name in TOOL_VARIABLES[1:]:
+        had = env.get(name, "")
+        out[name] = had if had.isdigit() and 1 <= int(had) <= cpus else str(cpus)
+    return out
+
+
+def fit(argv: Sequence[str], env: Mapping[str, str], cpus: int) -> Fitted:
+    """The line and environment a command granted *cpus* runs with: every count above it, on
+    the line or in `MAKEFLAGS`, lowered to it, and the variables set."""
+    line, out = list(argv), tool_env(env, cpus)
     lowered: list[str] = []
     word = command_word(argv)
     if word is not None and word.wrapped and not word.isolated:
@@ -436,7 +405,7 @@ def fitted(
         own = [a.replace(CPUS_WORD, str(cpus)) for a in line[: word.wrapped]]
         if own != line[: word.wrapped]:
             lowered.append(f"{CPUS_WORD} -> {cpus}")
-        return own + line[word.wrapped :], out, lowered
+        return Fitted(own + line[word.wrapped :], out, tuple(lowered))
     tool = _BY_PROGRAM.get(word.name) if word is not None else None
     counts = _counts(argv, word, tool) if tool is not None and word is not None else None
     for count in counts or ():
@@ -448,7 +417,7 @@ def fitted(
         line = [a.replace(CPUS_WORD, str(cpus)) for a in line]
         lowered.append(f"{CPUS_WORD} -> {cpus}")
     if tool is None or word is None or counts is None or counts:
-        return line, out, lowered
+        return Fitted(line, out, tuple(lowered))
     if tool.name == "make":
         at = word.assigned.get("MAKEFLAGS")
         flags = _line_flags(argv, word, env)
@@ -462,20 +431,4 @@ def fitted(
     elif tool.insert:
         line.insert(word.index + 1, f"{tool.short}{cpus}")
         lowered.append(f"{tool.name} gets {tool.short}{cpus}")
-    return line, out, lowered
-
-
-def tool_env(env: Mapping[str, str], cpus: int) -> dict[str, str]:
-    """*env* with `TOOL_VARIABLES` set to *cpus*, a lower whole number of the caller kept."""
-    out = dict(env)
-    out["FR_COMPUTE_CPUS"] = str(cpus)
-    for name in TOOL_VARIABLES[1:]:
-        had = env.get(name, "")
-        out[name] = had if had.isdigit() and 1 <= int(had) <= cpus else str(cpus)
-    return out
-
-
-def fit(argv: Sequence[str], env: Mapping[str, str], cpus: int) -> Fitted:
-    """The line and environment a command granted *cpus* runs with."""
-    line, out, lowered = fitted(argv, env, cpus)
-    return Fitted(argv=line, env=tool_env(out, cpus), lowered=tuple(lowered))
+    return Fitted(line, out, tuple(lowered))
