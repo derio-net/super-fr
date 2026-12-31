@@ -315,6 +315,107 @@ def test_candidates_are_those_in_flight_recent_or_seen_working() -> None:
     assert [b.id for b in got] == ["fly", "landed", "kept"]
 
 
+# ------------------------------------------------------------ records are no activity (#2383)
+
+LONG_AGO = "2026-12-01T08:00:00Z"
+
+
+def _records(minutes_ago: float = 1, n: int = 300) -> list[dict[str, Any]]:
+    """*n* archive records and claim releases up to *minutes_ago*: what a driver that adopted
+    an archived batch on every pass left (super-fr#2383)."""
+    out: list[dict[str, Any]] = []
+    for i in range(n, 0, -1):
+        at = _at(minutes_ago + i)
+        out.append({"kind": "closeout", "at": at, "runner": "herdr", "handle": "h2",
+                    "archive": "chore/closeout-2026-12-01-1", "archived": 0})  # fmt: skip
+        out.append({"kind": "claims_released", "at": at, "keys": ["super-fr#1"]})
+    return out
+
+
+def _archived(bid: str, n: int, *more: dict[str, Any], until: float = 1) -> Batch:
+    """Dispatched weeks ago on `herdr`, archive records up to *until* minutes ago, then *more*."""
+    return _worker(bid, n, *_records(until), *more, at=LONG_AGO, runner="herdr")
+
+
+LANDED_LONG_AGO = NOW - timedelta(days=20)
+
+
+@pytest.mark.parametrize("elsewhere", [frozenset(), frozenset({"herdr"})])
+def test_archive_records_are_no_sign_of_a_worker(elsewhere: frozenset[str]) -> None:
+    """R3, R4: an archived batch whose history ends in hundreds of repeated archive records
+    and claim releases, the last a minute ago, is not looked at and holds no slot, with its
+    runner unread or one this driver does not carry."""
+    batches = [_archived("old", 1), _archived("older", 2)]
+    stages = dict.fromkeys(("old", "older"), "merged")
+    landed = dict.fromkeys(("old", "older"), LANDED_LONG_AGO)
+    assert drive_limits.candidates(batches, stages, landed, frozenset(), NOW) == []
+    got = _count(batches, {"old": "herdr: socket error", "older": "herdr: socket error"},
+                 stages=stages, landed=landed, elsewhere=elsewhere)  # fmt: skip
+    assert got == {}
+
+
+def _protected() -> tuple[list[Batch], dict[str, str], dict[str, datetime]]:
+    """R5: beside the archived batches, each batch that keeps its slot."""
+    handed = {"kind": "red_handback", "at": _at(2), "pr": 9, "head": "h9", "delivered": "session"}
+    batches = [
+        _archived("archived", 1),
+        _worker("flying", 2),
+        _worker("landed", 3),
+        _worker("cancelled", 4, {"kind": "cancel", "at": _at(60 * 23)}),
+        _archived(
+            "closing",
+            5,
+            {"kind": "closeout", "at": _at(60), "runner": "fake", "handle": "h3"},
+            until=61,
+        ),  # fmt: skip
+        _worker("working", 6),
+        _worker("blocked", 7),
+        _worker("started", 8, at=_at(1)),
+        _worker("handed", 9, handed),
+        _archived(
+            "again",
+            10,
+            {
+                "kind": "dispatch",
+                "at": _at(120),
+                "runner": "herdr",
+                "handle": "h4",
+                "branch": "feat/batch-again",
+            },
+            until=121,
+        ),  # fmt: skip
+        _worker("seen", 11),
+    ]
+    stages = {b.id: "merged" for b in batches}
+    stages.update(flying="dispatched", cancelled="cancelled", working="pr-open",
+                  blocked="dispatched", started="dispatched", handed="pr-open")  # fmt: skip
+    landed = {b: LANDED_LONG_AGO for b, s in stages.items() if s == "merged"}
+    landed["landed"] = NOW - timedelta(hours=23)
+    return batches, stages, landed
+
+
+def test_each_protected_case_keeps_its_slot_beside_archived_batches() -> None:
+    """R5: an unread session in flight, one landed, cancelled or with a close-out started in the
+    last 24 hours, a working and a blocked one, one started or handed work under 5 minutes
+    ago, a batch dispatched again after its archive, and one the last reading saw working
+    past the 24 hours keep their slot; the archived batch alone holds none."""
+    batches, stages, landed = _protected()
+    unread = "herdr: socket error"
+    seen: dict[str, Seen | str] = {b.id: unread for b in batches}
+    seen.update(working=Seen(status="working"), blocked=Seen(status="blocked"),
+                started=Seen(status="idle"), handed=Seen(status="idle"),
+                seen=Seen(status="working"))  # fmt: skip
+    got = _count(batches, seen, stages=stages, landed=landed, previous=frozenset({"seen"}))
+    words = f"state unknown: {unread}"
+    assert got == {
+        "flying": words, "landed": words, "cancelled": words, "closing": words,
+        "working": WORKING, "blocked": BLOCKED, "started": JUST_STARTED, "handed": JUST_HANDED,
+        "again": words, "seen": WORKING,
+    }  # fmt: skip
+    looked_at = drive_limits.candidates(batches, stages, landed, frozenset({"seen"}), NOW)
+    assert "archived" not in {b.id for b in looked_at}
+
+
 # ------------------------------------------------------------ outstanding (R2)
 
 

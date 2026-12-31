@@ -462,9 +462,11 @@ def _render(state: Path) -> Any:
     return CliRunner().invoke(app, ["triage", "overview", "--repo", REPO, "--dir", str(state)])
 
 
-def test_render_probes_no_runner_that_gives_no_notes(
+def test_overview_asks_every_runner_as_batches_does(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """super-fr#2383: Overview names an unread session of any runner, so it asks every one,
+    also one that gives no session notes."""
     _one_dispatched(tmp_path)
     herdr = _Inspector({B1: "blocked"})  # statuses, but no session notes
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: herdr)
@@ -472,7 +474,7 @@ def test_render_probes_no_runner_that_gives_no_notes(
     result = _render(tmp_path)
 
     assert result.exit_code == 0, result.output
-    assert herdr.asked == []  # its statuses would be discarded: it is never asked
+    assert [i.id for i in herdr.asked] == [B1]
 
 
 def test_render_reads_a_cloud_mailbox_without_writing_it(

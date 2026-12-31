@@ -162,6 +162,14 @@ def test_drive_limits(installed: Path, tmp_path: Path) -> None:
     _scenario("drive-limits", installed, tmp_path)
 
 
+def test_archived_worker_slots(installed: Path, tmp_path: Path) -> None:
+    """The installed driver against a stub forge, a stub hc and an old `herdr` runner that
+    cannot be read: archived batches are never adopted again and hold no worker slot over two
+    passes and a restart, the counts agree everywhere, and only an unread session in flight
+    is a warning on the pages (super-fr#2383)."""
+    _scenario("archived-worker-slots", installed, tmp_path)
+
+
 def test_operator_waits_live_is_owed_with_no_hc(tmp_path: Path) -> None:
     """The live walk itself runs on a host with hc and omp, before the merge; here only its
     refusal: with no hc it exits non-zero, says the walk is owed, and passes nothing."""
@@ -429,6 +437,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "operator-waits",
         "operator-waits-live",
         "drive-limits",
+        "archived-worker-slots",
         "omp-stamps",
         "omp-extension",
         "omp-install",

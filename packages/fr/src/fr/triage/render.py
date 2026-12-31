@@ -85,6 +85,7 @@ if TYPE_CHECKING:
         PullRequest,
         StaleInProgress,
     )
+    from fr.triage.page_notes import Note
     from fr.triage.snapshot import SnapshotDiff
 
 _CODE = re.compile(r"`([^`\n]+)`")
@@ -765,8 +766,8 @@ def _prs_section(
 
 
 def _masthead(
-    facts: Facts, judgements: Judgements, result: CheckResult, notes: Sequence[str]
-) -> tuple[list[tuple[str, int]], list[str]]:
+    facts: Facts, judgements: Judgements, result: CheckResult, notes: Sequence[Note | str]
+) -> tuple[list[tuple[str, int]], list[Note | str]]:
     """The counts and the notes both Overview and Issues show in the masthead: the facts' own
     warnings and the judgements fr could not place, then *notes*."""
     open_n = sum(1 for i in facts.issues if i.state == "open")
@@ -1641,7 +1642,7 @@ def _page(
     sections: _Sections,
     resolved: Resolved,
     *,
-    notes: Sequence[str],
+    notes: Sequence[Note | str],
     present: Sequence[str],
     rendered_at: Moment | None,
     script: str,
@@ -1681,7 +1682,7 @@ def render_overview(
     ci_none: Collection[str] = (),
     present: Sequence[str] = ("overview",),
     stops: Mapping[str, MergeStop] | None = None,
-    notes: Sequence[str] = (),
+    notes: Sequence[Note | str] = (),
     rendered_at: Moment | None = None,
     driver: DriverView = (None, None),
     sessions: Mapping[str, str] | None = None,

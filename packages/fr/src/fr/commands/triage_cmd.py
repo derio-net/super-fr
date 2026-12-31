@@ -1481,8 +1481,9 @@ def write_overview(
         board_reads,
         local_ci_none,
         read_sessions,
+        session_page_notes,
     )
-    from fr.triage import drive_limits
+    from fr.triage import drive_limits, page_notes
     from fr.triage.activity import wait_rows
     from fr.triage.session_watch import page_record
 
@@ -1496,10 +1497,9 @@ def write_overview(
         target, "issues", ISSUES_GENERATED, ISSUES_MOVED, warn
     )
     # A blocked session's own note, from a runner that gives one (cloud-triage R15); a
-    # runner that cannot say leaves Needs you now as it was.
-    session_reads = read_sessions(
-        judgements, facts, prefix=prefix, target=target, loader=loader, notes_only=True
-    )
+    # runner that cannot say leaves Needs you now as it was. Every runner is asked, as for
+    # Batches, so both pages give the same notes (super-fr#2383).
+    session_reads = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
     noted = session_reads.session_notes
     # the batch sessions' statuses those runners gave, by batch id (an owed hand-back's Need)
     sessions = {
@@ -1516,18 +1516,19 @@ def write_overview(
                         scope_args=scope_args)  # fmt: skip
     # the open waits for an answer (wait-alerts R8): the record, observed here in memory
     final_envs, gated = board_final_envs(facts), board_gated(facts)  # git reads: once a page
+    limits, unusable = drive_limits.load_record(target)  # Next up plans with them (R11)
+    unread_notes, missed = session_page_notes(judgements, facts, session_reads, limits, now)
     record, record_notes = page_record(
         target, facts, judgements, session_reads.observed, prefix=prefix, now=now,
-        failed=session_reads.failed, ci_none=ci_none, final_envs=final_envs, gated=gated,
-        reads=reads,
+        missed=missed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
     )  # fmt: skip
-    limits, unusable = drive_limits.load_record(target)  # Next up plans with them (R11)
     overview = render_overview(
         facts, judgements, since, overview_resolved,
         board=(target / page("batches").file).is_file(), session_notes=noted,
         ci_none=ci_none, stops=load_stops(target), present=present,
-        notes=[*overview_notes, *reads.notes, *session_reads.failures, *record_notes,
-               *drive_limits.page_notes(limits, unusable)],
+        notes=[*unread_notes, *overview_notes, *reads.notes, *session_reads.notes,
+               *record_notes,
+               *page_notes.limits_notes(limits, unusable, unread_notes, session_reads.unread)],
         rendered_at=now,
         driver=view_inputs(target), sessions=sessions, final_envs=final_envs,
         gated=gated, reads=reads, waits=wait_rows(record, now), limits=limits,

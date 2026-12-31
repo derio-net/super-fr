@@ -38,6 +38,11 @@ the checks and rules itself and everything else from here).
 Two more for gate-pass-comment.sh: `merged_listed` lists the merged PR among the closed ones
 (`fr release status` reads merged PRs), and `settings` is served as `.fr/settings.yaml`
 in place of the captured 404.
+
+Two more for archived-worker-slots.sh (super-fr#2383): `merged_prs` lists more batch PRs that
+merged long ago, `{number, branch, issue, created_at, merged_at, merge_commit}`, each served
+from #1080's captures with those facts written over them (in the list, by number, its files);
+and a member's `state` (`closed`) is written over the captured issue's.
 """
 
 from __future__ import annotations
@@ -99,6 +104,25 @@ def pull(world: dict) -> dict:
     return p
 
 
+def merged_pull(world: dict, n: int) -> dict | None:
+    """One of the world's `merged_prs`, as #1080's capture with its own facts; None if none."""
+    got = next((m for m in world.get("merged_prs", []) if m["number"] == n), None)
+    if got is None:
+        return None
+    p = cap("repo_pulls_1080.json")
+    for key in ("url", "html_url", "diff_url", "patch_url", "issue_url", "commits_url",
+                "review_comments_url", "comments_url", "statuses_url"):  # fmt: skip
+        if isinstance(p.get(key), str):
+            p[key] = p[key].replace("1080", str(n))
+    p["number"], p["title"] = n, f"batch {got['branch']}"
+    p["head"]["ref"], p["head"]["sha"] = got["branch"], got["merge_commit"]
+    p["body"], p["draft"], p["labels"] = f"Closes #{got['issue']}", False, []
+    p["state"], p["merged"], p["created_at"] = "closed", True, got["created_at"]
+    p["merged_at"] = p["closed_at"] = p["updated_at"] = got["merged_at"]
+    p["merge_commit_sha"] = got["merge_commit"]
+    return p
+
+
 def issue(world: dict) -> dict:
     i = cap("repo_issues_1074.json")
     i["labels"] = [label(n) for n in world["issue_labels"]]
@@ -121,6 +145,8 @@ def member(world: dict, method: str, path: str, fields: dict) -> object:
         i = cap("repo_issues_1074.json")
         i.update(number=int(n), title=f"issue {n}", labels=[label(x) for x in own["labels"]],
                  comments=len(own["comments"]))  # fmt: skip
+        if own.get("state") == "closed":
+            i.update(state="closed", closed_at="2026-10-11T12:00:00Z")
         for key in ("url", "html_url", "comments_url", "events_url", "labels_url"):
             if isinstance(i.get(key), str):
                 i[key] = i[key].replace("1074", n)
@@ -264,9 +290,20 @@ def answer(world: dict, method: str, route: str, fields: dict[str, str]) -> obje
         if path == f"{REPO}/pulls":
             state = query.get("state", ["open"])[0]
             merged = state == "closed" and not open_pr and world.get("merged_listed")
-            return [pull(world)] if page == 1 and (state == "all" or open_pr or merged) else []
+            listed = [pull(world)] if page == 1 and (state == "all" or open_pr or merged) else []
+            old = [merged_pull(world, m["number"]) for m in world.get("merged_prs", [])]
+            return listed + (old if page == 1 and state in ("all", "closed") else [])
         if path == f"{REPO}/pulls/1080":
             return pull(world)
+        number = path.removeprefix(f"{REPO}/pulls/").split("/")[0]
+        if number.isdigit() and (old_pr := merged_pull(world, int(number))) is not None:
+            rest = path.removeprefix(f"{REPO}/pulls/{number}")
+            if rest == "":
+                return old_pr
+            if rest == "/files":
+                return cap("repo_pulls_1080_files-per_page-100-page-1.json") if page == 1 else []
+            if rest == "/reviews":
+                return []
         if path == f"{REPO}/pulls/1080/files":
             return cap("repo_pulls_1080_files-per_page-100-page-1.json") if page == 1 else []
         if path == f"{REPO}/pulls/1080/reviews":

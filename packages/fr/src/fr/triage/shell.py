@@ -36,6 +36,7 @@ from fr.triage.components import (
     page,
     when,
 )
+from fr.triage.page_notes import Note, notes_html
 from fr.triage.timestamps import parse_aware
 
 FONT_FILES = (
@@ -114,9 +115,16 @@ header.mast .counts, .decide .counts { display: flex; flex-wrap: wrap; gap: 8px;
 header.mast .count, button.count, .need-group .count { background: var(--surface);
   border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .85rem; }
 header.mast .count b, button.count b { font-family: var(--mono); font-weight: 500; }
-header.mast .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem;
-  color: var(--sev-2); }
+header.mast .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem; }
 header.mast .notes li { overflow-wrap: anywhere; }
+header.mast .notes > li + li { margin-top: 6px; }
+header.mast .notes .warn { color: var(--ink); border-left: 3px solid var(--sev-2);
+  padding-left: 8px; }
+header.mast .notes .info { color: var(--muted); border-left: 3px solid var(--line);
+  padding-left: 8px; }
+header.mast .notes details { margin: 2px 0 6px; color: var(--ink); }
+header.mast .notes summary { cursor: pointer; width: fit-content; color: var(--muted); }
+header.mast .notes details ul { margin: 4px 0 0; padding-left: 1.2em; }
 .meta { color: var(--muted); font-size: .85rem; }
 .scroll { overflow-x: auto; }
 .fragment { margin-top: 28px; }
@@ -239,7 +247,7 @@ def page_shell(
     command: str,
     body: str,
     counts: Sequence[tuple[str, int | None]] = (),
-    notes: Sequence[str] = (),
+    notes: Sequence[Note | str] = (),
     banner: str = "",
     css: str = "",
     script: str = "",
@@ -268,11 +276,7 @@ def page_shell(
         if counts
         else ""
     )
-    note_html = (
-        '<ul class="notes">' + "".join(f"<li>{_esc(n)}</li>" for n in notes) + "</ul>"
-        if notes
-        else ""
-    )
+    note_html = notes_html(notes)
     page_script = f"<script>{script}</script>\n" if script else ""
     return (
         "<!DOCTYPE html>\n"
