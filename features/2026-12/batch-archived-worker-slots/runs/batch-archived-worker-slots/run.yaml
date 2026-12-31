@@ -496,8 +496,12 @@ steps:
             code_tree: 67baf129bf8271b97d23ff7118a710fce74f46b0f2f39bac949cd0d1fa526394
             changes: []
             predecessor: 2cf9fe9a0ab0efed79d729f86f3cbe298d52187cc69dd4378966334dff607c92
-            revision: ef4cff9e9d50fec807c0aff867203acd5299f5af04eadffb30dc8f7a1b8ce4ef
-            transitions: []
+            revision: 2bdf5f108729635b36e10eba80b3e708a14494de3290836d01377e44ff46f706
+            transitions:
+            - predecessor: ef4cff9e9d50fec807c0aff867203acd5299f5af04eadffb30dc8f7a1b8ce4ef
+              event: claim
+              results: {}
+          agent: ArchivedSlotsPhase1
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
