@@ -788,3 +788,23 @@ assert.strictEqual(box.scrollLeft, 0, "an address's chips show from the first");
 p.add("CI", ["failing"]);
 assert.strictEqual(box.scrollLeft, 250, "one added shows itself");
 """)
+
+
+@needs_node
+def test_a_value_ticked_keeps_its_menu_open_when_the_shorter_page_scrolls_by_itself() -> None:
+    _node("""
+const p = load();
+p.scroll(300);
+p.document.addEventListener("fr:filtered", (e) => {
+  if (e.detail.shown < e.detail.total) { p.window.scrollY = 120; }
+});
+p.click(p.bar.querySelector("button.fbar-add"));
+p.pick("Stage");
+p.pick("backlog");
+p.fireWindow("scroll");
+assert.ok(!p.menu().hidden, "the page got shorter: the reader scrolled nothing");
+p.pick("merged");
+same(p.chips(), ["Stage: backlog, merged"], "so a second value can be ticked");
+p.scroll(100);
+assert.ok(p.menu().hidden, "the reader's own scroll closes it");
+""")

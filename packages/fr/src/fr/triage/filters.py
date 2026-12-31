@@ -454,9 +454,10 @@ FILTER_SCRIPT = """
     count.appendChild(el("b", "", String(seen)));
     count.appendChild(document.createTextNode(" of " + total));
     count.appendChild(el("span", "fbar-noun", " " + NOUN));
-    chips();
     document.dispatchEvent(new CustomEvent("fr:filtered", {
       detail: { shown: seen, total: total } }));
+    // Last, once the page has its new height: an open menu is placed again.
+    chips();
   }
   // The address carries the whole state once the reader changed it (R17): `filter=none`
   // when no filter is left, and the names the page does not have are taken out.
@@ -572,7 +573,7 @@ FILTER_SCRIPT = """
   menu.setAttribute("role", "menu");
   menu.hidden = true;
   body.appendChild(menu);
-  var opener = null, closing = null, shutting = false;
+  var opener = null, closing = null, shutting = false, placedAt = 0;
   // The one way a menu closes (`Esc`, an outside press, its chip removed, the page scrolled
   // or resized, the focus gone elsewhere, another state from the address). The focus goes back
   // to the opener when asked or when it was in the menu, to Add filter when the opener went
@@ -606,6 +607,7 @@ FILTER_SCRIPT = """
     }
     var mw = menu.getBoundingClientRect().width || 0;
     menu.style.left = Math.max(8, Math.min(r.left || 0, w - mw - 8)) + "px";
+    placedAt = window.scrollY;
   }
   function toggle(from, fill, then) {
     var was = opener;
@@ -817,7 +819,11 @@ FILTER_SCRIPT = """
     }
     closeMenu(false);
   });
-  window.addEventListener("scroll", function () { closeMenu(false); });
+  // Not a scroll the browser makes when a filter leaves the page shorter: the menu was placed
+  // after it.
+  window.addEventListener("scroll", function () {
+    if (window.scrollY !== placedAt) { closeMenu(false); }
+  });
   window.addEventListener("resize", function () { closeMenu(false); fit(); });
   // The inspector docking or leaving changes the bar's width at once.
   document.addEventListener("fr:layout", fit);
