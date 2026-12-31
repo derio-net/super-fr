@@ -16,9 +16,17 @@ rows:
     - spec:2026-12-batch-triage-interactions#R2
     - spec:2026-12-batch-triage-interactions#R3
     - spec:2026-12-batch-triage-interactions#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_inspect_script.py#test_a_plain_activation_opens_and_a_modified_one_or_one_with_no_record_is_the_browsers
+      - super-fr:tests/unit/test_triage_inspect_script.py#test_the_used_item_keeps_its_height_on_open_change_close_and_drag
+      - super-fr:tests/unit/test_triage_inspect_script.py#test_the_width_is_kept_per_scope_clamped_and_set_by_the_keys
+      - super-fr:tests/unit/test_triage_records.py#test_overview_embeds_one_template_per_marked_key_in_order_of_first_use
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_interactions
+    status: ci
+    notes: Shipped by super-fr#2311. Scripts run under node in CI and were driven in
+      a browser at desktop and phone width.
     verify: candidate
     visual:
       states:
