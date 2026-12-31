@@ -38,6 +38,8 @@ stub "$work/bin/pytest" stub-pytest
 stub "$work/bin/docker" stub-docker
 stub "$work/sysctl/sysctl" stub-sysctl
 export PATH="$work/bin:$PATH"
+# macOS: memory is read through sysctl, so the host's own never makes a step wait (R7 below)
+[ "$(uname -s)" = Darwin ] && export PATH="$work/sysctl:$PATH"
 helper() { "$PY" "$HELPER" "$@" || fail "helper $* exited $?"; }
 FIXTURE_DIR="$(pwd)"
 # start <dir> <stderr> <command...>: the command in the background from <dir>, its pid in PID.
@@ -60,6 +62,8 @@ for r in a b; do
 done
 printf 'all: j1 j2 j3 j4\nj%%:\n\t"$(SCENARIO_PY)" "$(SCENARIO_HELPER)" job make\n' > "$work/wt-a/Makefile"
 printf 'nested:\n\tfr hosts run -- pytest -n 8\n' > "$work/repo-b/Makefile"
+printf 'sibs: s1 s2 s3 s4\ns%%:\n\tfr hosts run -- "$(SCENARIO_PY)" "$(SCENARIO_HELPER)" job sib\n' \
+  > "$work/wt-b/Makefile"
 
 # -- without a session, then with one beside it (R1, R3) ------------------------------------
 run_fr out hosts run -- true
@@ -161,6 +165,33 @@ expect_grep "inside cpu-[0-9a-f]{16}" "$out" "the nested hold names its parent"
 release inner
 ends "$O" 0 "the outer make did not end well"
 
+# -- four commands inside one make -j4 run side by side (R8) ---------------------------------
+start "$work/wt-b" "$STATE/sibs.err" fr hosts run -- make -j4 sibs; SB=$PID
+helper wait-live sib 4
+expect_grep '^granted=4 ' "$(helper sample)" "make's four inner commands share its grant"
+release sib
+ends "$SB" 0 "the make of four inner commands did not end well"
+
+# -- an outer and an inner command that both ended free their CPUs at once (R8, R9) ----------
+run_fr out hosts run --cpus 5 -- sh -c 'fr hosts run --cpus 2 -- true'
+require_exit 0 "$out"
+run_fr out hosts run --cpus 5 --wait 0 -- true
+require_exit 0 "$out"
+
+# -- a container command that returns while a command inside it runs (R9, R10) ---------------
+run_fr out hosts run --cpus 5 --container -- sh -c \
+  'fr hosts run --cpus 5 -- "$SCENARIO_PY" "$SCENARIO_HELPER" hold boxin 2>/dev/null >&2 &
+   "$SCENARIO_PY" "$SCENARIO_HELPER" wait-live boxin 1'
+require_exit 0 "$out"
+helper wait-live boxin 1
+run_fr out hosts run --cpus 5 --wait 0 -- true
+require_exit 75 "$out"
+expect_grep '4 of 9 CPUs are free' "$out" "the returned container command's CPUs stay held"
+release boxin
+helper wait-none boxin
+run_fr out hosts run --cpus 5 --wait 0 -- true
+require_exit 0 "$out"
+
 # -- the ends: well, badly, SIGINT, SIGKILL with workers living on, a fresh fr (R9) -----------
 run_fr out hosts run -- true
 require_exit 0 "$out"
@@ -223,12 +254,12 @@ helper wait-holds 0
 if [ "$(uname -s)" = Darwin ]; then
   fr hosts run -- "$PY" "$HELPER" hold mem 2>/dev/null & H=$!; bg+=("$H")
   helper wait-live mem 1
-  out="$(PATH="$work/sysctl:$PATH" fr hosts run --wait 0 -- true 2>&1)"; RC=$?
+  out="$(STUB_MEMORY=5 fr hosts run --wait 0 -- true 2>&1)"; RC=$?
   require_exit 75 "$out"
   expect_grep '5% of memory is available, under 15%' "$out" "low memory holds a second command back"
   release mem
   ends "$H" 0 "the memory hold did not end well"
-  out="$(PATH="$work/sysctl:$PATH" fr hosts run --wait 0 -- true 2>&1)"; RC=$?
+  out="$(STUB_MEMORY=5 fr hosts run --wait 0 -- true 2>&1)"; RC=$?
   require_exit 0 "$out"
 else
   echo "low memory: the stub sysctl is macOS's; unit tests prove the rule on Linux"

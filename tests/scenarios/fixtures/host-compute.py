@@ -7,6 +7,9 @@ outlives the scenario), and removes its file. `STUB_SPLIT=1` makes the stand-in 
 workers that outlive it: one keeps every descriptor it inherited, the lock among them, the
 other closes them and starts a session of its own.
 
+As the stub `sysctl` it says `$STUB_MEMORY` percent of memory is free, 60 unless set, so
+the host's own memory never makes a step wait.
+
 Its other verbs read the scenario's own ledger, each wait bounded: `sample` prints what is
 granted and how many workers run, `wait-*` wait for a count, `race` releases callers together
 for the last CPU, `reserve-session` reserves a session slot as `fr hosts` would.
@@ -85,7 +88,9 @@ def stub_pytest(args: list[str]) -> int:
     (_state() / f"{tag}.argv").write_text(" ".join(args) + "\n")
     me = [sys.executable, __file__, "worker", tag]
     if os.environ.get("STUB_SPLIT") == "1":
-        keeper = subprocess.Popen(me, close_fds=False)  # the lock among what it keeps
+        # the lock among what it keeps; a session of its own, so no shell that ends the
+        # launcher's process group ends it too
+        keeper = subprocess.Popen(me, close_fds=False, start_new_session=True)
         closed = subprocess.Popen(
             [
                 sys.executable,
@@ -105,7 +110,8 @@ def stub_pytest(args: list[str]) -> int:
 
 def sample() -> int:
     holds = _ledger()["holds"]
-    granted = sum(h["granted"] for h in holds if h["parent"] is None)
+    ids = {h["id"] for h in holds}
+    granted = sum(h["granted"] for h in holds if h["parent"] is None or h["parent"] not in ids)
     print(f"granted={granted} live={len(_live())}")
     return 0
 
@@ -222,11 +228,12 @@ def main(argv: list[str]) -> int:
         return worker(args[0])
     if verb == "stub-docker":
         if args[:1] == ["info"]:
-            print("4 8589934592")
+            print("8 8589934592")
             return 0
         return worker("container")
     if verb == "stub-sysctl":
-        print({"kern.memorystatus_level": "5", "hw.memsize": "17179869184"}[args[-1]])
+        level = os.environ.get("STUB_MEMORY", "60")
+        print({"kern.memorystatus_level": level, "hw.memsize": "17179869184"}[args[-1]])
         return 0
     table = {
         "sample": sample,
