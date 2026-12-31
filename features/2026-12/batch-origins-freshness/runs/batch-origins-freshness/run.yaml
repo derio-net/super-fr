@@ -763,7 +763,7 @@ steps:
           fix_checks: 1:CheckLensA:196c9255b3f2..026e7c8815e2;2:CheckLensB:026e7c8815e2..99b9620a6043
   deliver:
     state: running
-    at: '2026-12-31T11:01:14+00:00'
+    at: '2026-12-31T12:13:05+00:00'
     units:
       step/deliver:
         attempts:
@@ -816,6 +816,60 @@ steps:
             changes: []
             predecessor: c91e74ae6c5a230be5ab15f1237311a589ab3fac418dc712b74ebb53b06a3340
             revision: f3ab41ed08c6359244d214999c78ca6021689f5f01df720f21bacb3f4d9abb5c
+            transitions: []
+          harness: omp
+          session: 2f151700-4407-4619-88d4-610bfc7b267d
+          returned: '2026-12-31T12:13:05+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-31T12:13:05+00:00'
+          ticket:
+            id: 2320b0b1f423979343df77f841b6d7c4a7e36e7d5a4bbb847a0d0cf38414f6dd
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-origins-freshness
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-origins-freshness
+              plan: plan:2026-12-batch-origins-freshness--origins-freshness
+            effect: agent
+            inputs:
+              spec: de55a3616b70015a23c33084973eee857951028458fe44b6bee5897ce77fc723
+              plan: 9c60b0270805ea19a73999dd4d6187231ba83c4c7368c15e768aaabbd951635c
+            product_head: 010dab01b8e5b2c1eff279e9f619a183c913ebcc
+            code_tree: acaf4c2eddaccb51ddf78903e674a1bea318019235e5182b5a34f89a535dec60
+            changes: []
+            predecessor: 4b64964a26a27e851db54ddf247f237d2090f7d32beaa86d60065ceb49107a08
+            revision: 857d1480cee5a9a2e313e42bcbd6d45fd588d22e37440901da74a4c124fe88e2
             transitions: []
           harness: omp
           session: 2f151700-4407-4619-88d4-610bfc7b267d
