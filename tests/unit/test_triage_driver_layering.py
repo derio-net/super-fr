@@ -24,6 +24,7 @@ NAMED = (
     "batch_adopt.py",
     "session_tabs.py",
     "prerequisites.py",
+    "recovery_tests.py",  # spec 2026-12-batch-handback-test-policy: the briefs' check words
 )
 MAX_LINES = 1000
 BANNED = ("fr.commands", "fr_dispatch", "typer")

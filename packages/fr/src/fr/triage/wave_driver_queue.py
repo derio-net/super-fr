@@ -77,6 +77,7 @@ from fr.triage.queue_exec import (
 from fr.triage.queue_facts import durable_conflicts, durable_trials
 from fr.triage.queue_handback import handback_onto
 from fr.triage.queue_trial import trial_port
+from fr.triage.recovery_tests import PolicyUnreadError, held_handback
 from fr.triage.release_facts import release_run
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
@@ -361,8 +362,18 @@ class QueueMixin(DriverState):
 
     def _queue_hand_back(self, action: QueueAction, facts: Facts, repo: str) -> str:
         """An ejected entry goes back to its session through the train's own hand-back
-        rules: `conflict_decision` (R6) or `red_decision` (R13), budgets included."""
-        line, _ = self._queue_hand_back_did(action, facts, repo)
+        rules: `conflict_decision` (R6) or `red_decision` (R13), budgets included. An eject
+        whose hand-back is held for an unread test policy says so with the reason, for
+        `batch merge` retries no owed hand-back (l-errors-r1); a held reissue or carry raises
+        `PolicyUnreadError`, for the executor to report as no act."""
+        try:
+            line, _ = self._queue_hand_back_did(action, facts, repo)
+        except PolicyUnreadError as exc:
+            if action.kind != "queue-eject":
+                raise
+            return self._policy_held(
+                action.reason, action.batch, action.head, exc, again=held_handback()
+            )
         return line or "handed to the red recovery"
 
     def _queue_hand_back_did(

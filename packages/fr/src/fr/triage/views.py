@@ -343,6 +343,7 @@ def drive_snapshot(
         queue_pending=pending,
         queue_removed=removed,
         refused_builds=reads.refused_builds if reads is not None else {},
+        policy_unread=reads.policy_unread if reads is not None else {},
         proofs=reads.proofs if reads is not None else {},  # none read: "not checked here"
         enforcement_since=reads.enforcement_since if reads is not None else {},
     )
@@ -740,11 +741,13 @@ def needs_you(
         owed = owed_handback(b, live_pr.head) if live_pr and live_pr.state == "OPEN" else None
         if owed is not None and snap.now - owed.at > HANDBACK_OWED_AFTER:
             status = snap.session_status.get(b.id)  # what is in the way, when known
+            unread = snap.policy_unread.get(snap.repos.get(b.id, ""))  # it, not the session
+            why = (f"; held, its repo's test policy cannot be read: {unread}" if unread
+                   else f"; its session is {status}" if status else "")  # fmt: skip
             out.append(
                 Need("handback-owed", b.id,
                      f"hand-back owed since {owed.at.isoformat()}: PR #{owed.pr} at "
-                     f"{owed.head[:12]} ({owed.reason})"
-                     + (f"; its session is {status}" if status else ""), f"#batch-{b.id}")
+                     f"{owed.head[:12]} ({owed.reason}){why}", f"#batch-{b.id}")
             )  # fmt: skip
 
     out.extend(archive_conflict_needs(facts, judgements, snap.repos, stops or {}))

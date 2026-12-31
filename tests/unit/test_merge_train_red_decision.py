@@ -95,7 +95,7 @@ def test_rule_3_the_session_status_decides(status: str, want: str) -> None:
 def test_the_brief_names_the_pr_sha_checks_and_the_rules() -> None:
     batch = Batch(id="b", title="T", ids=["super-fr#1"])
     text = red_brief(
-        batch, pr_url="https://github.com/derio-net/super-fr/pull/7", head="abc123",
+        batch, tests=None, pr_url="https://github.com/derio-net/super-fr/pull/7", head="abc123",
         checks=["lint", "test"],
     )  # fmt: skip
     assert "https://github.com/derio-net/super-fr/pull/7" in text

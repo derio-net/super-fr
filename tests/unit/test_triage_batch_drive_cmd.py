@@ -696,8 +696,14 @@ def checkout_fixture(
 ) -> DriveCheckout:
     fake = DriveCheckout(tmp_path / "clone", world)
     fake.path.mkdir()
-    # a repository: the driver reads a batch branch's record of landings in it (R14)
+    # a repository: the driver reads a batch branch's record of landings in it (R14), and the
+    # test policy of a hand-back at its HEAD, which an unborn HEAD would refuse (#2391)
     subprocess.run(["git", "init", "-q", str(fake.path)], check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q",
+         "--allow-empty", "-m", "seed"],
+        cwd=fake.path, check=True,
+    )  # fmt: skip
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: fake)
     _recording_queue(monkeypatch, world)
     return fake
@@ -3965,7 +3971,7 @@ def test_conflict_brief_names_the_six_steps_and_the_declared_mirrors() -> None:
 
     batch = Batch.model_validate({"id": "b1", "title": "Fix it", "ids": ["super-fr#1"]})
     text = conflict_brief(
-        batch, pr=101, head="sha-101abcdef0123", paths=("src/a.py", "uv.lock"),
+        batch, tests=None, pr=101, head="sha-101abcdef0123", paths=("src/a.py", "uv.lock"),
         branch="feat/batch-b1", base="origin/main",
         mirrors=(["uv", "run", "scripts/sync-opencode.py"],
                  ["uv", "run", "scripts/sync hermes.py"]),
@@ -3978,7 +3984,7 @@ def test_conflict_brief_names_the_six_steps_and_the_declared_mirrors() -> None:
     assert "uv run scripts/sync-opencode.py" in text
     assert "uv run 'scripts/sync hermes.py'" in text
     bare = conflict_brief(
-        batch, pr=101, head="sha-101", paths=("src/a.py",), branch="feat/batch-b1",
+        batch, tests=None, pr=101, head="sha-101", paths=("src/a.py",), branch="feat/batch-b1",
         base="origin/main", mirrors=(),
     )  # fmt: skip
     assert "sync-opencode" not in bare and "regenerate" in bare.lower()

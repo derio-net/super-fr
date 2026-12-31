@@ -22,6 +22,8 @@ covers:
   - packages/fr/src/fr/commands/triage_drive_cmd.py
   - packages/fr/src/fr/triage/session_tabs.py
   - packages/fr/src/fr/triage/batch_dispatch.py
+  - packages/fr/src/fr/triage/queue_handback.py
+  - packages/fr/src/fr/triage/recovery_tests.py
   - packages/fr/src/fr/triage/batch_preflight.py
   - packages/fr/src/fr/triage/pacing.py
   - packages/fr/src/fr/triage/probe.py
@@ -49,9 +51,9 @@ is its own decision. When you approve a pull request in advance (`fr triage queu
 the rest, in the same order, every time.
 
 The driver serves only a repo whose placement is quiet or stealth (see "Only a repo off the
-product branch" below). So every `.fr/` file this page names, `.fr/triage.yaml` and
-`.fr/settings.yaml`, is in the repo's configuration space: on the `fr-config` branch under
-quiet, and on the tracking repo's configuration branch under stealth.
+product branch" below). So every `.fr/` file this page names is in the repo's configuration
+space: on the `fr-config` branch under quiet, and on the tracking repo's configuration branch
+under stealth.
 
 <!-- site:figure wave-of-batches -->
 
@@ -1001,7 +1003,9 @@ card reads "Approved, held: its evidence relies on the merge queue, and <reason>
 `fr triage batch merge` says the same. When a condition no longer holds, the batch leaves its
 train. Restore what the reason names, or have the session deliver again on the current
 base: it reopens the run's `deliver` step, fetches the base, and gives a full-suite log. CI
-counts then only from a newer pull-request run that also reports the new base. Reopening a debug
+counts then only from a newer pull-request run that also reports the new base. In a repo that
+declares `tests: ci`, wait for that run first, and give a log only when the forge keeps
+reporting the old base. Reopening a debug
 run also reopens its declaration and its review, so the fix is reviewed again first. The
 workflow shapes reference has the commands. When the read failed for now, the driver reads
 it again on the next pass, and an open
@@ -1044,6 +1048,28 @@ request and its head, and, when the session's status was read, what the session 
 example, "its session is working"). While a retry sends nothing, the driver says each reason
 once: the same reason is not repeated on every pass, but a new one (the session is now blocked)
 is said.
+
+Each brief that hands a pull request back asks for the checks that the pull request's repo
+declares. This holds for a conflict (an eject, a brief sent again, a conflict found early, or a
+fresh session), for the brief that rebuilds a branch, and for red CI. The driver reads the
+policy the way a phase brief does. A repo can declare `tests: ci` in `.fr/ci.yaml`. The
+declaration counts when the forge protects the configuration branch or, under quiet only, when a
+[current owner grant](../merge-protection.md#trust-one-quiet-configuration-commit) covers its
+commit. In such a repo the worker runs the tests that cover what it changed or resolved. Then,
+last, it runs the repo's `fast_tier` command, printed whole, with `{base}` filled in. If the
+repo names no fast tier, the worker runs nothing broader. The brief says that these checks are
+advisory and that CI on the pushed head is the full-suite evidence. The worker runs the full
+suite locally only when the forge keeps reporting the old base after a push. Any other repo
+gets the brief it got before: a conflict brief asks for the test suite, and a red CI brief asks
+for no tests.
+
+Sometimes the driver cannot read that policy, or the fast tier names `{base}` and git cannot
+name the default branch. Then the driver holds the hand-back: it sends nothing and records
+nothing. It says why once for that head and cause, with the clone it read and, for a default
+branch, the fix. It tries again on a later pass. A held hand-back uses up none of the two, the
+pass does not count it as work done, and other repos' hand-backs go on. When the hand-back of an
+eject is held, the eject's line says so. If it is still owed after 30 minutes, its "Hand-back
+owed" row gives the unread policy in place of the session's status.
 
 In a repo whose queue lands by push and squashes or merges, a conflict the queue meets does
 not send the session to the base branch. The brief names the commit the pull request will sit
