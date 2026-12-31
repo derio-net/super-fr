@@ -27,7 +27,10 @@ from fr.triage.batch_drive import DEFAULT_MAX_INFLIGHT, IN_FLIGHT, Snapshot
 from fr.triage.model import (
     ArchiveConflictEvent,
     Batch,
+    BatchEvent,
     CancelEvent,
+    ClaimsReleasedEvent,
+    CloseoutEvent,
     ConflictEvent,
     DispatchEvent,
     RedHandbackEvent,
@@ -133,8 +136,20 @@ class Reading:
     previous: frozenset[str] = frozenset()
 
 
+def is_record(event: BatchEvent) -> bool:
+    """Whether *event* only records what became of a batch and says nothing of a worker: a
+    close-out recorded as archived (an adoption, or one the driver made in its own process or
+    by hand, which starts no session) and a release of claims (super-fr#2383 R3). A close-out
+    a runner started has its own event, not archived, so it still counts."""
+    return isinstance(event, ClaimsReleasedEvent) or (
+        isinstance(event, CloseoutEvent) and event.archived is not None
+    )
+
+
 def _last_at(batch: Batch, landed: Mapping[str, datetime]) -> datetime | None:
-    times = [e.at for e in batch.events]
+    """When the batch's worker last showed a sign: its landing or its latest event that is no
+    record (`is_record`). The 24 hours are measured from it."""
+    times = [e.at for e in batch.events if not is_record(e)]
     if batch.id in landed:
         times.append(landed[batch.id])
     return max(times, default=None)
@@ -147,8 +162,9 @@ def candidates(
     previous: Collection[str],
     now: datetime,
 ) -> list[Batch]:
-    """The batches whose workers are read: in flight; landed, cancelled or with an event in
-    the last 24 hours; or seen working or blocked by the last reading."""
+    """The batches whose workers are read: in flight; landed, cancelled or with an event that
+    is no record (`is_record`) in the last 24 hours; or seen working or blocked by the last
+    reading."""
     out = []
     for b in batches:
         last = _last_at(b, landed)
@@ -214,9 +230,9 @@ def active_workers(
     """Batch id -> why its worker is active (R3-R5), once per batch whatever runner holds it,
     with the first state that counts in the table's order: working, waiting, blocked, the
     5-minute case, unknown, then a runner this driver does not carry. A batch no longer in
-    flight is looked at for 24 hours from its landing or last event, then only while the
-    last reading saw it working or blocked, and then only those two states count; a runner
-    this driver does not carry counts only while in flight."""
+    flight is looked at for 24 hours from its landing or last event that is no record, then
+    only while the last reading saw it working or blocked, and then only those two states
+    count; a runner this driver does not carry counts only while in flight."""
     out: dict[str, str] = {}
     for b in candidates(batches, stages, landed, reading.previous, now):
         flying = stages.get(b.id) in IN_FLIGHT
