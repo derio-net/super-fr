@@ -124,7 +124,7 @@ steps:
           single-phase: phase 1
   spec-plan-review:
     state: running
-    at: '2026-12-31T16:51:38+00:00'
+    at: '2026-12-31T17:46:46+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -174,6 +174,60 @@ steps:
             changes: []
             predecessor: afb75dd944034f77ede8f3e015a6434a1a4b45c5513ed02169b8c9522e5914be
             revision: 994aaae8ca944bcfd58c0583fe72424c7fff35bc1693a14a09ba942728d6d75a
+            transitions: []
+          agent_type: super-fr:fr-spec-reviewer
+          harness: omp
+          tier: hard
+          bound: anthropic/claude-opus-5-5
+          session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
+          returned: '2026-12-31T17:46:46+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-31T17:46:46+00:00'
+          ticket:
+            id: 6979533b3f1d0dadafd1fbae29e2bc4fdf72fe25b5756033edd969df42856a59
+            number: 2
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-handback-test-policy
+            station: reviewer
+            terms:
+              step: spec-plan-review
+              kind: agent
+              agent: super-fr:fr-spec-reviewer
+              tier: hard
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - journal:spec
+              - acceptance
+              - spec:edit
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-handback-test-policy
+              plan: plan:2026-12-batch-handback-test-policy--handback-tests
+            effect: agent
+            inputs:
+              spec: 2a9a83ba019b29b4fe21c1a9d9846c534d275e3c53011542c298fdf5f4b1749a
+              plan: 78d1ee926a0b695cdca4c57dc1b6429fbc4d65f42891bb271f66ca0e1c12a693
+            product_head: 8e00e6fa93d1fa161093fa11dc04a683a892fc20
+            code_tree: 5af07b498032e7a572e4379c022f34577a55e012f852ffe20ce1fb41ceaf7a99
+            changes: []
+            predecessor: 0c7942c5bd3f8c03896f92f828b011e009e1b68de2aaa9d34d5b154d8b69e928
+            revision: ba914bb55cdf51c939ab60a984c4ea3bb25f19df9b63ba94b063f4e1b96e8b44
             transitions: []
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
