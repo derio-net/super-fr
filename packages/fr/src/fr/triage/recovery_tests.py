@@ -32,17 +32,19 @@ HELD = "its hand-back is held"
 class PolicyUnreadError(TriageError):
     """*repo*'s test policy cannot be read (`CiEvidenceRefused`, a tier whose base git cannot
     name): the hand-back is held, nothing sent or recorded, and tried again on a later pass
-    (R6). *reason* is fr's or git's words, the same for the same cause."""
+    (R6). *reason* is fr's, the forge's or git's words, which may vary for one cause (a request
+    id, a time); *cause* is stable, what "said once" is keyed by. *where* is the clone read."""
 
-    def __init__(self, repo: str, reason: str) -> None:
+    def __init__(self, repo: str, reason: str, *, cause: str, where: str) -> None:
         self.repo = repo
         self.reason = reason
-        super().__init__(f"{repo}'s test policy cannot be read: {reason}")
+        self.cause = cause
+        super().__init__(f"{repo}'s test policy cannot be read in {where}: {reason}")
 
 
 def held_handback(exc: PolicyUnreadError | None = None) -> str:
-    """The held hand-back's words: with *exc*, its reason and the retry; without (an
-    ejection's line, whose owed hand-back gives the reason), the hold alone."""
+    """The held hand-back's words: with *exc*, its reason and the retry; without (an ejection
+    whose reason was said already), the hold alone."""
     if exc is None:
         return HELD
     return f"{HELD}: {exc}; tried again on a later pass"

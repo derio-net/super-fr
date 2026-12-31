@@ -14,7 +14,9 @@ from typing import Any
 from rich.markup import escape
 
 from fr.artifacts.paths import REPO
+from fr.git import GitUnavailableError
 from fr.run.ci_evidence import CiEvidenceRefused, SuitePolicy, suite_policy
+from fr.settings import SettingsError
 from fr.triage.batch import (
     batch_branch,
     batch_item_id,
@@ -59,6 +61,18 @@ from fr.triage.recovery_tests import PolicyUnreadError, held_handback
 from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
+
+
+def _read_cause(exc: BaseException) -> str:
+    """A stable key for why a test policy was refused (l-errors-r3): the kind of a failed forge
+    or git read, whose words may carry a request id or a time; else the refusal's own words,
+    which follow the file's content."""
+    step: BaseException | None = exc
+    while step is not None:
+        if isinstance(step, (SettingsError, GitUnavailableError)):
+            return type(step).__name__
+        step = step.__cause__
+    return str(exc)
 
 
 class RecoveryMixin(DriverState):
@@ -169,7 +183,7 @@ class RecoveryMixin(DriverState):
         try:
             tests = self._suite_policy(repo)
         except PolicyUnreadError as exc:  # R6: nothing sent, nothing recorded, said once
-            return self._policy_held("conflict", batch.id, action.head, said, exc), False
+            return self._policy_held("conflict", batch.id, action.head, exc, detail=said), False
         last = last_dispatch(batch)
         brief = conflict_brief(
             batch, tests=tests, pr=action.pr, head=action.head, paths=tuple(paths),
@@ -279,21 +293,30 @@ class RecoveryMixin(DriverState):
         """*repo*'s test policy, read at its clone by the reader of the phase and `deliver`
         briefs (spec 2026-12-batch-handback-test-policy R1). One fr refuses, or a fast tier
         whose base git cannot name, is `PolicyUnreadError`: the hand-back is held (R6), and
-        the next paced pass reads the repo again."""
+        the next paced pass reads the repo again. The pages say why, until a read succeeds."""
+        path = self.checkout(repo).path
         try:
-            return suite_policy(self.checkout(repo).path)
+            policy = suite_policy(path)
         except CiEvidenceRefused as exc:
             self._queue_again.add(repo)  # it may be a failed read of the protection rules
-            raise PolicyUnreadError(repo, str(exc)) from exc
+            self._told.policy_unread[repo] = clean_text(str(exc))
+            raise PolicyUnreadError(
+                repo, str(exc), cause=_read_cause(exc), where=str(path)
+            ) from exc
+        self._told.policy_unread.pop(repo, None)
+        return policy
 
     def _policy_held(
-        self, kind: str, batch_id: str, head: str, detail: str, exc: PolicyUnreadError
-    ) -> str:
+        self, kind: str, batch_id: str, head: str, exc: PolicyUnreadError, *,
+        detail: str = "", again: str = "",
+    ) -> str:  # fmt: skip
         """*detail* and why its hand-back of *kind* (`conflict` or `red`: a head may owe both)
-        is held, once per (batch, head, reason) whichever path met it (R6); "" after that."""
+        is held, once per (batch, head, cause) whichever path met it (R6); *again* after."""
+        held = held_handback(exc)
         return self._once(
-            f"policy\0{kind}\0{batch_id}\0{head}\0{exc.reason}", f"{detail}; {held_handback(exc)}"
-        )
+            f"policy\0{kind}\0{batch_id}\0{head}\0{exc.cause}",
+            f"{detail}; {held}" if detail else held, again=again,
+        )  # fmt: skip
 
     def _red_event(self, action: Action, batch: Batch, delivered: str) -> RedHandbackEvent:
         assert action.pr is not None

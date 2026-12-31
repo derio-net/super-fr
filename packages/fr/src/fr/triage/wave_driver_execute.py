@@ -727,8 +727,9 @@ class ExecuteMixin(DriverState):
         try:
             line, did = self._queue_hand_back_did(queued, facts, repo)
         except PolicyUnreadError as exc:  # handback-test-policy R6: still owed, said once
-            held = self._policy_held(owed.reason, batch.id, action.head, owed.detail, exc)
-            line, did = held, False
+            line, did = self._policy_held(
+                owed.reason, batch.id, action.head, exc, detail=owed.detail
+            ), False  # fmt: skip
         if not line:
             return "", did  # nothing new this pass (the hand-back's line names the eject)
         # a retry that sent nothing says each cause once per owed head (l-errors-r2): the same
@@ -745,8 +746,9 @@ class ExecuteMixin(DriverState):
             try:
                 return self._recover(action, facts)
             except PolicyUnreadError as exc:  # handback-test-policy R6: read again later
-                held = self._policy_held("red", action.batch, action.head, action.detail, exc)
-                return held, False
+                return self._policy_held(
+                    "red", action.batch, action.head, exc, detail=action.detail
+                ), False
         if action.kind in ("warn", "foreign"):
             if action.head:  # a warn with no head is said every pass
                 self.warned.add(action.head)

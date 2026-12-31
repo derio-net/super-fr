@@ -243,8 +243,8 @@ def test_an_unread_policy_holds_an_ejections_hand_back_which_stays_owed(
     reason: str,
 ) -> None:  # fmt: skip
     """The real `QueueExecutor._eject`: the ejection is recorded and owes its hand-back, and
-    its line says the hand-back is held without the reason; the owed retry of the next
-    passes gives the reason once, and hands it back once the policy reads again."""
+    its line gives the reason, for `batch merge` makes no owed retry (l-errors-r1). The owed
+    retry of the same driver says it no more, and hands it back once the policy reads again."""
     from fr.triage.queue_exec import QueueExecutor
     from fr.triage.wave_queue import QueueAction
 
@@ -263,7 +263,9 @@ def test_an_unread_policy_holds_an_ejections_hand_back_which_stays_owed(
 
     line = QueueExecutor(ports)._eject(action, record)
 
-    assert line == "ejected; its hand-back is held", line
+    assert line.startswith("ejected; its hand-back is held: ") and reason in line, line
+    assert str(checkout.path) in line  # l-errors-r2: which clone, of the several it may hold
+    assert ("git remote set-head" in line) == (reason == NO_BASE), line
     batch = next(b for b in load_judgements(tmp_path / "judgements.yaml").batches if b.id == "b1")
     assert [e.kind for e in batch.events].count("handback_owed") == 1
     assert _sent(messenger) == [] and _handbacks(tmp_path) == []
@@ -302,6 +304,34 @@ def test_a_git_timeout_naming_the_base_holds_the_hand_back_not_the_pass(
     assert code in (0, 3) and "git timed out after 30 s" in out, out
     assert "its hand-back is held" in out
     assert _sent(messenger) == [] and _handbacks(tmp_path) == []
+
+
+def test_a_forge_message_that_varies_is_one_reason(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-errors-r3: a failed protection read carries the forge's words, a request id among
+    them; two passes of one outage say it once."""
+    from fr.config.protection import ProtectionReadError
+    from fr.run.ci_evidence import CiEvidenceRefused
+    from fr.triage import wave_driver_recovery
+
+    ids = iter(range(100))
+
+    def _outage(root: Path) -> None:
+        cause = ProtectionReadError(f"HTTP 502 (request id {next(ids)})")
+        raise CiEvidenceRefused(f"fr will not read tests: {cause}") from cause
+
+    monkeypatch.setattr(wave_driver_recovery, "suite_policy", _outage)
+    _red_pr(world, tmp_path, checkout, messenger)
+    _held_first(world, tmp_path, monkeypatch)
+    before = next(ids)
+
+    out = _two_passes(tmp_path, monkeypatch)
+
+    assert next(ids) - before >= 3, out  # read on both passes
+    assert out.count("HTTP 502") == 1, out
+    assert _sent(messenger) == []
 
 
 def test_a_held_red_ejection_says_so_also_when_its_reason_was_said(
@@ -410,7 +440,8 @@ def test_an_unread_policy_starts_no_fresh_conflict_session(
         decision="handback",
     )  # fmt: skip
 
-    assert QueueExecutor(ports)._eject(action, record) == "ejected; its hand-back is held"
+    line = QueueExecutor(ports)._eject(action, record)
+    assert line.startswith("ejected; its hand-back is held: ") and reason in line, line
     assert messenger.dispatched == [] and _handbacks(tmp_path) == []
 
 
@@ -470,3 +501,8 @@ def test_each_repo_of_one_driver_hands_back_with_its_own_policy(
     assert [lines[r][1] for r in ("o/tier", "o/plain")] == [True, True] and len(events) == 2
     # p1-r4: the next paced pass reads the held repo again, and only that one
     assert driver._queue_again == {"o/unread"}
+    # l-errors-r4: the driver's pages say why, until a read succeeds
+    assert list(driver._told.policy_unread) == ["o/unread"]
+    assert REFUSED in driver._told.policy_unread["o/unread"]
+    _policy(roots["o/unread"], CI_ONLY)
+    assert driver._suite_policy("o/unread") is not None and driver._told.policy_unread == {}

@@ -2345,7 +2345,7 @@ class QueueExecutor:
                 try:
                     said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
                 except PolicyUnreadError as exc:  # handback-test-policy R6: planned again
-                    cause = (action.batch, f"policy\0{action.head}\0{exc.reason}")
+                    cause = (action.batch, f"policy\0{action.head}\0{exc.cause}")
                     if cause not in self.ports.warned:  # said once per head and reason
                         self.ports.warned.add(cause)
                         lines.append(f"{line}: {held_handback(exc)}")
@@ -2670,8 +2670,4 @@ class QueueExecutor:
                  base=action.base)  # fmt: skip
         if p.hand_back is None or reason == "operator":  # wave-queue-gaps R12: no hand-back
             return "ejected"
-        try:
-            said = p.hand_back(action)
-        except PolicyUnreadError:  # handback-test-policy R6: the owed retry gives the reason
-            return f"ejected; {held_handback()}"
-        return f"ejected; {said}"
+        return f"ejected; {p.hand_back(action)}"

@@ -245,7 +245,8 @@ class DriverVerdicts(dict[tuple[str, str], Told]):
     it first could not read whether the forge enforces the queue (since it last could), in
     *landings* (repo, PR) -> a merged prerequisite's answer it keeps, and in *obligations*
     prerequisite id -> what its typed obligations owe as the last pass read them
-    (2026-12-batch-prerequisite-ancestry), so its pages read neither again."""
+    (2026-12-batch-prerequisite-ancestry), so its pages read neither again; in *policy_unread*
+    repo -> why its test policy could not be read at the last try, which holds its hand-backs."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -253,6 +254,7 @@ class DriverVerdicts(dict[tuple[str, str], Told]):
         self.enforcement_since: dict[str, datetime] = {}
         self.landings: dict[tuple[str, int], Mapping[str, Any]] = {}
         self.obligations: dict[str, str] = {}
+        self.policy_unread: dict[str, str] = {}
 
 
 def undecided_why(verdict: ApprovalVerdict | None) -> str:

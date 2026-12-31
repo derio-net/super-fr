@@ -809,27 +809,15 @@ def tests_brief(repo_root: Path, step: Step) -> dict[str, Any]:
     does a `fast_tier` whose default ref git cannot name: never a blank base. Under quiet
     and stealth both keys come from the configuration branch only when the forge protects
     it (`ci_evidence._at_tip`, review p3-r1): unprotected, this brief carries neither."""
-    from fr.run.ci_evidence import CiEvidenceRefused, FastTierBaseError, suite_policy
+    from fr.run.ci_evidence import CiEvidenceRefused, suite_policy
 
     if "tests" not in step.evidence and step.agent != PHASE_EXECUTOR_AGENT:
         return {}
     try:
         policy = suite_policy(repo_root)
-    except FastTierBaseError as e:
-        # Never a blank `{base}` (l-errors-r1): the executor would run the
-        # tier against nothing and read its silence as green.
-        raise RunRefusal(
-            (
-                Say(
-                    f"[red]{step.id}: refused — .fr/ci.yaml's fast_tier needs {{base}}, the "
-                    f"run's default ref, and git cannot name it: {escape(e.reason)}. Fix: "
-                    "`git remote set-head <remote> --auto` (a remote with no HEAD), or "
-                    "`git config checkout.defaultRemote <remote>` (several remotes).[/red]",
-                    soft_wrap=True,
-                ),
-            )
-        ) from e
     except CiEvidenceRefused as e:
+        # A `{base}` git cannot name is one too, never a blank base (l-errors-r1): the
+        # executor would run the tier against nothing and read its silence as green.
         raise RunRefusal(
             (Say(f"[red]{step.id}: refused — {escape(str(e))}[/red]", soft_wrap=True),)
         ) from e

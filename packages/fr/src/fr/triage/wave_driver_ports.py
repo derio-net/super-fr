@@ -518,8 +518,9 @@ class DriverState(Protocol):
     def _recover(self, action: Action, facts: Facts) -> tuple[str, bool]: ...
 
     def _policy_held(
-        self, kind: str, batch_id: str, head: str, detail: str, exc: PolicyUnreadError
-    ) -> str: ...
+        self, kind: str, batch_id: str, head: str, exc: PolicyUnreadError, *,
+        detail: str = "", again: str = "",
+    ) -> str: ...  # fmt: skip
 
     def _post_merge(
         self,

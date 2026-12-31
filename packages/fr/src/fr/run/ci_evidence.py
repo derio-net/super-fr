@@ -504,13 +504,16 @@ class SuitePolicy:
 
 class FastTierBaseError(CiEvidenceRefused):
     """A declared `fast_tier` needs `{base}`, the default ref, and git cannot name it:
-    *reason* is git's (never a blank base, l-errors-r1)."""
+    *reason* is git's (never a blank base, l-errors-r1). The message carries the fix, for the
+    phase brief and the wave driver alike."""
 
     def __init__(self, reason: str) -> None:
         self.reason = reason
         super().__init__(
             f".fr/ci.yaml's fast_tier needs {{{FAST_TIER_PLACEHOLDER}}}, the run's default "
-            f"ref, and git cannot name it: {reason}"
+            f"ref, and git cannot name it: {reason}. Fix: "
+            "`git remote set-head <remote> --auto` (a remote with no HEAD), or "
+            "`git config checkout.defaultRemote <remote>` (several remotes)."
         )
 
 
@@ -527,6 +530,8 @@ def suite_policy(repo_root: Path) -> SuitePolicy | None:
     template = declared_fast_tier(repo_root)
     if template is None:
         return SuitePolicy(mode, None)
+    if f"{{{FAST_TIER_PLACEHOLDER}}}" not in template:  # it asks for no base: owes none
+        return SuitePolicy(mode, " ".join(template.format().split()))
     try:
         base = remote_default_ref(repo_root)
     except GitUnavailableError as e:  # a timeout on a loaded host is a reason, not a crash

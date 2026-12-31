@@ -320,6 +320,17 @@ def test_suite_policy_refuses_a_policy_it_cannot_read(tmp_path: Path, body: str)
     assert not isinstance(refused.value, FastTierBaseError)
 
 
+def test_a_fast_tier_that_names_no_base_owes_none(tmp_path: Path) -> None:
+    """l-docs-accuracy-r3: a tier without `{base}` runs also where no default ref is named."""
+    from fr.run.ci_evidence import SuitePolicy, suite_policy
+
+    root = _with_ci_yaml(
+        tmp_path, "gate_checks: [ci-ok]\ntests: ci\nfast_tier: make  fast ARGS='{{x}}'\n"
+    )
+    _git(root, "remote", "remove", "origin")
+    assert suite_policy(root) == SuitePolicy("ci", "make fast ARGS='{x}'")
+
+
 def test_a_git_timeout_naming_the_base_is_a_refusal_with_its_reason(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
