@@ -249,7 +249,52 @@ steps:
           reviewer: SpecPlanReviewB
           findings: first-review-s1,first-review-s2,first-review-s3,first-review-s4,first-review-s5,first-review-s6,first-review-s7,s8,s9,s10,s11,s12
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-31T18:01:36+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-31T18:01:36+00:00'
+          ticket:
+            id: fdf0f251bcff327f41ac4329e88805028627cbbaca5f67bc1c086d95766519fb
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-handback-test-policy
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-handback-test-policy
+              plan: plan:2026-12-batch-handback-test-policy--handback-tests
+            effect: command
+            inputs:
+              spec: a9b6813de8a3cbdc66783a51b87a59727aea63d57a7ec87fd428b7b0b321d41a
+              plan: 78d1ee926a0b695cdca4c57dc1b6429fbc4d65f42891bb271f66ca0e1c12a693
+            product_head: 8e00e6fa93d1fa161093fa11dc04a683a892fc20
+            code_tree: 5af07b498032e7a572e4379c022f34577a55e012f852ffe20ce1fb41ceaf7a99
+            changes: []
+            predecessor: 3ed5b2408c5db2e49025a7b4fc0b4d7ec0e83f09302917bbddb35c09355ee800
+            revision: 47faadc881394f2273356ee3059651cee02171109476020d4424b7f280ae1755
+            transitions: []
   implement:
     state: pending
     members:
