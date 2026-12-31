@@ -3,7 +3,7 @@ run: 2026-12-batch-origins-freshness
 workflow: fr-goal@2
 branch: feat/batch-origins-freshness
 started: '2026-12-30T22:09:24+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -244,8 +244,8 @@ steps:
           returned: '2026-12-31T08:07:16+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-31T09:44:26+00:00'
+    state: done
+    at: '2026-12-31T10:09:00+00:00'
     members:
     - implement-phase
     - review-phase
@@ -485,7 +485,7 @@ steps:
         evidence:
           visual: architecture-residual:12:cbf0d2b6f3a2,architecture-definition-changes:12:d957e01b60d5,architecture-source-dates:8:328aa897ba21,triage-authored-dates:4:c1c3f528f240
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T09:44:26+00:00'
           ticket:
@@ -536,7 +536,7 @@ steps:
             code_tree: a4463b2225427200c32a3992c585faaa3711af643682b0ac72b792918b363a72
             changes: []
             predecessor: 12c51df45e9572b10631ec8e08629d6e1626b8e6146fc81795a4ee787358464b
-            revision: 0f110530a06105dcc04b61c43d02187273cb92e9f3214d619bafda8d87e10c86
+            revision: be930647bd86be539e5407350fe3b02a01400bb11935e2c201f5e8af359be638
             transitions:
             - predecessor: 7c1232d78bd32e136f79c1aaaaa8455e627918f0f029cb82618666b229668809
               event: claim
@@ -585,10 +585,28 @@ steps:
                 findings: p2-r12
                 opened: '2026-12-31T10:07:06.727082+00:00'
                 session: 2f151700-4407-4619-88d4-610bfc7b267d
+            - predecessor: 0f110530a06105dcc04b61c43d02187273cb92e9f3214d619bafda8d87e10c86
+              event: fix-checked
+              results:
+                round: '3'
+                checker: CheckTwoC
+                answers: p2-r12=fixed
+            receipt: 4036e8a64109299337eb727bb128c580258bbd93e48aec1ce3a72778ced701cc
+            results:
+              journal:plan: bb2a1bc6ba8f62731afdb6455fa21b878dd300c9702e3160e45d58910a04ffd7
             journaled: 29
           agent: ReviewTwo
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 2f151700-4407-4619-88d4-610bfc7b267d
+          returned: '2026-12-31T10:08:58+00:00'
+          outcome: done
+        evidence:
+          review: p2-review
+          reviewer: ReviewTwo
+          visual: architecture-residual:5:e2005814c39a,architecture-definition-changes:5:3a14e5c7fb88,architecture-source-dates:3:852b9c8de493,triage-authored-dates:1:ca27e9eaaee3
+          findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r11,p2-r12,p2-r10
+          fix_checks: 1:CheckTwoA:39ad32f0a2b4..c147dfd25e0a;2:CheckTwoB:c147dfd25e0a..0d6ba94404d9;3:CheckTwoC:0d6ba94404d9..196c9255b3f2
   journal-check:
     state: pending
   lens-review:

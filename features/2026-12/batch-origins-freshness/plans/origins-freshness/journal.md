@@ -190,3 +190,131 @@ rebased (shared branch, pushed commits).
 ### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
 
 scenario, documentation and browser evidence only: no product code to clean; the two look fixes the screenshots asked for (the definition change's before → after table on a phone, the commits column of the size table, and the pending change no longer saying nothing changed) are their own commit, 1d1616bf03
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · A directory name that is not UTF-8 crashes the Architecture render (phase 2)
+
+os.fsdecode keeps the byte as a surrogate, and the Other card prints it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · A failed measurement is dated as measured and reused by the driver (phase 2)
+
+A pending definition change then stayed unrecorded.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · An entry stamped earlier than the newest one is never seen as recorded (phase 2)
+
+Every render added another entry.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · With an unreadable entry the page says No change, or compares with the wrong predecessor (phase 2)
+
+What an entry changed was worked out from the one before it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · Emptying subsystems.yaml is never measured or recorded (phase 2)
+
+Only a non-empty list was measured.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · An empty glob or theme is written to the record and refused on reading (phase 2)
+
+Writer and reader disagreed.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · Without subsystems.yaml the page hides the existing record (phase 2)
+
+It said no definitions are recorded.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · The first-record page says each entry was measured (phase 2)
+
+The first entry holds no measurement.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · The guides omit what an older fr does to definitions/ and authored: (phase 2)
+
+A push by an older fr leaves the record out.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r11 · finding [open] (reviewer: in scope) · A change back is dropped when the entry before it is lost (phase 2)
+
+A to B to A with B lost read as no change.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=in -->
+### p2-r12 · finding [open] (reviewer: in scope) · The same change made again is dropped when the entry between is lost (phase 2)
+
+A to B to A to B with the third entry lost left out the latest change.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2026-12-31T10:08:17+00:00 phase=2 state=open review_scope=out -->
+### p2-r10 · finding [open] (reviewer: out of scope) · A long subsystem name overflows the Where it hurts list at 390px (phase 2)
+
+ol.hurts measures 492px in 358px. Fix: overflow-wrap: anywhere on .hurts li.
+
+<!-- fr:journal kind=lens scope=plan id=lens-errors-1 created=2026-12-31T10:08:17+00:00 phase=2 lens=errors step=review-phase -->
+### lens-errors-1 · lens · ReviewTwo: a failed measurement and broken record entries are where the page said more than it knew (phase 2)
+
+<!-- fr:journal kind=review scope=plan id=p2-review created=2026-12-31T10:08:17+00:00 phase=2 -->
+### p2-review · review · Phase 2 review by ReviewTwo: 9 findings in scope, 1 out; two more from the fix checks; all in scope fixed (phase 2)
+
+ReviewTwo raised p2-r1 to p2-r10 and drove the pages in a browser with fresh screenshots. CheckTwoA checked the fixes in c147dfd25e and raised p2-r11, fixed in 0d6ba94404 and checked by CheckTwoB, who raised p2-r12, fixed in 196c9255b3 and checked by CheckTwoC.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: A directory name that is not UTF-8 crashes the Architecture render (phase 2)
+
+A byte that is not UTF-8 shows as its hex code. Tested over a real tree.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: A failed measurement is dated as measured and reused by the driver (phase 2)
+
+A measurement that could not count the now commit is taken again, and one with no figure is not dated. Tested: failure, then a good pass.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: An entry stamped earlier than the newest one is never seen as recorded (phase 2)
+
+A new entry is named after the newest one, whatever the clock says; recorded_at keeps the real time. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: With an unreadable entry the page says No change, or compares with the wrong predecessor (phase 2)
+
+Each entry holds the definitions it changed from, and nothing is said of no change while an entry is unreadable. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: Emptying subsystems.yaml is never measured or recorded (phase 2)
+
+An existing subsystems.yaml is measured, empty or not. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: An empty glob or theme is written to the record and refused on reading (phase 2)
+
+One set of models writes and reads. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: Without subsystems.yaml the page hides the existing record (phase 2)
+
+The entries stay, and the page says there are no definitions now. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: The first-record page says each entry was measured (phase 2)
+
+The sentence shows only with a measured change. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: The guides omit what an older fr does to definitions/ and authored: (phase 2)
+
+Both guides and the fr-audit skill say to upgrade the hosts of a shared scope together, and why.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r11 -->
+### p2-r11-resolved · finding [fixed] · resolves p2-r11: A change back is dropped when the entry before it is lost (phase 2)
+
+An entry repeats the last one only when it came from the same definitions. Tested, with the race of two renders.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=fixed resolves=p2-r12 -->
+### p2-r12-resolved · finding [fixed] · resolves p2-r12: The same change made again is dropped when the entry between is lost (phase 2)
+
+Each entry names the one that was newest when it was written; only two renders that saw the same one read as one. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2026-12-31T10:08:17+00:00 phase=2 state=open resolves=p2-r10 out_of_scope=true -->
+### p2-r10-resolved · finding [out-of-scope] · resolves p2-r10: A long subsystem name overflows the Where it hurts list at 390px (phase 2)
+
+The list and its style are older than this change.
