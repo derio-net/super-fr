@@ -41150,6 +41150,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T17:52:35.102238Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -59848,6 +59855,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T17:52:42.044552Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -63645,6 +63659,12 @@ batches:
     runner: herdr-core
     handle: t1s9
     branch: feat/batch-compute-admission
+  - kind: approval
+    at: '2026-12-31T17:49:40.279599Z'
+    pr: 2371
+    head: a25d769ac9e962c4a818b4abd9c969cd522b8a23
+    patch_id: 1486f139d37756234e105e21961290699ae9da65
+    fragment: 8065bd12ba0763743355d3c4c7641c09403cf69d4585c6d09e4213ef59a137db
 - id: archived-worker-slots
   title: Stop repeated closeouts from reserving worker slots and clarify Batches warnings
   ids:
@@ -63720,6 +63740,11 @@ batches:
     at: '2026-12-31T16:52:52.618074Z'
     keys:
     - super-fr#2383
+  - kind: closeout
+    at: '2026-12-31T17:53:25.706738Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-archived-worker-slots
+    archived: 0
 - id: handback-test-policy
   title: Honor the repository test policy in queue recovery briefs
   ids:
@@ -63756,6 +63781,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-31T17:53:46.075252Z'
+    runner: herdr-core
+    handle: t1sw
+    branch: feat/batch-omp-command-visibility
 features:
 - rank: 1
   title: "Triage experience"
@@ -69397,6 +69428,25 @@ queues:
   - kind: queue_merged
     at: '2026-12-31T16:51:56.735225Z'
     main: d9681f954ffeef43c12b9fcaa3a3f25142a17f46
+  - kind: train_open
+    at: '2026-12-31T17:51:13.172931Z'
+    base: d9681f954ffeef43c12b9fcaa3a3f25142a17f46
+    members:
+    - batch: compute-admission
+  - kind: queue_built
+    at: '2026-12-31T17:52:17.132399Z'
+    slot: 1
+    sha: 4ef1f915b386c1c2c4d3e45db9ee4b4510a7e331
+    entry:
+      batch: compute-admission
+    head: a25d769ac9e962c4a818b4abd9c969cd522b8a23
+    patch_id: 1486f139d37756234e105e21961290699ae9da65
+    base: d9681f954ffeef43c12b9fcaa3a3f25142a17f46
+    parent: d9681f954ffeef43c12b9fcaa3a3f25142a17f46
+    release:
+      sha: f9cd5e287da9cea0b34ec49d4c26068010a607c4
+      kind: final
+      version: 11.21.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
