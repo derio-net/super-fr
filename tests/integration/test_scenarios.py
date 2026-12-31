@@ -574,6 +574,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "host-capacity",
         "triage-shell",
         "triage-origins-freshness",
+        "triage-architecture-coverage",
     }
     assert on_disk == here
 
