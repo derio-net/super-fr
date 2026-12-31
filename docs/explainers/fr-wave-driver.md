@@ -665,6 +665,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     --feature <branch>` yourself: the driver sees that the feature is closed out and records
     it.
 
+    Once the driver records a close-out as archived, that landing is closed out for good. No
+    later pass, and no driver started later, adopts it or closes it out again. This holds
+    even when the close-out pull request that the record names was closed without merging.
+
     A close-out can also be refused, for example when the forge cannot be read. A refused
     close-out writes nothing, so the driver shows the refusal under Needs you now and tries
     again on each pass that reads the repo, at least every 15 minutes unless the quota is low. If the driver cannot read where a repo keeps fr's files, it starts
@@ -905,9 +909,12 @@ driver has two limits, and a batch starts only when both have room.
   newer fr, and a hand-back waits until that is done; and when fr cannot read its state. A state fr
   cannot read is never a free slot. Any other worker that is idle or done with nothing in the
   background, or gone, holds no slot. A batch that landed or was cancelled is looked at for
-  24 hours. After that it counts only while its worker still works, waits for your answer or
-  is blocked. If fr cannot read that worker then, it holds no slot, and fr reads it again on
-  the next pass.
+  24 hours from its landing or its last event. Every event counts except two: the record that
+  the batch was archived and the record that its claims were released. Neither is about a
+  worker. A close-out that a runner started has an event of its own, which counts.
+  After the 24 hours a batch counts only while its worker still works, waits for your answer
+  or is blocked. If fr cannot read that worker then, it holds no slot, and fr reads it again
+  on the next pass.
 
 When a limit holds a batch, the line names the limit with its option and number, each batch
 in it with why it counts, and what frees a slot:
@@ -923,6 +930,45 @@ from that record, with when it was read. So does `fr triage drive status`, unles
 host holds the lease. Without a record, or with one that cannot be read, they say so and use
 the defaults. When a worker goes idle and both limits then have room, the next pass starts a
 held batch, even when nothing changed on the forge, unless the quota is below its floor.
+
+Each note under the title of the Batches page and Overview is a warning or information:
+
+- **A warning** starts with the word *Warning* and has an amber bar. It says what fr could not
+  read or do, or what it found out of order. It may need you to act.
+- **Information** is grey and says that no action is needed.
+
+The limits are information, also when a limit is full or no driver has run on this host. A
+record of the limits that is there and cannot be read is a warning.
+
+When the page or the driver's last pass could not read the session of a batch that the driver
+still looks at, there is one warning. It names each batch with its wave and says who could not
+read it. When a card shows unknown, the warning says so. It also says whether the batch holds a
+worker slot:
+
+- A batch in flight or inside its 24 hours keeps its slot. When the driver's last pass did not
+  count the batch, for example because it read the session as idle, the warning says that the
+  batch held none.
+- A batch past its 24 hours keeps its slot when the driver's last pass read it as working or
+  blocked, and only the page could not read it.
+- A batch past its 24 hours that the driver could not read either holds no slot, and the next
+  pass reads it again.
+
+The warning says what to do: check that the runner can be reached from this host. Leave the
+batch as it is, because its session may still work.
+
+Two more causes keep a slot while the batch is in flight, each with a warning of its own: the
+batch's repo is not in the collected facts, or the list of moved sessions (the re-homes
+ledger) cannot be read.
+
+The other batches on a runner that cannot be read have been out of flight for over 24 hours.
+They are one line of information, also when the warning names the same runner. An archived batch
+past its 24 hours is always there, even if it was last seen working. The line that says a page
+shows the driver's record of a session it could not read is information too.
+
+The error behind an unread session is given once on the page, in details that you open. The
+details stay open when the page reloads. A runner's own words are quoted as its own. Any
+advice in them is for new work and does not move a running session. `fr triage drive status`
+also gives a cause that many batches share once, with those batches.
 
 fr never stops a worker, closes a session or drops a pull request to free a slot. The
 host's own capacity ledger ([Host capacity](../host-capacity.md)) is a separate count, which
@@ -1189,17 +1235,28 @@ why it did not.
 The driver keeps the other pages current too. After the Batches page, each pass that
 collected re-renders Overview, the Issues page and History. It also
 renders Origins when `origins-facts.json` exists, and Architecture when `subsystems.yaml`
-exists. Each page states when it was rendered. A pass that only plans (no `--yes`), one that
+exists. Each page states when it was rendered. Rendering Origins neither collects nor
+classifies, so its render date is always recent; the page also dates its defect facts, its
+classification and the scope's forge facts, and its Coverage section names the commands that
+refresh it, with the driver's own scope options. A pass that only plans (no `--yes`), one that
 stands quiet because nothing changed, and an essential-only one (the quota is low) render no
 page, except the Batches and Overview pages that a quiet pass on your machine writes after a wait
 or its notice changed (above). A page that cannot be written gives one warning for each distinct
 cause, and the pass goes on.
 
 Architecture counts lines with git, so the driver measures only on the first pass of a
-process that writes pages (a restart, or each wake of the cloud driver) and on a pass in
-which a wave finished. Within a process, every other pass reuses that measurement. When the
-scope's repo has no usable clone, Architecture renders with no measurement and the driver
-says so once. It never shows a remembered one.
+process that writes pages (a restart, or each wake of the cloud driver), on a pass in
+which a wave finished, and on a pass after `subsystems.yaml` changed or after a measurement
+that failed. Within a process, every
+other pass reuses that measurement, and the page keeps the time it was taken (`code
+measured`). When the scope's repo has no usable clone, Architecture renders with no
+measurement and the driver says so once. It never shows a remembered one, and it never
+measures the directory it runs in. Any pass that renders Architecture may add an entry to the
+definition record, `definitions/`, which travels in the state ref: when two hosts record one
+change, a fetch keeps the branch's copy, warns of each local entry it replaced, and the next
+render records what is still missing as one change. A
+push by an fr from before this record leaves it out of the branch, so upgrade every host of a
+shared scope together.
 
 The driver also stores a snapshot, the record that Overview's "Since last report" and the
 History replay read. It stores one on the first page-writing pass of a scope that has no

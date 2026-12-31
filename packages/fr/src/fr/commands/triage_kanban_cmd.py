@@ -50,8 +50,14 @@ from fr.commands.triage_cmd import (
     warn_nav,
 )
 from fr.commands.triage_cmd import fail as _fail
-from fr.triage import activity, drive_limits, dwell, gitseam, pacing_state
-from fr.triage.batch import batch_item_id, batch_repo, batch_workflow, last_dispatch
+from fr.triage import activity, drive_limits, dwell, gitseam, pacing_state, page_notes
+from fr.triage.batch import (
+    batch_item_id,
+    batch_repo,
+    batch_workflow,
+    derive_batch_stage,
+    last_dispatch,
+)
 from fr.triage.batch_drive import (
     DEFAULT_WORKSPACE_PREFIX,
     closeout_event,
@@ -82,6 +88,7 @@ from fr.triage.lease import load_lease
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import Facts, IgnoredLane, Judgements, Scope
 from fr.triage.orphan import focus_refusal
+from fr.triage.page_notes import Note, Unread
 from fr.triage.plan_overlap import card_lines, plan_overlap_report, source_for_clones
 from fr.triage.quota import budget_from_json
 from fr.triage.records import forge_records, published_copy
@@ -262,17 +269,21 @@ def scope_args(
     return args
 
 
-def _probes(judgements: Judgements, facts: Facts, prefix: str) -> dict[str, list[WorkItem]]:
+def _probes(
+    judgements: Judgements, facts: Facts, prefix: str
+) -> dict[str, dict[str, tuple[WorkItem, list[str]]]]:
     """Every session of every batch (`session_watch.session_items`: its own, its fresh
     conflict and archive-conflict sessions and a runner-started close-out's), as probe items
-    grouped by runner name. A `hand` close-out has no session and is never probed."""
-    by_runner: dict[str, list[WorkItem]] = {}
+    by runner name and item id, each with the batches it belongs to: one collected close-out's
+    item belongs to several. A `hand` close-out has no session and is never probed."""
+    by_runner: dict[str, dict[str, tuple[WorkItem, list[str]]]] = {}
     for batch in judgements.batches:
         repo = batch_repo(batch, facts)
         if repo is None:
             continue
         for item in session_items(repo, batch, prefix):
-            by_runner.setdefault(str(item.runner), []).append(work_item(item))
+            probes = by_runner.setdefault(str(item.runner), {})
+            probes.setdefault(item.id, (work_item(item), []))[1].append(batch.id)
     return by_runner
 
 
@@ -336,12 +347,11 @@ def runner_access(name: str, loader: Callable[[str], Any] | None = None) -> Runn
 
 @dataclass(frozen=True)
 class SessionReads:
-    """What the runners said about the scope's sessions: each status by item id, one page
-    note per runner that could not say (R7), and the blocked sessions' own notes from a
-    runner that gives them (`SessionNotes`, cloud-triage R15)."""
+    """What the runners said about the scope's sessions: each status by item id, the blocked
+    sessions' own notes from a runner that gives them (`SessionNotes`, cloud-triage R15), and
+    the sessions no runner read here (`unread`, which the pages' notes are made from)."""
 
     statuses: dict[str, BoardStatus]
-    notes: list[str]
     session_notes: dict[str, str]
     # Item ids whose session is idle with background work (a `SessionObserver`'s
     # `background`, spec 2026-11-27-board-session-state R3); empty from a runner that cannot say
@@ -349,22 +359,11 @@ class SessionReads:
     # Each read session as the activity record keeps it (wait-alerts R8): the pages observe
     # the record with these, in memory
     observed: dict[str, activity.Seen] = field(default_factory=dict)
-    # A session asked for here was not read: its runner could not be loaded, refused, raised
-    # or gave a cause instead
-    failed: bool = False
-    # The entries of `notes` that say a read failed and why: Overview, which shows no
-    # statuses, gives these alone
-    failures: list[str] = field(default_factory=list)
-
-
-def session_statuses(
-    judgements: Judgements, facts: Facts, *, prefix: str = DEFAULT_WORKSPACE_PREFIX
-) -> tuple[dict[str, BoardStatus], list[str]]:
-    """The live status of each batch's and each runner close-out's session, by item id,
-    and one page note per runner that could not say (R7); `read_sessions` without the
-    sessions' own notes."""
-    reads = read_sessions(judgements, facts, prefix=prefix)
-    return reads.statuses, reads.notes
+    # The sessions not read here, by runner and cause, with their batches: the runner could
+    # not be loaded, cannot report a status, refused, raised or gave a cause instead
+    unread: tuple[Unread, ...] = ()
+    # A failed read of a runner's own notes of its blocked sessions: a plain page warning
+    notes: tuple[str, ...] = ()
 
 
 def read_sessions(
@@ -374,17 +373,16 @@ def read_sessions(
     prefix: str = DEFAULT_WORKSPACE_PREFIX,
     target: Path | None = None,
     loader: Callable[[str], Runner] | None = None,
-    notes_only: bool = False,
 ) -> SessionReads:
     """Each runner's session statuses and, from one that implements `SessionNotes`, its
-    blocked sessions' notes, and each observation from a `SessionObserver` (`observed`). With
-    *notes_only* (the triage page, which shows notes, open waits and no
-    statuses) a runner that gives no notes is not asked anything (p5-r8).
+    blocked sessions' notes, and each observation from a `SessionObserver` (`observed`). Every
+    runner is asked, for Batches and for Overview alike.
 
-    Never refuses and prints nothing: a runner that cannot be loaded, fails its
-    preflight, lacks `SessionInspector` or raises leaves its items out of the result
-    (the board shows them `unknown`) and costs one note, as do the sessions it could not read
-    and a failed read of the notes; neither takes a status read here away.
+    Never refuses and prints nothing: a runner that cannot be loaded, fails its preflight,
+    lacks `SessionInspector` or raises leaves its items out of the result (the board shows
+    them `unknown`), as does a session it could not read: each is an `Unread` with the
+    batches it is about, which `page_notes.session_notes` words. A failed read of the notes
+    is a note; neither takes a status read here away.
     *loader* is a driver's own runner cache (cloud-triage p4-o2: it loads only what that
     driver carries); without one, a mailbox runner is opened on *target*, the scope's state,
     where its sessions are recorded (§F), read-only: reading the board never writes the
@@ -392,78 +390,97 @@ def read_sessions(
     """
     by_runner = _probes(judgements, facts, prefix) if judgements.batches else {}
     if not by_runner:
-        return SessionReads({}, [], {})
+        return SessionReads({}, {})
+
+    def owners(probes: Iterable[tuple[WorkItem, list[str]]]) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(b for _, batches in probes for b in batches))
+
     if importlib.util.find_spec("fr_dispatch") is None:
-        unavailable = ["fr-dispatch is not installed; session status is unavailable"]
-        return SessionReads({}, unavailable, {}, failed=True, failures=unavailable)
-    from fr_dispatch.protocols import (
-        SessionInspector,
-        SessionNotes,
-        SessionObserver,
-    )
+        missing = tuple(
+            Unread(name, "could not be loaded", owners(items.values()), "fr-dispatch is not "
+                   "installed")
+            for name, items in sorted(by_runner.items())
+        )  # fmt: skip
+        return SessionReads({}, {}, unread=missing)
+    from fr_dispatch.protocols import SessionInspector, SessionNotes
 
     statuses: dict[str, BoardStatus] = {}
     notes: list[str] = []
     said: dict[str, str] = {}
     background: set[str] = set()
     observed: dict[str, activity.Seen] = {}
-    failed = False
-    failures: list[str] = []
+    unread: list[Unread] = []
 
-    def fail(note: str) -> None:
-        notes.append(note)
-        failures.append(note)
-
-    for name, probes in sorted(by_runner.items()):
+    for name, items in sorted(by_runner.items()):
+        probes = [p for p, _ in items.values()]
+        everyone = owners(items.values())
         runner, reason = try_load(name, loader)
         if runner is None:
-            failed = True
-            fail(f"runner `{name}` could not be loaded ({reason}); its sessions show unknown")
+            unread.append(Unread(name, "could not be loaded", everyone, reason))
             continue
-        if notes_only and not isinstance(runner, SessionNotes | SessionObserver):
-            continue  # an observer's waits are Needs you now rows (wait-alerts R8)
         if not isinstance(runner, SessionInspector):
-            notes.append(f"runner `{name}` cannot report session status; its sessions show unknown")
+            unread.append(Unread(name, "cannot report session status", everyone))
             continue
         try:
             if loader is None and target is not None and isinstance(runner, Mailbox):
                 runner.open_mailbox(target, None, read_only=True)
             refusal = runner.preflight(probes)
             if refusal:
-                failed = True
-                fail(
-                    f"runner `{name}` cannot report sessions: {' '.join(refusal.split())}; "
-                    "its sessions show unknown"
-                )
+                unread.append(Unread(name, "refused to report sessions", everyone,
+                                     " ".join(refusal.split())))  # fmt: skip
                 continue
             got = _observe(runner, probes)
         except Exception as exc:  # noqa: BLE001 - a failed read is `unknown`, never a failed render
-            failed = True
-            fail(
-                f"runner `{name}` failed to report sessions: {one_line(exc)}; "
-                "its sessions show unknown"
-            )
+            unread.append(Unread(name, "failed to report sessions", everyone, one_line(exc)))
             continue
         seen = {k: v for k, v in got.items() if isinstance(v, activity.Seen)}
         observed.update(seen)
         statuses.update({k: v.status for k, v in seen.items()})
         background |= {k for k, v in seen.items() if v.background}
-        unread = {k: v for k, v in got.items() if isinstance(v, str)}
-        if unread:
-            failed = True
-            causes = "; ".join(sorted(set(unread.values())))
-            fail(
-                f"runner `{name}` could not read {len(unread)} of {len(probes)} sessions: "
-                f"{causes}; they show unknown"
-            )
+        missed = {k: v for k, v in got.items() if isinstance(v, str)}
+        for cause in sorted(set(missed.values())):
+            hit = [items[k] for k, v in missed.items() if v == cause and k in items]
+            unread.append(Unread(name, "could not read the session", owners(hit),
+                                 " ".join(cause.split())))  # fmt: skip
         if isinstance(runner, SessionNotes):
-            asked = [p for p in probes if p.id not in unread]
+            asked = [p for p in probes if p.id not in missed]
             try:
                 noted = runner.session_notes(asked)
                 said.update({k: " ".join(str(v).split()) for k, v in noted.items()})
             except Exception as exc:  # noqa: BLE001 - a lost note, never a failed render
-                fail(f"runner `{name}` could not read its blocked sessions' notes: {one_line(exc)}")
-    return SessionReads(statuses, notes, said, frozenset(background), observed, failed, failures)
+                notes.append(page_notes.lost_notes(name, one_line(exc)))
+    return SessionReads(statuses, said, frozenset(background), observed, tuple(unread),
+                        tuple(notes))  # fmt: skip
+
+
+def session_page_notes(
+    judgements: Judgements,
+    facts: Facts,
+    reads: SessionReads,
+    limits: drive_limits.Record | None,
+    now: datetime,
+) -> tuple[list[Note], bool]:
+    """The notes Batches and Overview give of the sessions they could not read (spec
+    2026-12-batch-archived-worker-slots R8-R10), by the rule the driver reads its workers by
+    (`drive_limits.looked_at` with this page's facts and clock and the record's `previous()`);
+    and whether a session the driver still looks at was not read here, so that the page shows
+    the driver's record of it (R11)."""
+    batches = judgements.batches
+    stages = {b.id: derive_batch_stage(b, facts) for b in batches}
+    previous = limits.previous() if limits is not None else frozenset[str]()
+    looks = drive_limits.looked_at(batches, stages, drive_limits.landings(batches, facts),
+                                   previous, now)  # fmt: skip
+    archived = frozenset(b.id for b in batches if drive_limits.landing_archived(b))
+    shown = frozenset(
+        b.id
+        for b in batches
+        if (repo := batch_repo(b, facts)) is not None
+        and reads.statuses.get(batch_item_id(repo, b.id), "unknown") != "unknown"
+    )
+    waves = {b.id: b.wave for b in batches}
+    notes = page_notes.session_notes(reads.unread, looks, waves, limits, archived, shown)
+    missed = any(page_notes.warns(b, looks, archived) for u in reads.unread for b in u.batches)
+    return notes, missed
 
 
 def local_ci_none(facts: Facts) -> tuple[frozenset[str], list[str]]:
@@ -691,7 +708,8 @@ def write_board(
     is a page note."""
     _, facts, judgements = _load_state(scope, target, None)
     sessions = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
-    statuses, notes = sessions.statuses, sessions.notes
+    statuses = sessions.statuses
+    notes: list[Note | str] = list(sessions.notes)
     rendered_at = now or datetime.now(UTC)
     # The wall clock by default: session status is read live above, so idle minutes are real.
     try:
@@ -721,13 +739,17 @@ def write_board(
     # what each batch in flight does (wait-alerts R8): the record, observed here in memory
     # with this page's own facts and session reads
     final_envs, gated = board_final_envs(facts), board_gated(facts)  # git reads: once a page
+    limits, unusable = drive_limits.load_record(target)  # the last driver's here (R11)
+    unread_notes, missed = session_page_notes(judgements, facts, sessions, limits, rendered_at)
     record, record_notes = page_record(
         target, facts, judgements, sessions.observed, prefix=prefix, now=rendered_at,
-        failed=sessions.failed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
+        missed=missed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
     )  # fmt: skip
-    notes.extend(record_notes)
-    limits, unusable = drive_limits.load_record(target)  # the last driver's here (R11)
-    notes.extend(drive_limits.page_notes(limits, unusable))
+    # a session to act on comes before the routine notes, after a driver that stopped
+    first = 1 if refusal is not None else 0
+    notes[first:first] = unread_notes
+    notes += record_notes
+    notes += page_notes.limits_notes(limits, unusable, unread_notes, sessions.unread)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
         limits=limits,
@@ -780,7 +802,7 @@ def write_board(
     return out, len(judgements.batches)
 
 
-def _no_driver_anywhere(target: Path, now: datetime, notes: list[str]) -> bool:
+def _no_driver_anywhere(target: Path, now: datetime, notes: list[Note | str]) -> bool:
     """True when no live driver holds the local `drive.lock` and `lease.yaml` (which the
     state ref carries from other hosts and cloud sessions) holds no lease unexpired at
     *now* (R5, p2-r1). An unreadable lease is not proof of no driver: the render does

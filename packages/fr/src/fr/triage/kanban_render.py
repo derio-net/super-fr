@@ -57,6 +57,7 @@ from fr.triage.waits import Role, Wait
 from fr.triage.wave_report import WaveReport, span
 
 if TYPE_CHECKING:
+    from fr.triage.page_notes import Note
     from fr.triage.quota import Budget
 
 STATUS_LABELS: dict[BoardStatus, str] = {
@@ -767,7 +768,7 @@ def render_board(
     scope_args: Sequence[str],
     rendered_at: datetime,
     refresh: int,
-    notes: Sequence[str],
+    notes: Sequence[Note | str],
     budget: Budget | None = None,
     banner: str = "",
     present: Sequence[str] = ("batches",),

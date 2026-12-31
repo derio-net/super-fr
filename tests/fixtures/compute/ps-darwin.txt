@@ -1,0 +1,4 @@
+56296 /opt/fr/venv/bin/python -c import os,time; os.closerange(3, 1024); os.setsid(); time.sleep(5) PATH=/usr/bin:/bin LC_ALL=C FR_COMPUTE_HOLD=cpu-1111111111111111,cpu-2222222222222222 FR_COMPUTE_CPUS=3
+56297 /opt/fr/venv/bin/python -c import time; time.sleep(5) PATH=/usr/bin:/bin LC_ALL=C FR_COMPUTE_HOLD=cpu-33333333333333330
+56298 /bin/sleep 5
+56299 /opt/fr/venv/bin/python -c import time; time.sleep(5) PATH=/usr/bin:/bin LC_ALL=C

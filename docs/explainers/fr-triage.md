@@ -118,8 +118,9 @@ with Ctrl, Cmd, Shift or Alt held, or with the middle button, follows the key to
 instead. The inspector shows what the page's sources hold of the issue: its stage, kind,
 severity, size, theme, tier, whether it was verified, the ranking's detail and note, patterns,
 duplicates, labels, the parent issue, its pull requests and the batches it is in, each with
-the batch's wave and stage. On Origins it shows the classification from the defect facts. It
-names the source it read and that source's time, and every page but Issues links the same
+the batch's wave and stage. On Origins it shows the classification from the defect facts; an
+issue those do not hold yet is shown from the forge facts, as on the other pages. It names the
+source it read and that source's time, and every page but Issues links the same
 issue there. Drag its left edge, or use the arrow keys on it, to set its width; the width is
 remembered for every page of the scope. Below 900px it covers the window, and its Back
 control returns to the list.
@@ -712,8 +713,25 @@ fr triage origins render  --repo example-org/example-repo
 ```
 
 `collect` writes `origins-facts.json`; you write `origins.yaml`, one classification per
-issue; `render` builds `origins.html`. Collect refuses a window wider than one page, and
-names a `--since` that the page does cover. It also keeps the pull requests merged since
+issue, and set its `classified_at:` to the date each time you classify; `render` builds
+`origins.html`. Rendering only redraws the page: it neither collects nor classifies, so the
+page dates its sources apart: `defect facts` (when collect ran), `classification`
+(`classified_at`, or `never`), `forge facts` (when the scope's `facts.json` was collected:
+`never` with no file, `unreadable` or `for another scope` with no date) and `rendered`. Its
+Coverage section (first, unless `origins/manifest.yaml` gives an order; a manifest that does
+not name it gets it after its entries) gives three figures: issues classified (count and share),
+unclassified, and not collected yet. The last two are also in the masthead. Not collected
+yet are the issues in `facts.json` filed on or after `--since` that the defect facts do not
+hold. They count in no category, share or chart. `facts.json` holds open and judged issues
+only, so there can be more. When it is missing, unreadable, for another scope, collected
+before the defect facts, or did not read every repo or the whole window, the figure is a dash
+with the reason, never 0. Where reading it again can help, the page gives the
+`fr triage collect` command. Coverage lists the
+unclassified issues and the ones not collected yet, ten each and the rest behind "Show all",
+and gives the collect, check and render commands for the page's scope. `check` prints the
+classification date and the issues not collected yet too.
+
+Collect refuses a window wider than one page, and names a `--since` that the page does cover. It also keeps the pull requests merged since
 that date, so the page can show each one's title and merge date. Collect keeps a title only
 when the author is trusted. For any other author the page shows "title withheld". The "Every issue" section
 has one fold for each category below, each with its count, under the filter bar (by state
@@ -741,7 +759,15 @@ each linked to the batch that addresses it and a one-line process change.
 - The engine ranks nothing. Every tier is your judgement.
 - `check` is as current as the last `collect`.
 - Each render rewrites the pages; hand-written analysis goes in the fragments listed in
-  each page's `manifest.yaml`, never in an edited page.
+  each page's `manifest.yaml`, never in an edited page. Give a fragment the day you wrote
+  it, `{fragment: <file>, authored: YYYY-MM-DD}`, and the page shows it; fr never guesses it.
+  On Architecture a fragment without one says `Authorship date not recorded`.
+- Architecture keeps one record of its own: `definitions/`, one file for each change of
+  `subsystems.yaml`, so a redefinition is never shown as growth. A render never changes or
+  removes an entry.
+- Upgrade every host of a shared scope together. A push by an older fr leaves `definitions/`
+  out of the state branch, and the next fetch then removes it here. An older fr also refuses
+  `origins.yaml` with `schema: 3` and a manifest with `authored:`.
 - Keep state and pages local for any repo that is not yours. A privacy guard refuses to
   batch a private repo's issue into a scope whose state repo is public, and refuses to push
   or export a file that names such a repo.

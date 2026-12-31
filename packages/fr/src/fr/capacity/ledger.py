@@ -9,22 +9,17 @@ reservation.
 
 from __future__ import annotations
 
-import json
 import os
 import shlex
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import ExitStack, contextmanager
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Protocol
 
-from pydantic import ValidationError
-
 from fr.artifacts.atomic import write_text_atomic
 from fr.capacity.admission import decide, label, queue
 from fr.capacity.model import (
-    LEDGER_VERSION,
     Admission,
     CapacityError,
     Holder,
@@ -36,15 +31,9 @@ from fr.capacity.model import (
     Waiter,
 )
 from fr.capacity.sessions import Answer
-from fr.file_lock import FileLockError, FileLockHeld, FileLockUnconfirmed, exclusive_file_lock
+from fr.capacity.store import Store
+from fr.file_lock import exclusive_file_lock
 
-LOCK_WAIT = 10.0
-LOCK_RETRY = 0.2
-MOVE_ASIDE = "nothing is reserved until it is repaired, or moved aside once its sessions have ended"
-MOVE_CACHE = (
-    "point FR_HOST_CACHE_DIR at a local directory you own, not shared with other users, for "
-    "every fr you run on this host"
-)
 LAUNCH_WINDOW = timedelta(minutes=15)
 """An `absent` asked this long after the reservation ends it without `launch_over`."""
 SILENT_HOUR = timedelta(hours=1)
@@ -193,78 +182,24 @@ class FileHostCapacity:
         clock: Callable[[], datetime],
         sleep: Callable[[float], None],
     ) -> None:
-        self._root = root
-        self._file = root / "capacity.json"
-        self._lock = root / "capacity.lock"
+        # the lock and the writer are this module's names when built, so a test replaces them
+        self._store = Store(
+            root,
+            "capacity.json",
+            Ledger,
+            "capacity ledger",
+            "its sessions",
+            sleep,
+            lock=exclusive_file_lock,
+            write=write_text_atomic,
+        )
+        self._locked = self._store.locked
+        self._read = self._store.read
+        self._write = self._store.write
         self._slots = slots
         self._sample = sample
         self._answers = answers
         self._clock = clock
-        self._sleep = sleep
-
-    @contextmanager
-    def _locked(self) -> Iterator[None]:
-        tries = round(LOCK_WAIT / LOCK_RETRY)
-        with ExitStack() as stack:
-            for attempt in range(tries + 1):
-                try:
-                    stack.enter_context(exclusive_file_lock(self._lock))
-                    break
-                except FileLockHeld:
-                    if attempt == tries:
-                        raise CapacityError(
-                            f"the host capacity ledger is locked by another fr ({self._lock}) "
-                            f"for more than {LOCK_WAIT:g} s"
-                        ) from None
-                    self._sleep(LOCK_RETRY)
-                except FileLockUnconfirmed as exc:
-                    raise CapacityError(
-                        f"the host capacity lock {self._lock} cannot be confirmed now: {exc}; "
-                        "try again"
-                    ) from exc
-                except FileLockError as exc:
-                    raise CapacityError(
-                        f"the host capacity lock {self._lock} cannot be used: {exc}; {MOVE_CACHE}"
-                    ) from exc
-                except OSError as exc:  # its directory or file cannot be made or opened
-                    raise CapacityError(
-                        f"the host capacity lock {self._lock} cannot be opened: {exc}; {MOVE_CACHE}"
-                    ) from exc
-            yield
-
-    def _read(self) -> Ledger:
-        try:
-            text = self._file.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            return Ledger()
-        except (OSError, UnicodeDecodeError) as exc:
-            raise CapacityError(f"{self._file} cannot be read: {exc}; {MOVE_ASIDE}") from exc
-        try:
-            raw = json.loads(text)
-        except ValueError as exc:
-            raise CapacityError(f"{self._file} is not JSON ({exc}); {MOVE_ASIDE}") from exc
-        version = raw.get("version") if isinstance(raw, dict) else None
-        if isinstance(version, int) and version > LEDGER_VERSION:
-            raise CapacityError(
-                f"{self._file} was written by a newer fr (version {version}); upgrade fr"
-            )
-        missing = [k for k in Ledger.model_fields if isinstance(raw, dict) and k not in raw]
-        if missing:  # fr writes every key: without one, sessions may be uncounted
-            raise CapacityError(f"{self._file} has no `{missing[0]}`; {MOVE_ASIDE}")
-        try:
-            return Ledger.model_validate(raw)
-        except ValidationError as exc:
-            first = exc.errors()[0]
-            where = ".".join(str(p) for p in first["loc"]) or "the document"
-            raise CapacityError(
-                f"{self._file} is not a capacity ledger ({where}: {first['msg']}); {MOVE_ASIDE}"
-            ) from exc
-
-    def _write(self, ledger: Ledger) -> None:
-        try:
-            write_text_atomic(self._file, ledger.model_dump_json(indent=2) + "\n", mode=0o600)
-        except OSError as exc:
-            raise CapacityError(f"{self._file} cannot be written: {exc}") from exc
 
     def _decide(self, request: Request, slots: Slots, sample: Sample) -> Admission:
         with self._locked():

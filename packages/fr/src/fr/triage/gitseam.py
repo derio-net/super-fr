@@ -867,7 +867,7 @@ class Checkout:
 
     def __init__(self, path: Path) -> None:
         self.path = path
-        self._line_counts: dict[str, dict[str, int]] = {}
+        self._line_counts: dict[str, dict[str, int]] = {}  # commit -> path -> lines
 
     @classmethod
     def at(cls, path: Path | None) -> Checkout:
@@ -1065,31 +1065,32 @@ class Checkout:
         except GitError:
             return None
 
-    def text_line_counts(self, ref: str) -> dict[str, int]:
-        """Path -> line count of every regular text file in the tree at *ref*.
+    def line_counts_at(self, commit: str) -> dict[str, int]:
+        """Path -> line count of every regular text file in the tree at *commit*, an
+        abbreviated or full commit id (never a ref name, whose commit can move).
 
-        Two processes per ref, cached: `git ls-tree -r -l -z` (modes and sizes, paths
-        unquoted) and `git grep -I -c '' -z` (one exact newline-based count per text
+        Two processes per commit, cached by it: `git ls-tree -r -l -z` (modes and sizes,
+        paths unquoted) and `git grep -I -c '' -z` (one exact newline-based count per text
         file). Symlinks (mode 120000) and submodules (160000) are left out, binary files
         are skipped by `-I`, and an empty regular file counts 0 lines (its size is 0)."""
-        cached = self._line_counts.get(ref)
+        cached = self._line_counts.get(commit)
         if cached is not None:
             return cached
-        listing = git_bytes(["ls-tree", "-r", "-l", "-z", ref], self.path)
+        listing = git_bytes(["ls-tree", "-r", "-l", "-z", commit], self.path)
         regular: dict[str, int] = {}  # path -> size
         for entry in listing.split(b"\0"):
             meta, _, raw = entry.partition(b"\t")
             fields = meta.split()
             if len(fields) == 4 and fields[0] in (b"100644", b"100755"):
                 regular[os.fsdecode(raw)] = int(fields[3]) if fields[3].isdigit() else -1
-        counted = git_bytes(["grep", "-I", "-c", "-z", "", ref], self.path, ok=(0, 1))
+        counted = git_bytes(["grep", "-I", "-c", "-z", "", commit], self.path, ok=(0, 1))
         counts = {name: 0 for name, size in regular.items() if size == 0}
-        prefix = f"{ref}:"
+        prefix = f"{commit}:"
         for match in re.finditer(rb"([^\0]*)\0(\d+)\n", counted):
             path = os.fsdecode(match[1]).removeprefix(prefix)
             if path in regular:
                 counts[path] = int(match[2])
-        self._line_counts[ref] = counts
+        self._line_counts[commit] = counts
         return counts
 
     def is_ancestor(self, ancestor: str, descendant: str) -> bool:

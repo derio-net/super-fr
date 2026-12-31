@@ -38,6 +38,7 @@ from fr.triage.components import (
     when,
 )
 from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_CSS, INSPECT_SCRIPT
+from fr.triage.page_notes import Note, notes_html
 from fr.triage.timestamps import parse_aware
 
 if TYPE_CHECKING:
@@ -121,9 +122,16 @@ header.mast .counts, .decide .counts { display: flex; flex-wrap: wrap; gap: 8px;
 header.mast .count, .need-group .count { background: var(--surface);
   border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .85rem; }
 header.mast .count b { font-family: var(--mono); font-weight: 500; }
-header.mast .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem;
-  color: var(--sev-2); }
+header.mast .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem; }
 header.mast .notes li { overflow-wrap: anywhere; }
+header.mast .notes > li + li { margin-top: 6px; }
+header.mast .notes .warn { color: var(--ink); border-left: 3px solid var(--sev-2);
+  padding-left: 8px; }
+header.mast .notes .info { color: var(--muted); border-left: 3px solid var(--line);
+  padding-left: 8px; }
+header.mast .notes details { margin: 2px 0 6px; color: var(--ink); }
+header.mast .notes summary { cursor: pointer; width: fit-content; color: var(--muted); }
+header.mast .notes details ul { margin: 4px 0 0; padding-left: 1.2em; }
 .meta { color: var(--muted); font-size: .85rem; }
 .scroll { overflow-x: auto; }
 .fragment { margin-top: 28px; }
@@ -249,8 +257,8 @@ def page_shell(
     sources: Sequence[Source],
     command: str,
     body: str,
-    counts: Sequence[tuple[str, int]] = (),
-    notes: Sequence[str] = (),
+    counts: Sequence[tuple[str, int | None]] = (),
+    notes: Sequence[Note | str] = (),
     banner: str = "",
     css: str = "",
     script: str = "",
@@ -263,28 +271,27 @@ def page_shell(
 
     *scope* heads the top bar, beside the links to the *present* pages. The masthead holds
     the page's title and goal (from the registry), the *sources* line, *counts* (label,
-    figure), *notes* and *banner*. *command* is named in the footer, after *footer*. *body*,
-    *banner*, *footer*, *css* and *script* are the caller's HTML, CSS and script and must be
-    safe; every other text is escaped here. *attrs* are the page's own `body` attributes,
-    after `data-scope` and `data-page`. After `main` come the *records* the inspector shows
-    (spec 2026-12-batch-triage-interactions R1, R5): one inert template for each of
-    *record_keys*, or, when None, for each key *body* marks, in order of first use."""
+    figure; None is a dash, never 0), *notes* and *banner*. *command* is named in the footer,
+    after *footer*. *body*, *banner*, *footer*, *css* and *script* are the caller's HTML, CSS
+    and script and must be safe; every other text is escaped here. *attrs* are the page's own
+    `body` attributes, after `data-scope` and `data-page`. After `main` come the *records* the
+    inspector shows (spec 2026-12-batch-triage-interactions R1, R5): one inert template for
+    each of *record_keys*, or, when None, for each key *body* marks, in order of first use."""
     entry = page(key)
     body_attrs = {"data-scope": scope, "data-page": key, **(attrs or {})}
     attr_html = "".join(f' {name}="{_esc(value)}"' for name, value in body_attrs.items())
     dates = " · ".join(source_html(s) for s in sources)
     count_html = (
         '<div class="counts">'
-        + "".join(f'<span class="count"><b>{n}</b> {_esc(label)}</span>' for label, n in counts)
+        + "".join(
+            f'<span class="count"><b>{"—" if n is None else n}</b> {_esc(label)}</span>'
+            for label, n in counts
+        )
         + "</div>"
         if counts
         else ""
     )
-    note_html = (
-        '<ul class="notes">' + "".join(f"<li>{_esc(n)}</li>" for n in notes) + "</ul>"
-        if notes
-        else ""
-    )
+    note_html = notes_html(notes)
     page_script = f"<script>{script}</script>\n" if script else ""
     embedded = records.embed(body, record_keys) if records is not None else ""
     templates = f"{embedded}\n" if embedded else ""

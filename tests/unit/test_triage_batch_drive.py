@@ -537,6 +537,28 @@ def test_an_archived_batch_is_not_closed_out() -> None:
     assert got.summary.closing == 0 and got.summary.done
 
 
+def test_an_archived_closeout_naming_a_closed_collected_pr_is_final() -> None:
+    """super-fr#2383 R1: the latest close-out event is recorded as archived, so the batch is
+    closed out, whatever became of the collected close-out its branch names (here closed
+    without merging): no `adopt`, no close-out, though its archive is on the default branch
+    and the close-out would be due. The same event not archived is still owed (R2)."""
+    from fr.triage.model import CollectedCloseout
+
+    branch = "chore/closeout-2026-12-01-1"
+    marker = CollectedCloseout(repo=REPO, item=f"{REPO}/run/closeout-2026-12-01-1",
+                               branch=branch, at=NOW - timedelta(days=20), pr=201,
+                               closed=True, merged=False)  # fmt: skip
+    event = {"kind": "closeout", "at": "2026-10-02T11:00:00Z", "runner": "hand",
+             "handle": "archived", "archive": branch}  # fmt: skip
+    archived = _merged("x", 1, events=[{**event, "archived": 0}] * 3)
+    facts = {"released": frozenset({"x"}), "archived": frozenset({"x"}), "closeouts": (marker,)}
+    got = drive_pass(_snap([archived], {"x": "merged"}, **facts))
+    assert [a.kind for a in got.actions if a.batch == "x"] == [], got.actions
+    owed = _merged("x", 1, events=[event])
+    again = drive_pass(_snap([owed], {"x": "merged"}, **facts))
+    assert [(a.kind, a.archived) for a in again.actions] == [("adopt", 0)]
+
+
 def test_a_merged_hand_opened_closeout_pr_finishes_the_batch() -> None:
     b = _merged("x", 1)
     hand = _live(895, "", state="MERGED", head_ref="chore/closeout-feat-batch-x")

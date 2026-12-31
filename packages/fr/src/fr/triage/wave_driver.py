@@ -20,6 +20,7 @@ from fr.ghclient import BaseRules, GhClient
 from fr.placement.pushlog import PushLog
 from fr.settings.remote import RepoPolicy
 from fr.triage.approval import DriverVerdicts, PatchIdOf
+from fr.triage.architecture import Measurement
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX, Pass
 from fr.triage.batch_drive_types import Admitted
 from fr.triage.batch_merge import MergeContext
@@ -93,7 +94,7 @@ class WaveDriver(
         # per page key: its write failures since the last good one (R6), and what the
         # drive's pages remember between passes
         self.page_failures: dict[str, set[str]] = {}
-        self._measured: dict[str, Any] | None = None  # architecture's last measurement
+        self._measured: Measurement | None = None  # architecture's last measurement
         self._clone_probed = False  # the pages' clone was looked for (R6)
         self._pages_clone: Checkout | None = None
         # What the last page-writing pass left (`drive-pages.json`, read at the first pages

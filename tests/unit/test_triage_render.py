@@ -256,13 +256,13 @@ def test_overview_writes_overview_html_and_exits_0(
     result = _render_cmd(tmp_path)
 
     assert result.exit_code == 0, result.output
-    from fr.triage.drive_limits import page_notes
+    from fr.triage.page_notes import limits_notes
 
     stamp = re.compile(r'<span class="source">rendered <time [^<]*</time><span class="age">')
     never = '<span class="source">rendered never'
     pages = ("overview", "issues")
     # no driver ran here: Overview says so, and its Next up plans at the defaults
-    notes = {"overview": page_notes(None, None), "issues": []}
+    notes = {"overview": limits_notes(None, None), "issues": []}
     for name, render_page in (("overview", render_overview), ("issues", render_issues)):
         written = (tmp_path / f"{name}.html").read_text(encoding="utf-8")
         assert stamp.search(written), "the command passes the render time in (R5)"

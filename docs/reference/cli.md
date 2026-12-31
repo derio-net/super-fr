@@ -219,7 +219,7 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage batch drive`: Drive batches to completion: merge what is ready, close out what merged, dispatch what may start (wave order, then merge order, then id) while both limits have room: --max-inflight counts this drive's batches dispatched and not landed, --max-workers every active worker of the scope.
     - `fr triage batch waive`: Let a batch start without a finished prerequisite's landing; it counts while that prerequisite stays at the stage it is at now, and never lifts an ops-post hold.
   - `fr triage architecture`: The architecture page: measured sections plus authored fragments.
-    - `fr triage architecture render`: Write the Architecture page: the summary, subsystem cards and size table, with the authored fragments `architecture/manifest.yaml` places among them.
+    - `fr triage architecture render`: Write the Architecture page from facts.json, judgements.yaml, subsystems.yaml and the clone's line counts, with the fragments `architecture/manifest.yaml` places among its sections, and record a change of subsystems.yaml in definitions/.
   - `fr triage scope`: This triage scope's identity and config.
     - `fr triage scope show`: Print the scope's name, id, state directory and scope config.
     - `fr triage scope retire`: Release every claim another scope holds in this scope's facts, in one pass: the operator's way to retire a scope that stopped.
@@ -243,15 +243,15 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage issue show`: Print an issue, its labels, author and intake verdict; outside text is withheld.
   - `fr triage origins`: Defect origins: collect issues filed since a date, classify them, render the page.
     - `fr triage origins collect`: Read the issues created since a date and write origins-facts.json.
-    - `fr triage origins check`: List issues with no classification, and classifications for issues not in the facts.
-    - `fr triage origins render`: Write the Origins page from origins-facts.json, origins.yaml and (for links) judgements.yaml, with the fragments `origins/manifest.yaml` places among the sections.
+    - `fr triage origins check`: List issues with no classification, classifications for issues not in the facts, the classification's date and the issues filed in the window that are not collected yet.
+    - `fr triage origins render`: Write the Origins page from origins-facts.json, origins.yaml, facts.json when present and (for links) judgements.yaml, with the fragments `origins/manifest.yaml` places among the sections.
   - `fr triage queue`: Put a PR in the wave merge queue, take it out, or list each PR's state.
     - `fr triage queue add`: Put an open PR of this repo into the wave merge queue as an operator entry.
     - `fr triage queue list`: Print each PR the merge queue knows, in queue order, with its one state.
     - `fr triage queue remove`: Take a PR `queue add` put in out again: the driver ejects it from a combination with reason `operator`, and a batch PR's preapproval ends.
     - `fr triage queue retry`: Let a halted merge queue try again.
     - `fr triage queue release`: Lift a blocked release, or ask the queue for a release with a number you name.
-  - `fr triage state`: Copy a scope's durable state (judgements, origins, manifests, fragments, snapshots) to a repo directory and back, or push and fetch its state ref.
+  - `fr triage state`: Copy a scope's durable state (judgements, origins, manifests, fragments, snapshots, definition record) to a repo directory and back, or push and fetch its state ref.
     - `fr triage state export`: Copy the scope's durable state to <dir>/<scope>/.
     - `fr triage state push`: Push the scope's state to its ref, refs/heads/fr-triage/<scope-id>.
     - `fr triage state fetch`: Restore the scope's state from its ref, refs/heads/fr-triage/<scope-id>.
@@ -284,9 +284,10 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr lenses check`: Fail (exit 1) when .fr/lenses.yaml has a problem.
   - `fr lenses status`: Print the feature's lens set.
   - `fr lenses reset`: Drop the repo's own definition of a shipped lens, so the shipped text applies.
-- `fr hosts`: This host: who staffs a repo's stations, and its count of agent sessions.
-  - `fr hosts capacity`: Ask the runners, free the slots of absent sessions, then show slots, load, memory, the container runtime, holders and waiters.
-  - `fr hosts release`: Release a stuck slot after asking its runner again.
+- `fr hosts`: This host: who staffs a repo's stations, its count of agent sessions, and the CPUs its commands share.
+  - `fr hosts capacity`: Ask the runners, free the slots of absent sessions, then show slots, load, memory, the container runtime, holders and waiters; then free the CPUs of ended commands and show the CPU budget, its holders and its waiters.
+  - `fr hosts release`: Release a stuck slot after asking its runner again, or a CPU reservation fr cannot judge (an id that starts with `cpu-`).
+  - `fr hosts run`: Run a command with CPUs from this host's budget: ask, wait, then become the command.
   - `fr hosts check`: Name every binding and fallback on this host that cannot staff its station (exit 1).
 - `fr change`: Change fragments: the bump and release note of a feature.
   - `fr change add`: Add or replace this feature's change fragment where the placement keeps it.

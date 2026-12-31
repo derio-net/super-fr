@@ -61,6 +61,13 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, TypeGuard
 
+from fr.command_prefix import (
+    ENV_VALUED,
+    HOSTS_RUN_VALUED,
+    NICE_VALUED,
+    UV_RUN_VALUED,
+    skip_options,
+)
 from fr.harness.detect import detect_harness
 from fr.harness.model import HarnessError
 from fr.usage.classify import canonical_tool
@@ -1389,25 +1396,6 @@ _INTERPRETERS = frozenset({"node", "python", "python3", "bash", "sh", "npx", "de
 _SUBCOMMAND_RUNNERS = frozenset({"deno", "bun"})
 """Interpreters that may put a `run` subcommand before the program (`uv` has
 its own walk, `_uv_run_program`)."""
-_UV_VALUE_FLAGS = frozenset(
-    {
-        *("-w", "--with", "--with-editable", "--with-requirements"),
-        *("-p", "--python", "--project", "--directory", "--package", "--env-file"),
-        *("--extra", "--no-extra", "--group", "--no-group", "--only-group"),
-        *("--index", "--default-index", "-i", "--index-url", "--extra-index-url"),
-        *("-f", "--find-links", "--index-strategy", "--keyring-provider"),
-        *("-P", "--upgrade-package", "--reinstall-package", "--refresh-package"),
-        *("--resolution", "--prerelease", "--fork-strategy", "--python-platform"),
-        *("--exclude-newer", "--exclude-newer-package", "--no-sources-package"),
-        *("--link-mode", "-C", "--config-setting", "--config-settings-package"),
-        *("--no-build-isolation-package", "--no-build-package", "--no-binary-package"),
-        *("--cache-dir", "--color", "--allow-insecure-host", "--config-file"),
-        "--python-preference",
-    }
-)
-"""`uv run` flags whose value is the NEXT word (`uv run --help`), so that word
-is the flag's, never the program (gh#999: `uv run --with pyyaml python x`).
-The `--flag=value` and `-wvalue` spellings are one word and need no entry."""
 _SEPARATORS = frozenset({"&&", "||", ";", "|", "|&", "&", "(", ")"})
 _LEADING_ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=")
 
@@ -1415,27 +1403,21 @@ _LEADING_ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=")
 @dataclass(frozen=True)
 class _Wrapper:
     """A process wrapper's option grammar: the options whose value is the NEXT
-    word (short `-k`, long `--kill-after`; `-k10` and `--kill-after=10` are one
-    word and need no entry), how many operands precede the command it runs, and
+    word (`fr.command_prefix`), how many operands precede the command it runs, and
     whether `NAME=value` words may sit before it (`env`)."""
 
-    short_values: frozenset[str] = frozenset()
-    long_values: frozenset[str] = frozenset()
+    valued: frozenset[str] = frozenset()
     operands: int = 0
     assignments: bool = False
 
 
 _WRAPPERS: dict[str, _Wrapper] = {
-    "timeout": _Wrapper(frozenset({"-s", "-k"}), frozenset({"--signal", "--kill-after"}), 1),
-    "nice": _Wrapper(frozenset({"-n"}), frozenset({"--adjustment"})),
+    "timeout": _Wrapper(frozenset({"-s", "--signal", "-k", "--kill-after"}), operands=1),
+    "nice": _Wrapper(NICE_VALUED),
     "nohup": _Wrapper(),
-    "env": _Wrapper(
-        frozenset({"-u", "-C", "-S"}), frozenset({"--unset", "--chdir"}), assignments=True
-    ),
-    "time": _Wrapper(frozenset({"-f", "-o"}), frozenset({"--format", "--output"})),
-    "stdbuf": _Wrapper(
-        frozenset({"-i", "-o", "-e"}), frozenset({"--input", "--output", "--error"})
-    ),
+    "env": _Wrapper(ENV_VALUED | {"-S"}, assignments=True),
+    "time": _Wrapper(frozenset({"-f", "--format", "-o", "--output"})),
+    "stdbuf": _Wrapper(frozenset({"-i", "--input", "-o", "--output", "-e", "--error"})),
     "caffeinate": _Wrapper(frozenset({"-t", "-w"})),
 }
 """Words that run the command after their own options (gh#1303): `timeout 500
@@ -1453,16 +1435,7 @@ def _unwrap(words: list[str]) -> list[str]:
         grammar = _WRAPPERS.get(os.path.basename(words[0])) if words else None
         if grammar is None:
             return words
-        i = 1
-        while i < len(words) and words[i].startswith("-") and words[i] != "-":
-            word = words[i]
-            i += 1
-            if word == "--":
-                break
-            if word in grammar.short_values or word in grammar.long_values:
-                i += 1
-        i += grammar.operands
-        rest = words[i:]
+        rest = words[skip_options(words, 1, grammar.valued) + grammar.operands :]
         if grammar.assignments:
             while rest and _LEADING_ASSIGNMENT.match(rest[0]):
                 rest = rest[1:]
@@ -1499,9 +1472,9 @@ def _program(words: list[str], depth: int = 0) -> list[str]:
     """The program(s) a simple command executes: its command word and, after an
     interpreter word (`_INTERPRETERS`, `uv run`, a `deno`/`bun` `run`), the first
     non-flag argument — recursively (`uv run python x`, `npx node x`). An
-    `fr isolation exec … --` prefix and the process wrappers (`_unwrap`:
-    `timeout`, `nice`, `nohup`, `env`, `time`, `stdbuf`, `caffeinate`) are
-    stepped over, and a lone quoted argument after `fr isolation exec --`, or
+    `fr isolation exec … --` or `fr hosts run [options] [--]` prefix and the process
+    wrappers (`_unwrap`: `timeout`, `nice`, `nohup`, `env`, `time`, `stdbuf`,
+    `caffeinate`) are stepped over, and a lone quoted argument after either fr prefix, or
     after `bash -c`/`sh -c`, is read as a command of its own."""
     if depth > 4:
         return []
@@ -1510,8 +1483,11 @@ def _program(words: list[str], depth: int = 0) -> list[str]:
         return []
     if words[:3] == ["uv", "run", "fr"]:
         words = words[2:]
-    if words[:3] == ["fr", "isolation", "exec"]:
-        rest = words[words.index("--") + 1 :] if "--" in words else []
+    if words[:3] in (["fr", "isolation", "exec"], ["fr", "hosts", "run"]):
+        if words[1] == "hosts":
+            rest = words[skip_options(words, 3, HOSTS_RUN_VALUED) :]
+        else:
+            rest = words[words.index("--") + 1 :] if "--" in words else []
         if len(rest) == 1:
             return [p for sub in _simple_commands(rest[0]) for p in _program(sub, depth + 1)]
         return _program(rest, depth + 1)
@@ -1543,13 +1519,14 @@ def _program(words: list[str], depth: int = 0) -> list[str]:
 def _uv_run_program(args: list[str], depth: int) -> list[str]:
     """The program(s) `uv <args>` executes when its subcommand is `run`: the
     first word after `run` that is neither a flag nor a flag's value
-    (`_UV_VALUE_FLAGS`), read recursively as `_program` reads any command.
-    Any other subcommand executes nothing this matcher recognises."""
+    (`UV_RUN_VALUED`, gh#999: `uv run --with pyyaml python x`), read recursively
+    as `_program` reads any command. Any other subcommand executes nothing this
+    matcher recognises."""
     seen_run = False
     i = 0
     while i < len(args):
         word = args[i]
-        if word in _UV_VALUE_FLAGS:
+        if word in UV_RUN_VALUED:
             i += 2
         elif word.startswith("-"):
             i += 1
@@ -1607,7 +1584,7 @@ def shell_named_since(
     wrapper script, a shell function — and is NOT recognised: name the script
     directly (`node shots.cjs`). An interpreter flag that takes a value
     (`node --require x shots.cjs`) is read as the program being `x` — except
-    `uv run`'s, which are listed (`_UV_VALUE_FLAGS`, gh#999). And the
+    `uv run`'s, which are listed (`UV_RUN_VALUED`, gh#999). And the
     transcript records that the command was issued, not that it succeeded."""
     script = Path(name)
 

@@ -9,9 +9,11 @@ The same engine-and-skill split as the rest of `fr triage`:
   (who found it), the PR it relates to, a severity and a reason; plus optional
   `causes:` whose `batches:` the page's conclusion links to the triage batches that
   address them.
-- **check** names the issues with no classification, and classifications for issues the
-  facts do not hold (never pruned). **render** writes the Origins page on the shared page
-  components (`fr.triage.components`).
+- **check** names the issues with no classification, classifications for issues the
+  facts do not hold (never pruned), the classification's date and the issues the scope's
+  `facts.json` holds that were filed in the window but not collected yet. **render** writes
+  the Origins page on the shared page components (`fr.triage.components`); it neither
+  collects nor classifies.
 
 A figure the inputs do not support is an em dash, never a zero. Pure render: no clock,
 no forge, same inputs give the same bytes.
@@ -22,10 +24,12 @@ from __future__ import annotations
 import json
 import math
 import re
+import shlex
 import statistics
 import urllib.parse
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -43,7 +47,14 @@ from fr.triage.collect import (
     read_config_lenient,
     scope_repos,
 )
-from fr.triage.components import REPORT_CSS, Linker, fold, page, stamp_text
+from fr.triage.components import (
+    REPORT_CSS,
+    Linker,
+    fold,
+    page,
+    show_all,
+    stamp_text,
+)
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.filters import (
     FILTER_CSS,
@@ -59,6 +70,8 @@ from fr.triage.intake import _admitted_otherwise, intake_trusted
 from fr.triage.logins import matches, record_is_bot, typed_login
 from fr.triage.model import (
     KEY_RE,
+    Facts,
+    Issue,
     Judgements,
     Scope,
     TriageConfig,
@@ -66,10 +79,11 @@ from fr.triage.model import (
     issue_key,
     normalize_key,
 )
-from fr.triage.records import Records, esc, issue_title, record
-from fr.triage.render import noun, plural
+from fr.triage.records import Records, esc, forge_records, issue_title, record
+from fr.triage.render import noun, plural, share
 from fr.triage.shell import Source as PageSource
 from fr.triage.shell import page_shell
+from fr.triage.timestamps import parse_aware, parse_day
 
 CATEGORIES = ("latent", "regression", "new-feature", "leftover", "gap", "duplicate")
 SOURCES = ("pipeline", "recording", "hand")
@@ -81,8 +95,10 @@ LEADERBOARDS: tuple[Category, ...] = ("new-feature", "leftover")
 
 FACTS_FILE = "origins-facts.json"
 CLASSIFICATION_FILE = "origins.yaml"
-# The generated sections, in the order R7 gives; fragments interleave where the manifest says.
+# The generated sections, in the order R7 gives (Coverage first: 2026-12-batch-origins-freshness
+# R3); fragments interleave where the manifest says.
 GENERATED = (
+    "coverage",
     "origin-counts",
     "conclusion",
     "filings-per-day",
@@ -94,8 +110,8 @@ GENERATED = (
 # file loads with every title empty, since it may hold outsiders' text.
 FACTS_SCHEMA = 2
 FACTS_READS = (1, 2)
-CLASSIFICATION_SCHEMA = 2  # origins.yaml: what fr writes; 1 still loads
-CLASSIFICATION_READS = (1, 2)
+CLASSIFICATION_SCHEMA = 3  # origins.yaml: what fr reads newest; 1 and 2 still load
+CLASSIFICATION_READS = (1, 2, 3)
 ISSUE_LIMIT = 1000
 PR_LIMIT = 1000
 DASH = "—"
@@ -457,6 +473,16 @@ class Cause(_Strict):
 class Origins(_Strict):
     issues: dict[str, Origin] = {}
     causes: list[Cause] = []
+    # Schema 3 (2026-12-batch-origins-freshness R1): when whoever classifies last did so,
+    # as `ranked_at` in judgements.yaml. Optional on every schema; fr never writes it.
+    classified_at: date | None = None
+
+    @field_validator("classified_at", mode="before")
+    @classmethod
+    def _a_day(cls, v: object) -> object:
+        if v is not None and (v := parse_day(raw := v)) is None:
+            raise ValueError(f"`classified_at` must be a date YYYY-MM-DD, got {raw!r}")
+        return v
 
     @model_validator(mode="after")
     def _no_entry_duplicates_itself(self) -> Origins:
@@ -472,10 +498,11 @@ def load_origins(path: Path) -> Origins:
         return Origins()
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as exc:
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        # ValueError: text that is not UTF-8, or an unquoted date YAML refuses (2026-13-40)
         raise TriageError(f"{path}: cannot read origins: {exc}") from exc
     if not isinstance(data, dict) or data.pop("schema", None) not in CLASSIFICATION_READS:
-        raise TriageError(f"{path}: origins.yaml needs `schema: 1` or `schema: 2`")
+        raise TriageError(f"{path}: origins.yaml needs `schema: 1`, `schema: 2` or `schema: 3`")
     try:
         origins = Origins.model_validate(data)
     except ValidationError as exc:
@@ -504,6 +531,115 @@ def check_origins(facts: OriginsFacts, origins: Origins) -> OriginsCheck:
             if k in held and o.duplicate_of and o.duplicate_of not in held
         ),
     )
+
+
+# ------------------------------------------------------ coverage (R3-R7)
+
+
+@dataclass(frozen=True)
+class ForgeGap:
+    """Why the scope's `facts.json` answers nothing (2026-12-batch-origins-freshness R2, R4):
+    there is none, it cannot be read, or it is another scope's. *detail* is the reader's own
+    message, which the command and the page's notes give; *again* is whether collecting again
+    can help (not when a newer fr wrote the file)."""
+
+    reason: Literal["missing", "unreadable", "another scope"]
+    detail: str = ""
+    again: bool = True
+
+    @property
+    def source(self) -> str | None:
+        """The text after `forge facts` on the source line: None (`never`) or the reason."""
+        return {"missing": None, "unreadable": "unreadable"}.get(self.reason, "for another scope")
+
+    @property
+    def why(self) -> str:
+        """Why the issues not collected yet cannot be known, as one sentence."""
+        return {
+            "missing": "this scope has no forge facts (facts.json)",
+            "unreadable": "the forge facts (facts.json) cannot be read",
+        }.get(self.reason, "the forge facts (facts.json) are for another scope")
+
+
+ForgeRead = Facts | ForgeGap
+"""The scope's forge facts, or why there are none to read."""
+
+
+@dataclass(frozen=True)
+class Later:
+    """The issues not collected yet (R4): *issues*, newest first, and *unknown*, why their
+    number cannot be given (None when it can). With *unknown* set, *issues* still holds what
+    an earlier `facts.json` found."""
+
+    issues: tuple[Issue, ...] = ()
+    unknown: str | None = None
+    again: bool = True
+    """Whether reading the forge facts again can give the number: no option raises a limit."""
+
+    @property
+    def count(self) -> int | None:
+        return None if self.unknown else len(self.issues)
+
+
+def _unread_part(forge: Facts, since: date) -> Later:
+    """What *forge* may miss since *since*, as a `Later` with no issues: a repo collect
+    skipped, or a list of repos or issues that stopped at its limit short of *since*."""
+    skipped = sorted({f"{s.repo} ({s.reason})" for s in forge.skipped})
+    if skipped:
+        return Later(
+            unknown=f"the forge facts could not read {', '.join(skipped)}, so newer issues "
+            "there cannot be known"
+        )
+    for cut in forge.warnings:
+        if cut.source == "repos" or (
+            cut.source == "issues" and not _reaches(forge, cut.target, cut.limit, since)
+        ):
+            return Later(unknown=cut.describe(cut.target), again=False)
+    return Later()
+
+
+def _reaches(forge: Facts, repo: str, limit: int, since: date) -> bool:
+    """Whether *repo*'s issue list, cut at *limit*, still goes back past *since*. It lists the
+    newest open issues first, so the open issue at the limit is its last or an older one."""
+    opened = sorted(
+        (
+            at.astimezone(UTC).date()
+            for i in forge.issues
+            if i.repo.lower() == repo.lower() and i.state == "open"
+            and (at := parse_aware(i.created_at)) is not None
+        ),
+        reverse=True,
+    )  # fmt: skip
+    return len(opened) >= limit and opened[limit - 1] < since
+
+
+def later_issues(facts: OriginsFacts, forge: ForgeRead) -> Later:
+    """Every issue of *forge* that *facts* do not hold and that was created on or after the
+    window's start, or has no readable creation date (R4). Pure."""
+    if isinstance(forge, ForgeGap):
+        return Later(unknown=forge.why, again=forge.again)
+    since = date.fromisoformat(facts.since)
+    held = {i.key for i in facts.issues}
+    found: list[tuple[datetime | None, Issue]] = []
+    for issue in forge.issues:
+        created = parse_aware(issue.created_at)
+        if issue.key in held or (created is not None and created.astimezone(UTC).date() < since):
+            continue
+        found.append((created, issue))
+    found.sort(key=lambda p: (p[0] is None, -(p[0].timestamp() if p[0] else 0), p[1].key))
+    issues = tuple(i for _, i in found)
+    forge_at, defect_at = parse_aware(forge.collected_at), parse_aware(facts.collected_at)
+    if forge_at is None or defect_at is None:
+        return Later(
+            issues, "the collect times cannot be compared, so newer issues cannot be known"
+        )
+    if forge_at < defect_at:
+        return Later(
+            issues,
+            "the forge facts were collected before the defect facts, so newer issues cannot "
+            "be known",
+        )
+    return replace(_unread_part(forge, since), issues=issues)
 
 
 # --------------------------------------------------------------- rollups
@@ -585,6 +721,15 @@ td.wrap, th.wrap { overflow-wrap: break-word; min-width: 180px; }
 .unresolved { color: var(--sev-1); font-family: var(--mono); }
 .sev-high { color: var(--sev-1); } .sev-med { color: var(--sev-2); }
 .sev-low { color: var(--muted); }
+#coverage h3 { margin: 18px 0 6px; }
+#coverage ul.cards { list-style: none; padding: 0; margin: 0 0 6px; }
+#coverage ul.cards li { padding: 5px 0; border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere; }
+#coverage ol.steps { padding-left: 1.4em; margin: 0 0 8px; }
+#coverage ol.steps li { margin: 6px 0; }
+#coverage code.cmd { display: block; margin-top: 4px; padding: 6px 10px; white-space: pre-wrap;
+  overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 6px; }
 """
     + FILTER_CSS
 )
@@ -616,10 +761,6 @@ ORIGINS_DIMS = (
 _PR_REF = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)$")
 
 
-def _pct(n: int, total: int) -> str:
-    return f"{round(100 * n / total)}%" if total else DASH
-
-
 def _hours(h: float | None) -> str:
     return DASH if h is None else f"{h:.1f} h"
 
@@ -642,12 +783,12 @@ def _counts(facts: OriginsFacts, origins: Origins) -> str:
     srcs: Counter[str] = Counter(o.source for o in classified)
     cat_chips = "".join(
         f'<span class="chip">{c} <b data-category-count="{c}">{cats[c]}</b> '
-        f'<span data-category-share="{c}">{_pct(cats[c], total)}</span></span>'
+        f'<span data-category-share="{c}">{esc(share(cats[c], total))}</span></span>'
         for c in CATEGORIES
     )
     src_chips = "".join(
         f'<span class="chip">{s} <b data-source-count="{s}">{srcs[s]}</b> '
-        f'<span data-source-share="{s}">{_pct(srcs[s], total)}</span></span>'
+        f'<span data-source-share="{s}">{esc(share(srcs[s], total))}</span></span>'
         for s in SOURCES
     )
     return (
@@ -867,14 +1008,26 @@ def origin_record(
 
 
 def origin_records(
-    facts: OriginsFacts, origins: Origins, *, issues: Collection[str], link_issues: bool
+    facts: OriginsFacts,
+    origins: Origins,
+    *,
+    forge: ForgeRead,
+    judgements: Judgements | None,
+    link_issues: bool,
 ) -> tuple[Linker, Records]:
     """The Linker and the records of the Origins page (R5): every issue of the defect facts,
-    each linked to Issues when *link_issues* (the page is there) and *issues*, the keys the
-    forge facts hold, holds it."""
+    from them, linked to Issues when *link_issues* (the page is there) and the *forge* facts
+    hold it; and every issue only the forge facts hold (Coverage's, not collected yet), as the
+    other pages show it, from the forge facts and the ranking."""
     held = {i.key: i for i in facts.issues}
-    linker = Linker.from_origins(facts).inspecting(held)
-    known = {normalize_key(k) for k in issues}
+    builders: dict[str, Callable[[bool], str]] = {}
+    if isinstance(forge, Facts):
+        _, others = forge_records(
+            forge, judgements or Judgements(schema=1), issues_link=link_issues
+        )
+        builders.update(others.builders)
+    known = frozenset(builders)
+    linker = Linker.from_origins(facts).inspecting([*builders, *held])
 
     def build(i: OriginIssue) -> Callable[[bool], str]:
         return lambda _in_row: origin_record(
@@ -882,7 +1035,8 @@ def origin_records(
             issues_link=link_issues and normalize_key(i.key) in known,
         )  # fmt: skip
 
-    return linker, Records({normalize_key(i.key): build(i) for i in facts.issues})
+    builders.update({normalize_key(i.key): build(i) for i in facts.issues})
+    return linker, Records(builders)
 
 
 def _issue_row(
@@ -990,6 +1144,118 @@ def _conclusion(facts: OriginsFacts, origins: Origins, titles: Mapping[str, str]
     )
 
 
+COVERAGE_SHOWN = 10
+"""Rows each Coverage list shows before its "Show all" (R5)."""
+
+
+def _coverage_row(i: OriginIssue | Issue, linker: Linker) -> str:
+    """One issue of a Coverage list: its key (opening it in the inspector), title and filing
+    day."""
+    moment = parse_aware(i.created_at)
+    filed = moment.astimezone(UTC).date().isoformat() if moment else DASH
+    return (
+        f'<li data-key="{esc(i.key)}">{linker.key_link(i.key, url=i.url)} '
+        f'<span class="title">{issue_title(i.title)}</span> '
+        f'<span class="quiet">filed {filed}</span></li>'
+    )
+
+
+def forge_command(scope_args: Sequence[str]) -> str:
+    """The command that reads the scope's forge facts again, quoted for a shell: the remedy
+    when the issues not collected yet cannot be known."""
+    return shlex.join(["fr", "triage", "collect", *scope_args])
+
+
+def refresh_commands(scope_args: Sequence[str], since: str) -> tuple[str, str, str]:
+    """The three commands of the refresh path (R6) for the scope *scope_args* name: collect
+    for the window starting *since*, check, render; each quoted for a shell."""
+    words = ["fr", "triage", "origins"]
+    return (
+        shlex.join([*words, "collect", *scope_args, "--since", since]),
+        shlex.join([*words, "check", *scope_args]),
+        shlex.join([*words, "render", *scope_args]),
+    )
+
+
+def _not_collected(later: Later, since: str, scope_args: Sequence[str], linker: Linker) -> str:
+    """The issues not collected yet (R4): the list, or that there is none, or why it cannot be
+    known with what the forge facts do hold."""
+    rows = [_coverage_row(i, linker) for i in later.issues]
+    listed = show_all(rows, COVERAGE_SHOWN, "coverage-later-all") if rows else ""
+    limits = "The forge facts hold open and judged issues only, so there can be more."
+    if later.unknown is None:
+        says = (
+            f"In the forge facts, filed on or after {esc(since)}, and not in the defect facts."
+            if rows
+            else "None: the defect facts hold every issue of the forge facts filed on or after "
+            f"{esc(since)}."
+        )
+        return f'<p class="lede">{says} {limits}</p>{listed}'
+    out = f'<p class="lede" data-unknown>{DASH} Not known: {esc(later.unknown)}.</p>'
+    if later.again:
+        out += (
+            '<p class="lede">To read the forge facts again:</p>'
+            f'<code class="cmd forge">{esc(forge_command(scope_args))}</code>'
+        )
+    if rows:
+        out += (
+            f'<p class="lede">What the forge facts hold, filed on or after {esc(since)} and not '
+            f"in the defect facts:</p>{listed}"
+        )
+    return out
+
+
+def _refresh_steps(scope_args: Sequence[str], since: str) -> str:
+    """The refresh path (R6): collect, classify, render, each with its command."""
+    collect, check, render = refresh_commands(scope_args, since)
+    return (
+        '<ol class="steps">'
+        f"<li><b>Collect</b> the issues filed since {esc(since)}: "
+        f'<code class="cmd">{esc(collect)}</code> If it refuses the window, raise the limit '
+        "it names.</li>"
+        f'<li><b>Classify</b>: <code class="cmd">{esc(check)}</code> lists what is not '
+        "classified; the fr-origins skill fills <code>origins.yaml</code> and sets "
+        "<code>classified_at</code>.</li>"
+        f'<li><b>Render</b>: <code class="cmd">{esc(render)}</code></li></ol>'
+        '<p class="lede">Rendering only redraws this page from the files it reads: it neither '
+        "collects nor classifies.</p>"
+    )
+
+
+def _coverage(
+    facts: OriginsFacts,
+    unclassified: Sequence[OriginIssue],
+    later: Later,
+    scope_args: Sequence[str],
+    linker: Linker,
+) -> str:
+    """Coverage (R3-R6): classified, unclassified and not collected yet apart, the last two
+    listed, and the commands that refresh the page."""
+    total, loose = len(facts.issues), len(unclassified)
+    figure = DASH if later.count is None else str(later.count)
+    chips = (
+        f'<span class="chip">classified <b data-coverage="classified">{total - loose}</b> of '
+        f'{total} (<span data-coverage="share">{esc(share(total - loose, total))}</span>)</span>'
+        f'<span class="chip">unclassified <b data-coverage="unclassified">{loose}</b></span>'
+        f'<span class="chip">not collected yet <b data-coverage="not-collected">{figure}</b>'
+        "</span>"
+    )
+    left = [_coverage_row(i, linker) for i in unclassified]
+    none_left = "every collected issue is classified" if total else "no issue was collected"
+    listed = (
+        show_all(left, COVERAGE_SHOWN, "coverage-unclassified-all")
+        if left
+        else f'<p class="lede">None: {none_left}.</p>'
+    )
+    return (
+        '<section id="coverage"><h2>Coverage</h2>'
+        f'<div class="chips" aria-label="Coverage">{chips}</div>'
+        f"<h3>Not collected yet</h3>{_not_collected(later, facts.since, scope_args, linker)}"
+        f"<h3>Unclassified</h3>{listed}"
+        f"<h3>To refresh</h3>{_refresh_steps(scope_args, facts.since)}</section>"
+    )
+
+
 def render_origins(
     facts: OriginsFacts,
     origins: Origins,
@@ -999,21 +1265,27 @@ def render_origins(
     present: Sequence[str] = ("origins",),
     *,
     scope: str,
+    forge: ForgeRead,
+    scope_args: Sequence[str],
     rendered_at: datetime | None = None,
-    issues: Collection[str] = (),
 ) -> str:
     """The defect-origins page: same inputs, same bytes. The generated sections (R7) and the
     authored fragments in the order *resolved* (the manifest) gives; with none, the default
     order and no fragments. *scope* is the scope's name (`Scope.name`), as every other page's
-    facts record it; the origins facts record its target. *issues* are the keys the forge
-    facts hold, which the Issues page can open: each such issue's record links there (spec
-    2026-12-batch-triage-interactions R5)."""
+    facts record it; the origins facts record its target. *forge* is the scope's forge facts
+    or why there are none: Coverage and the source line read them, and an issue only they
+    hold opens from them (`origin_records`); *scope_args* are the scope options the refresh
+    commands carry."""
     titles = {b.id: b.title for b in judgements.batches} if judgements else {}
     missing = check_origins(facts, origins)
-    linker, records = origin_records(facts, origins, issues=issues, link_issues="issues" in present)
+    later = later_issues(facts, forge)
+    linker, records = origin_records(
+        facts, origins, forge=forge, judgements=judgements, link_issues="issues" in present
+    )
     resolved = resolved or Resolved(order=[Entry(g) for g in GENERATED])
     generated, acted = noting(
         {
+            "coverage": lambda: _coverage(facts, missing.unclassified, later, scope_args, linker),
             "origin-counts": lambda: _counts(facts, origins),
             "conclusion": lambda: _conclusion(facts, origins, titles),
             "filings-per-day": lambda: _chart(facts),
@@ -1032,6 +1304,10 @@ def render_origins(
         present=present,
         sources=[
             PageSource("defect facts", facts.collected_at),
+            PageSource("classification", origins.classified_at),
+            PageSource(
+                "forge facts", forge.source if isinstance(forge, ForgeGap) else forge.collected_at
+            ),
             PageSource("rendered", rendered_at),
         ],
         command="fr triage origins render",
@@ -1039,6 +1315,7 @@ def render_origins(
         counts=[
             (f"{noun(len(facts.issues), 'issue')} filed since {facts.since}", len(facts.issues)),
             ("unclassified", len(missing.unclassified)),
+            ("not collected yet", later.count),
         ],
         notes=[*facts.warnings, *notes],
         css=CSS,

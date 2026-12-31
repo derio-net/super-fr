@@ -4,13 +4,15 @@ The same scope options as every `fr triage` verb; all state lives in the scope's
 triage state directory (`origins-facts.json`, `origins.yaml` and the Origins page), so
 `triage` stays in `READ_ONLY_COMMANDS`. Exit codes: 0 success (and always for
 `check`); 2 usage (scope, `--since`), a forge failure, a missing `origins-facts.json`
-(the message names the collect command) or an unreadable state file.
+(the message names the collect command) or an unreadable state file. The scope's
+`facts.json` is read softly (`read_forge`): missing, unreadable or another scope's is a
+reason the page and `check` show, never an error.
 """
 
 from __future__ import annotations
 
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -33,7 +35,7 @@ from fr.commands.triage_cmd import (
     triage_app,
 )
 from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
-from fr.triage.errors import TriageError
+from fr.triage.errors import NewerStateSchema, TriageError
 from fr.triage.fragments import appended_notes, resolve_manifest
 from fr.triage.model import Judgements, Scope, load_facts, load_judgements
 from fr.triage.origins import (
@@ -42,10 +44,14 @@ from fr.triage.origins import (
     GENERATED,
     ISSUE_LIMIT,
     PR_LIMIT,
+    ForgeGap,
+    ForgeRead,
     Origins,
     OriginsFacts,
     check_origins,
     collect_origins,
+    forge_command,
+    later_issues,
     load_origins,
     load_scope_origins_facts,
     parse_since,
@@ -65,6 +71,26 @@ triage_app.add_typer(origins_app)
 def _fail(message: str) -> typer.Exit:
     err_console.print(f"[red]error:[/red] {escape(message)}", soft_wrap=True)
     return typer.Exit(code=2)
+
+
+def read_forge(target: Path, scope: Scope) -> ForgeRead:
+    """The scope's `facts.json` in the state directory *target*, or why it answers nothing:
+    missing, unreadable, or collected for another scope. Never raises (spec
+    2026-12-batch-origins-freshness R4)."""
+    path = target / "facts.json"
+    if not path.exists():
+        return ForgeGap("missing", f"no {path}")
+    try:
+        facts = load_facts(path)
+    except TriageError as exc:
+        return ForgeGap("unreadable", str(exc), again=not isinstance(exc, NewerStateSchema))
+    if not facts.matches(scope):
+        return ForgeGap(
+            "another scope",
+            f"{path} is for the {facts.kind} scope {facts.scope}, not the {scope.kind} "
+            f"scope {scope.name}",
+        )
+    return facts
 
 
 def _load(
@@ -136,13 +162,23 @@ def check_command(
     dir_override: DirOpt = None,
     workspace: WorkspaceOpt = None,
 ) -> None:
-    """List issues with no classification, and classifications for issues not in the facts.
+    """List issues with no classification, classifications for issues not in the facts, the
+    classification's date and the issues filed in the window that are not collected yet.
 
     Exits 0 whatever it lists, and prunes nothing; 2 when its facts are missing or a state
-    file is unreadable.
+    file is unreadable. A missing, unreadable or other-scope facts.json is a reason it
+    prints, never an error.
     """
-    _, facts, origins = _load(triage_cmd._scope(repo, org), dir_override, workspace)
+    from fr.commands.triage_kanban_cmd import scope_args
+
+    scope = triage_cmd._scope(repo, org)
+    target, facts, origins = _load(scope, dir_override, workspace)
     result = check_origins(facts, origins)
+    stamp = origins.classified_at
+    console.print(
+        "[bold]classification[/bold] "
+        + (stamp.isoformat() if stamp else "never (origins.yaml has no classified_at)")
+    )
     console.print(f"[bold]unclassified ({len(result.unclassified)})[/bold] — filed, no origin yet")
     for i in result.unclassified:
         console.print(f"  {escape(i.key)}  {escape(i.title or '(title withheld)')}", soft_wrap=True)
@@ -158,6 +194,26 @@ def check_command(
     )
     for key in result.duplicate_outside:
         console.print(f"  {escape(key)}", soft_wrap=True)
+    forge = read_forge(target, scope)
+    later = later_issues(facts, forge)
+    console.print(
+        f"[bold]not collected yet ({'—' if later.count is None else later.count})[/bold] — "
+        f"in facts.json, filed since {facts.since}, not in the origins facts; facts.json holds "
+        "open and judged issues only"
+    )
+    if later.unknown is not None:
+        console.print(f"  not known: {escape(later.unknown)}", soft_wrap=True)
+        if isinstance(forge, ForgeGap):
+            console.print(f"  {escape(forge.detail)}", soft_wrap=True)
+        if later.again:
+            again = forge_command(scope_args(repo, org, dir_override, workspace))
+            console.print(f"  to read the forge facts again: {escape(again)}", soft_wrap=True)
+        if later.issues:
+            console.print("  what facts.json holds:")
+    for new in later.issues:
+        console.print(
+            f"  {escape(new.key)}  {escape(new.title or '(title withheld)')}", soft_wrap=True
+        )
 
 
 def write_origins(
@@ -165,10 +221,12 @@ def write_origins(
     target: Path,
     *,
     now: datetime,
+    scope_args: Sequence[str],
     warn: Callable[[str], None] | None = None,
 ) -> PageWritten:
     """Render the Origins page into the state directory *target* with *now* as the render
-    time (spec 2026-11-18-triage-pages-ux §C). Raises `TriageError` for missing or
+    time (spec 2026-11-18-triage-pages-ux §C); *scope_args* are the scope options its refresh
+    commands carry (the command's own, or the driver's). Raises `TriageError` for missing or
     unreadable origins facts or a broken manifest."""
     say = warn or say_warning
     facts_path = target / FACTS_FILE
@@ -185,6 +243,9 @@ def write_origins(
     resolved = resolve_manifest(folder, GENERATED)
     notes = [f"manifest entry {name} has no file in {folder.name}/" for name in resolved.missing]
     notes += appended_notes(resolved)
+    forge = read_forge(target, scope)
+    if isinstance(forge, ForgeGap) and forge.reason != "missing":
+        notes.append(forge.detail)
     for note in notes:
         say(note)
     out = target / page("origins").file
@@ -199,8 +260,9 @@ def write_origins(
             notes,
             present=present,
             scope=scope.name,
+            forge=forge,
+            scope_args=scope_args,
             rendered_at=now,
-            issues=_forge_keys(target),
         ),
     )
     refresh_navs(target, "origins", warn=triage_cmd.warn_nav)
@@ -215,29 +277,25 @@ def render_command(
     workspace: WorkspaceOpt = None,
     open_: bool = typer.Option(False, "--open", help="Open the page in a browser."),
 ) -> None:
-    """Write the Origins page from origins-facts.json, origins.yaml and (for links) judgements.yaml,
-    with the fragments `origins/manifest.yaml` places among the sections."""
+    """Write the Origins page from origins-facts.json, origins.yaml, facts.json when present and
+    (for links) judgements.yaml, with the fragments `origins/manifest.yaml` places among the
+    sections. It neither collects nor classifies."""
+    from fr.commands.triage_kanban_cmd import scope_args
+
     scope = triage_cmd._scope(repo, org)
     target, _, _ = _load(scope, dir_override, workspace)
     try:
-        written = write_origins(scope, target, now=datetime.now(UTC))
+        written = write_origins(
+            scope,
+            target,
+            now=datetime.now(UTC),
+            scope_args=scope_args(repo, org, dir_override, workspace),
+        )
     except TriageError as exc:
         raise _fail(str(exc)) from exc
     console.print(f"wrote {written.detail}", markup=False, soft_wrap=True)
     if open_:
         webbrowser.open(written.path.resolve().as_uri())
-
-
-def _forge_keys(target: Path) -> frozenset[str]:
-    """The issues the Issues page can open: those the forge facts hold, when they are there
-    and readable (spec 2026-12-batch-triage-interactions R5); none otherwise."""
-    path = target / "facts.json"
-    if not path.exists():
-        return frozenset()
-    try:
-        return frozenset(i.key for i in load_facts(path).issues)
-    except TriageError:
-        return frozenset()
 
 
 def _judgements(target: Path) -> Judgements | None:

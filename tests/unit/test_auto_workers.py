@@ -47,5 +47,11 @@ def test_an_empty_override_is_unset_and_ci_false_is_not_ci() -> None:
     assert auto_workers(cpus=12, load1=8.0, env={"CI": "false"}) == 4
 
 
+def test_the_ci_flag_of_an_omp_shell_is_not_ci() -> None:
+    env = {"CI": "true", "OMP_BASH_SESSION": "1"}
+    assert auto_workers(cpus=12, load1=8.0, env=env) == 4
+    assert auto_workers(cpus=12, load1=8.0, env={**env, "GITHUB_ACTIONS": "true"}) == 12
+
+
 def test_an_unreadable_load_counts_as_idle() -> None:
     assert auto_workers(cpus=6, load1=None, env={}) == 6

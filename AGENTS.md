@@ -97,8 +97,17 @@ uv workspace monorepo, version lockstepped across every manifest (see
     directory the user owns, else `FileLockUnsafe`; runners are asked outside the lock, so an answer applies only to the same
     token and `launched_at` it was asked about). It imports no runner, no `fr.triage` and no
     console (`tests/unit/test_capacity_layering.py`); `commands/hosts_capacity_cmd.py` is a
-    `fr_dispatch` soft point of its own. `fr hosts` is in `READ_ONLY_COMMANDS`. Operator doc:
-    `docs/host-capacity.md`.
+    `fr_dispatch` soft point of its own. `fr hosts` is in `READ_ONLY_COMMANDS`. Beside it one
+    count of CPUs for local tests and builds (spec `2026-12-batch-compute-admission`),
+    `compute.json` under the same lock (`store.py`, shared by both ledgers): `compute.py` (pure:
+    `decide_compute` and `compute_queue` share one walk), `parallel.py` (pure: the worker count
+    of a command line, and the line that fits a grant; the option grammars of `env`, `nice`,
+    `uv run` and `fr hosts run` are in `fr.command_prefix`, which `fr.run.telemetry` reads
+    too), `alive.py` (a hold ends only when no
+    process has its lock file or its id), `compute_config.py` (`~/.config/fr/compute.yaml`) and
+    `host_compute.py` (the `HostCompute` port; `ask_for`, `take` and `granted_env` are the one
+    way a caller claims). `fr hosts run` becomes its command; `fr verification walk` and
+    `tests/conftest.py` claim in process and call `end`. Operator doc: `docs/host-capacity.md`.
   - **`fr models`** (`fr/models.py`, `commands/models_cmd.py`) — `tier → model`
     bindings (`~/.config/fr/models.yaml`, repo override > user) for fr-goal
     subagent dispatch; `PhaseHeader.tier` is the harness-neutral hint.
@@ -331,6 +340,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     words, the hold line and `drive-limits.json` (0600, host-local); `wave_driver_slots.py` reads
     the workers through the `observe` port before each plan, counts again before each start
     from the plan's sets, and writes that record, which the pages and `drive status` read.
+    `drive_limits.looked_at` is the one rule of which batches the driver still reads (an
+    archived close-out and a claim release are records, not a worker's activity: `is_record`),
+    and an archived `closeout` event is final (`batch_drive.closeout_of`, super-fr#2383).
+    `fr/triage/page_notes.py` (pure) words every note Batches and Overview give of unread
+    sessions and of the limits, as a warning or information (`Note`), from
+    `read_sessions`' `Unread` and that rule; both pages ask every runner.
     `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
     effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
     and the structural protocols the moved code types against (`RunnerLike` and the session
@@ -385,9 +400,17 @@ uv workspace monorepo, version lockstepped across every manifest (see
     that must be timezone-aware (`None` for missing, unparseable or naive); a second function with
     its body fails `tests/unit/test_triage_timestamps.py`.
     **Origins and the architecture page** (same spec, E and F): `fr triage origins {collect,check,render}`
-    (`origins.py`; classification is the `fr-origins` skill's) and `fr triage architecture render`
-    (`architecture.py`): the snapshot timeline, measured sections (line counts via the `gitseam`
-    `ls-tree`/`show` at each `subsystems.yaml` ref), then authored `architecture/` fragments in manifest order.
+    (`origins.py`; classification is the `fr-origins` skill's, which sets `origins.yaml`'s
+    `classified_at`; the page's Coverage section reads the scope's `facts.json` through
+    `triage_origins_cmd.read_forge`, never as an error) and `fr triage architecture render`
+    (`architecture.py`): measured sections (line counts via `gitseam`'s `ls-tree`/`grep` at each
+    `subsystems.yaml` ref, cached by commit, in one `Measurement` the driver may reuse only under
+    the same definitions; `measure_code=False` reads no directory), the Other card (issues by theme,
+    unmatched files by directory), Definition changes from the append-only record `definitions/`
+    (`definitions.py`: `canonical`, `load_record`, `measure_effect`, `write_entry`, numbered files;
+    an `OBSERVED_FILES` entry of the state ref), and authored `architecture/` fragments where the
+    manifest places them. A fragment entry or
+    fold member takes `authored:` (`fragments.py`, `splice(undated=)`).
     **Waves and the driver** (2026-10-02 spec, `wave-driver`): judgements
     schema 3 adds `wave`/`after` per batch and the `post_merge`/`closeout`
     events; schema 7 adds audited `replacement` attempt/success/failure events
@@ -1057,11 +1080,17 @@ wall-clock-tight, not an xdist bug: reset process-global state in an autouse
 fixture in `tests/conftest.py` (see `_fresh_forge_policy_cache`) rather than
 pinning tests to one worker.
 
-Outside CI, `-n auto` starts only the workers the host's load leaves free (never
+Outside CI, `-n auto` asks for only the workers the host's load leaves free (never
 fewer than 2; the header line says how many), because parallel sessions each
 running a full suite once drove a 16-thread host to load ~800 (gh#1225).
-`FR_PYTEST_WORKERS=<n>` sets the count exactly, in CI too; `tests/conftest.py`
-holds the rule.
+`FR_PYTEST_WORKERS=<n>` sets the count `-n auto` asks for, in CI too; `tests/conftest.py`
+holds the rule. Outside CI every run with `-n`, a number too, then reserves its CPUs from
+the host's budget (`docs/host-capacity.md`) and starts only as many as it was granted, which can be 1;
+xdist's `--tx` without `-n` reserves nothing. Behind `fr hosts run` the wrapper has already
+put a number in place of `auto`, so `FR_PYTEST_WORKERS` changes nothing there: cap the run
+with `fr hosts run --cpus <n> --`. A run may wait first (`FR_COMPUTE_WAIT` seconds, else
+30 minutes) and exits 75 when the wait runs out. The `CI=true` that omp sets on your own host
+is not CI here; a provider's marker is.
 
 No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
 `plan`, `collect`, `test` (sharded x10), `split-check`, `coverage`, `scoped-tests`,

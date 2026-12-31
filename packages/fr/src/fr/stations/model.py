@@ -242,49 +242,51 @@ def _problems(exc: ValidationError) -> str:
     return "; ".join(said)
 
 
-def _parse[M: (StationsFile, HostFile)](model: type[M], data: bytes | str, source: str) -> M:
+def parse_versioned[M: BaseModel](
+    model: type[M], data: bytes | str, source: str, newest: int, error: type[Exception]
+) -> M:
+    """The closed-world *model* from a versioned YAML file's *data*: strict YAML, text keys,
+    `schema_version: <newest>`. Anything else is an *error* naming *source* and the field."""
     try:
         text = data.decode("utf-8") if isinstance(data, bytes) else data
     except UnicodeDecodeError as exc:
-        raise StationsError(f"{source}: not UTF-8 text ({exc.reason})") from exc
+        raise error(f"{source}: not UTF-8 text ({exc.reason})") from exc
     try:
         doc = yaml.load(text, Loader=_Loader)  # noqa: S506 — _Loader is a SafeLoader
         not_text = _not_text(doc)
     except yaml.YAMLError as exc:
-        raise StationsError(f"{source}: not valid YAML: {_yaml_problem(exc)}") from exc
+        raise error(f"{source}: not valid YAML: {_yaml_problem(exc)}") from exc
     except RecursionError as exc:
-        raise StationsError(f"{source}: not valid YAML: nested too deeply") from exc
+        raise error(f"{source}: not valid YAML: nested too deeply") from exc
     if not isinstance(doc, dict):
-        raise StationsError(f"{source}: must be a mapping with `schema_version: {SCHEMA_VERSION}`")
+        raise error(f"{source}: must be a mapping with `schema_version: {newest}`")
     if not_text is not None:
-        raise StationsError(f"{source}: {not_text}")
+        raise error(f"{source}: {not_text}")
     version = doc.get("schema_version")
     if version is None:
-        raise StationsError(f"{source}: `schema_version`: missing (this fr reads {SCHEMA_VERSION})")
-    if isinstance(version, int) and not isinstance(version, bool) and version > SCHEMA_VERSION:
-        raise StationsError(
+        raise error(f"{source}: `schema_version`: missing (this fr reads {newest})")
+    if isinstance(version, int) and not isinstance(version, bool) and version > newest:
+        raise error(
             f"{source}: `schema_version`: {version} is newer than this fr reads "
-            f"({SCHEMA_VERSION}); upgrade fr"
+            f"({newest}); upgrade fr"
         )
-    if version != SCHEMA_VERSION or isinstance(version, bool):
-        raise StationsError(
-            f"{source}: `schema_version`: must be {SCHEMA_VERSION}, got {shown(version)}"
-        )
+    if version != newest or isinstance(version, bool):
+        raise error(f"{source}: `schema_version`: must be {newest}, got {shown(version)}")
     try:
         return model.model_validate(doc)
     except ValidationError as exc:
-        raise StationsError(f"{source}: {_problems(exc)}") from None
+        raise error(f"{source}: {_problems(exc)}") from None
 
 
 def parse_stations(data: bytes | str, source: str) -> StationsFile:
     """`.fr/stations.yaml` from *data*; *source* names it in every error."""
-    return _parse(StationsFile, data, source)
+    return parse_versioned(StationsFile, data, source, SCHEMA_VERSION, StationsError)
 
 
 def parse_host(data: bytes | str, source: str) -> HostFile:
     """`hosts.yaml` from *data*; *source* names it in every error. A binding's space must be
     one the host lists."""
-    host = _parse(HostFile, data, source)
+    host = parse_versioned(HostFile, data, source, SCHEMA_VERSION, StationsError)
     if unlisted := host.unlisted():
         raise StationsError(f"{source}: {'; '.join(unlisted)}")
     return host

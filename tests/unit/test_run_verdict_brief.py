@@ -9,7 +9,8 @@ capture in `tests/fixtures/run_verdict/brief/`. The capture was taken once from 
 functions before the move; it is never regenerated from the code under test. Keys a later
 contract added were written in by hand: a dispatch record's `ticket` and a brief's `staffing`,
 `station` and `station_defaulted` (spec 2026-12-batch-workflow-solo R2, R5), and the suite's
-command form in `long_commands` (gh#1942).
+command form (gh#1942) and `fr hosts run` (spec 2026-12-batch-compute-admission R15) in
+`long_commands`.
 """
 
 from __future__ import annotations

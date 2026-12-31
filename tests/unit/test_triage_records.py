@@ -278,11 +278,32 @@ def test_the_batches_members_and_architecture_keys_are_marked() -> None:
     assert "widgets#3" in _templates(board)
     arch = render_architecture(
         f, jd, subsystems=Subsystems(),
-        measured={}, resolved=Resolved(order=[Entry("subsystems")]), present=ALL,
+        measurement=None, resolved=Resolved(order=[Entry("subsystems")]), present=ALL,
         rendered_at=AT,
     )  # fmt: skip
     assert '<li data-issue="widgets#3"><a href=' in arch and 'data-inspect="widgets#3"' in arch
     assert "widgets#3" in _templates(arch)
+
+
+def test_architectures_other_lists_open_their_issues_by_theme() -> None:
+    """Other's lists by theme (spec 2026-12-batch-origins-freshness R8) hold inspectable keys
+    and titles as every list does: escaped, or withheld."""
+    from fr.triage.architecture import Subsystems, render_architecture
+    from fr.triage.fragments import Entry, Resolved
+
+    f, jd = _scope()
+    page = render_architecture(
+        f, jd, subsystems=Subsystems(), measurement=None,  # type: ignore[arg-type]
+        resolved=Resolved(order=[Entry("subsystems")]), present=ALL, rendered_at=AT,
+    )  # fmt: skip
+    other = page.split('id="subsystem-other"', 1)[1].split("</article>", 1)[0]
+    themes = re.findall(r'<details class="theme" id="([^"]+)"[^>]*>(.*?)</details>', other, re.S)
+    assert themes and len({i for i, _ in themes}) == len(themes)
+    keys = [k for _, body in themes for k in re.findall(r'data-inspect="([^"]+)"', body)]
+    assert sorted(keys) == sorted(re.findall(r'<li data-issue="([^"]+)"', other)) and keys
+    assert set(keys) <= set(_templates(page))
+    assert re.search(rf'data-inspect="widgets#3">widgets#3</a> {re.escape(TITLE_WITHHELD)}', other)
+    assert HOSTILE not in page
 
 
 def test_the_published_batches_copy_holds_no_template_and_no_marker() -> None:
@@ -322,7 +343,8 @@ def _origins() -> str:
         present=ALL,
         scope="example-org--widgets",
         rendered_at=AT,
-        issues={"widgets#1"},
+        forge=facts([issue(1)]),
+        scope_args=["--repo", REPO],
     )
 
 
@@ -343,6 +365,34 @@ def test_an_origins_record_holds_the_classification_and_links_issues_only_when_h
     assert "Open on the Issues page" not in two[1], "Issues cannot open what its facts lack"
     assert re.search(r'<td><a href="[^"]+/issues/1" rel="noopener noreferrer" '
                      r'data-inspect="widgets#1">widgets#1</a></td>', page)  # fmt: skip
+
+
+def test_an_issue_only_the_forge_facts_hold_opens_on_origins_from_them() -> None:
+    """Coverage's issues not collected yet (spec 2026-12-batch-origins-freshness R4) open in the
+    inspector as on every other page, read from the forge facts and the ranking; one the defect
+    facts hold is read from those."""
+    f = facts([issue(1), issue(7, title="", created_at=None), issue(8, title=HOSTILE)])
+    page = render_origins(
+        OriginsFacts(
+            scope=REPO, since="2026-09-01", collected_at="2026-09-01T00:00:00Z",
+            issues=[OriginIssue(key="widgets#1", repo=REPO, number=1, title="held", state="open",
+                                url="https://github.com/example-org/widgets/issues/1",
+                                created_at="2026-09-02T08:00:00Z")],
+        ),
+        Origins(), judgements({"widgets#8": j(2, kind="defect")}), present=ALL,
+        scope="example-org--widgets", rendered_at=AT, forge=f, scope_args=["--repo", REPO],
+    )  # fmt: skip
+    coverage = page.split('<section id="coverage">', 1)[1].split("</section>", 1)[0]
+    for n in (1, 7, 8):
+        assert re.search(rf'<a href="[^"]+/issues/{n}" rel="noopener noreferrer" '
+                         rf'data-inspect="widgets#{n}">widgets#{n}</a>', coverage), n  # fmt: skip
+    records = dict(re.findall(r'<template data-record="([^"]+)">(.*?)</template>', page, re.S))
+    assert "Read from the defect facts of" in records["widgets#1"]
+    assert "Read from the forge facts of" in records["widgets#7"]
+    assert "ranking" not in records["widgets#7"] and TITLE_WITHHELD in records["widgets#7"]
+    assert "and the ranking of" in records["widgets#8"] and _dd(records["widgets#8"], "Kind")
+    assert 'href="issues.html#inspect=widgets%238"' in records["widgets#8"]
+    assert HOSTILE not in page
 
 
 def test_an_origins_record_leaves_out_a_related_pull_request_the_sources_do_not_hold() -> None:
