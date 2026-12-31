@@ -126,7 +126,54 @@ steps:
           reviewer: SpecReviewer
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17,s18,s19,s20,s21
   plan:
-    state: pending
+    state: running
+    at: '2026-12-31T07:52:33+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-31T07:52:33+00:00'
+          ticket:
+            id: d0f90784cd2c32064290d1ce72145c6a2cbf080e2c2912b6105dcb5183fc0826
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-compute-admission
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-compute-admission
+            effect: agent
+            inputs:
+              spec: 1abbe72f7994c91b7b81bc778a63fe3d478cdab74dfcdc6262ee9535e18d2436
+            product_head: f534105705df24ab00c0a8d49ab7ece4f60ca510
+            code_tree: 4a9e48d2cebe8db79f0ef7ab27e140f732a8a825c7150a14f8da5adb7f60d08c
+            changes: []
+            predecessor: 7bee43d8e609b268667491e80f41e82e65a6ac5d77a9585b37ed600bb2b0c4fe
+            revision: f8b22f923b31534de4373032f63fc8939f4472a605f6d107e6d950aae17ebfed
+            transitions: []
+          harness: omp
+          session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
   plan-review:
     state: pending
   implement:
