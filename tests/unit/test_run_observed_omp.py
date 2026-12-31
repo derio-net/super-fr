@@ -6,10 +6,12 @@ files (`tests/fixtures/omp/sessions/`, laid out by `tests.unit.omp_fixture`).
 from __future__ import annotations
 
 import datetime as _dt
+import json
 from pathlib import Path
 
 from fr.run import observed
 from fr.run import omp_store as omp
+from fr.run.observed import walks_run
 from fr.run.telemetry import (
     answered_rounds_since,
     operator_answered_since,
@@ -145,6 +147,53 @@ def test_the_pin_prefix_is_taken_off_exactly() -> None:
     assert omp.strip_pin("export FR_HARNESS=omp; echo hi") == "echo hi"
     assert omp.strip_pin("export FR_OTHER=1; echo hi") == "export FR_OTHER=1; echo hi"
     assert omp.strip_pin("echo " + PIN) == "echo " + PIN
+
+
+def _two_bash_calls(first: str, second: str) -> object:
+    """The capture's one bash call carrying `first`, and a copy of it after it carrying
+    `second`: since super-fr#2390 one session file holds commands with the pin prefix (the
+    fallback) and commands as the model wrote them."""
+
+    def edit(records: list[dict]) -> None:
+        call_id = tool_calls(records, "bash")[0]["id"]
+
+        def own(record: dict) -> bool:
+            message = record.get("message") or {}
+            data = record.get("data") or {}
+            return (
+                any(block["id"] == call_id for block in tool_calls([record], "bash"))
+                or message.get("toolCallId") == call_id
+                or (record.get("customType") == "tool_execution_start" and data.get("toolCallId") == call_id)
+            )
+
+        mine = [r for r in records if own(r)]
+        copies = json.loads(json.dumps(mine).replace(call_id, call_id + "-2"))
+        for record, command in [(r, first) for r in mine] + [(r, second) for r in copies]:
+            for block in tool_calls([record], "bash"):
+                block["arguments"]["command"] = command
+            if record.get("customType") == "tool_execution_start":
+                record["data"]["args"]["command"] = command
+        for copy in copies:
+            copy["id"] = copy["id"] + "-2"
+        at = records.index(mine[-1]) + 1
+        records[at:at] = copies
+
+    return edit
+
+
+def test_a_walk_is_witnessed_with_the_pin_prefix_and_without_it(tmp_path: Path) -> None:
+    walk = "fr verification walk --run r1"
+    layout = lay_out(tmp_path, edit_main=_two_bash_calls(PIN + walk, walk))  # type: ignore[arg-type]
+    seen: list[str] = []
+
+    def matches(command: str) -> bool:
+        seen.append(command)
+        return walks_run(command, "r1")
+
+    windows = orchestrator_ran_since(layout.env(), matches, BEFORE)
+
+    assert seen == [walk, walk]
+    assert windows is not None and len(windows) == 2
 
 
 def test_a_command_with_the_pin_prefix_that_wrote_a_log_is_found(tmp_path: Path) -> None:

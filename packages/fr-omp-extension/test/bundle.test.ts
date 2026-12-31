@@ -26,9 +26,10 @@ afterEach(() => {
   repos.restore();
 });
 
-/** The committed bundle's answer to one event, as drive.ts prints it. */
-function drive(event: string, fixturePath: string, cwd: string): unknown {
-  const out = Bun.spawnSync(["bun", "run", DRIVE, BUNDLE, event, fixturePath, cwd, "s1", "main"], {
+/** The committed bundle's answer to one event, as drive.ts prints it; after the session's
+ * session_start when `started`. */
+function drive(event: string, fixturePath: string, cwd: string, started = false): unknown {
+  const out = Bun.spawnSync(["bun", "run", DRIVE, ...(started ? ["--session-start"] : []), BUNDLE, event, fixturePath, cwd, "s1", "main"], {
     cwd: REPO,
     env: { ...process.env },
     stdout: "pipe",
@@ -59,6 +60,10 @@ describe("the committed bundle, driven with no omp", () => {
     const blocked = drive("tool_call", write, repos.base) as { block?: boolean; reason?: string };
     expect(blocked?.block).toBe(true);
     expect(blocked?.reason).toMatch(/^fr pipeline active/);
+    expect(drive("tool_call", write, repos.base, true)).toEqual(blocked);
+    // super-fr#2390: after session_start the pin is in omp's shell environment, and the
+    // command reaches omp unchanged; without one it carries the prefix.
+    expect(drive("tool_call", write, repos.workspace, true)).toBeNull();
     const ran = drive("tool_call", write, repos.workspace) as { input?: { command?: string } };
     expect(ran?.input?.command).toMatch(/FR_HARNESS=omp; echo hi > out\.txt$/);
   });

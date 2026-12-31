@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:184ca47339a056ae2f609e581d972c826da944170d13e99bd8d1c2332e48473a body:8acf96f22fb20df9a89565c050667167888f2de61c616509ada3d71f2dafa4dc
+// fr-opencode-plugin sha256:ce4a7db9d6a0c5a853431a4d7930b15561e28353b2b8f449b9c643bf966e0239 body:8b1a710dd9c76d167a957ed848c90774da090c1580b497f6a91dc6f622b23bda
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { dirname as dirname5, isAbsolute as isAbsolute7, join as join12 } from "path";
@@ -389,6 +389,31 @@ import { basename, dirname, isAbsolute as isAbsolute4, join as join4, relative, 
 // packages/fr-harness-core/src/fr.ts
 import { accessSync as accessSync2, constants as constants2, realpathSync, statSync as statSync3 } from "fs";
 import { delimiter as delimiter2, isAbsolute as isAbsolute3, join as join3 } from "path";
+
+// packages/fr-harness-core/src/pin.ts
+var PIN_ENV_KEY = "FR_HARNESS_FR";
+var HARNESS_ENV_KEY = "FR_HARNESS";
+var DEFAULT_IDENTIFY_TIMEOUT_MS = 1e4;
+function frIdentify(timeoutMs = DEFAULT_IDENTIFY_TIMEOUT_MS) {
+  return async () => {
+    const answer = await runFr(["--identity"], { timeoutMs });
+    return answer.code === 0 ? answer.stdout : undefined;
+  };
+}
+function createIdentityOnce(identify) {
+  let pinned;
+  return () => pinned ??= identify().then((raw) => (raw ?? "").split(`
+`)[0]?.trim() || undefined, () => {
+    return;
+  });
+}
+var NAMES_PIN = new RegExp(`(?<![A-Za-z0-9_])(?:${PIN_ENV_KEY}|${HARNESS_ENV_KEY})(?![A-Za-z0-9_])`);
+var PIN_PREFIX = new RegExp(`^export (?:${PIN_ENV_KEY}='(?:[^']|'\\\\'')*' )?${HARNESS_ENV_KEY}=[a-z][a-z0-9-]*; `);
+function stripPinPrefix(command) {
+  return command.replace(PIN_PREFIX, "");
+}
+
+// packages/fr-harness-core/src/fr.ts
 function executableFile(path) {
   try {
     if (!statSync3(path).isFile())
@@ -400,8 +425,9 @@ function executableFile(path) {
   }
 }
 function resolveFr(env = process.env) {
-  const pin = env.FR_HARNESS_FR;
-  if (pin && isAbsolute3(pin)) {
+  const named = env[PIN_ENV_KEY];
+  const pin = named && isAbsolute3(named) ? named : pinnedFr;
+  if (pin) {
     const pinned = executableFile(pin);
     if (pinned !== null)
       return pinned;
@@ -415,10 +441,15 @@ function resolveFr(env = process.env) {
   }
   return null;
 }
+var pinnedFr;
+function withoutPin(env) {
+  const { [PIN_ENV_KEY]: _pin, ...rest } = env;
+  return rest;
+}
 var NO_FR = { code: null, stdout: "" };
 async function runFr(args, options) {
   const fr = resolveFr();
-  return fr === null ? NO_FR : run(fr, args, options);
+  return fr === null ? NO_FR : run(fr, args, { ...options, env: withoutPin(options.env ?? process.env) });
 }
 
 // packages/fr-harness-core/src/marker.ts
@@ -454,7 +485,7 @@ function frPaths(toplevel) {
   const out = fr === null ? { code: null, stdout: "" } : runSync(fr, ["settings", "paths", "--json", "--no-create"], {
     cwd: toplevel,
     timeoutMs: FR_PATHS_TIMEOUT_MS,
-    env: { ...process.env, FR_REPO_ROOT: toplevel }
+    env: { ...withoutPin(process.env), FR_REPO_ROOT: toplevel }
   });
   if (out.code === 0) {
     try {
@@ -898,28 +929,6 @@ function resolveMarker(file) {
   const marker = existsSync2(`${toplevel}/.fr-isolation`) ? readMarker(toplevel) : null;
   const drift = marker && (marker.mode ?? "worktree") === "worktree" ? branchDrift(toplevel, marker.branch) : undefined;
   return { toplevel, frEnabled: true, hasValidMarker, drift };
-}
-
-// packages/fr-harness-core/src/pin.ts
-var PIN_ENV_KEY = "FR_HARNESS_FR";
-var HARNESS_ENV_KEY = "FR_HARNESS";
-var DEFAULT_IDENTIFY_TIMEOUT_MS = 1e4;
-function frIdentify(timeoutMs = DEFAULT_IDENTIFY_TIMEOUT_MS) {
-  return async () => {
-    const answer = await runFr(["--identity"], { timeoutMs });
-    return answer.code === 0 ? answer.stdout : undefined;
-  };
-}
-function createIdentityOnce(identify) {
-  let pinned;
-  return () => pinned ??= identify().then((raw) => (raw ?? "").split(`
-`)[0]?.trim() || undefined, () => {
-    return;
-  });
-}
-var PIN_PREFIX = new RegExp(`^export (?:${PIN_ENV_KEY}='(?:[^']|'\\\\'')*' )?${HARNESS_ENV_KEY}=[a-z][a-z0-9-]*; `);
-function stripPinPrefix(command) {
-  return command.replace(PIN_PREFIX, "");
 }
 
 // packages/fr-harness-core/src/guard.ts
