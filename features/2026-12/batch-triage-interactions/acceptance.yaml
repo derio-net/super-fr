@@ -220,9 +220,15 @@ rows:
     origin:
     - spec:2026-12-batch-triage-interactions#R16
     - spec:2026-12-batch-triage-interactions#R18
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_filters.py#test_views_are_saved_applied_replaced_and_deleted_and_the_built_in_ones_stay
+      - super-fr:tests/unit/test_triage_filters.py#test_filters_and_sort_come_back_the_search_does_not_and_scopes_and_pages_share_nothing
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_interactions
+    status: ci
+    notes: Shipped by super-fr#2311. Scripts run under node in CI and were driven in
+      a browser at desktop and phone width.
     verify: candidate
     visual:
       states:
