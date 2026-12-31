@@ -542,7 +542,7 @@ steps:
             code_tree: 6545ebf990a3864c8f26b593e44ccad3f73c5c96b39efd3c1a0615d198e21f5c
             changes: []
             predecessor: cc7ef48a6e7689ed58b4c50b6321198d32ef6c61c0f207ba61d170747635a31a
-            revision: 2c6b73155a8748b114160bbec23f3e4b66cc93eb4ed357bf8afbdc925b320209
+            revision: c69be72f66e5e0aac1ce9019bb4a93313262559636a182631a9a15a5254527c4
             transitions:
             - predecessor: 892b9829b5e66b16407f59ba09ffcf8924ea8496ad5dd3c4d21587111c654468
               event: claim
@@ -557,6 +557,24 @@ steps:
                 findings: p1-r12,p1-r13,p1-r14,p1-r15
                 opened: '2026-12-31T20:31:53.918281+00:00'
                 session: cc40bb56-28de-4702-935f-8a35411cadb2
+            - predecessor: 2c6b73155a8748b114160bbec23f3e4b66cc93eb4ed357bf8afbdc925b320209
+              event: fix-checked
+              results:
+                round: '3'
+                checker: FixCheckerOne
+                answers: p1-r12=open,p1-r13=fixed,p1-r14=fixed,p1-r15=fixed
+            - predecessor: 2c6b73155a8748b114160bbec23f3e4b66cc93eb4ed357bf8afbdc925b320209
+              event: fix-check
+              results:
+                round: '4'
+                from: a974087e3528f8d6aa825797ff9dd5d681da3497
+                to: feec81e55eefc1efd6525222515926b4d3a2ad28
+                tree: 66bf1dfb1ec995ec20ca1c353d3b9aa244779a293938c30d9ecf752ccef7fe09
+                findings: p1-r12
+                opened: '2026-12-31T21:09:21.789550+00:00'
+                session: cc40bb56-28de-4702-935f-8a35411cadb2
+                request: review-rounds-feat-batch-omp-command-visibility-1543ca1ba064
+                allowed: One more round
             journaled: 20
           agent: PhaseOneReviewerC
           harness: omp
