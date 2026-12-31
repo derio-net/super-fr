@@ -194,3 +194,121 @@ limits_notes also compares with the runner's own quoted text.
 ### p1-r12-resolved · finding [fixed] · resolves p1-r12: The session warning says the runner named in the details when the driver's cause names no runner, and omits that the card shows unknown there (phase 1)
 
 The advice names no runner it does not know, and a status of unknown no longer counts as shown.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-31T13:18:57+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-wave-driver.md gives the wrong rule for warning or information
+
+An archived batch past its 24 hours is information though still looked at, and the information line also appears beside a warning on the same runner.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-31T13:18:57+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-wave-driver.md says an unread batch always keeps a worker slot
+
+The warning can say it held none, and the repo and ledger causes keep one only in flight.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-31T13:18:57+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · fr-wave-driver.md says every warning is amber and needs action
+
+Every plain-text note is a warning, some need nothing, and only the bar is amber.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-31T13:18:57+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · fr-wave-driver.md says each cause is in details that open
+
+The repo, ledger and unreadable-limits warnings give it in their text and have no details.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-31T13:18:57+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · herdr-control-sessions.md is stamped as true but says an unread item always keeps its slot
+
+Past the 24 hours it holds none, and the stamp's own wording is wrong for a watched batch.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-31T13:18:57+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · shape.md says the session warning is first on the page
+
+Overview puts collect and judgement warnings before it, and Batches a stopped driver.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-31T13:18:57+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: out of scope) · herdr-control-sessions.md says archived batches are left out of the tab pass; session_tabs.py still shows those archived with 0
+
+The page side of p1-r10: docs/herdr-control-sessions.md:264 is right as written once session_tabs.py:100 tests `closeout.archived is not None`.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-31T13:18:57+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: out of scope) · fr-triage.md says the background pill is read from the herdr runner; the herdr-core runner reports it too
+
+docs/explainers/fr-triage.md:517-518; packages/fr-herdr/src/fr_herdr/hc_runner.py:199. Smallest fix: `read from the herdr and herdr-core runners`.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2026-12-31T13:18:57+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: in scope) · The page and the session warning say a batch past its 24 hours holds no slot also when the driver read it as working
+
+Raised by the first fix check: the warning contradicted the limits note.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10 created=2026-12-31T13:18:57+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r10 · finding [open] (reviewer: in scope) · fr-wave-driver.md says a warning says what fr could not read or do; some report a state fr found
+
+Raised by the first fix check.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11 created=2026-12-31T13:18:57+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r11 · finding [open] (reviewer: in scope) · The information line can say the driver read a session that it did not read
+
+Raised by a fix check: _read_active took every counted word but state unknown as a read.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-12-31T13:18:57+00:00 -->
+### lens-review · review · Docs accuracy lens over the whole diff: r1 to r11, nine fixed, two out of scope
+
+LensDocsAccuracy read the wave driver page, the AGENTS.md section and the stamped pages. LensFixCheck
+found r1 to r6 fixed and raised r9 and r10. LensFixCheck2 found those fixed, raised r11 and called a
+re-wrapped line in docs/herdr-control-sessions.md unrelated: the whole change was taken back
+(ad7cffc137) and made again without it. LensFixCheck3 found r9 to r11 fixed and raised nothing.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-31T13:18:57+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-wave-driver.md gives the wrong rule for warning or information
+
+The page gives the archived case and the shared runner.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-31T13:18:57+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-wave-driver.md says an unread batch always keeps a worker slot
+
+The page splits the slot cases; the repo and ledger causes say while in flight.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-31T13:18:57+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: fr-wave-driver.md says every warning is amber and needs action
+
+An amber bar, and may need you to act.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-31T13:18:57+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: fr-wave-driver.md says each cause is in details that open
+
+The sentence is about the error behind an unread session.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-31T13:18:57+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: herdr-control-sessions.md is stamped as true but says an unread item always keeps its slot
+
+The page is edited and links the 24 hours; its stamp is gone.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-31T13:18:57+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: shape.md says the session warning is first on the page
+
+The shape says before the routine notes.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-31T13:18:57+00:00 state=open resolves=l-docs-accuracy-r7 out_of_scope=true -->
+### l-docs-accuracy-r7-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r7: herdr-control-sessions.md says archived batches are left out of the tab pass; session_tabs.py still shows those archived with 0
+
+The line in session_tabs.py is on origin/main and not touched here; it is the page side of p1-r10.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-31T13:18:57+00:00 state=open resolves=l-docs-accuracy-r8 out_of_scope=true -->
+### l-docs-accuracy-r8-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r8: fr-triage.md says the background pill is read from the herdr runner; the herdr-core runner reports it too
+
+The sentence is on origin/main and this change does not touch the background pill.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2026-12-31T13:18:57+00:00 state=fixed resolves=l-docs-accuracy-r9 -->
+### l-docs-accuracy-r9-resolved · finding [fixed] · resolves l-docs-accuracy-r9: The page and the session warning say a batch past its 24 hours holds no slot also when the driver read it as working
+
+Both notes read the driver's record before they speak of a slot; the page says the same.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved created=2026-12-31T13:18:57+00:00 state=fixed resolves=l-docs-accuracy-r10 -->
+### l-docs-accuracy-r10-resolved · finding [fixed] · resolves l-docs-accuracy-r10: fr-wave-driver.md says a warning says what fr could not read or do; some report a state fr found
+
+Adds: or what it found out of order.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11-resolved created=2026-12-31T13:18:57+00:00 state=fixed resolves=l-docs-accuracy-r11 -->
+### l-docs-accuracy-r11-resolved · finding [fixed] · resolves l-docs-accuracy-r11: The information line can say the driver read a session that it did not read
+
+Only working, waiting for an answer and blocked count as a read.

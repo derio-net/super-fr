@@ -3,7 +3,7 @@ run: 2026-12-batch-archived-worker-slots
 workflow: fr-goal-light@2
 branch: feat/batch-archived-worker-slots
 started: '2026-12-31T09:10:35+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -675,8 +675,8 @@ steps:
           returned: '2026-12-31T13:01:47+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-31T13:02:19+00:00'
+    state: done
+    at: '2026-12-31T13:19:30+00:00'
     units:
       step/lens-review:
         attempts:
@@ -726,7 +726,7 @@ steps:
             code_tree: 8931f352e4b2eef88c6d3b5a40091dc1739cfbb832a3131d9dee472817b46600
             changes: []
             predecessor: 0d13de67793afd9d83e44f3501c38b49399f6d965089f3143b19d53bb686cc29
-            revision: f6084ec0f06cd517e6452e14cee3f08683000e3a5f6b6c7db89d34bcbd519608
+            revision: 26dfba83b1ac566b1a35784cec36a029e78ad3eac986be01dd33d0492958a756
             transitions:
             - predecessor: 694f904e4dafce7f16b55c807dc7bead012d40db55cffe76b19ebbe1cbdef28c
               event: claim
@@ -768,10 +768,26 @@ steps:
                 findings: l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11
                 opened: '2026-12-31T13:17:12.140655+00:00'
                 session: f4780180-bb01-4c83-8742-c65d283022ae
+            - predecessor: f6084ec0f06cd517e6452e14cee3f08683000e3a5f6b6c7db89d34bcbd519608
+              event: fix-checked
+              results:
+                round: '2'
+                checker: LensFixCheck3
+                answers: l-docs-accuracy-r9=fixed,l-docs-accuracy-r10=fixed,l-docs-accuracy-r11=fixed
+            receipt: e24a35eeccd1de284c5a6b44db34d2d37ee42a72ded7a7823372f3189687d732
+            results: {}
             journaled: 34
           agent: LensDocsAccuracy
           harness: omp
           session: f4780180-bb01-4c83-8742-c65d283022ae
+          returned: '2026-12-31T13:19:25+00:00'
+          outcome: done
+        evidence:
+          review: lens-review
+          reviewer: docs-accuracy=LensDocsAccuracy
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10,l-docs-accuracy-r11
+          lenses: docs-accuracy=14:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8
+          fix_checks: 1:LensFixCheck:6561c3904f4b..a8b03cf05ff5;2:LensFixCheck3:a8b03cf05ff5..9af35871e01a
   deliver:
     state: pending
 execution:
