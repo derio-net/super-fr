@@ -620,7 +620,7 @@ steps:
         evidence:
           visual: triage-inspect-link:14:68ec729aa381,triage-filter-bar:25:fcce300edcc8,triage-saved-views:11:3148cedb770e
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T15:48:16+00:00'
           ticket:
@@ -671,7 +671,7 @@ steps:
             code_tree: 849c5f965b443cb41c6c918bbcb88d5b3402788ed74244da8dfe6a1b607b1012
             changes: []
             predecessor: b6c9302e58d25e80f0966460e348146af4f8ca0618c97046bbb94d86a4edc9e8
-            revision: afd91834ee5bf93bd2542cf43a4eeaff8cdb15151c3603a79327dbd797c31884
+            revision: 1915468630198fc35c46cc80e4e434fb8486c14fe049d51f664342daa91ced43
             transitions:
             - predecessor: af7fb1743e7405fba935ec0006dfdcbd517d2dbefee8e05f17bb00b33917a166
               event: claim
@@ -720,10 +720,27 @@ steps:
                 findings: p2-r18
                 opened: '2026-12-31T21:50:15.357905+00:00'
                 session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
+            - predecessor: afd91834ee5bf93bd2542cf43a4eeaff8cdb15151c3603a79327dbd797c31884
+              event: fix-checked
+              results:
+                round: '3'
+                checker: CheckPhase2c
+                answers: p2-r18=fixed
+            receipt: ea9c20bc5b5c1d9669eb6363c5ecba0d700901c98f5191677fa7ce6c470c4b4f
+            results:
+              journal:plan: 04797d3673b2ebc6cc0e76aaeb279d1e46a80356abe7954fc2eae0581a5834c0
             journaled: 65
           agent: ReviewPhase2
           harness: omp
           session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
+          returned: '2026-12-31T21:53:51+00:00'
+          outcome: done
+        evidence:
+          review: p2-review
+          reviewer: ReviewPhase2
+          visual: triage-inspect-link:14:ac4f2794d825,triage-filter-bar:14:aa1ca9975057,triage-saved-views:10:cf4dbd58660a
+          findings: p1-r23,p2-resize-open-moves-item,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15,p2-r16,p2-r17,p2-r18
+          fix_checks: 1:CheckPhase2:0c4587508588..766270cb6f35;2:CheckPhase2b:766270cb6f35..3e7557b8e2db;3:CheckPhase2c:3e7557b8e2db..692c1c47992a
   journal-check:
     state: pending
   lens-review:

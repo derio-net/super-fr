@@ -637,3 +637,8 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-triage-interactions--triage-interactions-p2 created=2026-12-31T07:55:10+00:00 -->
 ### phase-split-2026-12-batch-triage-interactions--triage-interactions-p2 · decision · review-size: the inspector with the address code and the filter bar with saved views are each a large script with browser evidence of their own
+
+<!-- fr:journal kind=finding scope=spec id=first-review-19-reopen-1 created=2026-12-31T21:53:54+00:00 state=open resolves=first-review-19 -->
+### first-review-19-reopen-1 · finding [open] · resolves first-review-19: The judgement key drops the owner, so `#inspect=<key>` collides for repos with the same name under different owners
+
+Reopened: carried to the leftovers phase 3, which fixes it.

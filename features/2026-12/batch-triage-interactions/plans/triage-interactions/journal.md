@@ -475,3 +475,314 @@ all six pages, Origins with its leaderboards; the same ids from the same inputs)
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 a check-and-docs task: the two defects the browser showed (a note squeezing the chips, Replace and Delete broken mid-word) were fixed in filters.py and the evidence taken again, and the docs hold no code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · An anchor's target lands under the filter bar on load and after a link clears the filters, because --local is set too late; the node stub hides it (phase 2)
+
+**p2-r1 · high · `filters.py`:767, with :493 and :734 · in**
+- **Problem:** a link to an anchor lands with its target hidden under the filter bar. This breaks R19 on Overview and Origins.
+- **Cause:** `--local` is set only by the `ResizeObserver` callback, which runs after layout. The fold script scrolls before that, with `--local` still 0.
+- **Measured on load:**
+
+| Address opened | Target under the bar |
+|---|---|
+| `overview.html#batches` | 11 of 12 loads |
+| An Origins row | 7 of 12 loads |
+| `issues.html#prs` | 0 of 12 loads |
+
+  In the failing case the target's top is at 52px and the bar ends at 91px (114px on a phone).
+- **Also when a link clears the filters:** the note adds a line after the scroll. The target sits at 100px and the bar ends at 118px (157 against 161px on a phone). My shot `link-to-filtered-out-batch` shows the card's heading cut off. The executor's check passes there because it only tests `top < innerHeight`.
+- **Why tests pass:** `tests/unit/node_dom.py`:314 calls the observer synchronously and says that is what a browser does.
+- **Fix:** call `height()` directly after the bar is shown on load, and after the note is set in the `fr:anchor` handler. Make the stub asynchronous and correct its docstring.
+- **Scope:** Overview and Origins had no sticky bar before this change.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · Chips of filters in use shrink out of sight when the inspector is docked or the window is mid-width, and the wrapped bar covers the used row (phase 2)
+
+**p2-r2 · high · `filters.py`:178 · in**
+- **Problem:** filters in use disappear from the bar when the inspector is open. The chip strip has `flex: 1 1 0; min-width: 0` and a hidden scrollbar, so it shrinks instead of wrapping, with no sign that more chips exist.
+- **Measured on Issues with the inspector docked:**
+
+| Window | Filters in use | What shows |
+|---|---|---|
+| 1440px | four | one chip |
+| 1280px | three | 58px of 448px |
+| 920px | three | 12px of 448px |
+
+- **Without the inspector:** three filters at 800px show 58px of chips.
+- **New chips:** one added from "Add filter" can land outside the strip. At 1100px it was at 1019px, while the strip ended at 562px.
+- **Used item covered:** at 1000px, opening an issue wraps the bar from 47 to 84px. The clicked row stays at 101px while the bar now ends at 128px, so its top is hidden (R3).
+- **Fix:** give the chips their own line when the room left is too small. Measure the bar's width, for example with a container query, not the window's. Scroll a new chip into view.
+- **Scope:** R13 asks for a chip for each filter in use.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · The inspector ignores the sticky filter bar: j/k jump the page about 420px, and closing on a phone leaves the focused item under the bar (phase 2)
+
+**p2-r3 · medium · `inspector.py`:411, used at :412 and :427 · in**
+- **Problem:** the inspector counts an item under the filter bar as visible, because `barHeight()` measures only the top bar.
+- **`j` or `k` with nothing open:** when an item lies under the bar, the page jumps by about 420px on Overview and Origins. The same step moved 0px at `100ae97bfb`. Issues already jumped, since it had a sticky bar.
+- **Phone:** open an issue, press Previous, then Back. The focused item is at 57px (70px with one filter), under a bar that ends at 114px (149px). `uncover` treats it as in view. This partly undoes the p1-r17 fix.
+- **Fix:** use the bottom of the stuck filter bar when there is one. Add a test with a sticky bar.
+- **Scope:** this change adds the sticky bar to two pages and makes it taller.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · A menu stays open after its chip is removed, after the page scrolls and after Tab leaves it (phase 2)
+
+**p2-r4 · medium · `filters.py`:697, with :472 and :514 · in**
+- **Problem:** a menu stays open after its opener is gone or has moved.
+- **Chip removed:** open a chip's menu and click its ×. The chip goes, but the menu stays with the old value still ticked. The × handler removes the chip first, so the document handler sees a detached target and returns. By reading, the × of another chip does the same.
+- **Page scrolled:** scrolling 235px leaves the menu floating over other sections.
+- **Tab:** tabbing past the last control moves the focus to the top bar with the menu still open.
+- **Fix:** close the menu in the × handler, on a page scroll, and when the focus leaves it.
+- **Scope:** the menus are new.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · Esc on a chip menu with no value loses the keyboard focus to body (phase 2)
+
+**p2-r5 · medium · `filters.py`:503 and :560 · in**
+- **Problem:** the keyboard focus is lost to `body` when `Esc` closes a menu whose chip has no value.
+- **Sequence:** Add filter, Stage, `Esc`. Unticking a chip's last value and pressing `Esc` does the same.
+- **Cause:** `closeMenu` runs `dropEmpty`, which removes the chip, and then focuses that removed chip.
+- **Fix:** focus "Add filter" when the opener is no longer in the document.
+- **Scope:** R12 asks that every control work with the keyboard alone.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · The focus ring of a chip and of its remove control is clipped to one line (phase 2)
+
+**p2-r6 · low · `filters.py`:181-192 · in**
+- **Problem:** a chip barely shows its focus. `.fbar-chip` has `overflow: hidden` and the ring sits outside the button, so only one vertical line remains. The line for the chip and the line for its × are a few pixels apart (shots `limit-focus-chip-edit` and `limit-focus-chip-x`).
+- **Fix:** use a negative `outline-offset` for the two chip buttons.
+- **Scope:** new CSS, against R12.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · On a phone the sticky bar takes three to five lines on Issues, against R13 (phase 2)
+
+**p2-r7 · low · `filters.py`:217-222 · in**
+- **Problem:** on a phone the bar takes three to five lines on Issues and stays stuck. R13 allows the chips a second line.
+- **Measured at 390px:**
+
+| Page | Filters | Bar height |
+|---|---|---|
+| Issues | none | 84px |
+| Issues | one | 118px |
+| Issues | four | 187px |
+| Overview, Origins | none | 70px |
+| Overview, Origins | two | 105px |
+
+  With the top bar, 187px covers 231 of 844px.
+- **Fix:** put the controls on one line, for example by moving the sort and Clear into a menu, and let the chips scroll on the second. Otherwise change R13.
+- **Scope:** the layout is new.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · An address typed over that names only an issue drops the current filters from the address while the page stays filtered (phase 2)
+
+**p2-r8 · low · `inspector.py`:185 · in**
+- **Problem:** typing an address that names only an issue drops the filters from the address while the page stays filtered.
+- **Sequence:** filter by `stage=backlog`, then change the address to `#inspect=<key>`. The chip and "205 of 886" stay, but the address has no `stage`. A copied address then shows another list (R17).
+- **Fix:** when the new address carries only `inspect`, keep the other current pairs.
+- **Scope:** the filters this line drops are new.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · A pending search write after a followed anchor drops the anchor and overwrites what is remembered (phase 2)
+
+**p2-r9 · low · `filters.py`:438 and :734 · in**
+- **Problem:** a pending search write runs after a link has cleared the filters.
+- **Sequence:** type in the search and follow a link to a hidden target within 300ms. The late `write()` removes the anchor from the address and stores the cleared filters. R19 says what is remembered does not change.
+- **Fix:** cancel the timer in the `fr:anchor` and `fr:state` handlers.
+- **Scope:** new code.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r10 · finding [open] (reviewer: in scope) · Replace and Delete write a stale list and lose a view saved in another tab (phase 2)
+
+**p2-r10 · low · `filters.py`:633 and :640 · in**
+- **Problem:** Replace and Delete write the list read when the menu opened, so a view saved in another tab is lost.
+- **Sequence:** with a view "one" saved, open Views in tab A, save "two" in tab B, then delete "one" in tab A. The store ends as `[]`.
+- **Fix:** read the views again before writing and find the entry by name, as `saveAs` does.
+- **Scope:** new code.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r11 · finding [open] (reviewer: in scope) · A stored value that cannot be turned into a string throws, and the bar never shows (phase 2)
+
+**p2-r11 · low · `filters.py`:321 · in**
+- **Problem:** one malformed stored entry removes the bar for good. With `{"f":{"stage":[{"toString":1,"valueOf":1}]}}`, `String(v)` throws before the bar is shown, so the reader cannot repair it from the page. The other eight wrong shapes I tried were handled.
+- **Fix:** name only strings in the note, and use a fixed word for anything else.
+- **Scope:** the spec says stored entries are checked like the address.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r12 · finding [open] (reviewer: in scope) · Themes that differ only in case or spacing, or one named "not set", share a value id and are listed twice (phase 2)
+
+**p2-r12 · low · `render.py`:281, with `filters.py`:58 · in**
+- **Problem:** two themes can share one value id. "Merge queue" and "merge-queue" both become `merge-queue`, and a theme "not set" collides with the built-in value. The rendered filter then holds the id twice. By reading, the menu lists it twice under the last name and the chip repeats it.
+- **Fix:** build the values by id, one entry each, and keep `not-set` reserved.
+- **Scope:** themes are free text in the ranking, and the ids are new.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r13 · finding [open] (reviewer: in scope) · On Overview and Origins an unknown sort is never removed from the address, so its note returns on every reload (phase 2)
+
+**p2-r13 · low · `filters.py`:425 · in**
+- **Problem:** `sort` in an Overview or Origins address is never removed. `overview.html#sort=cheap&stage=merged` says "sort cheap" was left out. After a change the address still holds `sort=cheap`, so the note returns on each reload.
+- **Fix:** write `sort: null` on a page without a sort.
+- **Scope:** new code.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r14 · finding [open] (reviewer: in scope) · The docs and R17 misstate a known value the page does not hold, and what a link to a hidden issue does (phase 2)
+
+**p2-r14 · low · `docs/explainers/fr-triage.md`:155-159, with `filters.py`:312 · in**
+- **Values the page knows but does not hold:** the docs and R17 say a value the page does not have is left out and named. The code keeps a known value no item holds, so `stage=merged` shows "0 of 886" with no note about it. The plan journal records that decision, but the spec and docs do not.
+- **Links to a hidden issue:** the docs say a link to an issue the filters hide clears them. An `#inspect=` link keeps them, as R19 asks.
+- **Fix:** correct both sentences, and add the first rule to R14 or R17.
+- **Scope:** the docs are part of this change.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r15 · finding [open] (reviewer: in scope) · Attributes of the old filters are still written with no reader, and one Origins test checks them instead of what the bar reads (phase 2)
+
+**p2-r15 · low · `render.py`:416-420 and :640, `origins.py`:904 · in**
+- **Problem:** attributes the old filters read are still written, though no script or style reads them.
+- **Where:** `data-tier`, `data-stage`, `data-cx` and `data-theme` on Issues rows (64 KB on the live copy), `data-stage` on batch cards, and `data-state` and `data-category` on Origins rows.
+- **Weak test:** `test_each_row_carries_its_state_for_the_filter_to_read` checks `data-state`, while the bar reads `data-f-state`. It would pass with the Origins filter broken.
+- **Fix:** delete the attributes and point the tests at `data-f-*`.
+- **Scope:** leftovers of the filters this change removes.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r16 · finding [open] (reviewer: in scope) · With an empty chip's menu open, a mouse press on another chip or its remove control does nothing, and the empty chip's own remove control loses the focus to body (phase 2)
+
+**p2-r16 · medium · `filters.py`, the `focusin` listener on `document` · in**
+- **Problem:** with a new, still empty chip's menu open, a mouse press on another chip does nothing.
+- **Sequence:** open `issues.html#severity=high`, choose Add filter, then Stage, then click the Severity chip or its ×.
+- **Result at 1440 and 390px:** the Stage chip goes, but no Severity menu opens and × does not remove the filter. The reader has to click again. At `0c45875085` the click on the chip opened its menu.
+- **Cause:** the press moves the focus, so `focusin` closes the menu and `dropEmpty` removes the empty chip. The other chip slides left before the button is released, so it gets no click.
+- **Same cause, focus lost:** clicking the empty chip's own × leaves the focus on `body`. It went to "Add filter" at `0c45875085`.
+- **Fix:** do not close on a `focusin` caused by a pointer press; the `click` listener already handles that. Set a flag on `pointerdown` and clear it on `click` or `pointerup`. Add a test that sends `focusin` before `click`.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r17 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r17 · finding [open] (reviewer: in scope) · The note now hangs over the page uncounted: j jumps about 400px when an item lies under it, and on a phone it covers the first section's heading (phase 2)
+
+**p2-r17 · medium · `filters.py`, `main .fbar-note` in `FILTER_CSS`, with `inspector.py`, `barHeight()` · in**
+- **Problem:** the note now hangs over the page (`position: absolute; top: 100%`), and nothing but `--local` allows for it.
+- **`j` still jumps:** on Overview with `#stage=merged`, follow a link to a hidden batch so the note shows. Scroll until an issue link lies under the note, then press `j`. The page moved 412px at 1440 and 358px at 390. `barHeight()` counts the bar only, so the covered item is taken as the first in view.
+- **A heading is covered on a phone:** open `issues.html#stage=bogus` or the same on Overview at 390px. The note spans 456 to 508px and the first section's heading 489 to 513px, so the heading cannot be read. Scrolling does not uncover it, and the note stays until a filter changes. At `0c45875085` the note took its own space and the heading was clear.
+- **Fix:** put the note back in the bar's flow, so it takes space and counts in the bar's height. `height()` must then stop adding it. Otherwise reserve its height below the bar and include it in `barHeight()`. Add a `j` test with a note showing.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r18 created=2026-12-31T21:53:20+00:00 phase=2 state=open review_scope=in -->
+### p2-r18 · finding [open] (reviewer: in scope) · With the bar stuck, a refused view name (empty or a built-in's) closes the Views menu and discards the typed name, because the note's new line makes the browser adjust the scroll (phase 2)
+
+**p2-r18 · low · `packages/fr/src/fr/triage/filters.py:829-831` (the `scroll` listener), with `.fbar-note` at 216 and `saveAs` at 762-768 · in**
+- **Problem:** while the bar is stuck, a refused view name closes the Views menu and discards the typed name.
+- **Sequence:** open `issues.html#severity=high` and scroll until the bar is stuck. Open Views, type the name of a built-in view and press Enter. Pressing "Save the current view" with no name does the same.
+- **Result at 1440 and 390px:** the note asks for another name, but the menu is gone and the focus is on the Views button. The reader has to reopen the menu and type again. At `766270cb6f` the menu and the name stayed. They still stay when the bar is not stuck.
+- **Cause:** the note now takes space above the content in view. The browser's scroll anchoring makes up for it (`scrollY` went from 1427 to 1454, and from 1592 to 1618 on a phone). The listener reads any `scrollY` other than `placedAt` as the reader's own scroll and closes the menu.
+- **Fix:** do not close the menu on the scroll that the note's own change causes. For example, when `say()` changes the bar's height with a menu open, let the next scroll of that same amount update `placedAt`. Add a browser check for a refused name with the bar stuck, because the node DOM stub has no scroll anchoring.
+
+<!-- fr:journal kind=decision scope=plan id=p2-narrow-bar-sort-in-views created=2026-12-31T21:53:20+00:00 phase=2 -->
+### p2-narrow-bar-sort-in-views · decision · On a bar under 640px wide the sort sits in the Views menu; a note is one extra line of the bar (phase 2)
+
+Keeps the bar at two lines on a phone and beside the docked inspector. The spec (R13, R17) is corrected.
+
+<!-- fr:journal kind=review scope=plan id=p2-review created=2026-12-31T21:53:20+00:00 phase=2 -->
+### p2-review · review · Phase 2 review: 18 findings, all fixed and confirmed (phase 2)
+
+ReviewPhase2 read the whole phase and drove the UI itself: p2-r1 to p2-r15; it also found p1-r23 fixed. Three fix checks by fresh agents confirmed them and raised p2-r16 to p2-r18, fixed too. The last check raised nothing.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: An anchor's target lands under the filter bar on load and after a link clears the filters, because --local is set too late; the node stub hides it (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: Chips of filters in use shrink out of sight when the inspector is docked or the window is mid-width, and the wrapped bar covers the used row (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: The inspector ignores the sticky filter bar: j/k jump the page about 420px, and closing on a phone leaves the focused item under the bar (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: A menu stays open after its chip is removed, after the page scrolls and after Tab leaves it (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: Esc on a chip menu with no value loses the keyboard focus to body (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: The focus ring of a chip and of its remove control is clipped to one line (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: On a phone the sticky bar takes three to five lines on Issues, against R13 (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: An address typed over that names only an issue drops the current filters from the address while the page stays filtered (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: A pending search write after a followed anchor drops the anchor and overwrites what is remembered (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r10 -->
+### p2-r10-resolved · finding [fixed] · resolves p2-r10: Replace and Delete write a stale list and lose a view saved in another tab (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r11 -->
+### p2-r11-resolved · finding [fixed] · resolves p2-r11: A stored value that cannot be turned into a string throws, and the bar never shows (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r12 -->
+### p2-r12-resolved · finding [fixed] · resolves p2-r12: Themes that differ only in case or spacing, or one named "not set", share a value id and are listed twice (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r13 -->
+### p2-r13-resolved · finding [fixed] · resolves p2-r13: On Overview and Origins an unknown sort is never removed from the address, so its note returns on every reload (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r14 -->
+### p2-r14-resolved · finding [fixed] · resolves p2-r14: The docs and R17 misstate a known value the page does not hold, and what a link to a hidden issue does (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r15 -->
+### p2-r15-resolved · finding [fixed] · resolves p2-r15: Attributes of the old filters are still written with no reader, and one Origins test checks them instead of what the bar reads (phase 2)
+
+CheckPhase2 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r16 -->
+### p2-r16-resolved · finding [fixed] · resolves p2-r16: With an empty chip's menu open, a mouse press on another chip or its remove control does nothing, and the empty chip's own remove control loses the focus to body (phase 2)
+
+CheckPhase2b confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r17-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r17 -->
+### p2-r17-resolved · finding [fixed] · resolves p2-r17: The note now hangs over the page uncounted: j jumps about 400px when an item lies under it, and on a phone it covers the first section's heading (phase 2)
+
+CheckPhase2b confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r18-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=fixed resolves=p2-r18 -->
+### p2-r18-resolved · finding [fixed] · resolves p2-r18: With the bar stuck, a refused view name (empty or a built-in's) closes the Views menu and discards the typed name, because the note's new line makes the browser adjust the scroll (phase 2)
+
+CheckPhase2c confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p2-resize-open-moves-item-resolved created=2026-12-31T21:53:20+00:00 phase=2 state=refuted resolves=p2-resize-open-moves-item -->
+### p2-resize-open-moves-item-resolved · finding [refuted] · resolves p2-resize-open-moves-item: Opening an issue after the window widens from phone width moves the clicked link (probe or page, not yet settled) (phase 2)
+
+ReviewPhase2: the link was under the filter bar and the probe's click scrolled it into view first; a real mouse click on a visible link moves it 1px. The defect near it, an item under the bar counted as visible, is p2-r3, fixed.
+
+<!-- fr:journal kind=decision scope=plan id=leftovers-phase created=2026-12-31T21:53:54+00:00 phase=3 -->
+### leftovers-phase · decision · phase 3 carries the run's 1 leftover(s) (phase 3)
+
+Phase 3 carries:
+
+- spec/2026-12-batch-triage-interactions/first-review-19
+
+phase file digest: sha256:7aa7f014d0d44302f8d655772d191adb1300419aa7ae072b5f6da1a60919f13c

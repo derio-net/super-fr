@@ -1,0 +1,65 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Leftovers — the run's own findings, fixed in the run (spec 2026-12-01-run-leftovers-phase)
+  tag: agentic
+  depends_on:
+  - 1
+  - 2
+  tracking_issue: null
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - docs/**
+  - README.md
+  - .docs-reviews/*
+  estimate_lines: 0
+tasks:
+- number: 1
+  title: spec/2026-12-batch-triage-interactions/first-review-19 — The judgement key
+    drops the owner, so `#inspect=<key>` collides for repos with the same name under
+    different owners
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: a test that fails while spec/2026-12-batch-triage-interactions/first-review-19 stands.
+
+      check: codebase
+      target: spec
+      severity: low
+      evidence: model.py:355-357 (`issue_key` → `<repo-name>#<n>`); components.py:808 (`keys.setdefault`, first one wins); epic Vocabulary ("An issue number alone is not unique across repositories")
+      scope: pre-existing key grammar that this change inherits; out of scope
+      In a scope that spans owners, `alice/fr#5` and `bob/fr#5` share one key, one template and one address.
+      Fix (separately): a key that carries the owner, or a refusal of such scopes.
+  - id: P3.T1.S2
+    text: |-
+      GREEN: fix it in this change, then fr journal resolve --scope spec --slug 2026-12-batch-triage-interactions --id first-review-19 --state fixed --note "<what changed, and the test that pins it>".
+  - id: P3.T1.S3
+    text: |-
+      REFACTOR: clean what the fix touched; tests stay green.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
