@@ -615,11 +615,21 @@ steps:
             code_tree: e059597c534b39bedcc02ff00da200c269af9b9916b98db8a8b6b48e010bf21a
             changes: []
             predecessor: 8a4bbe578b8faa49778e1da87c3c2a1b2da2a2f855673dbf5c2f9ba1b8ae11c4
-            revision: b81bdf44cd83c4f24036c475c6a5c10f6e2f2aef40b6541dc9987eb6beaf12b0
+            revision: 5748bc7ff049b0cfd622bd1a18dc24238d0dec9fc0d9764345e5efbf71ca3a1f
             transitions:
             - predecessor: a3a712534b5b8aa8ac9d8b8e0bbb004cb124ccd3221da809e3f9f87319cae3b1
               event: claim
               results: {}
+            - predecessor: b81bdf44cd83c4f24036c475c6a5c10f6e2f2aef40b6541dc9987eb6beaf12b0
+              event: fix-check
+              results:
+                round: '1'
+                from: 54c9ae748c4bd650717d1d6028ccd81f75fc0952
+                to: 15c82d891d07913634a04e480532f17ef3632fef
+                tree: 28aa543d6e3149d6e28c374079cee10a16434f697682334355685f2c57c7bb47
+                findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4
+                opened: '2026-12-31T20:05:26.996486+00:00'
+                session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
             journaled: 19
           agent: LensDocs
           harness: omp
