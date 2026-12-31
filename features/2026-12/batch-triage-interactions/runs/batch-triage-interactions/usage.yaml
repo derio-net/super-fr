@@ -1,0 +1,70 @@
+schema_version: 3
+run: 2026-12-batch-triage-interactions
+captures:
+- host: h-94645502
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-31T07:09:31+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 7092
+        cache_write: 422860
+        cache_read: 4506361
+        output: 39806
+        usd: 5.108640199999998
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 1.1152317025979335
+        turns: 7
+      other:
+        usd: 2.9501143542157755
+        turns: 25
+      paperwork:
+        usd: 1.0432941431862903
+        turns: 8
+    steps:
+      (outside run):
+        usd: 1.2393887978894067
+        turns: 11
+        input: 1524
+        cache_write: 130768
+        cache_read: 866758
+        output: 2955
+      brainstorm:
+        usd: 3.869251402110593
+        turns: 21
+        input: 5568
+        cache_write: 292092
+        cache_read: 3639603
+        output: 36851
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 1.239388797889407
+          turns: 11
+          input: 1524
+          cache_write: 130768
+          cache_read: 866758
+          output: 2955
+        brainstorm:
+          usd: 3.869251402110593
+          turns: 21
+          input: 5568
+          cache_write: 292092
+          cache_read: 3639603
+          output: 36851
+    units:
+      step/brainstorm:
+        orchestrator:
+          usd: 3.7161198476743853
+          turns: 20
+          input: 5566
+          cache_write: 277813
+          cache_read: 3508835
+          output: 36171

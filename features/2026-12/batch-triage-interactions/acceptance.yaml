@@ -1,0 +1,214 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-triage-interactions
+repo: derio-net/super-fr
+rows:
+  - id: triage-inspect-issue
+    capability: triage pages
+    acceptance: On any triage page, clicking an issue shows it in a panel beside the
+      list, and the list stays where it was
+    origin:
+    - spec:2026-12-batch-triage-interactions#R1
+    - spec:2026-12-batch-triage-interactions#R2
+    - spec:2026-12-batch-triage-interactions#R3
+    - spec:2026-12-batch-triage-interactions#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - issues-open
+      - overview-open
+      - batches-open
+      - origins-open
+      - architecture-open
+      - history-open
+      - pull-request-open
+      - issues-open-dark
+      - full-width
+      interactions:
+      - open-keeps-item-height
+      - change-keeps-place
+      - close-keeps-item-height
+      - drag-width
+      - width-by-keyboard
+      - width-remembered-on-another-page
+      - modifier-click-goes-to-forge
+    scenario: tests/scenarios/triage-interactions.sh
+  - id: triage-inspect-content
+    capability: triage pages
+    acceptance: The inspector shows what fr collected and ranked for that issue, says
+      where it was read and when, and never shows a batch's state as the issue's or
+      a withheld text
+    origin:
+    - spec:2026-12-batch-triage-interactions#R4
+    - spec:2026-12-batch-triage-interactions#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - ranked-issue
+      - unranked-issue
+      - withheld-title
+      - duplicate
+      - issue-in-batch
+      - origins-issue
+      - long-detail
+    scenario: tests/scenarios/triage-interactions.sh
+  - id: triage-inspect-phone
+    capability: triage pages
+    acceptance: On a phone the inspected issue fills the screen, and Back returns to
+      the same place in the list
+    origin:
+    - spec:2026-12-batch-triage-interactions#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - issue-phone
+      - issue-phone-dark
+      - filters-phone
+      - long-title-phone
+      interactions:
+      - back-control-returns
+      - browser-back-returns
+      - page-behind-does-not-scroll
+    scenario: tests/scenarios/triage-interactions.sh
+  - id: triage-inspect-link
+    capability: triage pages
+    acceptance: A link names an inspected issue and a filtered list, and existing links
+      to sections, waves, batches and cards still work
+    origin:
+    - spec:2026-12-batch-triage-interactions#R8
+    - spec:2026-12-batch-triage-interactions#R9
+    - spec:2026-12-batch-triage-interactions#R17
+    - spec:2026-12-batch-triage-interactions#R19
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - link-to-unknown-issue
+      - link-with-unknown-filter
+      interactions:
+      - link-opens-issue-in-closed-section
+      - batches-reload-keeps-issue-and-scroll
+      - browser-back-closes
+      - link-to-filtered-out-batch
+      - anchor-leaves-inspector-open
+    scenario: tests/scenarios/triage-interactions.sh
+  - id: triage-inspect-keys
+    capability: triage pages
+    acceptance: The operator can go through a list, read each issue and return using
+      the keyboard alone, and can switch the letter keys off
+    origin:
+    - spec:2026-12-batch-triage-interactions#R10
+    - spec:2026-12-batch-triage-interactions#R11
+    - spec:2026-12-batch-triage-interactions#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - key-list
+      - focus-visible
+      interactions:
+      - next-and-previous
+      - keys-quiet-in-search-field
+      - escape-closes-menu-first
+      - enter-moves-into-inspector
+      - close-returns-focus
+      - keys-switched-off
+    scenario: tests/scenarios/triage-interactions.sh
+  - id: triage-filter-bar
+    capability: triage pages
+    acceptance: Issues, Overview and Origins are filtered with one compact bar where
+      values of one filter are alternatives and different filters all apply
+    origin:
+    - spec:2026-12-batch-triage-interactions#R13
+    - spec:2026-12-batch-triage-interactions#R14
+    - spec:2026-12-batch-triage-interactions#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - no-filter
+      - two-filters
+      - add-filter-menu
+      - nothing-matches
+      - overview-bar
+      - origins-bar
+      - bar-dark
+      interactions:
+      - add-value
+      - edit-chip
+      - remove-chip
+      - clear
+      - search
+      - sort
+    scenario: tests/scenarios/triage-interactions.sh
+  - id: triage-saved-views
+    capability: triage pages
+    acceptance: The operator saves a filtered list under a name and gets it back later,
+      and a page remembers its last filters per scope
+    origin:
+    - spec:2026-12-batch-triage-interactions#R16
+    - spec:2026-12-batch-triage-interactions#R18
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - views-menu
+      - no-saved-views
+      - storage-unavailable
+      interactions:
+      - save
+      - apply
+      - replace
+      - delete
+      - built-in-view
+      - filters-survive-reload
+    scenario: tests/scenarios/triage-interactions.sh
+  - id: triage-interactions-offline
+    capability: triage pages
+    acceptance: With scripts off or no network every page is complete, and the published
+      Batches copy carries no issue detail
+    origin:
+    - spec:2026-12-batch-triage-interactions#R20
+    - spec:2026-12-batch-triage-interactions#R21
+    - spec:2026-12-batch-triage-interactions#R22
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - issues-scripts-off
+      - overview-scripts-off
+      - published-copy
+    scenario: tests/scenarios/triage-interactions.sh
+  - id: triage-inspect-docs
+    capability: triage pages
+    acceptance: The triage skill and docs explain the inspector, its links and keys,
+      the filters and the saved views
+    origin:
+    - spec:2026-12-batch-triage-interactions#R23
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

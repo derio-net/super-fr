@@ -3,11 +3,14 @@ run: 2026-12-batch-triage-interactions
 workflow: fr-goal@2
 branch: feat/batch-triage-interactions
 started: '2026-12-30T22:08:06+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-30T22:08:32+00:00'
+    state: done
+    at: '2026-12-31T07:09:28+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: ad42619983754a576341e9ff3dcc78de8601a173e26e15cbd5b3fb2841b7ece7
             revision: 3864dec9346c1c0adc4f6ae6b0832d2441fa5f5aac444fd5115069d70f2e93ee
             transitions: []
+            receipt: bb68a20d2cefe01a776494cfe4999c2996155efc4f16726489a7cb2f90de89e5
+            results: {}
           harness: omp
           session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
+          returned: '2026-12-31T07:09:28+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:
