@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import shlex
 from collections.abc import Sequence
-from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from rich.markup import escape
 
@@ -53,13 +52,10 @@ from fr.triage.model import (
     RedHandbackEvent,
     load_judgements,
 )
-from fr.triage.prerequisites import READ_ERRORS, Reads, brief_lines, clean_text, continuing, prove
+from fr.triage.prerequisites import READ_ERRORS, clean_text, continuing
 from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
-
-if TYPE_CHECKING:
-    from fr.triage.drift import Rehome
 
 
 class RecoveryMixin(DriverState):
@@ -604,30 +600,6 @@ class RecoveryMixin(DriverState):
             )
         return f"ran {shlex.join(command)}", True
 
-    def _rehome_entry(self, facts: Facts, snap: Snapshot, rehome: Rehome) -> list[str] | None:
-        """The way a re-homed session of a batch with prerequisites enters (R7, R14): its new
-        clone holds no record, so the brief names the landings and `--requires`, proven as a
-        remote dispatch proves them. None, said once: not proven, so not re-homed this pass."""
-        batch = next(b for b in snap.batches if b.id == rehome.batch)
-        if not batch.after:
-            return []
-        lifecycle = snap.dep_lifecycle
-        reads = Reads(
-            self._landing_view(facts), self._proof_clone, False, snap.dep_labels,
-            lambda d: lifecycle.get(d, ""), tuple(self.scope_args),
-        )  # fmt: skip
-        proof = prove(batch, snap.batches, facts, reads)
-        if proof.reason is None:
-            return brief_lines(proof)
-        if proof.hold is not None and (repo := snap.repos.get(batch.id)):
-            self._hold_again[f"{batch.id}\0rehome\0{proof.hold.found}"] = repo  # asked again
-        self._report_once(
-            f"rehome\0{rehome.item}\0{proof.reason}",
-            f"rehome {batch.id}: not asked yet, its start's prerequisites are not proven: "
-            f"{proof.reason}",
-        )
-        return None
-
     def _drift(self, facts: Facts, snap: Snapshot) -> frozenset[str]:
         """R17, §G: read each live batch's run cursor from its PR head and ask its runner
         to re-home a run recorded under another fr major, once per (run, major) and once
@@ -721,11 +693,6 @@ class RecoveryMixin(DriverState):
         asked: list[drift.Rehome] = []
         for rehome in plan.rehomes:
             runner, item = runners[rehome.item]
-            if (entry := self._rehome_entry(facts, snap, rehome)) is None:
-                continue
-            rehome = replace(rehome, brief=drift.resume_brief(
-                rehome.run, rehome.branch, release, entry
-            ))  # fmt: skip
             try:
                 handle = runner.rehome(item, rehome.brief)
             except Exception as exc:  # noqa: BLE001 - asked again later
