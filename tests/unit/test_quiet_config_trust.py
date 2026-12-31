@@ -674,26 +674,25 @@ def test_retained_override_cannot_run_after_revocation(site: Site) -> None:
 @pytest.mark.parametrize(
     "site", [{".fr/candidate-install": "#!/bin/sh\ntouch ran\n"}], indirect=True
 )
-def test_shipped_strategy_rechecks_export_after_manifest_lookup(
+def test_shipped_strategy_rechecks_export_right_before_the_install(
     site: Site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.verification import resolve
+    from fr.config import tip
     from fr.verification.walk import WalkError
 
     from tests.unit.test_config_protection_executors import _walk
 
     site.grant()
-    original = resolve.strategy_identity
-    lookups: list[str] = []
+    original = tip.export_checked
+    exports: list[Path] = []
 
-    def revoke_after_export(name: str, root: Path) -> tuple[str, str]:
-        identity = original(name, root)
-        lookups.append(name)
-        if len(lookups) == 2:  # the first is before the walk waits for its CPUs
+    def revoke_after_export(*args: Any, **kw: Any) -> Path:
+        exports.append(original(*args, **kw))
+        if len(exports) == 3:  # the checks before and after the wait, then the command itself
             site.file.unlink()
-        return identity
+        return exports[-1]
 
-    monkeypatch.setattr(resolve, "strategy_identity", revoke_after_export)
+    monkeypatch.setattr(tip, "export_checked", revoke_after_export)
     with pytest.raises(WalkError, match="lost its owner authorization"):
         _walk(site.root)
     assert not (site.root / "ran").exists()

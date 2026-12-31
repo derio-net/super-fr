@@ -407,24 +407,35 @@ def _check(
     return scenarios
 
 
-def _same_after_wait(plan: WalkPlan, read_plan: Callable[[], WalkPlan]) -> None:
+@dataclass(frozen=True)
+class _Prepared:
+    """All that the walk vouches for: its plan, the scenario of each row, and the source and
+    hash of the strategy's manifest."""
+
+    plan: WalkPlan
+    scenarios: dict[str, Path]
+    identity: tuple[str, str]
+
+
+def _same_after_wait(before: _Prepared, prepare: Callable[[], _Prepared]) -> None:
     """Refuse when what the walk read before it waited for its CPUs is no longer so: it would
     install and run one code and vouch for another."""
     changed = "changed while the walk waited for its CPUs, and nothing ran"
     try:
-        now = read_plan()
-    except WalkError as exc:
+        now = prepare()
+    except Exception as exc:  # whatever cannot be read or walked any more
         raise WalkError(f"the code or what to walk {changed}: {exc}") from exc
-    if now.code_tree != plan.code_tree:
+    if now.plan.code_tree != before.plan.code_tree:
         raise WalkError(f"the code {changed}: HEAD has another code tree; walk again")
-    if now != plan:
+    if now != before:
         raise WalkError(f"the strategy or the rows {changed}; walk again")
 
 
 def _take_cpus(
     cap: HostCompute, argv: Sequence[str], repo_root: Path, env: Mapping[str, str], say: Say
-) -> Grant:
-    """The walk's CPUs, from the grant it runs inside, else from the host's budget."""
+) -> tuple[Grant, str]:
+    """The walk's CPUs, from the grant it runs inside, else from the host's budget, and the
+    line that says them."""
     ask = ask_for(
         argv,
         env,
@@ -437,11 +448,9 @@ def _take_cpus(
         workers=1,
     )
     try:
-        grant, granted = take(cap, ask, wait_seconds(None, env), say)
+        return take(cap, ask, wait_seconds(None, env), say)
     except (CapacityError, NotGranted) as exc:
         raise WalkError(f"the walk got no CPUs, and nothing ran: {exc}") from exc
-    say(granted)
-    return grant
 
 
 def _contract(repo_root: Path, manifest: StrategyManifest) -> None:
@@ -551,7 +560,7 @@ def run_walk(
 
     *read_plan* reads what to walk, and raises `WalkError` when HEAD's code tree is not what
     is on disk. It is asked before the walk waits for its CPUs, which can take long, and
-    again after: a walk whose plan, code or checks no longer hold then runs nothing.
+    again after: a walk whose plan, code, manifest or checks no longer hold then runs nothing.
     *say* is told why the walk waits and what it was granted.
 
     Raises `WalkError` before anything runs for a missing contract, scenario or
@@ -566,11 +575,8 @@ def run_walk(
     from fr.verification.resolve import strategy_identity
 
     base = dict(os.environ if env is None else env)
-    plan = read_plan()
-    manifest, rows = plan.manifest, plan.rows
-    scenarios = _check(repo_root, plan, client, forge)
 
-    def current_identity() -> tuple[str, str]:
+    def current_identity(manifest: StrategyManifest) -> tuple[str, str]:
         identity = strategy_identity(manifest.verification, repo_root)
         if manifest._quiet_identity is not None and identity != manifest._quiet_identity:
             raise WalkError(
@@ -578,7 +584,15 @@ def run_walk(
             )
         return identity
 
-    identity = current_identity()
+    def prepare() -> _Prepared:
+        plan = read_plan()
+        scenarios = _check(repo_root, plan, client, forge)
+        return _Prepared(plan, scenarios, current_identity(plan.manifest))
+
+    prepared = prepare()
+    plan, scenarios = prepared.plan, prepared.scenarios
+    manifest, rows = plan.manifest, plan.rows
+    manifest_source, manifest_sha256 = prepared.identity
     cap = host_compute()
     grant: Grant | None = None
     prefix = Path(tempfile.mkdtemp(prefix="fr-walk-")).resolve()
@@ -586,14 +600,9 @@ def run_walk(
     # operator's fr checked — whatever the walk's outcome.
     try:
         argv = ["fr", "verification", "walk", run, manifest.verification, *scenarios]
-        grant = _take_cpus(cap, argv, repo_root, base, say)
-        _same_after_wait(plan, read_plan)
-        try:
-            _check(repo_root, plan, client, forge)
-        except WalkError as exc:
-            raise WalkError(
-                f"the walk waited for its CPUs and can no longer run, so nothing ran: {exc}"
-            ) from exc
+        grant, granted = _take_cpus(cap, argv, repo_root, base, say)
+        say(granted)
+        _same_after_wait(prepared, prepare)
         before = operator_fr_fingerprint(base)
         bin_dir = prefix / "bin"
         child = {
@@ -618,9 +627,10 @@ def run_walk(
         guarded = space.placement != _REPO
 
         def record(name: str, argv: Sequence[str], cwd: Path) -> str:
-            if manifest._quiet_identity is not None and name.startswith(ROW_PREFIX):
-                current_identity()
-            if guarded and (name == INSTALL or name.startswith(ROW_PREFIX)):
+            from_config = name == INSTALL or name.startswith(ROW_PREFIX)
+            if manifest._quiet_identity is not None and from_config:
+                current_identity(manifest)
+            if guarded and from_config:
                 from fr.config.tip import check_exports
                 from fr.settings import SettingsError
 
@@ -666,12 +676,6 @@ def run_walk(
 
         assert manifest.install is not None
         install = render_template(manifest.install)
-        manifest_source, manifest_sha256 = current_identity()
-        if (manifest_source, manifest_sha256) != identity:
-            raise WalkError(
-                "the strategy's manifest changed while the walk waited for its CPUs, and "
-                "nothing ran; walk again"
-            )
         out = record(INSTALL, install, repo_root)
         moved = operator_fr_moved()
         if moved is None and ran[-1].step.exit == 0:

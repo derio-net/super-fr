@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 import time
@@ -26,6 +27,7 @@ from fr.cli import app
 from fr.run.model import RunState, StepRecord, save_run_state
 from typer.testing import CliRunner
 
+from tests.conftest import REPO_ROOT
 from tests.unit.acceptance_helpers import write_matrix_fragments
 from tests.unit.compute_helpers import held
 
@@ -595,6 +597,44 @@ def test_a_change_during_the_wait_stops_the_walk_before_anything_ran(
     assert result.exit_code == 2 and why in said and "nothing ran" in said, said
     assert not (tmp_path / "seen-install.json").exists() and _logs(_home) == []
     assert host_compute().settle().holds == ()
+
+
+def test_a_manifest_that_changed_during_the_wait_stops_the_walk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
+) -> None:
+    """l-tests-r7: the log names the manifest by its hash, so a comment counts too."""
+    _budget(_home, 1)
+    shipped = tmp_path / "defaults"
+    shutil.copytree(REPO_ROOT / "plugins/super-fr/defaults", shipped)
+    monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(shipped))
+    root = _repo(tmp_path, install=SHOWING)
+
+    def comment() -> None:
+        with (shipped / "verifications/candidate.yaml").open("a") as manifest:
+            manifest.write("# another file now\n")
+
+    _while_it_waits(monkeypatch, comment)
+
+    result = _walk(root)
+
+    said = " ".join(result.output.split())
+    assert result.exit_code == 2, said
+    assert (
+        "the strategy or the rows changed while the walk waited" in said and "nothing ran" in said
+    )
+    assert not (tmp_path / "seen-install.json").exists() and _logs(_home) == []
+
+
+def test_a_walk_that_passed_ends_well_when_its_cpus_cannot_be_freed(
+    tmp_path: Path, _home: Path
+) -> None:
+    _budget(_home, 1)
+    root = _repo(tmp_path, rows={"ok": 'echo "no ledger" > "$FR_HOST_CACHE_DIR/compute.json"'})
+
+    result = _walk(root)
+
+    assert result.exit_code == 0, result.output
+    assert len(_logs(_home)) == 1
 
 
 def test_an_edit_undone_during_the_wait_does_not_stop_the_walk(
