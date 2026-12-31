@@ -27,13 +27,14 @@ from fr.triage.batch_dispatch import LIVE_STAGES, conflict_brief, red_brief
 from fr.triage.batch_drive import Snapshot
 from fr.triage.batch_drive_types import Action
 from fr.triage.batch_merge import MergeConflictError, trial_conflicts
+from fr.triage.checkouts import cwd_origin
 from fr.triage.code_identity import IdentityUnread, changed
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure
 from fr.triage.drive_limits import REHOMING
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
 from fr.triage.fresh_sessions import handles_of
-from fr.triage.gitseam import GitError, NotAClone, origin_or_none
+from fr.triage.gitseam import GitError
 from fr.triage.handback_rules import (
     ConflictDecision,
     conflict_decision,
@@ -450,17 +451,14 @@ class RecoveryMixin(DriverState):
         (R15); a working-directory clone git cannot read is a reason, in git's words."""
         path = self.path_of(repo)
         if path is None:
-            try:
-                here = self.ports.make_checkout(None)
-                origin = origin_or_none(here)  # no `origin` remote: another repository's
-            except NotAClone:
-                return None
+            try:  # no clone, or no `origin` remote: another repository's (l-errors-r8)
+                origin = cwd_origin(self.ports.make_checkout)
             except READ_ERRORS as exc:
                 return f"the working directory's clone cannot be read: {clean_text(str(exc))}"
             if (origin or "").lower() != repo.lower():
                 return None
         try:
-            root = (here if path is None else self.ports.make_checkout(path)).main_worktree()
+            root = self.ports.make_checkout(path).main_worktree()
         except READ_ERRORS as exc:
             return f"{repo}'s clone cannot be read: {clean_text(str(exc))}"
         return continuing(root, branch)
