@@ -6,10 +6,14 @@ Python.
 
   seal -o <out> <shard.json>...        split-check, after the check: one sealed file
                                        from the shards' files and $GITHUB_* of this run
-  accept --incoming <f> --stored <f> --run <id> --sha <sha> -o <out>
+  accept --incoming <f> --stored <f> --matched-key <key> --listing <f>
+         --run <id> --sha <sha> -o <out>
                                        whether a sealed file replaces the stored one: on
                                        yes it writes <out> and `key=<cache key>` to
-                                       $GITHUB_OUTPUT; on no a warning, exit 0, no file
+                                       $GITHUB_OUTPUT; on no a warning, exit 0, no file.
+                                       The stored timings must be known: a matched key's
+                                       file restored, or with no key a cache listing
+                                       (`gh api .../actions/caches`) that lists none
   choose --stored <f> --committed <f> -o <out>
                                        the plan's `{test: seconds}` file: the stored
                                        timings when valid, else the committed file; one
@@ -18,7 +22,8 @@ Python.
 The sealed file:
 `{schema: 1, run, attempt, sha, event, ref, measured_at, tests, durations: {<test>: <s>}}`.
 Every text a file supplies is printed on one line with no `::`, so it cannot start a
-workflow command.
+workflow command. A value is formatted, compared or dumped only once its type is checked:
+a list or an object is named by its type, never shown.
 """
 
 from __future__ import annotations
@@ -66,8 +71,20 @@ def seal(
     }
 
 
+FIELDS = ("schema", "run", "attempt", "sha", "event", "ref", "measured_at", "tests", "durations")
+
+
 def _shown(value: object) -> str:
-    text = repr(value)
+    """*value* for a reason: a list or an object by its type alone (`repr` of one nested
+    deeper than the interpreter's stack raises), anything else shortened to 80 characters."""
+    if isinstance(value, list):
+        return "a list"
+    if isinstance(value, dict):
+        return "an object"
+    try:
+        text = repr(value)
+    except ValueError:  # an integer longer than int's string limit
+        return "an integer too long to show"
     return text if len(text) <= 80 else text[:77] + "..."
 
 
@@ -88,22 +105,35 @@ def _measured(doc: Mapping[str, Any]) -> datetime:
     return datetime.fromisoformat(doc["measured_at"])
 
 
+def _parsed(text: str) -> tuple[object, str | None]:
+    # One `except` per type: the runner's python3 cannot parse 3.14's unparenthesised form.
+    try:
+        return json.loads(text), None
+    except ValueError:
+        return None, "not JSON"
+    except RecursionError:
+        return None, "not JSON (nested too deep)"
+
+
 def validated(text: str | None, now: datetime) -> tuple[dict[str, Any] | None, str | None]:
     """The one validator `accept` and `choose` share: *text* (None for no file) parsed as
     a sealed file measured no later than *now*, or None and why not."""
     if text is None:
         return None, "no file"
-    # One `except` per type: the runner's python3 cannot parse 3.14's unparenthesised form.
-    try:
-        doc = json.loads(text)
-    except ValueError:
-        return None, "not JSON"
-    except RecursionError:
-        return None, "not JSON (nested too deep)"
+    doc, why = _parsed(text)
+    if why is not None:
+        return None, why
+    return checked(doc, now)
+
+
+def checked(doc: object, now: datetime) -> tuple[dict[str, Any] | None, str | None]:
+    """*doc* as a sealed file holding only the envelope's fields, measured no later than
+    *now*, or None and why not."""
     if not isinstance(doc, dict):
         return None, "not a JSON object"
-    if doc.get("schema") != SCHEMA or isinstance(doc.get("schema"), bool):
-        return None, f"schema {_shown(doc.get('schema'))}, expected {SCHEMA}"
+    schema = doc.get("schema")
+    if not isinstance(schema, int) or isinstance(schema, bool) or schema != SCHEMA:
+        return None, f"schema {_shown(schema)}, expected {SCHEMA}"
     for field in ("run", "attempt"):
         if not _count(doc.get(field)):
             return None, f"{field} {_shown(doc.get(field))} is not a number"
@@ -129,17 +159,53 @@ def validated(text: str | None, now: datetime) -> tuple[dict[str, Any] | None, s
     for test, seconds in durations.items():
         if not _seconds(seconds):
             return None, f"duration of {_shown(test)} is {_shown(seconds)}"
-    if doc.get("tests") != len(durations) or isinstance(doc.get("tests"), bool):
-        return None, f"tests says {_shown(doc.get('tests'))}, the file holds {len(durations)}"
-    return doc, None
+    tests = doc.get("tests")
+    if not isinstance(tests, int) or isinstance(tests, bool) or tests != len(durations):
+        return None, f"tests says {_shown(tests)}, the file holds {len(durations)}"
+    return {field: doc[field] for field in FIELDS}, None
+
+
+def unknown_store(matched_key: str, stored: str | None, listing: str | None) -> str | None:
+    """Why the stored timings cannot be known, or None when they can. The pinned cache
+    restore logs a cache fault and ends in success with no key, as a miss does: so a key it
+    matched must have left its file, and with no key only a *listing* of main's caches
+    under the prefix (None when the call failed) that lists none says nothing is stored."""
+    if matched_key:
+        return (
+            None if stored is not None else f"the cache matched {matched_key} but restored no file"
+        )
+    if listing is None:
+        return "the restore matched nothing and main's caches could not be listed"
+    data, _ = _parsed(listing)
+    count = data.get("total_count") if isinstance(data, dict) else None
+    entries = data.get("actions_caches") if isinstance(data, dict) else None
+    if not isinstance(count, int) or isinstance(count, bool) or not isinstance(entries, list):
+        return "the restore matched nothing and the answer is not a cache listing"
+    if count or entries:
+        return (
+            f"the restore matched nothing, yet main's cache lists {count} {KEY_PREFIX}* entries:"
+            " a cache fault, so the stored timings are unknown"
+        )
+    return None
 
 
 def accept(
-    incoming: str | None, stored: str | None, *, run: str, sha: str, now: datetime
+    incoming: str | None,
+    stored: str | None,
+    *,
+    run: str,
+    sha: str,
+    now: datetime,
+    matched_key: str,
+    listing: str | None,
 ) -> tuple[dict[str, Any] | None, str]:
     """Whether the sealed *incoming* text replaces the *stored* one: (the file to store,
-    or None, and one line saying why). Only run *run* at commit *sha* is taken, and only
-    when it was measured after the stored timings."""
+    or None, and one line saying why). Only run *run* at commit *sha* is taken, only when
+    the stored timings are known (`unknown_store`), and only when it was measured after
+    them."""
+    unknown = unknown_store(matched_key, stored, listing)
+    if unknown is not None:
+        return None, f"not stored: {unknown}"
     doc, why = validated(incoming, now)
     if doc is None:
         return None, f"not stored: incoming {why}"
@@ -262,6 +328,8 @@ def main(
     a = sub.add_parser("accept")
     a.add_argument("--incoming", required=True)
     a.add_argument("--stored", required=True)
+    a.add_argument("--matched-key", required=True)
+    a.add_argument("--listing", required=True)
     a.add_argument("--run", required=True)
     a.add_argument("--sha", required=True)
     a.add_argument("-o", "--output", required=True)
@@ -276,7 +344,15 @@ def main(
         return 0
     if args.cmd == "accept":
         incoming, stored = _read(Path(args.incoming)), _read(Path(args.stored))
-        doc, message = accept(incoming, stored, run=args.run, sha=args.sha, now=clock)
+        doc, message = accept(
+            incoming,
+            stored,
+            run=args.run,
+            sha=args.sha,
+            now=clock,
+            matched_key=args.matched_key,
+            listing=_read(Path(args.listing)),
+        )
         if doc is None:
             print(_command("warning", message))
             return 0

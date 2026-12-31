@@ -13,3 +13,12 @@ on the full files before the cut (37340 tests, 10 shards).
   name those 30 tests, in their order, and a summary line with their count.
 - `test_durations.json` — the same ids, as far as they are in the committed `.test_durations`
   at that commit, with its figures: the fallback a plan uses when nothing is stored.
+
+The cache listings `store-timings` asks for when its restore matched nothing, captured on
+2026-12-31 with `gh api "repos/<repo>/actions/caches?key=<prefix>&ref=refs/heads/main&per_page=1"`
+(stdout, as the workflow step writes it):
+
+- `caches_none.json` — this repo, prefix `suite-timings-v1-`: no entry yet.
+- `caches_listed.json` — this repo, prefix `test-durations-`: 77 entries, the newest one listed.
+- `caches_error.json` — `derio-net/no-such-repo-xyz`: the 404 body `gh` prints when the call
+  fails (exit 1).

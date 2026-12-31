@@ -212,10 +212,19 @@ def test_store_timings_runs_on_a_landing_and_a_full_main_push_with_read_scopes()
     }
 
 
-def test_store_timings_accepts_and_saves_only_after_a_restore_that_succeeded() -> None:
-    """R3: the stored file restored (a miss is a success), `accept` judging the sealed file
-    against the run it must come from, and a save under the key `accept` printed, only then.
-    A restore that failed or timed out says nothing of what is stored, so nothing is."""
+LISTING = "cache-listing.json"
+
+
+def test_store_timings_accepts_and_saves_only_while_the_stored_timings_are_known() -> None:
+    """R3: the stored file restored, `accept` judging the sealed file against the run it
+    must come from, and a save under the key `accept` printed, only then.
+
+    The pinned restore logs a cache fault (a 5xx, a failed download or extraction) and ends
+    in success with no key, exactly as a miss does, so its outcome cannot tell them apart.
+    When it matched no key, the next step lists main's caches under the prefix; `accept`
+    then stores only when that listing succeeded and lists none, and with a matched key only
+    when its file is there (scripts/shard_timings.py `unknown_store`). A restore that failed
+    or timed out outright starts no `accept` at all."""
     restore, accept, save = _store_steps()
     assert restore["id"] == "restore"
     assert restore["with"] == {
@@ -223,13 +232,26 @@ def test_store_timings_accepts_and_saves_only_after_a_restore_that_succeeded() -
         "key": f"{KEY_PREFIX}none",
         "restore-keys": KEY_PREFIX,
     }
+    listing = _running("store-timings", "actions/caches")
+    steps = JOBS["store-timings"]["steps"]
+    assert steps.index(restore) < steps.index(listing) < steps.index(accept)
+    assert listing["if"] == "steps.restore.outputs.cache-matched-key == ''"
+    assert listing["env"] == {"GH_TOKEN": "${{ github.token }}", "REPO": "${{ github.repository }}"}
+    assert " ".join(listing["run"].split()) == (
+        'gh api "repos/$REPO/actions/caches?key=suite-timings-v1-&ref=refs/heads/main&per_page=1"'
+        f" > {LISTING}.tmp && mv {LISTING}.tmp {LISTING}"
+    )
     assert accept["id"] == "accept"
     assert accept["if"] == "steps.restore.outcome == 'success'"
     assert " ".join(accept["run"].split()) == (
         "python3 scripts/shard_timings.py accept --incoming incoming/suite-timings.json"
-        f' --stored {STORED} --run "$TIMINGS_RUN" --sha "$GITHUB_SHA" -o {STORED}'
+        f' --stored {STORED} --matched-key "$MATCHED_KEY" --listing {LISTING}'
+        f' --run "$TIMINGS_RUN" --sha "$GITHUB_SHA" -o {STORED}'
     )
-    assert "env" not in accept  # TIMINGS_RUN is the job's, never interpolated into the script
+    # Values reach the script through env, never interpolated into it.
+    assert accept["env"] == {"MATCHED_KEY": "${{ steps.restore.outputs.cache-matched-key }}"}
+    for step in (listing, accept):
+        assert "${{" not in step["run"]
     assert save["with"] == {"path": STORED, "key": "${{ steps.accept.outputs.key }}"}
     assert save["if"] == "steps.accept.outputs.key != ''"
 

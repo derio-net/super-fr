@@ -8,9 +8,11 @@
 # Every command a step runs is read from this repo's own ci.yml and run as the runner runs
 # it (`bash -e`), in this fixture repo, which holds the scripts and a committed
 # `.test_durations`. Only what an action does is played here: the cache (newest entry by
-# prefix, a key never overwritten) and the artifacts of each run. Each `if` the scenario
-# plays (the shard upload, seal, publish, store-timings, accept, save) is read from ci.yml
-# and compared with the expression below before the step acts. The shard files are a real
+# prefix, a key never overwritten, and a fault the restore action swallows), the artifacts
+# of each run, and `gh api` listing main's caches (a stub on PATH that answers from the
+# played cache, or fails). Each `if` the scenario plays (the shard upload, seal, publish,
+# store-timings, the listing, accept, save) is read from ci.yml and compared with the
+# expression below before the step acts. The shard files are a real
 # queue run's (tests/fixtures/shard_timings/README.md).
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
@@ -29,7 +31,27 @@ world="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$world"' EXIT
 cache="$world/cache"
 arts="$world/artifacts"
-mkdir -p "$cache" "$arts" scripts
+mkdir -p "$cache" "$arts" scripts "$world/bin"
+
+# `gh api` for the listing step: main's caches under the prefix, from the played cache, in
+# the shape the real API answers (tests/fixtures/shard_timings/caches_*.json); with
+# GH_FAILS=1 the error body gh prints on a failed call, and exit 1.
+cat > "$world/bin/gh" <<'GH'
+#!/usr/bin/env bash
+case "$*" in
+  "api repos/example-org/widgets/actions/caches?key=suite-timings-v1-&ref=refs/heads/main&per_page=1") ;;
+  *) echo "stub gh: unexpected call: $*" >&2; exit 2 ;;
+esac
+if [ "${GH_FAILS:-}" = 1 ]; then
+  echo '{"message":"Server Error","status":"500"}'; exit 1
+fi
+n="$(find "$PLAYED_CACHE" -name '*-suite-timings-v1-*' -type f | wc -l | tr -d ' ')"
+newest="$(find "$PLAYED_CACHE" -name '*-suite-timings-v1-*' -type f | sort | tail -n 1)"
+if [ "$n" = 0 ]; then echo '{"total_count":0,"actions_caches":[]}'; exit 0; fi
+printf '{"total_count":%s,"actions_caches":[{"ref":"refs/heads/main","key":"%s"}]}\n' \
+  "$n" "${newest##*/[0-9][0-9][0-9][0-9]-}"
+GH
+chmod +x "$world/bin/gh"
 
 QUEUE=52889289214
 SHA=622cdfeb03d474521e17b5d8b5a697dc5e789dba
@@ -55,6 +77,7 @@ expect_if() {
 PUBLISH_IF="github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fr-queue/'))"
 STORE_IF="!cancelled() && (needs.classify.outputs.lane == 'landed' || (needs.classify.outputs.lane == 'full' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.split-check.result == 'success'))"
 ACCEPT_IF="steps.restore.outcome == 'success'"
+LIST_IF="steps.restore.outputs.cache-matched-key == ''"
 SAVE_IF="steps.accept.outputs.key != ''"
 # shellcheck disable=SC2016  # expressions ci.yml holds, literally
 TIMINGS_RUN_EXPR='${{ needs.classify.outputs.lane == '"'landed'"' && needs.classify.outputs.trusted_run || github.run_id }}'
@@ -63,16 +86,25 @@ RUN_ID_EXPR='${{ env.TIMINGS_RUN }}'
 # run_step <job> <step>: the step's own command, the way the runner runs it.
 run_step() { local cmd; cmd="$(step "$1" "$2" run)"; bash -e -c "$cmd"; }
 # A fresh runner: a checkout with none of the files an earlier job left.
-fresh_runner() { rm -rf shards collected sealed timings incoming plan shard-durations.json; }
+fresh_runner() {
+  rm -rf shards collected sealed timings incoming plan shard-durations.json cache-listing.json
+}
 
 # The cache: an entry per key, in the order saved. Restore takes the newest whose key starts
-# with the step's restore-keys; a save never overwrites a key.
+# with the step's restore-keys and sets MATCHED to its key; a save never overwrites a key.
+# With CACHE_FAULT=1 the restore fails as the pinned action swallows it: it logs the error,
+# restores nothing, matches no key and ends in success.
 cache_restore() {
   local path prefix entry
+  MATCHED=""
   path="$(step "$1" "$2" with.path)"
   prefix="$(step "$1" "$2" with.restore-keys)"
+  [ "${CACHE_FAULT:-}" = 1 ] && return 0
   entry="$(find "$cache" -name "*-$prefix*" -type f | sort | tail -n 1)"
-  if [ -n "$entry" ]; then mkdir -p "$(dirname "$path")" && cp "$entry" "$path"; fi
+  if [ -n "$entry" ]; then
+    mkdir -p "$(dirname "$path")" && cp "$entry" "$path"
+    MATCHED="${entry##*/[0-9][0-9][0-9][0-9]-}"
+  fi
 }
 cache_save() {
   local path key="$3" n
@@ -135,7 +167,8 @@ queue_run() {
 
 # store_timings <run> <sha>: main's store job, each step continuing on error. <run> is what
 # TIMINGS_RUN comes to: the trusted run on a landing, the run itself on a full push to main.
-# Its restore here always succeeds (a miss included), so accept runs (ACCEPT_IF).
+# Its restore here ends in success, a miss or a swallowed fault included, so accept runs
+# (ACCEPT_IF); the listing runs when the restore matched no key (LIST_IF).
 store_timings() {
   fresh_runner
   local out="$world/output"; : > "$out"
@@ -146,8 +179,16 @@ store_timings() {
   [ "$(step store-timings "$fetch" with.run-id)" = "$RUN_ID_EXPR" ] || fail "the download's run"
   download "$1" suite-timings "$(step store-timings "$fetch" with.path)"
   cache_restore store-timings 'Restore the stored timings'
+  local list="List main's stored timings when the restore matched nothing"
+  expect_if "$LIST_IF" store-timings "$list"
+  LISTED=no
+  if [ -z "$MATCHED" ]; then
+    LISTED=yes
+    PATH="$world/bin:$PATH" PLAYED_CACHE="$cache" GH_TOKEN=scenario REPO=example-org/widgets \
+      run_step store-timings "$list" >/dev/null 2>&1 || LISTED=failed  # continue-on-error
+  fi
   expect_if "$ACCEPT_IF" store-timings "$judge"
-  STORE_OUT="$(TIMINGS_RUN="$1" GITHUB_SHA="$2" GITHUB_OUTPUT="$out" \
+  STORE_OUT="$(MATCHED_KEY="$MATCHED" TIMINGS_RUN="$1" GITHUB_SHA="$2" GITHUB_OUTPUT="$out" \
     run_step store-timings "$judge" 2>&1)" || fail "accept exited non-zero: $STORE_OUT"
   STORE_KEY="$(sed -n 's/^key=//p' "$out")"
   expect_if "$SAVE_IF" store-timings 'Store them for the next plans'
@@ -187,6 +228,7 @@ store_timings "$QUEUE" "$SHA"
 expect_grep "^::notice .*stored run $QUEUE attempt 1, commit $SHA, 30 tests; no stored timings" \
   "$STORE_OUT" "the landing stored the queue run's timings"
 [ "$STORE_KEY" = "suite-timings-v1-$QUEUE-1" ] || fail "the cache key is $STORE_KEY"
+[ "$LISTED" = yes ] || fail "nothing matched, yet main's caches were not listed: $LISTED"  # it listed none
 [ "$(cache_entries | wc -l | tr -d ' ')" = 1 ] || fail "one cache entry: $(cache_entries)"
 
 plan
@@ -303,7 +345,21 @@ expect_grep "^::notice .*source stored timings .*run $QUEUE attempt 1" "$PLAN_OU
 MAINRUN=52900000005
 for n in 1 2 3 4 5 6 7 8 9 10; do shard "$MAINRUN" "$n" success; done
 split_check "$MAINRUN" "$LSHA" refs/heads/main || fail "the main run's check: $CHECK_OUT"
+# A cache fault the restore swallowed looks like a miss; the listing shows main holds
+# timings, so nothing is stored. A listing that fails stores nothing either.
+CACHE_FAULT=1 store_timings "$MAINRUN" "$LSHA"
+[ "$LISTED" = yes ] || fail "the listing did not run after a swallowed fault: $LISTED"
+expect_grep "^::warning .*not stored: the restore matched nothing, yet main's cache lists 1 suite-timings-v1-\* entries" \
+  "$STORE_OUT" "a swallowed cache fault stores nothing"
+[ -z "$STORE_KEY" ] || fail "a key after a cache fault: $STORE_KEY"
+unchanged "a swallowed cache fault"
+CACHE_FAULT=1 GH_FAILS=1 store_timings "$MAINRUN" "$LSHA"
+[ "$LISTED" = failed ] || fail "the listing call did not fail: $LISTED"
+expect_grep "^::warning .*not stored: the restore matched nothing and main's caches could not be listed" \
+  "$STORE_OUT" "a failed listing stores nothing"
+unchanged "a failed listing"
 store_timings "$MAINRUN" "$LSHA"
+[ "$LISTED" = no ] || fail "the listing ran after a restore that matched a key"
 expect_grep "^::notice .*stored run $MAINRUN attempt 1, .*replaced the stored timings of run $QUEUE" \
   "$STORE_OUT" "a full run on main replaces the stored timings"
 [ "$STORE_KEY" = "suite-timings-v1-$MAINRUN-1" ] || fail "main's key is $STORE_KEY"

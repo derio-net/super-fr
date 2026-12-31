@@ -348,10 +348,14 @@ jobs:
   # commit that landed, which a fork cannot push; no test runs again. On a full push to main
   # it reads this run's own, once split-check succeeded. `accept` checks the run and commit
   # either way. A cancelled run does not start it. Read scopes only (`actions: read`
-  # downloads another run's artifact). Every step continues on error, under its own time
-  # limit; `accept` runs only after a restore that succeeded (a miss is a success), so a
-  # cache fault never passes for "nothing stored". ci-ok's verdict passes a failed or
-  # cancelled store-timings in these two lanes and names it: storing never turns a run red.
+  # downloads another run's artifact and lists the caches). Every step
+  # continues on error, under its own time limit. The pinned restore logs a cache fault (a
+  # 5xx, a failed download or extraction) and ends in success with no key, exactly as a
+  # miss does. So when it matched no key, main's caches under the prefix are listed, and
+  # `accept` stores only when that listing succeeded and lists none, or when a matched key
+  # left its file; a restore that failed outright starts no `accept`. Otherwise nothing is
+  # stored, with a warning. ci-ok's verdict passes a failed or cancelled store-timings in
+  # these two lanes and names it: storing never turns a run red.
   store-timings:
     needs: [classify, split-check]
     if: "!cancelled() && (needs.classify.outputs.lane == 'landed' || (needs.classify.outputs.lane == 'full' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.split-check.result == 'success'))"
@@ -386,14 +390,29 @@ jobs:
           path: timings/suite-timings.json
           key: suite-timings-v1-none
           restore-keys: suite-timings-v1-
+      # A failed call leaves no listing (gh prints the error body), and accept then stores
+      # nothing.
+      - name: List main's stored timings when the restore matched nothing
+        if: steps.restore.outputs.cache-matched-key == ''
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: >-
+          gh api "repos/$REPO/actions/caches?key=suite-timings-v1-&ref=refs/heads/main&per_page=1"
+          > cache-listing.json.tmp && mv cache-listing.json.tmp cache-listing.json
       - name: Accept them if they are valid, the measuring run's and newer
         id: accept
         if: steps.restore.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 3
+        env:
+          MATCHED_KEY: ${{ steps.restore.outputs.cache-matched-key }}
         run: >-
           python3 scripts/shard_timings.py accept --incoming incoming/suite-timings.json
-          --stored timings/suite-timings.json --run "$TIMINGS_RUN" --sha "$GITHUB_SHA"
+          --stored timings/suite-timings.json --matched-key "$MATCHED_KEY"
+          --listing cache-listing.json --run "$TIMINGS_RUN" --sha "$GITHUB_SHA"
           -o timings/suite-timings.json
       - name: Store them for the next plans
         if: steps.accept.outputs.key != ''

@@ -84,8 +84,40 @@ LATER = NOW.replace(hour=4)
 OLDER_RUN = 52843162631
 
 
-def _accept(incoming: str | None, stored: str | None) -> tuple[object, str]:
-    return shard_timings.accept(incoming, stored, run=str(RUN), sha=SHA, now=LATER)
+# What store-timings' restore and cache listing say (captures: the fixture README). A
+# stored file came from a matched key; with none, the listing says nothing is stored.
+LISTED_NONE = (FIXTURE / "caches_none.json").read_text()
+LISTED_SOME = (FIXTURE / "caches_listed.json").read_text()
+LISTING_ERROR = (FIXTURE / "caches_error.json").read_text()
+MATCHED = f"suite-timings-v1-{OLDER_RUN}-1"
+
+
+_UNSET = object()
+
+
+def _accept(
+    incoming: str | None,
+    stored: str | None,
+    *,
+    matched_key: str | None = None,
+    listing: object = _UNSET,
+) -> tuple[object, str]:
+    """`accept` as store-timings calls it: by default a stored file came from a matched key,
+    and with none the listing says nothing is stored."""
+    if matched_key is None:
+        matched_key = MATCHED if stored is not None else ""
+    if listing is _UNSET:
+        listing = None if matched_key else LISTED_NONE
+    assert listing is None or isinstance(listing, str)
+    return shard_timings.accept(
+        incoming,
+        stored,
+        run=str(RUN),
+        sha=SHA,
+        now=LATER,
+        matched_key=matched_key,
+        listing=listing,
+    )
 
 
 def test_accept_replaces_older_stored_timings() -> None:
@@ -189,13 +221,59 @@ def test_accept_refuses_a_file_not_newer_than_the_stored_one() -> None:
     assert "not newer" in message and str(OLDER_RUN) in message
 
 
-def _accept_cli(tmp_path: Path, incoming: str | None, stored: str | None) -> tuple[int, Path]:
+# R3: the pinned cache restore logs a cache fault and ends in success with no key, as a
+# miss does. So with no matched key the stored timings are known only from a listing that
+# succeeded and lists none; a key that matched must have left its file.
+@pytest.mark.parametrize(
+    ("matched_key", "stored", "listing", "reason"),
+    [
+        (MATCHED, None, None, "restored no file"),
+        ("", None, LISTED_SOME, "lists 77"),
+        ("", None, None, "could not be listed"),
+        ("", None, "{not json", "not a cache listing"),
+        ("", None, LISTING_ERROR, "not a cache listing"),
+        ("", None, '{"total_count": true, "actions_caches": []}', "not a cache listing"),
+    ],
+    ids=[
+        "matched, no file",
+        "a fault: entries listed",
+        "no listing",
+        "not JSON",
+        "an error",
+        "bool",
+    ],
+)
+def test_accept_stores_nothing_while_the_stored_timings_are_unknown(
+    matched_key: str, stored: str | None, listing: str | None, reason: str
+) -> None:
+    doc, message = _accept(_text(_sealed()), stored, matched_key=matched_key, listing=listing)
+    assert doc is None
+    assert message.startswith("not stored:") and reason in message
+
+
+def test_accept_stores_on_a_miss_the_listing_confirms() -> None:
+    doc, message = _accept(_text(_sealed()), None, matched_key="", listing=LISTED_NONE)
+    assert doc == _sealed()
+    assert "no stored timings" in message
+
+
+def _accept_cli(
+    tmp_path: Path,
+    incoming: str | None,
+    stored: str | None,
+    *,
+    listing: str | None = LISTED_NONE,
+) -> tuple[int, Path]:
     inc, sto, out, gh_out = (tmp_path / n for n in ("in.json", "stored.json", "o.json", "gho"))
+    lst = tmp_path / "cache-listing.json"
     if incoming is not None:
         inc.write_text(incoming)
     if stored is not None:
         sto.write_text(stored)
+    if listing is not None:
+        lst.write_text(listing)
     argv = ["accept", "--incoming", str(inc), "--stored", str(sto), "-o", str(out)]
+    argv += ["--matched-key", MATCHED if stored is not None else "", "--listing", str(lst)]
     argv += ["--run", str(RUN), "--sha", SHA]
     rc = shard_timings.main(argv, env={"GITHUB_OUTPUT": str(gh_out)}, now=LATER)
     return rc, out
@@ -212,11 +290,21 @@ def test_accept_writes_the_file_and_names_its_cache_key(
     assert line.startswith("::notice ")
 
 
-@pytest.mark.parametrize("incoming", [None, "{not json", _tampered(run=OLDER_RUN)])
+@pytest.mark.parametrize(
+    ("incoming", "listing"),
+    [
+        (None, LISTED_NONE),
+        ("{not json", LISTED_NONE),
+        (_tampered(run=OLDER_RUN), LISTED_NONE),
+        (_text(_sealed()), LISTED_SOME),
+        (_text(_sealed()), None),
+    ],
+    ids=["missing", "not JSON", "another run", "a swallowed cache fault", "no listing"],
+)
 def test_a_refusal_is_a_warning_exit_zero_and_no_file(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], incoming: str | None
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], incoming: str | None, listing: str | None
 ) -> None:
-    rc, out = _accept_cli(tmp_path, incoming, None)
+    rc, out = _accept_cli(tmp_path, incoming, None, listing=listing)
     assert rc == 0
     assert not out.exists()
     assert not (tmp_path / "gho").exists() or (tmp_path / "gho").read_text() == ""
@@ -350,3 +438,46 @@ def test_the_script_parses_on_the_runners_older_python() -> None:
 
     for name in ("shard_timings.py", "split_check.py"):
         ast.parse((REPO / "scripts" / name).read_text(), feature_version=(3, 10))
+
+
+# ── p1-r4: no value the validator has not checked is formatted, compared or dumped ─────
+
+
+def _too_deep_to_show() -> list[object]:
+    """A value `repr` cannot format on any Python: far deeper than any interpreter's limit.
+    Built directly, so the test does not hang on the depth at which `json.loads` gives up."""
+    value: list[object] = []
+    for _ in range(500_000):
+        value = [value]
+    return value
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["schema", "run", "attempt", "sha", "event", "ref", "measured_at", "tests", "durations"],
+)
+def test_the_validator_names_a_nested_field_by_its_type(field: str) -> None:
+    doc = _sealed()
+    doc[field] = _too_deep_to_show()
+    checked, why = shard_timings.checked(doc, LATER)
+    assert checked is None
+    assert why is not None and len(why) < 200
+
+
+def test_the_validator_names_a_nested_duration_by_its_type() -> None:
+    doc = _sealed()
+    first = next(iter(doc["durations"]))  # type: ignore[call-overload]
+    doc["durations"][first] = _too_deep_to_show()  # type: ignore[index]
+    checked, why = shard_timings.checked(doc, LATER)
+    assert checked is None
+    assert why is not None
+    assert why.startswith("duration of ") and why.endswith(" is a list")
+
+
+def test_the_validator_keeps_only_the_envelope() -> None:
+    """A field the envelope does not name is never stored, so never dumped."""
+    doc = _sealed()
+    doc["extra"] = _too_deep_to_show()
+    checked, why = shard_timings.checked(doc, LATER)
+    assert why is None
+    assert checked == _sealed()
