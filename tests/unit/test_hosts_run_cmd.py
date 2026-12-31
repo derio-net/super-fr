@@ -218,7 +218,7 @@ def test_a_wait_that_runs_out_exits_75_having_run_nothing(
     try:
         done = _run(env, "--wait", "0", "--cpus", "5", "--", "touch", "ran")
         assert done.returncode == 75, done.stderr
-        assert "4 of 9 CPUs are free" in done.stderr
+        assert "waited 0 s" in done.stderr  # the reason depends on the host's memory
         assert not (tmp_path / "ran").exists()
     finally:
         os.close(fd)
