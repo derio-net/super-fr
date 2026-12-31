@@ -3,7 +3,7 @@
 // wrote it once omp's shell environment holds the pin, and carries the fixed prefix only when
 // it cannot be told to, or after a command that names a pin variable.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { pinPrefix } from "@derio-net/fr-harness-core/src/pin";
@@ -50,9 +50,9 @@ type Sent = { id: string; command?: string; blocked?: string };
 
 /** One bash tool_call: the command omp receives (the input's when the answer leaves it), or the
  * block's reason. */
-async function send(host: FakeHost, command: string, ctx = at()): Promise<Sent> {
+async function send(host: FakeHost, command: string, ctx = at(), more: Record<string, unknown> = {}): Promise<Sent> {
   const id = `call_${++calls}`;
-  const answer = (await host.answer("tool_call", { toolName: "bash", toolCallId: id, input: { command } }, ctx)) as
+  const answer = (await host.answer("tool_call", { toolName: "bash", toolCallId: id, input: { command, ...more } }, ctx)) as
     | { block?: boolean; reason?: string; input?: { command?: string } }
     | undefined;
   if (answer?.block) return { id, blocked: answer.reason };
@@ -60,13 +60,24 @@ async function send(host: FakeHost, command: string, ctx = at()): Promise<Sent> 
 }
 
 /** omp's events after the call ran: its tool_result (`details`), then tool_execution_end. */
-async function ran(host: FakeHost, id: string, details: unknown, ctx = at()): Promise<void> {
-  await host.dispatch("tool_result", { toolName: "bash", toolCallId: id, input: {}, details }, ctx);
+async function ran(host: FakeHost, id: string, details: unknown, ctx = at(), more: Record<string, unknown> = {}): Promise<void> {
+  await host.dispatch("tool_result", { toolName: "bash", toolCallId: id, input: {}, isError: false, details, ...more }, ctx);
   await host.dispatch("tool_execution_end", { toolName: "bash", toolCallId: id }, ctx);
 }
 
 const ended = (status: number) => ({ trace: { status } });
 const BACKGROUND = { async: { state: "running", jobId: "sleep-1", type: "bash" } };
+/** The other result shapes of omp 19.9.1 (measured, but for the aborted and PTY ones, which are
+ * read from its bundle). */
+const VISUALIZATION_OFF = { timeoutSeconds: 300, wallTimeMs: 3.1 };
+const SERVICE = { service: { name: "svc1", state: "running", ready: true, timedOut: false, pid: 1 } };
+const TIMED_OUT = { timedOut: true, timeoutSeconds: 3, wallTimeMs: 3003 };
+
+/** The message omp sends once the background job `jobId` ended. */
+async function jobEnded(host: FakeHost, jobId: string, ctx = at()): Promise<void> {
+  const details = { jobs: [{ jobId, type: "bash", status: "failed", durationMs: 3003 }] };
+  await host.dispatch("message_end", { type: "message_end", message: { role: "custom", customType: "async-result", details } }, ctx);
+}
 
 /** A call the approval card denied: tool_execution_end and no tool_result (measured). */
 async function denied(host: FakeHost, id: string, ctx = at()): Promise<void> {
@@ -163,6 +174,37 @@ describe("the prefix when omp's shell environment cannot be told to hold the pin
       expect((await send(host, "ls")).command).toBe("ls"); // the workspace is no ancestor of the base clone
     });
 
+    test("above the real path of a link", async () => {
+      const real = join(repos.root, "real");
+      mkdirSync(join(real, "sub"), { recursive: true });
+      mkdirSync(join(repos.root, "elsewhere"));
+      writeFileSync(join(real, ".envrc"), named);
+      const link = join(repos.root, "elsewhere", "link");
+      symlinkSync(join(real, "sub"), link);
+      const host = load();
+      await started(host);
+      expect((await send(host, `cd ${link} && ls`)).command).toBe(`${PREFIX}cd ${link} && ls`);
+      expect((await send(host, "ls", at(link))).command).toBe(`${PREFIX}ls`);
+      expect((await send(host, "ls")).command).toBe("ls");
+    });
+
+    test("in a cd target written with escapes or joined quotes", async () => {
+      const dir = join(repos.root, "sp ace");
+      mkdirSync(dir);
+      writeFileSync(join(dir, ".envrc"), named);
+      const host = load();
+      await started(host);
+      const r = repos.root;
+      for (const word of [`${r}/sp\\ ace`, `'${r}/sp ace'`, `"${r}/sp ace"`, `${r}/'sp 'ace`, `"${r}"/sp" "ace`]) {
+        expect((await send(host, `cd ${word} && ls`)).command).toBe(`${PREFIX}cd ${word} && ls`);
+        expect((await send(host, `cd ${word}; ls`)).command).toBe(`${PREFIX}cd ${word}; ls`);
+      }
+      // omp runs these in the session's directory: the word is expanded, or cd is not alone.
+      for (const command of ['cd "$X/sp ace" && ls', "cd sp* && ls", "cd nowhere && ls", "cd && ls"]) {
+        expect((await send(host, command)).command).toBe(command);
+      }
+    });
+
     test("a file over 256 KiB, or one that cannot be read, counts as naming one", async () => {
       writeFileSync(join(repos.base, ".envrc"), "#".repeat(256 * 1024 + 1));
       let host = load();
@@ -209,7 +251,14 @@ describe("a command that names a pin variable re-pins the next calls (R4)", () =
   for (const [name, finish] of [
     ["denied (no tool_result)", (host: FakeHost, id: string) => denied(host, id)],
     ["moved to the background", (host: FakeHost, id: string) => ran(host, id, BACKGROUND)],
-    ["a result with no integer status", (host: FakeHost, id: string) => ran(host, id, { trace: { status: "0" } })],
+    ["a result that says nothing (aborted)", (host: FakeHost, id: string) => ran(host, id, undefined, at(), { isError: true })],
+    ["an error with no exit status", (host: FakeHost, id: string) => ran(host, id, { wallTimeMs: 3, trace: { status: "0" } }, at(), { isError: true })],
+    ["timed out", (host: FakeHost, id: string) => ran(host, id, TIMED_OUT)],
+    ["a service", (host: FakeHost, id: string) => ran(host, id, SERVICE)],
+    [
+      "in a forked shell whose state was dropped",
+      (host: FakeHost, id: string) => ran(host, id, ended(0), at(), { content: [{ type: "text", text: "a\n\n[shell busy; state not kept]" }] }),
+    ],
   ] as const) {
     test(`a restoring call ${name} keeps the mark`, async () => {
       const host = load();
@@ -247,7 +296,7 @@ describe("a command that names a pin variable re-pins the next calls (R4)", () =
     expect((await send(host, "ls")).command).toBe(`${PREFIX}ls`);
   });
 
-  test("a naming call that omp moved to the background keeps the prefix for good", async () => {
+  test("a naming call that omp moved to the background stays open until its job ended", async () => {
     const host = load();
     await started(host);
     await ran(host, (await send(host, "sleep 9; unset FR_HARNESS")).id, BACKGROUND);
@@ -256,6 +305,49 @@ describe("a command that names a pin variable re-pins the next calls (R4)", () =
       expect(next.command).toBe(`${PREFIX}ls`);
       await ran(host, next.id, ended(0));
     }
+    await jobEnded(host, "other-job");
+    await jobEnded(host, "sleep-1", at(repos.base, "sid-other")); // another session's job of that name
+    await ran(host, (await send(host, "ls")).id, ended(0));
+    expect((await send(host, "ls")).command).toBe(`${PREFIX}ls`);
+    await jobEnded(host, "sleep-1");
+    const restoring = await send(host, "ls");
+    expect(restoring.command).toBe(`${PREFIX}ls`);
+    await ran(host, restoring.id, ended(0));
+    expect((await send(host, "ls")).command).toBe("ls");
+  });
+
+  for (const [name, details, more] of [
+    ["timed out", TIMED_OUT, { isError: true }],
+    ["aborted", undefined, { isError: true }],
+    ["with omp's shell visualization off", VISUALIZATION_OFF, {}],
+    ["with it off, and failed", { ...VISUALIZATION_OFF, exitCode: 1 }, { isError: true }],
+  ] as const) {
+    test(`a naming call ${name} has ended: one restoring call is enough`, async () => {
+      const host = load();
+      await started(host);
+      await ran(host, (await send(host, "echo $FR_HARNESS_FR")).id, details, at(), more);
+      const restoring = await send(host, "ls");
+      expect(restoring.command).toBe(`${PREFIX}ls`);
+      await ran(host, restoring.id, VISUALIZATION_OFF);
+      expect((await send(host, "ls")).command).toBe("ls");
+    });
+  }
+
+  test("a service that names a variable changes nothing in the kept shell", async () => {
+    const host = load();
+    await started(host);
+    await ran(host, (await send(host, "unset FR_HARNESS_FR; serve", at(), { name: "svc1" })).id, SERVICE);
+    expect((await send(host, "ls")).command).toBe("ls");
+  });
+
+  test("a PTY call restores nothing: it runs in a process of its own", async () => {
+    const host = load();
+    await started(host);
+    await ran(host, (await send(host, "unset FR_HARNESS_FR")).id, ended(0));
+    const pty = await send(host, "ls", at(), { pty: true });
+    expect(pty.command).toBe(`${PREFIX}ls`);
+    await ran(host, pty.id, { wallTimeMs: 3 });
+    expect((await send(host, "ls")).command).toBe(`${PREFIX}ls`);
   });
 
   test("a call judged while a naming call is still in its gates is prefixed; a blocked naming call is forgotten", async () => {

@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:bf8ad1799ed05faa3906ffd983c5a51b674e9a8512f63e7b9cbe386ff8e7b065 body:cf532437c54b910e3985ff1d3f60eaec0f1afa6f15070836ff411f48dc3f200c
+// fr-omp-extension sha256:65bbbf46b91c25ac2f989646d8632d8c47d86cc569366e44babf40577e69e63e body:c7d4534e0d11e15996ba8a9969d0e1225da7f60ae810fe9658e3ec1338e76f63
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -2212,7 +2212,7 @@ function astEditScope(base, target, resolve8, left = () => Infinity) {
 }
 
 // packages/fr-omp-extension/src/shell-pin.ts
-import { statSync as statSync11, readFileSync as readFileSync6 } from "fs";
+import { readFileSync as readFileSync6, realpathSync as realpathSync6, statSync as statSync11 } from "fs";
 import { dirname as dirname6, isAbsolute as isAbsolute9, join as join14, resolve as resolve8 } from "path";
 var MAX_DIRENV_BYTES = 256 * 1024;
 function shellHolds(read, written) {
@@ -2228,16 +2228,65 @@ function shellHolds(read, written) {
     return false;
   return Object.entries(written).every(([key, value]) => env[key] === value);
 }
-var LEADING_CD = /^[ \t]*cd[ \t]+(?:'([^'\n]*)'|"([^"$`\\\n]*)"|([^\s'"$`\\;&|<>()]+))[ \t]*(?:&&|;)/;
+function cdWord(command) {
+  const start = /^\s*cd[ \t]+/.exec(command);
+  if (!start)
+    return;
+  let word = "";
+  let quote = "";
+  for (let i = start[0].length;i < command.length; i += 1) {
+    const char = command[i];
+    if (quote === "'") {
+      if (char === "'")
+        quote = "";
+      else
+        word += char;
+    } else if (char === "\\") {
+      const next = command[i + 1];
+      if (next === undefined || next === `
+` || next === "\r")
+        return;
+      if (quote && !'"\\$`'.includes(next))
+        word += char;
+      word += next;
+      i += 1;
+    } else if (char === "$" || char === "`") {
+      return;
+    } else if (char === '"') {
+      quote = quote ? "" : '"';
+    } else if (quote) {
+      word += char;
+    } else if (char === "'") {
+      quote = char;
+    } else if ("()*?[]{}".includes(char)) {
+      return;
+    } else if (/[\s;&|<>]/.test(char)) {
+      return /^[ \t]*(?:&&|;)/.test(command.slice(i)) ? word || undefined : undefined;
+    } else {
+      word += char;
+    }
+  }
+  return;
+}
 function leadingCd(command, cwd) {
-  const match = LEADING_CD.exec(command);
-  let dir = match?.[1] ?? match?.[2] ?? match?.[3];
-  if (!dir)
+  let dir = cdWord(command);
+  if (dir === undefined)
     return;
   const home = process.env.HOME ?? "";
-  if (match?.[3] !== undefined && home && (dir === "~" || dir.startsWith("~/")))
+  if (home && (dir === "~" || dir.startsWith("~/")))
     dir = home + dir.slice(1);
   return isAbsolute9(dir) ? dir : resolve8(cwd, dir);
+}
+function realDir3(dir) {
+  try {
+    return realpathSync6(dir);
+  } catch (error) {
+    return missing(error) ? undefined : null;
+  }
+}
+function missing(error) {
+  const code = error.code;
+  return code === "ENOENT" || code === "ENOTDIR";
 }
 function fileNamesPin(path) {
   let size;
@@ -2247,8 +2296,7 @@ function fileNamesPin(path) {
       return false;
     size = stat.size;
   } catch (error) {
-    const code = error.code;
-    return code !== "ENOENT" && code !== "ENOTDIR";
+    return !missing(error);
   }
   if (size > MAX_DIRENV_BYTES)
     return true;
@@ -2262,7 +2310,12 @@ function direnvNamesPin(command, cwd) {
   const seen = new Set;
   const cd = leadingCd(command, cwd);
   for (const start of cd ? [cwd, cd] : [cwd]) {
-    for (let dir = resolve8(start);!seen.has(dir); dir = dirname6(dir)) {
+    const real = realDir3(start);
+    if (real === null)
+      return true;
+    if (real === undefined)
+      continue;
+    for (let dir = real;!seen.has(dir); dir = dirname6(dir)) {
       seen.add(dir);
       if (fileNamesPin(join14(dir, ".envrc")) || fileNamesPin(join14(dir, ".env")))
         return true;
@@ -2271,10 +2324,16 @@ function direnvNamesPin(command, cwd) {
   return false;
 }
 var MAX_CALLS = 256;
-function endedRun(details) {
-  const trace = details && typeof details === "object" ? details.trace : undefined;
-  const status = trace && typeof trace === "object" ? trace.status : undefined;
-  return Number.isInteger(status);
+function fields(value) {
+  return value && typeof value === "object" ? value : {};
+}
+function keptItsChanges({ details, content, isError }) {
+  const { async: job, service, timedOut, wallTimeMs, exitCode, trace } = fields(details);
+  if (job || service || timedOut)
+    return false;
+  if (JSON.stringify(content ?? "").includes("state not kept"))
+    return false;
+  return Number.isInteger(fields(trace).status) || Number.isInteger(exitCode) || isError === false && typeof wallTimeMs === "number";
 }
 
 class PinMarks {
@@ -2300,10 +2359,10 @@ class PinMarks {
     }
     return call;
   }
-  prefixed(call, fallback) {
+  prefixed(call, fallback, ownProcess = false) {
     const others = [...call.session.open].some((open) => open !== call);
     const prefixed = fallback || call.session.marked || others;
-    call.restoring = prefixed && !call.naming && !others;
+    call.restoring = prefixed && !call.naming && !others && !ownProcess;
     return prefixed;
   }
   blocked(call, id) {
@@ -2311,19 +2370,32 @@ class PinMarks {
     if (id !== undefined)
       this.#calls.delete(id);
   }
-  result(id, details) {
+  result(id, result) {
     const call = this.#calls.get(id);
     if (!call)
       return;
-    call.ran = true;
     const { session } = call;
-    if (call.naming) {
+    const details = fields(result.details);
+    if (call.naming && !details.service) {
+      call.ran = true;
       session.marked = true;
       session.lastNamed = Math.max(session.lastNamed, call.order);
-      if (endedRun(details))
+      const job = fields(details.async);
+      if (job.state !== "running")
         session.open.delete(call);
-    } else if (call.restoring && endedRun(details) && call.order > session.lastNamed && session.open.size === 0) {
+      else if (typeof job.jobId === "string")
+        call.job = job.jobId;
+    } else if (call.restoring && keptItsChanges(result) && call.order > session.lastNamed && session.open.size === 0) {
       session.marked = false;
+    }
+  }
+  jobsEnded(key, jobs) {
+    const session = this.#sessions.get(key);
+    if (!session)
+      return;
+    for (const call of session.open) {
+      if (call.job !== undefined && jobs.includes(call.job))
+        session.open.delete(call);
     }
   }
   end(id) {
@@ -2505,9 +2577,9 @@ function isolatedTaskRefusal(agent) {
 function isolatedTask(input) {
   const tasks = Array.isArray(input.tasks) ? input.tasks : [];
   for (const item of tasks) {
-    const fields = item && typeof item === "object" ? item : {};
-    const agent = bareAgent(fields.agent);
-    if (fields.isolated === true && (agent === "fr-phase-executor" || agent === "fr-spec-reviewer"))
+    const fields2 = item && typeof item === "object" ? item : {};
+    const agent = bareAgent(fields2.agent);
+    if (fields2.isolated === true && (agent === "fr-phase-executor" || agent === "fr-spec-reviewer"))
       return agent;
   }
   return;
@@ -2639,7 +2711,7 @@ function createExtension(options = {}) {
       try {
         if (event?.toolName === "bash" && typeof event.toolCallId === "string") {
           shells.forget(event.toolCallId);
-          marks.result(event.toolCallId, event.details);
+          marks.result(event.toolCallId, event);
         }
         const sid = note(ctx);
         if (event?.toolName !== "bash" || isSub(ctx) || !sid)
@@ -2652,6 +2724,14 @@ function createExtension(options = {}) {
           bind(args, cwd).catch(() => {});
           refreshStatus(ctx, cwdOr(ctx));
         }
+      } catch {}
+      return;
+    });
+    pi.on("message_end", async (event, ctx) => {
+      try {
+        const jobs = event?.message?.customType === "async-result" ? event.message.details?.jobs : undefined;
+        if (Array.isArray(jobs))
+          marks.jobsEnded(sessionOf(ctx) ?? "", jobs.map((job) => job?.jobId));
       } catch {}
       return;
     });
@@ -2733,7 +2813,7 @@ function createExtension(options = {}) {
       if (callId)
         shells.remember(callId, { cwd: here, changesDir: changesDir(command) });
       const fallback = !shellHolds(shellEnv, pinWritten) || direnvNamesPin(written, here);
-      if (!marks.prefixed(call, fallback))
+      if (!marks.prefixed(call, fallback, input.pty === true))
         return unchanged;
       const pinned = await bounded(identity(), left(), undefined);
       return { input: { ...input, command: pinPrefix(pinned, HARNESS) + written } };

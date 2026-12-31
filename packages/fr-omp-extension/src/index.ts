@@ -45,7 +45,7 @@ import type { ExtensionAPI, OmpContext, ToolCallAnswer } from "./omp";
 import { writeTargets } from "./paths";
 import { isOmpOwnCommand } from "./own-commands";
 import { astEditScope, changesDir, Shells } from "./scope";
-import { direnvNamesPin, PinMarks, shellHolds, type Call } from "./shell-pin";
+import { direnvNamesPin, PinMarks, shellHolds, type BashResult, type Call } from "./shell-pin";
 import { bareAgent, dispatchModelRunner, spawnModelFor, type DispatchModel } from "./spawn-model";
 
 export const HARNESS = "omp";
@@ -453,12 +453,12 @@ export function createExtension(options: ExtensionOptions = {}) {
       return undefined;
     });
 
-    pi.on("tool_result", async (event: { toolName?: unknown; toolCallId?: unknown; input?: unknown; details?: unknown }, ctx: OmpContext) => {
+    pi.on("tool_result", async (event: { toolName?: unknown; toolCallId?: unknown; input?: unknown } & BashResult, ctx: OmpContext) => {
       try {
         // Every bash result reaches the mark: a subagent's, and one with no readable session id.
         if (event?.toolName === "bash" && typeof event.toolCallId === "string") {
           shells.forget(event.toolCallId);
-          marks.result(event.toolCallId, event.details);
+          marks.result(event.toolCallId, event);
         }
         const sid = note(ctx);
         if (event?.toolName !== "bash" || isSub(ctx) || !sid) return undefined;
@@ -474,6 +474,18 @@ export function createExtension(options: ExtensionOptions = {}) {
         }
       } catch {
         // bind never blocks
+      }
+      return undefined;
+    });
+
+    // The end of a bash call that omp moved to the background (measured): a message whose
+    // `details.jobs[]` names the job.
+    pi.on("message_end", async (event: { message?: { customType?: unknown; details?: { jobs?: unknown } } }, ctx: OmpContext) => {
+      try {
+        const jobs = event?.message?.customType === "async-result" ? event.message.details?.jobs : undefined;
+        if (Array.isArray(jobs)) marks.jobsEnded(sessionOf(ctx) ?? "", jobs.map((job) => job?.jobId));
+      } catch {
+        // the mark never blocks
       }
       return undefined;
     });
@@ -593,7 +605,7 @@ export function createExtension(options: ExtensionOptions = {}) {
       // Unchanged when omp's shell environment holds the pin and nothing may change it before
       // or during the call; else the fixed prefix, as before (./shell-pin.ts).
       const fallback = !shellHolds(shellEnv, pinWritten) || direnvNamesPin(written, here);
-      if (!marks.prefixed(call, fallback)) return unchanged;
+      if (!marks.prefixed(call, fallback, input.pty === true)) return unchanged;
       const pinned = await bounded(identity(), left(), undefined);
       return { input: { ...input, command: pinPrefix(pinned, HARNESS) + written } };
     }

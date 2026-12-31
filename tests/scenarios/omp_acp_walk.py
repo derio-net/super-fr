@@ -9,6 +9,7 @@ config into $HOME (which must be a throwaway HOME, never the operator's), and ru
 with the next step's tool call until none is left. A step is `{"command": ..., "deny": bool}`
 (a `bash` call) or `{"tool": <name>, ...arguments}`. Every approval card is answered: allowed,
 or rejected for a step with `deny`. The rule `git status*: allow` is the only approval setting.
+WALK_OMP_CONFIG holds further YAML for omp's config.
 
 It writes <out.json>: the session id, and per step the command omp received (`ran`), the card
 (`title`, `command`) or null, the final status and the output text. Every wait has a deadline,
@@ -99,7 +100,9 @@ def _configure(home: Path, port: int) -> None:
         "      - id: mock\n        name: Mock\n"
         "        contextWindow: 128000\n        maxTokens: 4096\n"
     )
-    (agent / "config.yml").write_text("modelRoles:\n  default: mockp/mock\n" + ALLOW_RULE)
+    (agent / "config.yml").write_text(
+        "modelRoles:\n  default: mockp/mock\n" + ALLOW_RULE + os.environ.get("WALK_OMP_CONFIG", "")
+    )
 
 
 def _text(content: object) -> str:

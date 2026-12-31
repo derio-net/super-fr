@@ -14,7 +14,10 @@
 #   4. `unset FR_HARNESS_FR` is shown as written, the next call carries the prefix, the one
 #      after is unchanged and has the pin; a denied restoring call keeps the prefix on the next
 #      one; a denied naming call leaves the next one unchanged;
-#   5. with a project .env that names FR_HARNESS_FR, each command carries the prefix;
+#      a naming call that ran into its time limit, or one with omp's shell visualization off,
+#      costs one restoring call, and a service that names a variable costs none;
+#   5. with a project .env that names FR_HARNESS_FR, each command carries the prefix; so does a
+#      call into a link whose real directory lies below an .envrc that names it;
 #   6. after the fr moved, the extension's own child gets no FR_HARNESS_FR and is not refused;
 #   7. with an fr that gives no identity, the session starts, the shell has FR_HARNESS=omp, and
 #      the command is unchanged;
@@ -200,6 +203,36 @@ for i in 0 1; do
   expect_eq "$(step $i ran)" "${PREFIX}fr probe" "5: under a project .env step $i carries the prefix"
   expect_grep "^seen pin=$ID harness=omp$" "$(step $i output)" "5: and has the pin"
 done
+
+ln -s "$world/envrc/sub" "$proj/link"
+mkdir -p "$world/envrc/sub"
+printf 'export FR_HARNESS_FR=other\n' >"$world/envrc/.envrc"
+walk "$proj" '[{"command": "cd link && fr probe"}, {"command": "fr probe"}]' link
+expect_eq "$(step 0 ran)" "${PREFIX}cd link && fr probe" "5: a call below an .envrc behind a link carries the prefix"
+expect_eq "$(step 1 ran)" "fr probe" "5: a call outside it does not"
+
+# --- 4. the other ways a naming call ends -----------------------------------------------------
+walk "$proj" '[
+ {"command": "unset FR_HARNESS_FR; sleep 9", "timeout": 3},
+ {"command": "sleep 4"},
+ {"command": "fr probe"},
+ {"command": "fr probe"},
+ {"command": "echo $FR_HARNESS_FR", "name": "svc"},
+ {"command": "fr probe"}
+]' ends
+expect_eq "$(step 1 ran)" "${PREFIX}sleep 4" "4: beside a naming call in the background the prefix stays"
+expect_eq "$(step 2 ran)" "${PREFIX}fr probe" "4: after its time limit one call restores the pin"
+expect_eq "$(step 3 ran)" "fr probe" "4: and the next is unchanged"
+expect_grep "^seen pin=$ID harness=omp$" "$(step 3 output)" "4: with the pin"
+expect_eq "$(step 5 ran)" "fr probe" "4: a service that names a variable costs no prefix"
+WALK_OMP_CONFIG=$'display:\n  shellVisualization: false\n' walk "$proj" '[
+ {"command": "unset FR_HARNESS_FR"},
+ {"command": "fr probe"},
+ {"command": "fr probe"}
+]' plain-shell
+expect_eq "$(step 1 ran)" "${PREFIX}fr probe" "4: without shell visualization the next call restores the pin"
+expect_eq "$(step 2 ran)" "fr probe" "4: and the one after is unchanged"
+expect_grep "^seen pin=$ID harness=omp$" "$(step 2 output)" "4: with the pin"
 
 # --- 7. an fr that gives no identity ---------------------------------------------------------
 touch "$world/no-identity"

@@ -143,12 +143,13 @@ most are these.
   start has ended, on an omp without that config, and under a project `.env` that names a pin
   variable, because omp then drops that variable. It also happens when an `.envrc` or `.env` that
   direnv could load names one. The extension looks in the session's directory and above it, and
-  in the target of a leading `cd <dir> &&` and above it. A file over 256 KiB, or one it cannot
+  in the target of a leading `cd <dir> &&` and above it, both by their real path. A file over 256 KiB, or one it cannot
   read, counts as naming one. A command that names `FR_HARNESS` or `FR_HARNESS_FR`, even only to
   read it, is shown as written. The calls after it carry the prefix, until one of them has run to
   its end, because that call restored the pin in omp's kept shell. A naming command that was
-  denied or blocked changes nothing. One that omp moved to the background keeps the prefix for the
-  rest of the session. Your own `!` command that names a variable re-pins the next calls too.
+  denied or blocked changes nothing. One that omp moved to the background keeps the prefix until
+  omp reports the end of its job in the session. Without that report, the prefix stays for the rest
+  of the session. Your own `!` command that names a variable re-pins the next calls too.
 - **omp's own commands.** The extension never puts the prefix in front of a command that is only
   `resolve`, `reject` or `propose`. These commands belong to omp and start no `fr`. After a staged
   preview, omp accepts only `resolve` or `reject`, with nothing before it. A command with the

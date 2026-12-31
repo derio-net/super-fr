@@ -135,7 +135,7 @@ surfaces:
           pin.ts) still goes in front of a call when omp's shell config does not hold the
           pin (before session_start ended, an omp without that config, a project `.env`
           naming it), when an `.envrc` or `.env` direnv could load names it, and after a
-          command that names a pin variable until a later call has run to its end. fr's
+          command that names a pin variable until a call started after its end has run. fr's
           own `fr` children start without FR_HARNESS_FR. Not pinned: an operator `!`
           command, while omp's environment does not hold the pin (no prefix can reach it);
           `eval` cells; MCP server children (not established); a pin changed by a sourced
