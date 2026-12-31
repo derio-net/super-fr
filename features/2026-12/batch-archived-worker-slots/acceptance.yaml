@@ -40,9 +40,16 @@ rows:
     - spec:2026-12-batch-archived-worker-slots#R4
     - spec:2026-12-batch-archived-worker-slots#R5
     - spec:2026-12-batch-archived-worker-slots#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_drive_limits.py#test_archive_records_are_no_sign_of_a_worker
+      - super-fr:tests/unit/test_triage_drive_limits.py#test_each_protected_case_keeps_its_slot_beside_archived_batches
+      - super-fr:tests/unit/test_triage_driver_cap.py#test_archived_batches_on_an_unread_runner_free_their_slots_across_passes_and_a_restart
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_archived_worker_slots
+    status: ci
+    notes: walked before merge by the archived-worker-slots scenario; each protected
+      case row by row in CI
     scenario: tests/scenarios/archived-worker-slots.sh
   - id: archived-slots-docs
     capability: wave driver limits
