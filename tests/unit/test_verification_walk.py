@@ -8,6 +8,7 @@ operator's own is fingerprinted by the walk itself.
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import subprocess
@@ -17,6 +18,8 @@ import click
 import pytest
 import yaml
 from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.capacity.host_compute import FileHostCompute, Grant, ask_for, host_compute
+from fr.capacity.ledger import ledger_dir
 from fr.cli import app
 from fr.run.model import RunState, StepRecord, save_run_state
 from typer.testing import CliRunner
@@ -425,3 +428,113 @@ def test_p2_r7_a_default_the_repo_cannot_run_says_so_instead_of_naming_no_strate
     assert "does not apply" in result.output and ".fr/candidate-install" in result.output
     assert "strategy: none" in result.output
     assert "names no strategy" not in result.output
+
+
+# --- the walk's CPUs (spec 2026-12-batch-compute-admission R13) ---------------------
+
+SHOW = 'echo "$1 cpus=$FR_COMPUTE_CPUS jobs=$CARGO_BUILD_JOBS hold=$FR_COMPUTE_HOLD"\n'
+SEEN = 'cp "$FR_HOST_CACHE_DIR/compute.json" "$FR_HOST_CACHE_DIR/../seen-$1.json"\n'
+SHOWING = INSTALL.replace("echo fakefr\n", f"set -- install\n{SHOW}{SEEN}echo fakefr\n")
+
+
+def _budget(home: Path, budget: int) -> None:
+    path = home / ".config" / "fr" / "compute.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"schema_version: 1\nbudget: {budget}\n")
+
+
+def _holds(path: Path) -> list[dict]:
+    return json.loads(path.read_text())["holds"]
+
+
+def _ledger() -> Path:
+    return ledger_dir() / "compute.json"
+
+
+def _outer(cpus: int) -> tuple[FileHostCompute, Grant]:
+    """CPUs another command holds: this test, with the real adapter."""
+    cap = host_compute()
+    ask = ask_for(
+        ["other"], {}, "/work", command="other", tool=None, asked=cpus, lowerable=False, workers=1
+    )
+    grant = cap.claim(ask, 0, lambda _why: None).grant
+    assert grant is not None
+    return cap, grant
+
+
+@pytest.mark.parametrize(("budget", "granted"), [(8, 2), (1, 1)])
+def test_the_walk_holds_its_cpus_from_the_install_to_the_last_scenario(
+    tmp_path: Path, _home: Path, budget: int, granted: int
+) -> None:
+    _budget(_home, budget)
+    root = _repo(tmp_path, install=SHOWING, rows={"ok": f"set -- row\n{SHOW}{SEEN}"})
+
+    result = _walk(root)
+
+    assert result.exit_code == 0, result.output
+    (during,) = _holds(tmp_path / "seen-install.json")
+    assert _holds(tmp_path / "seen-row.json") == [during]  # one hold all the way
+    assert (during["asked"], during["granted"], during["jobs"]) == (2, granted, 1)
+    text = _logs(_home)[0].read_text()
+    for step in ("install", "row"):
+        assert f"{step} cpus={granted} jobs={granted} hold={during['id']}\n" in text
+    assert _holds(_ledger()) == [] and list((ledger_dir() / "compute").iterdir()) == []
+    assert f"granted {granted} of {budget} CPUs" in result.stderr
+    # the log is what it was: its header has no key and no step of the reservation
+    assert set(_header(_logs(_home)[0])) == {
+        *("fr-walk", "run", "strategy", "code_tree", "harness", "model", "steps"),
+        *("manifest_source", "manifest_sha256"),
+    }
+
+
+def test_a_walk_inside_a_hold_takes_from_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
+) -> None:
+    _budget(_home, 4)
+    cap, outer = _outer(2)
+    for name, value in outer.env.items():
+        monkeypatch.setenv(name, value)
+    root = _repo(tmp_path, install=SHOWING, rows={"ok": "true"})
+
+    assert _walk(root).exit_code == 0
+
+    inner = next(h for h in _holds(tmp_path / "seen-install.json") if h["id"] != outer.hold.id)
+    assert (inner["parent"], inner["granted"]) == (outer.hold.id, 2)
+    assert [h["id"] for h in _holds(_ledger())] == [outer.hold.id]
+    cap.end(outer)
+
+
+def test_a_failed_install_and_a_refusal_midway_free_the_walks_cpus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
+) -> None:
+    root = _repo(tmp_path, install="#!/bin/sh\nexit 4\n")
+    assert _walk(root).exit_code == 1
+    assert _holds(_ledger()) == []
+
+    from fr.verification import walk
+
+    def broken(*_a: object, **_kw: object) -> object:
+        raise walk.WalkError("midway")
+
+    monkeypatch.setattr(walk, "_run", broken)
+    assert _walk(root).exit_code == 2
+    assert _holds(_ledger()) == []
+
+
+def test_a_walk_that_gets_no_cpus_runs_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _home: Path
+) -> None:
+    _budget(_home, 1)
+    root = _repo(tmp_path, install=SHOWING)
+    cap, outer = _outer(1)
+    monkeypatch.setenv("FR_COMPUTE_WAIT", "0")
+
+    result = _walk(root)
+
+    assert result.exit_code == 2
+    assert "waited 0 s" in result.output and "0 of 1 CPUs are free" in result.output
+    cap.end(outer)
+    _ledger().write_text("no ledger")
+    broken = _walk(root)
+    assert broken.exit_code == 2 and "compute.json" in broken.output
+    assert not (tmp_path / "seen-install.json").exists() and _logs(_home) == []

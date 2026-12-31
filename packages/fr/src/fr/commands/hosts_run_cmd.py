@@ -14,9 +14,7 @@ used; 75 a wait that ran out; 127 a command that cannot be found, 126 one that c
 
 from __future__ import annotations
 
-import hashlib
 import os
-import secrets
 import shutil
 import signal
 import sys
@@ -24,11 +22,19 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from fr.capacity.host_compute import Grant, HostCompute, host_compute, ids_in, wait_seconds
+from fr.capacity.host_compute import (
+    WAITED_OUT,
+    Grant,
+    HostCompute,
+    NotGranted,
+    ask_for,
+    host_compute,
+    take,
+    wait_seconds,
+)
 from fr.capacity.model import CapacityError, ComputeAsk
 from fr.capacity.parallel import asked, fit
 
-WAITED_OUT = 75
 NOT_FOUND = 127
 CANNOT_RUN = 126
 FORWARDED = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -78,23 +84,17 @@ def _ask(argv: list[str], env: dict[str, str], cpus: str | None, container: bool
     if cpus is not None:
         count, least = _cpus(cpus)
         lowerable = said.lowerable or least is not None
-    chain = ids_in(env.get("FR_COMPUTE_HOLD", ""))
-    outer = env.get("FR_COMPUTE_CPUS", "")
-    directory = os.getcwd()
-    key = hashlib.sha256("\0".join([directory, *argv]).encode()).hexdigest()
-    return ComputeAsk(
-        id=f"cpu-{secrets.token_hex(8)}",
-        chain=chain,
+    return ask_for(
+        argv,
+        env,
+        os.getcwd(),
         command=said.command,
         tool=said.tool,
-        directory=directory,
-        key=key,
         asked=count,
         least=least,
         lowerable=lowerable,
         workers=said.workers,
         container=container,
-        outer_cpus=int(outer) if chain and outer.isdigit() and int(outer) >= 1 else None,
     )
 
 
@@ -222,19 +222,14 @@ def run_cmd(
         ask = _ask(argv, env, cpus, container)
         path = _found(argv, env)
         cap = compute()
-        claimed = cap.claim(ask, seconds, report=lambda why: _say(f"waiting: {why}"))
+        grant, granted = take(cap, ask, seconds, _say)
     except CapacityError as exc:
         _stop(str(exc), 2)
-    for note in claimed.notes:
-        _say(note)
-    if claimed.state == "refused":
-        _stop(f"refused: {claimed.reason}", 2)
-    if claimed.grant is None:
-        _stop(f"waited {seconds:g} s, and the command did not start: {claimed.reason}", WAITED_OUT)
-    grant = claimed.grant
+    except NotGranted as exc:
+        _stop(str(exc), WAITED_OUT if exc.waited_out else 2)
     fitted = fit(argv, env, grant.hold.granted)
     lowered = f"; lowered: {', '.join(fitted.lowered)}" if fitted.lowered else ""
-    _say(f"{grant.hold.id}: {claimed.reason}{lowered}")
+    _say(f"{granted}{lowered}")
     run_env = {**fitted.env, **grant.env}
     if container:
         _contained(cap, grant, path, fitted.argv, run_env)

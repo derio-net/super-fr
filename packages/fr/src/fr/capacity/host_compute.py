@@ -25,10 +25,12 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import hashlib
 import math
 import os
 import random
 import re
+import secrets
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -58,6 +60,7 @@ from fr.capacity.model import (
     Hold,
     Unread,
 )
+from fr.capacity.parallel import tool_env
 from fr.capacity.store import LockBusy, Store
 from fr.file_lock import (
     FileLockError,
@@ -68,6 +71,8 @@ from fr.file_lock import (
 
 WAIT_DEFAULT = 1800.0
 """How long a caller waits without `--wait` or `FR_COMPUTE_WAIT`: 30 minutes."""
+WAITED_OUT = 75
+"""The exit code of a command whose wait ran out, having run nothing."""
 FIRST_INTERVAL = 3.0
 LAST_INTERVAL = 10.0
 GROWTH = 1.3
@@ -98,6 +103,14 @@ class Claimed:
     notes: tuple[str, ...] = ()
     grant: Grant | None = None
     cause: ComputeCause | None = None
+
+
+class NotGranted(Exception):  # noqa: N818 - reads as what happened to the claim
+    """A claim that got no CPUs, refused at once or, with *waited_out*, after its wait."""
+
+    def __init__(self, message: str, *, waited_out: bool) -> None:
+        super().__init__(message)
+        self.waited_out = waited_out
 
 
 @dataclass(frozen=True)
@@ -152,6 +165,10 @@ class HostCompute(Protocol):
         """The `--container` command of *grant* returned: free it."""
         ...
 
+    def end(self, grant: Grant) -> None:
+        """The program that claimed *grant* for itself is done with it."""
+        ...
+
 
 def wait_seconds(given: float | None, env: Mapping[str, str]) -> float:
     """`--wait`, else `FR_COMPUTE_WAIT`, else 30 minutes."""
@@ -167,6 +184,63 @@ def wait_seconds(given: float | None, env: Mapping[str, str]) -> float:
     if not math.isfinite(seconds) or seconds < 0:
         raise CapacityError(f"FR_COMPUTE_WAIT={text!r} is no number of seconds of at least 0")
     return seconds
+
+
+def ask_for(
+    argv: Sequence[str],
+    env: Mapping[str, str],
+    directory: str,
+    *,
+    command: str,
+    tool: str | None,
+    asked: int,
+    lowerable: bool,
+    workers: int | None,
+    least: int | None = None,
+    container: bool = False,
+    own: bool = False,
+) -> ComputeAsk:
+    """What the command line *argv* in *directory*, started with *env*, asks for: a new id, the
+    reservations around it, and the hash by which it takes its place in the queue back."""
+    chain = ids_in(env.get("FR_COMPUTE_HOLD", ""))
+    outer = env.get("FR_COMPUTE_CPUS", "")
+    return ComputeAsk(
+        id=f"cpu-{secrets.token_hex(8)}",
+        chain=chain,
+        command=command,
+        tool=tool,
+        directory=directory,
+        key=hashlib.sha256("\0".join([directory, *argv]).encode()).hexdigest(),
+        asked=asked,
+        least=least,
+        lowerable=lowerable,
+        workers=workers,
+        container=container,
+        own=own,
+        outer_cpus=int(outer) if chain and outer.isdigit() and int(outer) >= 1 else None,
+    )
+
+
+def take(
+    cap: HostCompute, ask: ComputeAsk, wait: float, say: Callable[[str], None]
+) -> tuple[Grant, str]:
+    """The grant of *ask* and the line that says it, every wait and unread reading told on
+    *say*; `NotGranted` when there is none."""
+    claimed = cap.claim(ask, wait, report=lambda why: say(f"waiting: {why}"))
+    for note in claimed.notes:
+        say(note)
+    if claimed.state == "refused":
+        raise NotGranted(f"refused: {claimed.reason}", waited_out=False)
+    if claimed.grant is None:
+        raise NotGranted(
+            f"waited {wait:g} s, and the command did not start: {claimed.reason}", waited_out=True
+        )
+    return claimed.grant, f"{claimed.grant.hold.id}: {claimed.reason}"
+
+
+def granted_env(env: Mapping[str, str], grant: Grant) -> dict[str, str]:
+    """*env* for what runs on *grant*: its reservation, and the count for every tool."""
+    return {**tool_env(env, grant.hold.granted), **grant.env}
 
 
 def _boxed(ask: ComputeAsk | None, ledger: ComputeLedger) -> bool:
@@ -570,6 +644,14 @@ class FileHostCompute:
                     self._lock_of(hold_id).unlink()
         finally:
             os.close(grant.fd)
+
+    def end(self, grant: Grant) -> None:
+        """Drop the lock of a program that claimed for itself, and free its CPUs now when
+        nothing it started is left. Otherwise, and when the ledger cannot be used, the
+        reservation is judged like any other the next time CPUs are asked for."""
+        os.close(grant.fd)
+        with contextlib.suppress(CapacityError):
+            self.settle()
 
 
 def _container_cpus() -> int | Unread:

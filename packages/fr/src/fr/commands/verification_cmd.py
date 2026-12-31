@@ -310,6 +310,7 @@ def walk_cmd(
             harness=detected,
             code_tree=code_tree(repo_root),
             client=client.resolve() if client is not None else None,
+            say=lambda line: typer.echo(f"fr verification walk: {line}", err=True),
         )
     except (
         RunStateError,

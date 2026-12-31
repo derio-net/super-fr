@@ -10,6 +10,8 @@ Two halves, kept apart so the pure one can be read without the other:
   and writes the log. It never touches the operator's installed `fr`: every
   child gets `UV_TOOL_DIR` / `UV_TOOL_BIN_DIR` under the prefix, and the
   operator's resolved `fr` is fingerprinted before and after (gh#683's class).
+  From before the install until the last scenario ended it holds up to
+  `WALK_CPUS` CPUs of the host's budget (spec 2026-12-batch-compute-admission R13).
 """
 
 from __future__ import annotations
@@ -28,6 +30,17 @@ from typing import TYPE_CHECKING
 
 import yaml
 
+from fr.capacity.host_compute import (
+    Grant,
+    HostCompute,
+    NotGranted,
+    ask_for,
+    granted_env,
+    host_compute,
+    take,
+    wait_seconds,
+)
+from fr.capacity.model import CapacityError
 from fr.config.space import _REPO, SPACE_DIR, config_relpath, config_space, holds_segment, rel
 from fr.verification.effective import install_path, install_problem
 from fr.verification.model import StrategyManifest
@@ -57,12 +70,17 @@ __all__ = [
 WALK_SCHEMA = 1
 CANDIDATE_INSTALL = rel("candidate-install")
 STEP_TIMEOUT_SECONDS = 1800
+WALK_CPUS = 2
+"""The CPUs a walk asks for; it runs with 1 when no more are free."""
 SMOKE_VERSION = "smoke:version"
 SMOKE_STATUS = "smoke:status"
 INSTALL = "install"
 OPERATOR_FR = "operator-fr-unchanged"
 ROW_PREFIX = "row:"
 _SEPARATOR = "---"
+
+
+Say = Callable[[str], None]
 
 
 class WalkError(Exception):
@@ -353,6 +371,29 @@ def _run(name: str, argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> t
     return _Ran(WalkStep(name, code, seconds), shown), out
 
 
+def _take_cpus(
+    cap: HostCompute, argv: Sequence[str], repo_root: Path, env: Mapping[str, str], say: Say
+) -> Grant:
+    """The walk's CPUs, from the grant it runs inside, else from the host's budget."""
+    ask = ask_for(
+        argv,
+        env,
+        str(repo_root),
+        command="fr verification walk",
+        tool=None,
+        asked=WALK_CPUS,
+        least=1,
+        lowerable=True,
+        workers=1,
+    )
+    try:
+        grant, granted = take(cap, ask, wait_seconds(None, env), say)
+    except (CapacityError, NotGranted) as exc:
+        raise WalkError(f"the walk got no CPUs, and nothing ran: {exc}") from exc
+    say(granted)
+    return grant
+
+
 def _contract(repo_root: Path, manifest: StrategyManifest) -> None:
     """R8: the install template's program must exist in the repo and be
     executable — and a repo without it is told so BY NAME."""
@@ -456,12 +497,16 @@ def run_walk(
     env: Mapping[str, str] | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     forge: object | None = None,
+    say: Say = lambda _line: None,
 ) -> tuple[Path, WalkLog]:
     """Install, smoke, scenarios; write the log; return `(path, log)`.
 
+    *say* is told why the walk waits for its CPUs and what it was granted.
+
     Raises `WalkError` before anything runs for a missing contract, scenario or
-    unsupported source, and AFTER the log is written when the install moved the
-    operator's `fr` — that is a failure louder than any step's exit code. The
+    unsupported source, or when it gets no CPUs, and AFTER the log is written
+    when the install moved the operator's `fr` — that is a failure louder than
+    any step's exit code. The
     log says so too (review p3-r3): the operator's `fr` is fingerprinted right
     after the install (a moved one stops the walk there) and again at the end,
     and a change is a failing `operator-fr-unchanged` step, so the log never
@@ -498,14 +543,18 @@ def run_walk(
     if client is not None and not client.is_dir():
         raise WalkError(f"--client {client} is not a directory")
 
-    before = operator_fr_fingerprint(base)
+    cap = host_compute()
+    grant: Grant | None = None
     prefix = Path(tempfile.mkdtemp(prefix="fr-walk-")).resolve()
     # Throwaway (review p3-r8): removed once the log is written and the
     # operator's fr checked — whatever the walk's outcome.
     try:
+        argv = ["fr", "verification", "walk", run, manifest.verification, *scenarios]
+        grant = _take_cpus(cap, argv, repo_root, base, say)
+        before = operator_fr_fingerprint(base)
         bin_dir = prefix / "bin"
         child = {
-            **{k: v for k, v in base.items() if k != "FR_HARNESS_FR"},
+            **{k: v for k, v in granted_env(base, grant).items() if k != "FR_HARNESS_FR"},
             "UV_TOOL_DIR": str(prefix / "uv-tools"),
             "UV_TOOL_BIN_DIR": str(bin_dir),
             "FR_WALK_PREFIX": str(prefix),
@@ -629,6 +678,8 @@ def run_walk(
             )
         return path, log
     finally:
+        if grant is not None:
+            cap.end(grant)
         shutil.rmtree(prefix, ignore_errors=True)
 
 
