@@ -726,9 +726,13 @@ steps:
             code_tree: 8931f352e4b2eef88c6d3b5a40091dc1739cfbb832a3131d9dee472817b46600
             changes: []
             predecessor: 0d13de67793afd9d83e44f3501c38b49399f6d965089f3143b19d53bb686cc29
-            revision: 694f904e4dafce7f16b55c807dc7bead012d40db55cffe76b19ebbe1cbdef28c
-            transitions: []
+            revision: 4508a1ef91acf7967547a37e427a041f57b15f218525550b379a2bf447680c92
+            transitions:
+            - predecessor: 694f904e4dafce7f16b55c807dc7bead012d40db55cffe76b19ebbe1cbdef28c
+              event: claim
+              results: {}
             journaled: 34
+          agent: LensDocsAccuracy
           harness: omp
           session: f4780180-bb01-4c83-8742-c65d283022ae
   deliver:
