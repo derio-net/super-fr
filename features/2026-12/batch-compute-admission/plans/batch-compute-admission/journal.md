@@ -501,3 +501,53 @@ Open after 4 rounds of review, known open defects, for close-out to file where f
 ### p1-r31-resolved · finding [out-of-scope] · resolves p1-r31: On a host worktree, `{cpus}` behind `fr isolation exec -- fr hosts run --cpus N --` is filled in by the outer run again, so an inner --cpus above the outer grant with a tool fr does not know is refused (phase 1)
 
 A known open defect: the operator's answer to review-rounds-feat-batch-compute-admission-46edd8b41204.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-omp-ci-flag created=2026-12-31T12:08:00+00:00 phase=2 -->
+### p2-omp-ci-flag · discovery · omp sets CI=true in every agent shell, so there CI alone does not count as CI (R14) (phase 2)
+
+The spec's design says the conftest hook claims when "`CI` is not true", and the phase
+brief says "never when CI is true". omp sets `CI=true` for every bash call of an agent
+on the operator's own host (docs/omp.md, #2121). Read to the letter, no pytest that an
+omp agent starts would reserve, and `-n auto` would ask for every CPU: the first runs
+of this phase showed exactly that, with an empty ledger. R14 says "outside CI" and
+"however it was started", so the hook now follows the rule that the migration gate
+already had: in an omp shell only a provider's marker (GITHUB_ACTIONS and the others)
+means CI. The rule moved to `fr.ci_env.on_ci_runner`; `fr.artifacts.trigger` calls it
+and behaves as before. `auto_workers` uses it too. CI=true outside omp still reserves
+nothing. This departs from the letter of the spec and the brief; to go back, test
+`CI` alone in `tests/conftest.py`.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-own-claim-of-a-test created=2026-12-31T12:08:00+00:00 phase=2 -->
+### p2-own-claim-of-a-test · discovery · A pytest started by a test took the whole grant of a suite that had claimed for itself; fixed in compute.py (phase 2)
+
+Phase 1's rule let any `own` pytest claim inside a pytest hold take that hold's
+workers, also when that hold was itself a claim from a conftest. Every pytest of this
+repo claims with `own`, so one that a test starts would have been granted all CPUs
+again instead of 1. `Hold.own` now says that the program asked for itself, also on the
+host's budget, and such a hold lends its workers to nobody.
+
+<!-- fr:journal kind=decision scope=plan id=p2-in-process-end created=2026-12-31T12:08:00+00:00 phase=2 -->
+### p2-in-process-end · decision · A program that claimed in process ends its hold by dropping the lock and judging it at once (phase 2)
+
+`HostCompute.end` closes the descriptor and runs `settle`. It does not delete the hold:
+a process that a scenario left behind keeps the CPUs, as R9 says. When the ledger
+cannot be used at that moment, the next caller frees it.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-walk-exit created=2026-12-31T12:08:00+00:00 phase=2 -->
+### p2-walk-exit · discovery · A walk whose wait runs out exits 2, not 75 (phase 2)
+
+The spec makes it a `WalkError`, which `fr verification walk` reports as a refusal with
+exit 2. `docs/host-capacity.md` gives 75 only for `fr hosts run` and this repo's pytest.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-real-runs created=2026-12-31T12:08:00+00:00 phase=2 -->
+### p2-real-runs · discovery · Checked by hand with the real ledger and inside a real hold (phase 2)
+
+`fr hosts run -- uv run pytest ... -n 4` in this repo: the outer hold and the own hold
+had 4 CPUs each, one inside the other, and nothing was held afterwards.
+`host-compute.sh` and `host-capacity.sh` both passed under `fr hosts run --cpus 2`.
+A full `fr verification walk` of this repo was not run.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-31T12:08:00+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+The green step itself moved the building of a claim, its messages and its environment out of hosts_run_cmd.py into host_compute.py (ask_for, take, granted_env), so the three callers share one way; nothing was left to clean.

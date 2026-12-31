@@ -455,7 +455,7 @@ steps:
           findings: p1-scenario-keeper-died,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19,p1-r20,p1-r21,p1-r22,p1-r23,p1-r24,p1-r25,p1-r26,p1-r27,p1-r28,p1-r29,p1-r30,p1-r31
           fix_checks: 1:FixCheckOne:4b55c0b63508..c6c58510d87a;2:FixCheckTwo:c6c58510d87a..0e7148ca7ef5;3:FixCheckThree:0e7148ca7ef5..270386768b52;4:FixCheckFour:270386768b52..27eb65a4575d
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T11:26:40+00:00'
           ticket:
@@ -504,12 +504,20 @@ steps:
             - predecessor: cc07eea240041fa753633e6d5dfe66225c73108a2957bff82c6ddb53e88be60c
               event: claim
               results: {}
+            receipt: b7d20dc573acf3973a453e1d9a2ef41248955a6f637b20107997c7916f92145e
+            results:
+              plan: 7ef6bd90ff5876f6a9d3ef3b9df5b158adb766b83f1f8a61840aa65059c4731d
           agent: PhaseTwo
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-6
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: 497ccd88-d3b8-4c23-9fef-cc900ee18bb5
+          returned: '2026-12-31T12:09:17+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
