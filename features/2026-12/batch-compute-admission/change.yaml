@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: fr hosts run gives a local test or build its share of the host's CPUs, or waits for it; fr hosts capacity shows who holds them
