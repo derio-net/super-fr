@@ -112,3 +112,9 @@ repositories, and reads the text that the session receives.
 ## Test Plan
 
 Nothing to walk: the candidate scenario reads the briefs that the installed driver sends, and no part of the change needs a deployed service.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-handback-test-policy--handback-tests | `derio-net/super-fr` | `2026-12-batch-handback-test-policy--handback-tests` | — |
