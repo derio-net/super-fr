@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2395":
+    tier: 3
+    theme: host-capacity
+    cx: L
+    severity: high
+    kind: feature
+    verified: true
+    detail: "Two concurrent six-worker browser sweeps for #2372 saturated a shared host. S4-G does not infer a custom script's fan-out or detect sustained use beyond its CPU grant."
+    note: "S4-H under #1656. Require explicit concurrency for custom parallel work, pass grants to actual workers and report attributable sustained overuse. Start only from landed S4-G (#2366, PR #2371)."
   "super-fr#2390":
     tier: 3
     theme: omp
@@ -63805,6 +63814,24 @@ batches:
     runner: herdr-core
     handle: t1sw
     branch: feat/batch-omp-command-visibility
+- id: custom-compute-budget
+  title: 'S4-H: Declare custom concurrency and detect sustained CPU overuse'
+  ids:
+  - super-fr#2395
+  rationale: 'One wave 40 run for S4-H #2395, child of #1656. Require the landed S4-G (#2366, PR #2371)
+    in the starting revision. Extend its shared host compute service for custom concurrency declarations
+    and sustained attributable overuse warnings. No second scheduler or hard process limits. Use bounded
+    fixtures, no real overload and no live wave mutations. Targeted checks and configured fast tier, full
+    suite in CI. Keep PR draft; do not approve or merge.'
+  order: 23
+  wave: 40
+  after:
+  - compute-admission
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
