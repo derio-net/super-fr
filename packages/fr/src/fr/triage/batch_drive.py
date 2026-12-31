@@ -681,9 +681,10 @@ def marker_of(branch: str, closeouts: Iterable[CollectedCloseout]) -> CollectedC
 def closeout_of(batch: Batch, closeouts: Iterable[CollectedCloseout]) -> CloseoutEvent | None:
     """The batch's close-out, as owed-ness reads it: its latest `closeout` event, unless
     that event names a collected close-out whose PR was closed unmerged (R15, p6-r5):
-    then the batch is owed a close-out again."""
+    then the batch is owed a close-out again. An event recorded as `archived` is final
+    whatever its branch's PR became, so it is never adopted twice (super-fr#2383 R1)."""
     event = closeout_event(batch)
-    if event is None or collected_name(event.archive or "") is None:
+    if event is None or event.archived is not None or collected_name(event.archive or "") is None:
         return event
     marker = marker_of(event.archive or "", closeouts)
     return None if marker is not None and marker.closed and not marker.merged else event
