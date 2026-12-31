@@ -11,11 +11,12 @@ fr.run.ci_evidence.suite_policy                  <- the one reader
             |        `-- red_brief
             |
             `-- PolicyUnreadError: nothing sent, nothing recorded, the repo is read again next pass
-                     |-- early conflict     _probe_conflict   \
-                     |-- red warning        _act               > _policy_held: reason once per
-                     |-- owed hand-back     _eject_handback   /  kind, head and reason
-                     |-- ejection           QueueExecutor._eject    "ejected; its hand-back is held"
-                     `-- reissue, carry     QueueExecutor.execute   reason once; line in `quiet`
+                     |-- early conflict     _probe_conflict    \
+                     |-- red warning        _act                \ _policy_held: reason once per
+                     |-- owed hand-back     _eject_handback     / kind, head and stable cause
+                     |-- ejection           _queue_hand_back   /  "ejected; its hand-back is held: ..."
+                     |-- reissue, carry     QueueExecutor.execute   reason once; line in `quiet`
+                     `-- the pages          DriverVerdicts.policy_unread -> "Hand-back owed" row
 
 packages/fr/src/fr/
   run/ci_evidence.py               + SuitePolicy, FastTierBaseError, suite_policy
@@ -27,7 +28,11 @@ packages/fr/src/fr/
   triage/wave_driver_recovery.py   ~ _suite_policy, _policy_held; briefs built after the runner check
   triage/wave_driver_execute.py    ~ red warning and owed hand-back report a hold
   triage/operator_entries.py       ~ carry_hand_back passes its brief to be built later
-  triage/queue_exec.py             ~ a held eject, reissue or carry
+  triage/wave_driver_queue.py      ~ a held eject says why on its line
+  triage/queue_exec.py             ~ a held reissue or carry: said once, not acted
+  triage/{approval,board_reads,batch_drive,wave_driver_snapshot,views}.py
+                                   ~ policy_unread, from the driver to the owed row
 docs/explainers/fr-wave-driver.md  ~ what a handed-back worker runs, and the hold
+docs/herdr-control-sessions.md     ~ the owed row names an unread policy
 tests/scenarios/handback-test-policy.sh  + the installed driver against a fake forge
 ```
