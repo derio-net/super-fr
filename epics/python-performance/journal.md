@@ -17,3 +17,16 @@ speedup-or-scaling: Speedup or proven scaling improvement (recommended). Also ac
 speedup-only: End-to-end speedup only. Require a repeatable improvement beyond timing noise on a representative workload. Defer scaling improvements until the time savings are visible.
 
 Operator answer: {"proof":"speedup-or-scaling"}
+
+<!-- fr:journal kind=decision scope=epic id=profile-before-persisting created=2026-12-31T07:50:12+00:00 decided_by=operator -->
+### profile-before-persisting · decision · Keep reuse local first; persist only profiled immutable work
+
+Q2. Should new reuse stop at a single read operation, or may a measured repeat-call bottleneck justify retaining immutable derived data across invocations?
+
+Recording Q2 authorizes two pushes to the fr branch: append this decision to the python-performance journal, then save D2 and remove Q2 from the chart. No GitHub issues or product changes.
+
+profile-first: Record the recommendation: start with operation-scoped reuse. Permit persistent caching only for immutable derived data when profiling still shows a repeat-call bottleneck. Recheck mutable inputs and live gate evidence every time.
+operation-only: Record a stricter limit: keep all new reuse within one operation. Avoid persistent cache complexity even if repeat calls remain slow.
+hold: Leave Q2 open; do not push.
+
+Operator answer: {"q2":"profile-first"}
