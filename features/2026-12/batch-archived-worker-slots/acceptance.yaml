@@ -76,9 +76,18 @@ rows:
     - spec:2026-12-batch-archived-worker-slots#R10
     - spec:2026-12-batch-archived-worker-slots#R11
     - spec:2026-12-batch-archived-worker-slots#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_kanban_cmd.py#test_both_pages_warn_of_a_live_unread_session_and_inform_of_a_finished_one
+      - super-fr:tests/unit/test_triage_kanban_cmd.py#test_the_session_warning_comes_before_the_routine_notes
+      - super-fr:tests/unit/test_triage_page_notes.py#test_an_error_is_on_the_page_once_whatever_notes_it_is_behind
+      - super-fr:tests/unit/test_triage_page_notes.py#test_a_live_unread_session_is_one_warning_with_batches_waves_cost_and_what_to_do
+      - super-fr:tests/unit/test_triage_page_notes.py#test_details_are_a_closed_remembered_block_whose_id_is_the_key_alone
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_archived_worker_slots
+    status: ci
+    notes: walked before merge by the archived-worker-slots scenario; every sentence
+      in CI; the pages looked at in screenshots
     visual:
       states:
       - limits with free room, as information
