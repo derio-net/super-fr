@@ -765,7 +765,7 @@ FILTER_SCRIPT = """
     // in the bar would move the page under it.
     var why = el("p", "fbar-why");
     why.id = "fbar-why";
-    why.setAttribute("role", "alert");
+    why.setAttribute("role", "status");
     function refuse(text) {
       why.textContent = text;
       if (!text) {

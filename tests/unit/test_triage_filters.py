@@ -876,7 +876,7 @@ const note = p.note();
 assert.ok(note);
 p.views();
 const field = p.menu().querySelector("input");
-const why = () => p.menu().querySelectorAll('[role="alert"]')
+const why = () => p.menu().querySelectorAll('[role="status"]')
   .find((n) => n.id === field.getAttribute("aria-describedby"));
 field.focus();
 for (const [name, reason] of [["", "Name the view first."],
