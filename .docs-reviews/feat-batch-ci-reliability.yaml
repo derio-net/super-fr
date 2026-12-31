@@ -1,0 +1,3 @@
+reviewed: 2026-12-31
+pages:
+  docs/merge-protection.md: "still true after ci.yml's store-timings job and ci_lane.py letting the light lane skip it: the page describes the deferred and reused lanes and ci-ok's protection, none of which changed"

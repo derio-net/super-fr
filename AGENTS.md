@@ -900,14 +900,23 @@ uv run --no-project python scripts/bump-version.py --check   # version lockstep
 uv run pytest -m "" -n auto --no-cov --store-durations   # refresh .test_durations (every test, scenarios included)
 ```
 
-The `test` job in CI is sharded 10 ways with pytest-split, balanced by the
-committed `.test_durations` file. Refresh it with the command above after a
-test file grows or shrinks a lot — a stale file only makes the shards less
-balanced, never wrong; the CI time-budget watcher is what notices when the
-imbalance starts to cost real wall clock. On a host too loaded to run the whole
-suite, merge the stored durations of a green CI run's shards instead (each uploads
-`durations-shard-<n>`; `scripts/split_check.py merge -o .test_durations
-<the shards' shard-durations.json files>`, as `split-check` does on `main`).
+The `test` job in CI is sharded 10 ways with pytest-split, and every shard of a run
+splits by the one timing file its `plan` job chose (spec `2026-12-batch-ci-reliability`
+R1-R5). A queue run's `split-check`, once its check passed, seals the shards'
+measurements with `scripts/shard_timings.py seal` and uploads them as `suite-timings`.
+The landing on `main` stores the trusted queue run's file in main's cache
+(`store-timings`, key `suite-timings-v1-<run>-<attempt>`) when it is valid and newer
+than the stored one, and a full run on `main` stores its own the same way; storing never
+turns a run red. `plan` takes the newest valid stored file, else the committed
+`.test_durations`, and its notice and job summary name the source, the measuring run, the
+commit and the age. A shard uploads its `durations-shard-<n>` only when it succeeded: one
+cut off by the time limit would upload its untouched copy of the plan. Refresh the
+committed file with the command above after a test file grows or shrinks a lot — a stale
+file only makes the shards less balanced, never wrong; the CI time-budget watcher is what
+notices when the imbalance starts to cost real wall clock. On a host too loaded to run
+the whole suite, merge a green queue run's shard files instead
+(`scripts/split_check.py merge -o .test_durations <the shards' shard-durations.json
+files>`).
 
 **Tiers** (spec `2026-11-19-local-suite-cost` R5–R8). `pyproject.toml`'s `addopts`
 carries `-m "not scenario"`: the `scenario` marker (every test of
@@ -980,7 +989,8 @@ never skipped) asks `ci_lane.py verdict` whether the jobs did what the lane asks
 and nothing under `.github/`: its `scoped-tests` job runs `--fr-scope` against the base
 instead of `plan`, `collect`, the shards, `split-check` and `coverage`. The **landed** lane
 is a push to `main` whose sha already passed this workflow on an `fr-queue/**` push: only
-`validate-artifacts` and `ci-ok` run again, and `ci-ok` names the run it trusts.
+`validate-artifacts` and `ci-ok` run again, and `ci-ok` names the run it trusts;
+`store-timings` stores that run's sealed shard timings in main's cache.
 The **deferred** lane is a same-repo draft PR without `.fr/ci.yaml`'s `request_label`
 (`ci:run` here; `classify` reads the draft flag and labels live from the forge): only
 `classify`, `defer` (the one PR-run job with a write scope, `actions: write`, which
@@ -1039,7 +1049,7 @@ holds the rule.
 No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
 `plan`, `collect`, `test` (sharded x10), `split-check`, `coverage`, `scoped-tests`,
 `validate-artifacts`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
-`docs-check`, `site-build`, `ci-ok` jobs) is the single source of truth for the
+`docs-check`, `site-build`, `store-timings`, `ci-ok` jobs) is the single source of truth for the
 gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this
 file. Run `ruff format` then `pytest` yourself before pushing — CI is slow to
 fail-loud.
