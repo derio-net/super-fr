@@ -576,6 +576,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "host-capacity",
         "queue-delivery-evidence",
         "triage-shell",
+        "triage-interactions",
     }
     assert on_disk == here
 
@@ -1337,6 +1338,15 @@ def test_triage_shell(installed: Path, tmp_path: Path) -> None:
     state share one bar, date their sources, embed their fonts, load nothing and carry the
     fold attributes."""
     _scenario("triage-shell", installed, tmp_path)
+
+
+def test_triage_interactions(installed: Path, tmp_path: Path) -> None:
+    """Rows triage-inspect-issue, -content, -keys, -phone and triage-interactions-offline (spec
+    2026-12-batch-triage-interactions R1-R12, R20-R22): the six pages the installed fr writes
+    from one fixture state mark their issue keys, embed one record per marked key, word each
+    record from the facts and the ranking, keep their anchors, load nothing, and publish a
+    Batches copy with no inspector content, the same bytes from a second render."""
+    _scenario("triage-interactions", installed, tmp_path)
 
 
 for _name, _fn in list(globals().items()):
