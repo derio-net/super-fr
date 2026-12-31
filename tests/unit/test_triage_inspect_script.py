@@ -803,3 +803,10 @@ def test_an_inspected_link_with_the_keyboard_focus_shows_a_ring_of_its_own() -> 
 
     mark, focus = outline(".inspected"), outline("a.inspected:focus-visible")
     assert mark and focus and focus != mark
+
+
+def test_the_inspected_title_has_one_weight_whether_cloned_from_a_row_or_a_template() -> None:
+    """Review p1-seen-at-head: a row's title, cloned into the heading, kept the row's lighter
+    weight (500) where a template's heading has the heading's (600)."""
+    rule = re.search(r"\.record \.record-title \.title \{([^}]*)\}", INSPECT_CSS)
+    assert rule and "font-weight: inherit" in rule.group(1)

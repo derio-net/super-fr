@@ -88,6 +88,23 @@ same(p.log, ["anchor:batch-x", "state:link:k#2"]);
 
 
 @needs_node
+def test_an_address_typed_over_that_carries_a_state_is_announced_and_names_its_pairs() -> None:
+    """The filter bar takes the state of an address followed or typed over (R17): the script
+    says so even when the inspected issue stays the same, and lists the address's names."""
+    _node("""
+const p = load("#stage=a&inspect=k%231");
+same(p.A.names(), ["stage", "inspect"]);
+p.log.length = 0;
+p.go("#size=S&inspect=k%231");
+same(p.log, ["state:link:k#1"], "announced, the issue unchanged");
+same(p.A.names(), ["size", "inspect"]);
+p.go("#batch-x");
+same(p.log, ["state:link:k#1", "anchor:batch-x"], "an anchor alone keeps the state");
+same(p.A.names(), ["size", "inspect"]);
+""")
+
+
+@needs_node
 def test_back_and_forward_take_only_the_inspected_issue_and_keep_the_filters() -> None:
     _node("""
 const p = load("");

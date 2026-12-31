@@ -184,7 +184,10 @@ var frAddress = (function () {
     }
     cur = next.pairs.length ? next : { anchor: next.anchor, pairs: cur.pairs };
     put({ fr: 1 }, false);
-    if (first(cur.pairs, "inspect") !== was) { emit("fr:state", { how: "link" }); }
+    // Its own state, when it carries one, wins: the filter bar takes it too.
+    if (next.pairs.length || first(cur.pairs, "inspect") !== was) {
+      emit("fr:state", { how: "link" });
+    }
     if (cur.anchor) { emit("fr:anchor", { id: cur.anchor }); }
   }
   window.addEventListener("popstate", arrive);
@@ -230,6 +233,7 @@ var frAddress = (function () {
     kept: kept,
     settle: settle,
     anchor: function () { return cur.anchor; },
+    names: function () { return cur.pairs.map(function (p) { return p[0]; }); },
     value: function (name) { return first(cur.pairs, name); },
     values: function (name) {
       var p = find(cur.pairs, name);
@@ -783,8 +787,9 @@ INSPECT_SCRIPT = """
     show(k, item, true);
     if (covered() || inPanel) { into(); }
   });
-  // A section opened or closed changes the list: the position follows.
+  // A section opened or closed, or a filter changed, changes the list: the position follows.
   document.addEventListener("toggle", function () { if (now.key) { where(); } }, true);
+  document.addEventListener("fr:filtered", function () { if (now.key) { where(); } });
   back.addEventListener("click", function () { close("user"); });
   shut.addEventListener("click", function () { close("user"); });
   prev.addEventListener("click", function () { step(-1); });
@@ -910,6 +915,7 @@ body.inspect-full .inspector { width: 100%; }
 .record p { margin: 8px 0; }
 .record .record-key { margin: 0; font: .85rem var(--mono); }
 .record .record-title { margin: 2px 0 10px; }
+.record .record-title .title { font-weight: inherit; }
 .record dl.record-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr);
   gap: 2px 12px; margin: 8px 0; font-size: .88rem; }
 .record dl.record-facts dt { color: var(--muted); }
