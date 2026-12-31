@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: Origins dates its collection, classification and render apart, lists issues that are unclassified or not collected yet and gives the commands that refresh it; Architecture breaks Other down by theme and directory, shows how much of the code its subsystems cover, dates hand-written sections, and shows what a changed subsystem definition moved apart from growth
