@@ -3,7 +3,7 @@ run: 2026-12-batch-handback-test-policy
 workflow: fr-goal-light@2
 branch: feat/batch-handback-test-policy
 started: '2026-12-31T16:29:22+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -249,17 +249,10 @@ steps:
           reviewer: SpecPlanReviewB
           findings: first-review-s1,first-review-s2,first-review-s3,first-review-s4,first-review-s5,first-review-s6,first-review-s7,s8,s9,s10,s11,s12
   plan-review:
-    state: running
-    at: '2026-12-31T18:04:12+00:00'
-    exit: 1
-    stdout: "[error] spec ## Verification: \ndocs/fr/specs/2026-12-batch-handback-test-policy.md\
-      \ line 132: malformed row line\n'- The forge serves the rules of `fr-config`\
-      \ as protected and leaves commit \nchecks to the base fake' (expected `- <row-id>:\
-      \ <strategy|none> — <reason>`)\n[warn] pre-merge rows not checked: cannot read\
-      \ the rows of \ndocs/fr/specs/2026-12-batch-handback-test-policy.md: line 132:\
-      \ malformed row \nline '- The forge serves the rules of `fr-config` as protected\
-      \ and leaves commit\nchecks to the base fake' (expected `- <row-id>: <strategy|none>\
-      \ — <reason>`)\n[warn] plan label 'plan:2026-12-batch-handback-test-policy--handback-tests'\
+    state: done
+    at: '2026-12-31T18:07:19+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-handback-test-policy--handback-tests'\
       \ is \n55 chars (>50); it will be truncated + hashed for GitHub. Consider a\
       \ shorter \nslug (rework suffixes push long slugs over).\n"
     units:
@@ -353,6 +346,10 @@ steps:
             predecessor: 309897fe6e728e98ed15aba2b02ea063a9be92ae8b6c9eaad253353756b51071
             revision: d8d5c639fc63d939997287c918848fb93b046effe60a8e770c774066416deedd
             transitions: []
+            receipt: 0d1d3a97a35364ebb8250696be3f4699e80b35869ae155fc8f343a24a1787467
+            results: {}
+          returned: '2026-12-31T18:07:19+00:00'
+          outcome: done
   implement:
     state: pending
     members:
