@@ -122,3 +122,71 @@ Help, cli.md, skill and mirrors corrected.
 ### p1-r7-resolved · finding [fixed] · resolves p1-r7: A full issue list always turns "Not collected yet" into a dash (phase 1)
 
 The figure is known when the list goes back past the window; where no option helps, no command is printed. Tested on both sides of the boundary.
+
+<!-- fr:journal kind=decision scope=plan id=architecture-measurement-type created=2026-12-31T09:43:13+00:00 phase=2 -->
+### architecture-measurement-type · decision · One Measurement holds the counts of the now commit; "measure nothing" is measure_code=False (phase 2)
+
+`architecture.Measurement` (taken_at, canonical definitions, per subsystem then and now,
+the residual with its folders, the total at the now commit, and that commit's line
+counts) replaces the mapping on `PageWritten.measured`, the driver's `_measured` and its
+port. `write_architecture(measurement=, measure_code=)`: a passed measurement is used
+only when its definitions equal the current canonical ones, else the writer measures
+again; with `measure_code=False` (the driver without a clone) it reads no clone and no
+directory and shows no measurement it was handed. Keeping the counts lets the
+definition record's effect be worked out with no further git process.
+
+<!-- fr:journal kind=decision scope=plan id=architecture-record-first-entry created=2026-12-31T09:43:13+00:00 phase=2 -->
+### architecture-record-first-entry · decision · The record's first entry needs no measurement; every later one needs a measurement under the new definitions (phase 2)
+
+The first entry holds the definitions alone, so any render that has a subsystems.yaml
+starts the record, also the driver without a clone. A change is appended only with a
+measurement taken under the new definitions; its effect is measured at that
+measurement's now commit (`ref@commit` from `Measurement.total`). An entry is
+`{schema: 1, recorded_at, definitions: [...], effect: {ref, commit, rows: [{name,
+before, after}]}}`, rows by subsystem name then Other, a side that does not define a
+subsystem `null`. `definitions` source: the latest entry's time when it equals the
+current definitions, else `not recorded yet`; `unreadable` while any entry cannot be
+read (nothing is then written); `none` without a subsystems.yaml.
+
+<!-- fr:journal kind=decision scope=plan id=architecture-shared-share created=2026-12-31T09:43:13+00:00 phase=2 -->
+### architecture-shared-share · decision · The share rule lives in render.share; Origins and Architecture both read it (phase 2)
+
+Origins' `_share` (only all is 100%, only none is 0%) moved to `fr.triage.render.share`
+(a dash with no total); Origins' classified share and Architecture's coverage figure
+both call it.
+
+<!-- fr:journal kind=decision scope=plan id=architecture-observed-dirs created=2026-12-31T09:43:13+00:00 phase=2 -->
+### architecture-observed-dirs · decision · OBSERVED_FILES takes a directory entry, matched by state_ref.observed (phase 2)
+
+`OBSERVED_FILES = ("dwell.json", "definitions/")`; `observed(rel)` matches a whole name
+or a file under a directory entry, as `_allowed` does for REF_FILES. A fetch over a
+moved ref never counts a definitions file as a clash: the branch's copy wins and a
+local entry it lacks goes (the next render records the change again).
+
+<!-- fr:journal kind=discovery scope=plan id=manifest-bad-unquoted-date created=2026-12-31T09:43:13+00:00 phase=2 -->
+### manifest-bad-unquoted-date · discovery · An unquoted impossible date in a manifest crashed resolve_manifest with a ValueError (phase 2)
+
+YAML reads `authored: 2026-13-40` as a timestamp and raises ValueError, which
+`resolve_manifest` did not catch. It is now refused as "not a valid manifest", with
+the file's name; a quoted one is refused as "`authored:` of <file> must be a date".
+
+<!-- fr:journal kind=discovery scope=plan id=architecture-phone-effect-table created=2026-12-31T09:43:13+00:00 phase=2 -->
+### architecture-phone-effect-table · discovery · The first capture showed the effect table wrapping its header letter by letter at 390px (phase 2)
+
+With six columns the Definition changes table scrolled sideways and broke "Subsystem"
+mid-word at 390px. It now has four columns (Subsystem, Files and Lines as
+`before → after`, Change) with nowrap figures and tighter cells on a phone; the size
+table's commits cell no longer wraps (its rows were very tall), and the table scrolls
+inside its wrapper as before. The page never scrolls sideways (scrollWidth 390).
+
+<!-- fr:journal kind=discovery scope=plan id=origin-main-ahead created=2026-12-31T09:43:13+00:00 phase=2 -->
+### origin-main-ahead · discovery · origin/main is 179 commits past this branch's merge base (phase 2)
+
+The branch is based on d0e055296d (v11.16.0); origin/main is at v11.19.0. The fast
+tier and `fr docs check --base origin/main` ran against it; the branch was not
+rebased (shared branch, pushed commits).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t5 created=2026-12-31T09:43:13+00:00 phase=2 -->
+### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
+
+scenario, documentation and browser evidence only: no product code to clean; the two look fixes the screenshots asked for (the definition change's before → after table on a phone, the commits column of the size table, and the pending change no longer saying nothing changed) are their own commit, 1d1616bf03
