@@ -250,6 +250,60 @@ assert.strictEqual(store.data["fr-triage:o/r:inspector"], "1008");
 
 
 @needs_node
+def test_when_the_covering_view_ends_the_item_stepped_to_is_brought_into_the_window() -> None:
+    _node("""
+// A window 300px high: k5, three stops on from k1, is below it.
+const walk = (p) => {
+  p.click(p.row("k1").firstElementChild);
+  for (let i = 0; i < 3; i += 1) { p.key(p.document.body, "j"); }
+  assert.strictEqual(p.shows(), "title k5");
+};
+let p = load({ width: 390, height: 300 });
+walk(p);
+const k5 = p.links("k5")[0];
+assert.ok(!k5.scrolled, "the covered page does not move under the panel");
+p.key(p.document.body, "Escape");
+assert.ok(k5.scrolled && focused === k5, "Esc: the item is brought in and takes the focus");
+p = load({ height: 300 });
+p.click(p.row("k1").firstElementChild);
+p.button("insp-full").click();
+for (let i = 0; i < 3; i += 1) { p.key(p.document.body, "j"); }
+p.button("insp-full").click();
+assert.ok(p.links("k5")[0].scrolled, "leaving full width");
+p = load({ width: 390, height: 300 });
+walk(p);
+p.resize(1440);
+assert.ok(p.links("k5")[0].scrolled, "widening the window from below 900px");
+p = load({ height: 300 });
+p.click(p.row("k1").firstElementChild);
+p.button("insp-full").click();
+for (let i = 0; i < 3; i += 1) { p.key(p.document.body, "j"); }
+p.go("#fold");
+assert.ok(!p.links("k5")[0].scrolled, "an anchor followed shows its own target");
+p = load({ width: 390 });
+p.click(p.row("k1").firstElementChild);
+p.key(p.document.body, "Escape");
+assert.ok(!p.row("k1").firstElementChild.scrolled, "an item in the window stays where it is");
+""")
+
+
+@needs_node
+def test_an_issue_forward_reopens_uses_the_item_it_was_last_opened_from() -> None:
+    _node("""
+const p = load({ extra: [link("k3", 1250)] });
+const second = p.links("k3")[1];
+p.click(second);
+assert.strictEqual(p.pos(), "5 of 5");
+p.key(p.document.body, "Escape");
+p.settle();
+p.forward();
+assert.ok(p.open() && p.pos() === "5 of 5", "the same occurrence: " + p.pos());
+p.key(p.document.body, "Escape");
+assert.ok(focused === second, "and the focus goes back to it");
+""")
+
+
+@needs_node
 def test_narrowing_the_window_below_900px_moves_the_focus_into_the_inspector() -> None:
     _node("""
 const p = load();

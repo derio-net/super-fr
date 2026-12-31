@@ -315,10 +315,11 @@ INSPECT_SCRIPT = """
     for (var i = 0; i < list.length; i += 1) { if (keyOf(list[i]) === k) { return i; } }
     return -1;
   }
-  // The item in use, while it is shown; else the first shown one of its key.
-  function used() {
+  // The item last used for key *k* (kept after a close), while it is shown; else the first
+  // shown one of the key.
+  function used(k) {
     var n = now.item;
-    return n && keyOf(n) === now.key && shown(n) ? n : firstOf(now.key, true);
+    return n && keyOf(n) === k && shown(n) ? n : firstOf(k, true);
   }
   // A row's link stands for its row.
   function itemOf(n) {
@@ -347,6 +348,15 @@ INSPECT_SCRIPT = """
     if (!shown(n)) { return false; }
     var r = n.getBoundingClientRect();
     return r.top + r.height > barHeight() && r.top < window.innerHeight;
+  }
+  // When the covering view ends, the used item may be elsewhere (a step while the page was
+  // covered, a window narrowed): it is brought into the window below the sticky bars.
+  function bringIn(n) {
+    if (!n || !shown(n)) { return; }
+    var r = n.getBoundingClientRect();
+    if (r.top < barHeight() || r.top + r.height > window.innerHeight) {
+      n.scrollIntoView({ block: "nearest" });
+    }
   }
 
   // Place (R3): the used item stays at the same height in the window while the page
@@ -492,8 +502,9 @@ INSPECT_SCRIPT = """
   // address keeps it, and Back brings the issue back).
   function close(how) {
     if (!now.key) { return; }
-    var item = used();
-    var focus = panel.contains(document.activeElement) || covered();
+    var item = used(now.key);
+    var wasCovered = covered();
+    var focus = panel.contains(document.activeElement) || wasCovered;
     var shut = function () {
       now.key = "";
       wide = false;
@@ -501,6 +512,7 @@ INSPECT_SCRIPT = """
       layout();
     };
     if (how === "anchor") { shut(); } else { place(item, shut); }
+    if (how !== "anchor" && wasCovered && item) { bringIn(target(item)); }
     if (how !== "history") { A.write({ inspect: null }, "close", how === "anchor"); }
     // The item is where it was: focusing it must not scroll it below the sticky bars.
     if (item && how !== "anchor" && (focus || how === "user")) {
@@ -700,11 +712,13 @@ INSPECT_SCRIPT = """
   shut.addEventListener("click", function () { close("user"); });
   prev.addEventListener("click", function () { step(-1); });
   next.addEventListener("click", function () { step(1); });
-  function setFull(on) {
+  // *anchored*: leaving for an anchor followed, which shows its own target.
+  function setFull(on, anchored) {
     place(now.item, function () {
       wide = on;
       layout();
     });
+    if (!on && !anchored) { bringIn(target(used(now.key))); }
   }
   full.addEventListener("click", function () { setFull(!wide); });
 
@@ -753,6 +767,7 @@ INSPECT_SCRIPT = """
     setWidth(wanted);
     layout();
     if (covering && !was && !panel.contains(document.activeElement)) { into(); }
+    if (was && !covered() && now.key) { bringIn(target(used(now.key))); }
   });
 
   // The address: Back and Forward move nothing; an address followed or typed over brings its
@@ -761,7 +776,7 @@ INSPECT_SCRIPT = """
     var k = A.value("inspect");
     if (k === now.key) { return; }
     if (!k) { close("history"); return; }
-    var item = e.detail.how === "link" ? reveal(k, true) : firstOf(k, true);
+    var item = e.detail.how === "link" ? reveal(k, true) : used(k);
     show(k, item || now.item, false);
   });
   // An anchor followed while the panel covers the page shows its target (R7, R19): below
@@ -770,7 +785,7 @@ INSPECT_SCRIPT = """
   var ready = false;
   document.addEventListener("fr:anchor", function () {
     if (!ready || !now.key) { return; }
-    if (narrow()) { close("anchor"); } else if (wide) { setFull(false); }
+    if (narrow()) { close("anchor"); } else if (wide) { setFull(false, true); }
   });
   document.addEventListener("DOMContentLoaded", function () { ready = true; });
   setWidth(wanted);
