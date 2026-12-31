@@ -921,3 +921,63 @@ def test_a_refused_adoption_prints_its_way_out_with_the_scope(world: Any) -> Non
     assert (
         f"fr triage batch waive lifecycle --after gone --reason '<why>' --repo {REPO} --dir" in flat
     )
+
+
+def test_a_session_whose_own_worktree_lacks_the_landing_is_not_adopted(
+    tmp_path: Path, gh: FakeGhClient, runner: AdoptRunner, rename: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-tests-r5, R14: over a real clone and the real proof, the session's worktree (on its
+    own branch) was cut before the prerequisite's landing, which origin's default branch holds:
+    the adoption is refused by that worktree's HEAD, and nothing is written."""
+    from fr.triage.gitseam import Checkout
+
+    from tests.unit.test_triage_batch_dispatch import JUDGEMENTS, _issue
+    from tests.unit.test_triage_prerequisites import git, origin
+
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@t")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    o = origin(tmp_path)
+    before = git(o.clone, "rev-parse", "HEAD")
+    _, landing = o.land("feat/batch-pre")
+    worktree = tmp_path / "wt"
+    git(o.clone, "worktree", "add", "-q", "-b", OLD, str(worktree), before)  # stale
+    real = Checkout(o.clone)
+
+    class Clone(AdoptCheckout):  # the fake's branches and forge, git's own reads
+        def fetch(self) -> None:
+            real.fetch()
+
+        def default_branch(self) -> str:
+            return real.default_branch()
+
+        def rev_parse(self, ref: str) -> str:
+            return real.rev_parse(ref)
+
+    clone = Clone(o.clone, gh.remote_branches)
+    clone.worktrees = {OLD: worktree}
+    rename.checkout = clone
+    monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: clone)
+    gh.add_pr(REPO, 95, state="MERGED", merge_commit=landing, head_ref="feat/batch-pre",
+              base_ref="main")  # fmt: skip
+    merged = PullRequest(repo=REPO, number=95, title="pre", state="MERGED", is_draft=False,
+                         url=f"https://github.com/{REPO}/pull/95", head_ref="feat/batch-pre",
+                         author="operator", cross_repo=False, created_at="2026-09-25T09:00:00Z",
+                         merged_at="2026-09-25T09:30:00Z")  # fmt: skip
+    facts = _facts(issues=[_issue(577), _issue(575), _issue(420, state="closed", prs=[merged])])
+    judgements = (
+        JUDGEMENTS.replace("schema: 2\n", "schema: 21\n", 1).replace(
+            '    ids: ["super-fr#577", "super-fr#575"]\n',
+            '    ids: ["super-fr#577", "super-fr#575"]\n    after: [pre]\n',
+            1,
+        )
+        + '  - id: pre\n    title: Pre\n    ids: ["super-fr#420"]\n    events:\n'
+        "      - {kind: dispatch, at: '2026-09-25T08:00:00Z', runner: fake, handle: h,"
+        " branch: feat/batch-pre}\n"
+    )
+    _state(tmp_path, facts, judgements)
+    _refused(tmp_path, gh, runner, clone, rename, *_args("--yes"),
+             match="cannot be adopted: prerequisite pre is not proven (stale-start)")  # fmt: skip
+    assert git(o.clone, "config", "--local", "--list").count("fr-requires") == 0
