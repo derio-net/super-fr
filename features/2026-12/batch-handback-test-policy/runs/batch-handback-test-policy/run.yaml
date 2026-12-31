@@ -3,7 +3,7 @@ run: 2026-12-batch-handback-test-policy
 workflow: fr-goal-light@2
 branch: feat/batch-handback-test-policy
 started: '2026-12-31T16:29:22+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -123,8 +123,8 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2026-12-31T17:46:46+00:00'
+    state: done
+    at: '2026-12-31T18:00:33+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -232,12 +232,22 @@ steps:
             - predecessor: ba914bb55cdf51c939ab60a984c4ea3bb25f19df9b63ba94b063f4e1b96e8b44
               event: claim
               results: {}
+            receipt: 14312d2c41b309fe4fcb918a13a26ee2b5e76c27694d7dd378f8d8e1987ef1cc
+            results:
+              spec: a9b6813de8a3cbdc66783a51b87a59727aea63d57a7ec87fd428b7b0b321d41a
           agent: SpecPlanReviewB
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
+          returned: '2026-12-31T18:00:31+00:00'
+          outcome: done
+        evidence:
+          review: spec-plan-review-r2
+          reviewer: SpecPlanReviewB
+          findings: first-review-s1,first-review-s2,first-review-s3,first-review-s4,first-review-s5,first-review-s6,first-review-s7,s8,s9,s10,s11,s12
   plan-review:
     state: pending
   implement:

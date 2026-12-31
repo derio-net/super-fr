@@ -65,7 +65,9 @@ files of the entries ahead.
 (none without a policy), and the shared sentence. `fr.settle.managed` keeps
 `MERGE_TARGET_SENTENCE` and adds `MERGE_TARGET_CI_SENTENCE` beside it; both start with the same
 text about named blockers. The three briefs take a required `tests: SuitePolicy | None`, so no
-caller can leave the policy out unnoticed.
+caller can leave the policy out unnoticed. `batch_dispatch.py` is at 995 of its 1,000 lines, so
+`red_brief` moves to `queue_handback.py` beside the other two, and `batch_dispatch` re-exports it
+as it does `conflict_brief`.
 
 **The driver.** `RecoveryMixin` gets `_suite_policy(repo)`, which reads the policy at
 `self.checkout(repo).path` and turns a refusal into `PolicyUnreadError` (in
@@ -79,7 +81,7 @@ The error is caught where each path reports, because the paths account for a pas
 | early conflict | `_probe_conflict` | the reason once (`_probe_said`); not acted |
 | red CI | `_red_hand_back` | the reason once (`_said_once`); not acted |
 | owed hand-back of an ejection | `_eject_handback` | the reason once (`_once`); not acted |
-| the ejection itself | `QueueExecutor._eject` | `ejected; held: <reason>`; the ejection is work, the hand-back stays owed |
+| the ejection itself | `QueueExecutor._eject` | `ejected; its hand-back is held`, without the reason: the owed hand-back is tried on the next pass and gives it, so it is said once; the ejection is work |
 | reissue and carry | `QueueExecutor.execute` | one line with the reason, once per head and reason through `QueuePorts.warned`; the line is in `quiet`, so the pass has not acted |
 
 The planner plans a reissue or a carry again while no conflict event is recorded, so each of these
@@ -108,8 +110,8 @@ packages/fr/src/fr/
   run/brief.py                     ~ tests_brief calls suite_policy
   settle/managed.py                + MERGE_TARGET_CI_SENTENCE
   triage/recovery_tests.py         + the wording, PolicyUnreadError
-  triage/queue_handback.py         ~ conflict_brief, carry_brief take tests=
-  triage/batch_dispatch.py         ~ red_brief takes tests=
+  triage/queue_handback.py         ~ conflict_brief, carry_brief, red_brief (moved here) take tests=
+  triage/batch_dispatch.py         ~ re-exports red_brief
   triage/wave_driver_recovery.py   ~ read the policy, hold when unread
   triage/operator_entries.py       ~ carry_hand_back does the same
   triage/wave_driver_execute.py    ~ _eject_handback: a held hand-back stays owed
@@ -124,7 +126,17 @@ strategy: candidate
 gate: reviewer
 
 The scenario runs the installed driver against a fake forge, a fake session and disposable
-repositories, and reads the text that the session receives.
+repositories, and reads the text that the session receives. It is written first, before any code of
+this change, and is seen to fail on the brief's text. Its world:
+
+- The forge serves the rules of `fr-config` as protected and leaves commit checks to the base fake
+  of `merge-train-label-gate`, whose `red` list makes a head red. The fake of
+  `queue-delivery-evidence` answers every commit as green, so only its `fr-config` rules are reused.
+- `ci.yaml` on `fr-config` names `gate_checks` with the check that the `red` list fails, because
+  `tests: ci` is refused without valid gate checks.
+- Each phase has its own budget: a new dispatch event (or a new batch) and a new head, because a
+  dispatch allows two hand-backs of each kind and a head gets one. So a missing message in the
+  unread phase comes from the policy and not from a spent budget.
 
 ## Test Plan
 
