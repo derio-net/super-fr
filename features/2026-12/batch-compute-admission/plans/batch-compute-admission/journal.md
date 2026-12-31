@@ -1031,3 +1031,8 @@ confirmed fixed by a check of this review
 ### l-tests-r9-resolved · finding [fixed] · resolves l-tests-r9: auto_workers in an omp shell with CI=true has no test; going back to plain CI detection stays green
 
 confirmed fixed by a check of this review
+
+<!-- fr:journal kind=finding scope=plan id=p1-r21-resolved-2 created=2026-12-31T16:55:30+00:00 phase=1 state=open resolves=p1-r21 tracked_by=https://github.com/derio-net/super-fr/issues/2393 -->
+### p1-r21-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2393] · resolves p1-r21: The approval matcher already missed gh pr merge behind nice, uv run --with x fr and python -m fr (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2393.
