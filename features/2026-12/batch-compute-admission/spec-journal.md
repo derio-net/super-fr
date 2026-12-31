@@ -425,3 +425,10 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-compute-admission--batch-compute-admission-p2 created=2026-12-31T07:55:15+00:00 -->
 ### phase-split-2026-12-batch-compute-admission--batch-compute-admission-p2 · decision · ask: fr's own runs and the operator pages are reviewable apart from the count and its command
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-31T17:41:16+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: every requirement is proven by CI and the candidate walk before the merge; none needs a released build.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
