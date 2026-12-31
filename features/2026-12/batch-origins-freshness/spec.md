@@ -175,3 +175,9 @@ no clone, a reused measurement, changed definitions, and a second measurement af
 ## Test Plan
 
 Nothing to walk: the pages are files a command writes, and the candidate walk and the browser evidence exercise them before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-origins-freshness--origins-freshness | `derio-net/super-fr` | `2026-12-batch-origins-freshness--origins-freshness` | — |

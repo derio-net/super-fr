@@ -1,0 +1,131 @@
+schema_version: 2
+phase:
+  number: 1
+  title: 'Origins: collection, classification and render apart, with what is missing
+    and how to refresh (super-fr#2320)'
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - origins-separate-dates
+  - origins-coverage
+  - origins-refresh-path
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/origins.py
+  - packages/fr/src/fr/triage/shell.py
+  - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/commands/triage*.py
+  - plugins/super-fr/skills/*
+  - .opencode/skills/*
+  - .hermes/skills/fr/*
+  - docs/*
+  - README.md
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: Classification date and source line (R1, R2)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red (also the smoke: its commit is pushed and the fast tier is green): `load_origins` takes `classified_at` on schemas 1, 2 and 3, refuses a value that is no date with the file's name, and defaults to None. The Origins source line is `defect facts`, `classification`, `forge facts`, `rendered`, in that order; `never` with no `classified_at` and with no facts.json; `unreadable` and `for another scope` as plain text with no `<time>`. Move the origins list in tests/unit/test_triage_shell.py to the new names.
+  - id: P1.T1.S2
+    text: |-
+      Green: `classified_at: date | None` on `Origins`; `CLASSIFICATION_SCHEMA = 3`, reads 1 to 3 with the error message naming them; one helper in triage_origins_cmd.py reads facts.json into either facts or a reason (missing, unreadable, another scope), never an error; `render_origins` takes it.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: the reason is one small type both the source line, the section and `check` read; no second reading of facts.json.
+- number: 2
+  title: Coverage (R3, R4, R5)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: three figures from one fixture (classified, unclassified, not collected yet) that differ from each other; an issue created before the window is out, one on its first day is in, one with no creation date is in with a dash; a withheld title says so; the new issues enter no chip, share, chart, category fold or unclassified count (compare each generated section's bytes with and without facts.json); 11 rows put 1 behind "Show all 11" with ids `coverage-later-all` and `coverage-unclassified-all`; missing, unreadable, other-scope and older facts.json give a dash in the masthead and their reason in the section, and older ones still list what they hold; with nothing unclassified it says so. The section is first by default and is appended with the shared note when a manifest omits it.
+  - id: P1.T2.S2
+    text: |-
+      Green: pure `later_issues(facts, forge)`; the `coverage` section; `page_shell(counts=)` takes `int | None`, None a dash.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: the two lists share one row builder; the section holds no rule `later_issues` already states.
+- number: 3
+  title: Refresh path and `check` (R6, R7)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: the section shows three steps whose commands, parsed with shlex, are the ones the CLI takes for a repo scope, a group, an org and a `--dir` with a space in it; collect carries the window's `--since`; the sentence says that rendering neither collects nor classifies, and no text calls a date old or stale. The driver's page pass gives the same commands as its own scope arguments. `check` prints the classification date and the not-collected issues or the reason, and exits 0 in each case.
+  - id: P1.T3.S2
+    text: |-
+      Green: `write_origins(scope_args=)` from the command and the driver, quoted with shlex; `check` through `later_issues`.
+  - id: P1.T3.S3
+    text: |-
+      Refactor: one function builds the scope arguments for a page (the Batches page's `scope_args`), not a second one.
+- number: 4
+  title: Scenario, documentation and browser evidence
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Write tests/scenarios/triage-origins-freshness.sh (its header names its three rows) with its test in tests/integration/test_scenarios.py: the installed fr renders Origins with and without classified_at, with newer issues, and with facts.json missing, unreadable, for another scope and older; it runs `check`; it asserts figures, dates, list ids and commands. Move triage-shell.sh to the new Origins sources.
+  - id: P1.T4.S2
+    text: |-
+      Update the fr-origins skill (schema 3, `classified_at`, set on every classification; the not-collected list; what a render does not do), docs/explainers/fr-triage.md and docs/explainers/fr-wave-driver.md where they describe Origins, and docs/reference/cli.md; regenerate the OpenCode, Hermes and README mirrors with their sync scripts.
+  - id: P1.T4.S3
+    text: |-
+      Capture the visual states and interactions of the three rows in a real browser at 1440px and 390px wide, light and dark, from fixture state only, and open every screenshot.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

@@ -1,0 +1,163 @@
+schema_version: 2
+phase:
+  number: 2
+  title: 'Architecture: what Other holds, dated narratives, and definition changes
+    apart from growth (super-fr#2321)'
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - architecture-residual
+  - architecture-definition-changes
+  - architecture-source-dates
+  - triage-authored-dates
+  - triage-freshness-docs
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/architecture.py
+  - packages/fr/src/fr/triage/definitions.py
+  - packages/fr/src/fr/triage/fragments.py
+  - packages/fr/src/fr/triage/gitseam.py
+  - packages/fr/src/fr/triage/state_ref.py
+  - packages/fr/src/fr/triage/state_sync.py
+  - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/shell.py
+  - packages/fr/src/fr/commands/triage*.py
+  - plugins/super-fr/skills/*
+  - .opencode/skills/*
+  - .hermes/skills/fr/*
+  - docs/*
+  - README.md
+  - AGENTS.md
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: One measurement with its commit, time and definitions (R15, R14)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      Red: over a real small git repository, a second `text_line_counts("HEAD")` after a commit returns the new commit's counts. At the driver's page pass: with no clone nothing is measured and the driver's working directory is never read; a reused measurement keeps its time; changed definitions in subsystems.yaml are measured again on the next pass; changed definitions without a clone show dashes. The source line is `forge facts`, `code measured`, `definitions`, `rendered`.
+  - id: P2.T1.S2
+    text: |-
+      Green: `Checkout` keys the line-count cache by resolved commit. `Measurement` (taken at, canonical definitions, per subsystem then and now, residual, totals) replaces the mapping in architecture.py, `PageWritten.measured`, the driver's `_measured` and its port. "Measure nothing" is an argument of `write_architecture`.
+  - id: P2.T1.S3
+    text: |-
+      Refactor: no caller can pass an empty mapping to mean "do not measure"; `_measure` resolves each ref once.
+- number: 2
+  title: What Other holds (R8, R9, R10)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      Red: Other issues group by theme with `not judged` and `no theme` apart, most first, ties by name, none dropped, ids numbered on a slug collision. Unmatched files group by directory: root files, a path deeper than five levels, a file two subsystems match (counted as covered once), 11 directories put 1 behind "Show all 11" (`other-dirs-all`). The size table's Other row; its "then" with one shared then_ref and with two; the coverage share. Not measured: dashes and `files not measured`, never 0% or 100%. The card is absent only when a measurement found nothing. Existing figures are unchanged on the old fixtures.
+  - id: P2.T2.S2
+    text: |-
+      Green: the residual in `Measurement`, the Other card across the grid's full width, the Other row and the coverage figure.
+  - id: P2.T2.S3
+    text: |-
+      Refactor: one function says which files a subsystem matches, and the residual is its complement.
+- number: 3
+  title: The definition record (R11, R12, R13, R17)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      Red: the first render writes one entry with no effect; the same definitions reordered, commented or reformatted write none; an order change that moves a shared theme writes one; a glob change writes one whose before and after are the two definitions' counts at the named commit, with Other; after more commits the earlier entry's bytes are the same and the page still shows its figures; an unmeasurable change writes nothing and the page says so, then the next measurable render writes it; an unreadable entry is named, nothing is written and the page renders; a taken name is not replaced; two equal consecutive entries read as one. Duplicate names and `Other` are refused by file name. No subsystems.yaml writes nothing. `definitions/` is pushed, exported and restored; a fetch over a different local entry is not refused and the branch's copy wins. The section's order, its text for a baseline-only record, and its default place.
+  - id: P2.T3.S2
+    text: |-
+      Green: definitions.py (`canonical`, `load_record`, `effect`, `append`), the `definition-changes` section, the size table's sentence on growth, and `definitions/` in `REF_FILES`, the observation rule and `DURABLE_DIRS`.
+  - id: P2.T3.S3
+    text: |-
+      Refactor: definitions.py knows no HTML and architecture.py no file format; the command's docstring says what a render writes.
+- number: 4
+  title: Authored dates (R16)
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      Red: `authored:` on a mapping entry and on a fold-group member shows above that fragment on each page with fragments; Architecture says `Authorship date not recorded` without one and the other pages say nothing; a value that is no date, another key in a group member and `title` on a member are refused by name; a manifest without the key renders the other pages' bytes as before.
+  - id: P2.T4.S2
+    text: |-
+      Green: `Entry.authored`, one parser for a dated file reference, `splice(undated=)`.
+  - id: P2.T4.S3
+    text: |-
+      Refactor: the group member and the mapping entry share the check.
+- number: 5
+  title: Scenario, documentation and browser evidence
+  steps:
+  - id: P2.T5.S1
+    text: |-
+      Write tests/scenarios/triage-architecture-coverage.sh (its header names its rows) with its test in tests/integration/test_scenarios.py: the installed fr over a small git repository and fixture state renders the first record, a definition change, more growth, an unmeasurable change, the Other breakdowns and authored dates. Move triage-shell.sh to the new Architecture sources.
+  - id: P2.T5.S2
+    text: |-
+      Update the fr-audit and fr-triage skills, docs/explainers/fr-audit.md, fr-triage.md and fr-wave-driver.md, docs/reference/cli.md and AGENTS.md's triage paragraph; regenerate the mirrors; run `fr docs check`.
+  - id: P2.T5.S3
+    text: |-
+      Capture the visual states and interactions of the rows in a real browser at 1440px and 390px wide, light and dark, from fixture state only, and open every screenshot.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
