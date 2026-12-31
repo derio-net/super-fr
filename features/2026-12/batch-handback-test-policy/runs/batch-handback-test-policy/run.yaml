@@ -3,7 +3,7 @@ run: 2026-12-batch-handback-test-policy
 workflow: fr-goal-light@2
 branch: feat/batch-handback-test-policy
 started: '2026-12-31T16:29:22+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -351,8 +351,8 @@ steps:
           returned: '2026-12-31T18:07:19+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-31T19:34:29+00:00'
+    state: done
+    at: '2026-12-31T19:55:39+00:00'
     members:
     - implement-phase
     - review-phase
@@ -422,7 +422,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T19:34:29+00:00'
           ticket:
@@ -473,7 +473,7 @@ steps:
             code_tree: c7c71ee913a872ac051d9d78c634f039135e57a7e7ebeecf4324cb3e76ba476c
             changes: []
             predecessor: 610b2fe3877186867dab3ce1e19f538185c4822451ee645f899ac23efe262fb3
-            revision: 0a3a7f6f007b144252d1dc1db4f15638e91368493b475687fcae4825da2acd9b
+            revision: a620e374adc583f4ff781f89f28b6e47474dbf918cf00a9b62623f29285e257b
             transitions:
             - predecessor: 819858288a4d28d08876f05026615d9c7d215fabb4d58e51089200db3afe6e20
               event: claim
@@ -488,10 +488,28 @@ steps:
                 findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
                 opened: '2026-12-31T19:53:28.979901+00:00'
                 session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
+            - predecessor: 0a3a7f6f007b144252d1dc1db4f15638e91368493b475687fcae4825da2acd9b
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheckOne
+                answers: p1-r1=fixed,p1-r2=fixed,p1-r3=fixed,p1-r4=fixed,p1-r5=fixed
+            receipt: 84e8877695e9b9452c5ed07d319dabc97023abcf51544cc7177ee207447e9a28
+            results:
+              journal:plan: 9f572ddcc021a341f032e6270e8c027035955215401e03608b7720f9a11ec90a
             journaled: 7
           agent: PhaseOneReview
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 6469455d-4aa4-437f-b08d-6c7ac05e7b4e
+          returned: '2026-12-31T19:55:38+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: PhaseOneReview
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
+          fix_checks: 1:FixCheckOne:667f30ab472d..54c9ae748c4b
   journal-check:
     state: pending
   lens-review:

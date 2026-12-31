@@ -58,3 +58,70 @@ scenario passed on the installed candidate
 ### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
 
 the scenario is the phase's outer test and the page and change file are data: nothing of code to clean beyond what tasks 1 to 3 refactored
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-31T19:55:05+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · GitUnavailableError from remote_default_ref escapes suite_policy and PolicyUnreadError, so a git timeout aborts the whole pass instead of holding one hand-back (phase 1)
+
+packages/fr/src/fr/run/ci_evidence.py: suite_policy handled a returned GitRefusal or None only. Reproduced by the reviewer: drive --once --yes exited 1 with a raw GitUnavailableError.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-31T19:55:05+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · A held red ejection whose reason was already said at that head prints "ejected; handed to the red recovery"; red ejections with an unread policy are untested (phase 1)
+
+_red_hand_back caught the error itself and returned an empty line once the reason was said; _queue_hand_back words an empty line as a hand-over.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-31T19:55:05+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · fr-wave-driver.md says a held eject's line omits the reason and the retry gives it; for red ejections the code does the opposite (phase 1)
+
+The page described the conflict ejection only.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-31T19:55:05+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · A held hand-back never adds its repo to _queue_again, so a transient unread policy can wait up to 15 minutes for the next full pass (phase 1)
+
+Similar failed reads mark the repo to be read again on the next paced pass.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-31T19:55:05+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · _hand_back reads the policy before the adapter.carries check, so a session on another driver's runner is reported as held here instead of left to that driver (phase 1)
+
+Building a brief used to be pure; now it reads the forge and git and can refuse, so its order matters.
+
+<!-- fr:journal kind=decision scope=plan id=p1-red-hold-raises created=2026-12-31T19:55:05+00:00 phase=1 -->
+### p1-red-hold-raises · decision · A held red hand-back raises like a held conflict one (replaces p1-red-eject-reason) (phase 1)
+
+_red_hand_back no longer catches the unread policy. The red warning (_act), the owed retry
+(_eject_handback) and the queue's eject each report it, so a red ejection reads "ejected;
+its hand-back is held" and the retry gives the reason. The spec's table names
+_red_hand_back as the place of the catch; what the pass says is the same. One helper,
+_policy_held, gives the reason once per kind (conflict or red), head and reason, because
+one head may owe both hand-backs.
+
+<!-- fr:journal kind=review scope=plan id=p1-review created=2026-12-31T19:55:05+00:00 phase=1 -->
+### p1-review · review · Independent code review of phase 1: 5 findings, all in scope, all fixed and checked (phase 1)
+
+Reviewer PhaseOneReview raised p1-r1 (Important) and p1-r2 to p1-r5 (Minor) over the whole
+diff. Fixed in 54c9ae748c. Checker FixCheckOne, a fresh agent, read that change and found
+all five fixed and nothing new.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-31T19:55:05+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: GitUnavailableError from remote_default_ref escapes suite_policy and PolicyUnreadError, so a git timeout aborts the whole pass instead of holding one hand-back (phase 1)
+
+suite_policy turns it into FastTierBaseError; tests of the reader, the early conflict and the red path.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-31T19:55:05+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: A held red ejection whose reason was already said at that head prints "ejected; handed to the red recovery"; red ejections with an unread policy are untested (phase 1)
+
+The error leaves _red_hand_back; a test ejects a red PR whose reason was already said.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-31T19:55:05+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: fr-wave-driver.md says a held eject's line omits the reason and the retry gives it; for red ejections the code does the opposite (phase 1)
+
+The fix of p1-r2 makes the page true for both kinds.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-31T19:55:05+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: A held hand-back never adds its repo to _queue_again, so a transient unread policy can wait up to 15 minutes for the next full pass (phase 1)
+
+_suite_policy adds the repo to _queue_again; a test asserts only the held repo is there.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-31T19:55:05+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: _hand_back reads the policy before the adapter.carries check, so a session on another driver's runner is reported as held here instead of left to that driver (phase 1)
+
+The runner check comes first and the carry brief is built after it; tests for reissue and carry.
