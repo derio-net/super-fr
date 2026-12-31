@@ -6,7 +6,9 @@ could never run inside the test's own. The ledger and `compute.yaml` are the tes
 
 from __future__ import annotations
 
+import contextlib
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -444,3 +446,65 @@ def test_ctrl_c_reaches_a_container_command_once_after_fg(
         os.waitpid(pid, 0)
         os.close(master)
     assert b"count 1" in out, repr(out)
+
+
+def test_wrapped_twice_the_inner_run_fits_its_own_command(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    """p1-r29: the outer `fr hosts run` changes nothing behind an inner one, which lowers its
+    own count and fills in its own `{cpus}` within the outer grant."""
+    shim = tmp_path / "bin" / "fr"
+    shim.write_text(f'#!/bin/sh\nexec {PY} -m fr "$@"\n')
+    shim.chmod(0o755)
+    done = _run(env, "--cpus", "2", "--", "fr", "hosts", "run", "--", "pytest", "-n", "4")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines()[0] == "-n 2"
+    done = _run(
+        env, "--cpus", "2", "--", "fr", "hosts", "run", "--cpus", "4", "--", "echo", "{cpus}"
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "2"
+
+
+def test_ctrl_c_reaches_a_container_command_once_with_every_stream_redirected(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    """p1-r28: the foreground is the controlling terminal's, not the standard streams'."""
+    import pty
+
+    ready, count = tmp_path / "ready", tmp_path / "count"
+    counter = (
+        "import signal, time\n"
+        "n = [0]\n"
+        "signal.signal(signal.SIGINT, lambda *a: n.__setitem__(0, n[0] + 1))\n"
+        f"open({str(ready)!r}, 'w').close()\n"
+        "end = time.monotonic() + 3\n"
+        "while time.monotonic() < end: time.sleep(0.05)\n"
+        f"open({str(count)!r}, 'w').write(str(n[0]))\n"
+    )
+    pid, master = pty.fork()
+    if pid == 0:
+        keep = os.dup(0)  # the terminal stays open, on no standard stream
+        os.set_inheritable(keep, True)
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        os.execve(PY, _fr("--container", "--", PY, "-c", counter), env)
+    try:
+        deadline = time.monotonic() + 30
+        while not ready.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        os.write(master, b"\x03")
+        ended = 0
+        while not ended and time.monotonic() < deadline:
+            # macOS ends a session's leader only once its terminal's output (the ^C) is read
+            if select.select([master], [], [], 0.05)[0]:
+                with contextlib.suppress(OSError):
+                    os.read(master, 1024)
+            ended, _ = os.waitpid(pid, os.WNOHANG)
+        if not ended:
+            os.kill(pid, signal.SIGKILL)
+    finally:
+        os.close(master)
+    assert ended, "fr did not end"
+    assert count.read_text() == "1"

@@ -116,14 +116,20 @@ def _exec(
 
 
 def _foreground() -> bool:
-    """Whether fr is in its terminal's foreground group, to which the terminal itself sends
-    the Ctrl-C that the command, in the same group, then gets once already."""
-    for fd in (0, 1, 2):
-        try:
-            return os.tcgetpgrp(fd) == os.getpgrp()
-        except OSError:
-            continue
-    return False
+    """Whether fr is in its controlling terminal's foreground group, to which the terminal
+    itself sends the Ctrl-C that the command, in the same group, then gets once already; with
+    no controlling terminal, or a closed one, it is not. A `kill -INT` of fr from elsewhere
+    while it is in the foreground cannot be told from a Ctrl-C and is not passed on either."""
+    try:
+        fd = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY | os.O_CLOEXEC)
+    except OSError:
+        return False
+    try:
+        return os.tcgetpgrp(fd) == os.getpgrp()
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
 
 
 def _contained(
