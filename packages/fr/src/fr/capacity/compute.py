@@ -81,10 +81,21 @@ def parent_of(ask: ComputeAsk, holds: Iterable[Hold]) -> Hold | None:
     return next((known[i] for i in reversed(ask.chain) if i in known), None)
 
 
+def _lends(parent: Hold) -> bool:
+    """Whether *parent* is a pytest that fr started and whose workers a claim of that same
+    pytest may take as its own. One that claimed for itself runs its workers already."""
+    return parent.tool == OWN_TOOL and not parent.own
+
+
 def _own(ask: ComputeAsk, parent: Hold, own_taken: bool) -> bool:
     """Whether *ask* is the one claim that takes *parent*'s own workers as its own: the first
     live one of pytest inside a pytest."""
-    return ask.own and ask.tool == OWN_TOOL and parent.tool == OWN_TOOL and not own_taken
+    return ask.own and ask.tool == OWN_TOOL and _lends(parent) and not own_taken
+
+
+def _own_taken(parent: Hold, children: Iterable[Hold]) -> bool:
+    """Whether one of *parent*'s *children* took its workers as its own."""
+    return _lends(parent) and any(c.own for c in children)
 
 
 def _allowance(parent: Hold, own_taken: bool, ask: ComputeAsk) -> int:
@@ -214,7 +225,7 @@ def _walk(
         if key not in pools and parent is not None:
             children = _children(holds, parent)
             pools[key] = _Pool(
-                sum(c.granted for c in children), any(c.own for c in children), len(children)
+                sum(c.granted for c in children), _own_taken(parent, children), len(children)
             )
         pool = pools[key]
         boxed = waiter.container and box is not None and not _in_box(parent, holds)
@@ -340,7 +351,7 @@ def decide_compute(
             "granted", f"{ask.id} holds {held.granted} CPUs", notes, held
         ), ledger
     parent = parent_of(ask, ledger.holds)
-    own_taken = parent is not None and any(c.own for c in _children(ledger.holds, parent))
+    own_taken = parent is not None and _own_taken(parent, _children(ledger.holds, parent))
     boxed = ask.container and not _in_box(parent, ledger.holds)
     bound = _bound(ask, parent, own_taken, limits, boxed)
     least, _ = _range(ask, bound, parent is not None)
@@ -377,7 +388,7 @@ def decide_compute(
         granted=verdict,
         jobs=jobs,
         container=ask.container,
-        own=parent is not None and _own(ask, parent, own_taken),
+        own=ask.own,
         granted_at=now,
     )
     where = f"the {parent.granted} of {describe(parent)}" if parent else limits.budget.budget

@@ -278,7 +278,19 @@ def test_an_own_claim_of_the_same_tool_takes_the_whole_grant_a_second_live_one_d
     second = host.ask(_ask(5, chain=(outer.id,), own=True))
     assert second.state == "wait" and second.cause == "outer"
     # a pytest that one of its tests starts is nested in the own claim, whose 5 workers count
-    inner = host.ask(_ask(8, chain=(outer.id, own.hold.id)))
+    inner = host.ask(_ask(8, chain=(outer.id, own.hold.id), own=True))
+    assert inner.hold is not None and inner.hold.granted == 1
+
+
+def test_a_pytest_started_by_a_test_never_takes_the_workers_of_a_suite_that_claims_for_itself() -> (
+    None
+):
+    """A bare `pytest -n 4` whose conftest claims is on the host's budget: its workers are its
+    own, so the claiming pytest that one of its tests starts gets the 1 CPU of that test."""
+    host = Host()
+    suite = host.ask(_ask(4, own=True, workers=None)).hold
+    assert suite is not None and suite.granted == suite.jobs == 4 and suite.parent is None
+    inner = host.ask(_ask(4, chain=(suite.id,), own=True))
     assert inner.hold is not None and inner.hold.granted == 1
 
 

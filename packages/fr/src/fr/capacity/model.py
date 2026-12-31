@@ -91,7 +91,8 @@ class ComputeAsk(_Frozen):
     outermost first; `command` its program and recognised `tool`, never its arguments; `key`
     a hash of its directory and command line. `least` is a minimum the caller set (`--cpus
     MIN-MAX`), None when fr derives it; `workers` how many workers it runs at most, None when
-    as many as it is granted; `outer_cpus` the grant it was started inside (`FR_COMPUTE_CPUS`)."""
+    as many as it is granted; `own` that the program asks for itself, for workers it starts;
+    `outer_cpus` the grant it was started inside (`FR_COMPUTE_CPUS`)."""
 
     id: HoldId
     chain: tuple[HoldId, ...] = ()
@@ -116,8 +117,9 @@ class ComputeWaiter(ComputeAsk):
 
 class Hold(_Frozen):
     """CPUs granted to one command. `parent` is the hold it draws from, None on the host's
-    budget; `jobs` the workers it runs itself, 1 when fr knows none; `returned` that its
-    `--container` command returned while holds nested in it still ran: it ends with them."""
+    budget; `jobs` the workers it runs itself, 1 when fr knows none; `own` that the program
+    asked for itself; `returned` that its `--container` command returned while holds nested in
+    it still ran: it ends with them."""
 
     id: HoldId
     parent: HoldId | None
