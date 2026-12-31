@@ -1104,3 +1104,27 @@ def test_a_queue_with_only_an_operators_pr_shows_its_hold(clone: Path) -> None:
                                   "at": "2026-10-01T13:00:00Z"})  # fmt: skip
     # the request is over: an empty queue again (l-tests-r21)
     assert _read(f, Judgements.model_validate(raw), clone=clone)[0].holds == {}
+
+
+def test_the_queue_list_asks_no_prerequisite_proof(
+    board: tuple[Path, Forge], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-batch-prerequisite-ancestry p2b-r5: `queue list` shows no proof, so it reads
+    none."""
+    from fr.cli import app
+    from fr.commands import triage_queue_cmd
+    from typer.testing import CliRunner
+
+    state, _ = board
+    asked: list[Any] = []
+    real = triage_queue_cmd.board_reads
+
+    def reads(*args: Any, **kwargs: Any) -> BoardReads:
+        asked.append(kwargs.get("proofs", True))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(triage_queue_cmd, "board_reads", reads)
+    result = CliRunner().invoke(app, ["triage", "queue", "list", "--repo", REPO, "--dir",
+                                      str(state)])  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert asked == [False]

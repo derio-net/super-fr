@@ -30,6 +30,8 @@ it does not stop or inspect a pane.
 `post_merge_restart: idle` uses the same eligibility as `fr-herdr restart-idle
 --yes`. Preview without `--yes` first. Claude resumes; managed OpenCode recovers
 fresh from durable cursors, records and journals. Never restart the initial goal.
+The driver's restart leaves out a batch session whose branch lacks a landing recorded for it, and
+says so once; `fr triage batch replace` refuses such a session and names the recovery.
 
 The runner and terminal do not decide whether a fix needs a plan. The
 [wave driver](explainers/fr-wave-driver.md) checks the batch's recorded `debug` skill
@@ -547,7 +549,7 @@ must be your own regular file with one link, and fr makes it mode 0600. A link, 
 directory or another user's file at a triage lock's path is refused, never waited on: remove it.
 The pane locks under `FR_HERDR_CACHE_DIR` are not checked this way, so point it only at a
 directory that nobody else can write in.
-Judgements writers stamp schema 20 (read 1–20); engine-owned replacement
+Judgements writers stamp schema 21 (read 1–21); engine-owned replacement
 attempt/success/failure events are audit only, not dispatch/cancel transitions.
 
 A hand-back goes to the pane of the one agent in the batch's labelled tab

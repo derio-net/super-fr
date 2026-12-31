@@ -8,6 +8,7 @@ what it was asked to show. No runner, hc or window is real.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -437,6 +438,7 @@ def _dispatch_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Presenti
     for n in (*MEMBERS, 420):
         gh.add_issue(REPO, n)
     monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: gh)
+    subprocess.run(["git", "init", "-q", str(tmp_path / "c")], check=True)  # a clone exists
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda p: FakeCheckout(tmp_path / "c"))
     runner = Presenting()
     monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: runner)
@@ -620,6 +622,7 @@ def adopt_world_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
         client.add_issue(REPO, n)
     monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: client)
     checkout = AdoptCheckout(tmp_path / "clone", client.remote_branches)
+    subprocess.run(["git", "init", "-q", str(checkout.path)], check=True)  # a clone exists
     client.remote_branches.add((REPO, OLD))
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: checkout)
     from fr.triage import batch_adopt

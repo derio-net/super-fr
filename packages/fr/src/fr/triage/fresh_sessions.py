@@ -30,13 +30,16 @@ if TYPE_CHECKING:
     from fr.triage.batch_drive import Snapshot
 
 
+def handles_of(batch: Batch) -> Iterator[str]:
+    """The handle of every session the state records *batch*'s, empty ones never."""
+    return (handle for _, handle in _batch_starts(batch) if handle)
+
+
 def refused_handles(snap: Snapshot, refused: Container[str]) -> Iterator[str]:
     """Spare even long-idle sessions of repos whose release mode refuses work."""
     for batch in snap.batches:
         if snap.repos.get(batch.id, "") in refused:
-            for _, handle in _batch_starts(batch):
-                if handle:
-                    yield handle
+            yield from handles_of(batch)
     for marker in snap.closeouts:
         if marker.repo in refused and marker.handle:
             yield marker.handle

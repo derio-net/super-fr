@@ -1,0 +1,5 @@
+reviewed: 2026-12-30
+pages:
+  docs/reference/cli.md: "still true after fr isolation up gained --requires: the page lists the command and its docstring, unchanged; the explainer it links to describes the flag"
+  docs/reference/workflow-shapes.md: "still true after fr run start refuses a workspace that lacks a landing recorded for its branch: the page says run start ensures the workspace and links the isolation explainer, which describes the refusal"
+  docs/explainers/index.md: "still true after the fr-isolation skill gained recorded landings and --requires: the overview links the isolation explainer, which describes them"

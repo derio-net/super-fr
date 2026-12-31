@@ -27,6 +27,7 @@ from fr.triage.batch_drive import IN_FLIGHT, Pass
 from fr.triage.batch_drive_types import Action
 from fr.triage.errors import TriageError
 from fr.triage.model import Batch, Facts, Judgements, load_judgements, load_scope_facts
+from fr.triage.prerequisites import PrerequisiteHoldError
 from fr.triage.runner_ready import RunnerDispatchError
 from fr.triage.session_watch import session_items
 from fr.triage.timestamps import parse_aware
@@ -353,7 +354,13 @@ class SlotsMixin(DriverState):
                     checkout_path=self.path_of(repo), yes=True, group=self.group_of(batch),
                     read_errors=True, driver=self.adapter, load=self.runner,
                     label_seen=self._label_seen, ports=self.ports,
+                    views=self._landing_view(facts), clones=self._proof_clone,
+                    scope=tuple(self.scope_args),
                 )  # fmt: skip
+        except PrerequisiteHoldError as exc:  # R6: lost since the pass: no claim, launch or slot
+            self._not_started(batch.id)
+            self._hold_again[f"{batch.id}\0dispatch\0{exc.reason}"] = repo  # asked again
+            return f"held: {exc.reason}", False
         except RunnerDispatchError as exc:
             self._not_started(batch.id)
             self._down[name] = self._down.get(name, 0) + 1

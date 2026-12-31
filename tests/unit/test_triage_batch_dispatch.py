@@ -10,6 +10,7 @@ is `FakeGhClient` (through `triage_batch_cmd.make_client`), the runner is
 from __future__ import annotations
 
 import json
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -214,6 +215,8 @@ def runner(monkeypatch: pytest.MonkeyPatch) -> FakeRunner:
 @pytest.fixture
 def checkout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeCheckout:
     fake = FakeCheckout(tmp_path / "clone")
+    # a repository: dispatch and adopt read the branch's record of landings (p2-r12)
+    subprocess.run(["git", "init", "-q", str(fake.path)], check=True)
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: fake)
     return fake
 
@@ -965,6 +968,7 @@ def test_dispatch_payload_uses_primary_checkout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     primary = tmp_path / "primary"
+    subprocess.run(["git", "init", "-q", str(primary)], check=True)  # its record is read (p2-r12)
     monkeypatch.setattr(checkout, "main_worktree", lambda: primary)
     _state(tmp_path, _facts(config=VERSION_CONFIG))
     checkout.serve(VERSION_CONFIG)

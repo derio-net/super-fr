@@ -979,6 +979,11 @@ class Checkout:
         """A local branch *branch* exists."""
         return git_ok(["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], self.path)
 
+    def make_branch(self, branch: str, commit: str) -> None:
+        """Make local *branch* at *commit*, tracking nothing; a branch of that name that
+        appeared meanwhile makes it fail, never move (2026-12-batch-prerequisite-ancestry R2)."""
+        git(["branch", "--no-track", branch, commit], self.path)
+
     def worktree_of(self, branch: str) -> Path | None:
         """The worktree *branch* is checked out in (`git worktree list`), or None."""
         out = git(["worktree", "list", "--porcelain"], self.path)

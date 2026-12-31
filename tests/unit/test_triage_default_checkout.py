@@ -4,6 +4,7 @@ resolves the default, and the readers see the resolved path."""
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -228,7 +229,8 @@ def test_a_defaulted_driver_reads_its_policy_from_a_real_clone_over_the_forge_co
     _git(seed, "add", ".fr/settings.yaml")
     _git(seed, "commit", "-q", "-m", "settings")
     _git(seed, "push", "-q", "origin", "HEAD:refs/heads/main")
-    _git(tmp_path, "clone", "-q", str(origin), str(checkout.path))  # the (empty) clone dir
+    shutil.rmtree(checkout.path / ".git")  # the fixture's empty repository, replaced by a clone
+    _git(tmp_path, "clone", "-q", str(origin), str(checkout.path))
     world.files[".fr/settings.yaml"] = "forge:\n  comments: 'on'\n"
 
     _proposed(world, tmp_path, 1)

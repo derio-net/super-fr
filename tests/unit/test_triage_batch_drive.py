@@ -92,6 +92,14 @@ def _live(n: int, head: str, **kw: Any) -> LivePr:
 MAIN_SHA = "m" * 40
 
 
+def _proven(*ids: str) -> dict[str, Any]:
+    """`Snapshot` fields that prove each of *ids*' landings (prerequisite-ancestry R1)."""
+    from fr.triage.prerequisites import StartProof
+
+    proofs = {b: StartProof(b, f"feat/batch-{b}", local=True) for b in ids}
+    return {"proofs": proofs, "proofs_read": True}
+
+
 def _snap(
     batches: Sequence[Batch],
     stages: dict[str, str],
@@ -236,6 +244,7 @@ def test_a_retired_dependency_blocks_only_its_unmet_chain(stage: str) -> None:
         {"last": "proposed", "next": "proposed", "dep": stage},
         repos={"last": REPO, "next": REPO, "dep": other},
         wave_queues={other: QueueConfig(release="workflow")},
+        **_proven("next"),
     )
     plan = drive_pass(snap)
     if stage == "merged":
@@ -330,7 +339,8 @@ def test_a_batch_waiting_on_an_unmerged_dependency_is_skipped() -> None:
 def test_a_merged_dependency_lets_the_dependent_start() -> None:
     batches = [_dispatched("base", 1), _batch("child", 2, after=["base"])]
     stages = {"base": "merged", "child": "proposed"}
-    got = drive_pass(_snap(batches, stages, released=frozenset({"base"}), existing=frozenset()))
+    got = drive_pass(_snap(batches, stages, released=frozenset({"base"}), existing=frozenset(),
+                           **_proven("child")))  # fmt: skip
     assert ("dispatch", "child") in _kinds(got.actions)
 
 
@@ -846,7 +856,7 @@ def test_a_dependency_outside_the_selection_resolves_by_its_stage() -> None:
     """rg-3: `drive b2` where b1 (unselected) is merged does not report b2 blocked."""
     batches = [_dispatched("b1", 1), _batch("b2", 2, after=["b1"])]
     stages = {"b1": "merged", "b2": "proposed"}
-    got = drive_pass(_snap(batches, stages, selected=frozenset({"b2"})))
+    got = drive_pass(_snap(batches, stages, selected=frozenset({"b2"}), **_proven("b2")))
     assert _kinds(got.actions) == [("dispatch", "b2")]
 
 

@@ -19,7 +19,8 @@ import fr.commands.triage_issue_cmd
 import fr.commands.triage_kanban_cmd
 import fr.commands.triage_origins_cmd
 import fr.commands.triage_queue_cmd
-import fr.commands.triage_state_cmd  # noqa: F401
+import fr.commands.triage_state_cmd
+import fr.commands.triage_waive_cmd  # noqa: F401
 from fr.commands.triage_cmd import triage_app
 
 __all__ = ["triage_app"]

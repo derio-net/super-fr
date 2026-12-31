@@ -55,6 +55,7 @@ fr isolation gc [--repo <path>] [--dry-run] [--format json]                     
   <ref>` = verbatim, no fetch (`--base HEAD` forks the checkout); `--no-fetch` = LOCAL refs. No remote → local HEAD + `WARNING`; origin unreachable
   → the last-fetched `origin/<B>` or a cold start, each with a `WARNING`; `origin/<B>` present but unfetchable with no local ref, or `--base` beside
   an existing `origin/<B>` → refused (exit 2).
+- **Recorded landings (#2351):** `up` (any mode) and `fr run start` refuse (exit 2) a checkout lacking a commit in `branch.<B>.fr-requires` (`up --requires <sha>` adds one): **follow the printed steps**, then rerun. See the fr-isolation explainer.
 
 ## Exec-bridge discipline
 
