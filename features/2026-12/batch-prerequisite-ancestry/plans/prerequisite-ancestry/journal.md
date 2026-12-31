@@ -650,3 +650,355 @@ Fixed by 91ea0f2118..9657748fea; confirmed by CheckerP2f.
 ### p2-r25-resolved · finding [fixed] · resolves p2-r25: _proofs records an unread-obligations retry for every chosen batch whatever its stage, so one already dispatched forces up to 10 planned passes that can start nothing (11 collects in 14 passes against 4 before) (phase 2)
 
 Fixed by 91ea0f2118..9657748fea; confirmed by CheckerP2f.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-triage.md:291-293 still says an obsolete batch does not hold up a batch that waits on it; the code now blocks that dependent
+
+Returned by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-wave-driver.md:70 says a batch dispatched before the rule is left alone, but its cloud re-home is held when a prerequisite is obsolete (prove asks for a PR that never existed)
+
+Returned by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · fr-wave-driver.md:152-192, the general wave/after text, now sits under "Waiving a prerequisite", so "You set them with batch create/edit" reads as waivers
+
+Returned by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · fr-wave-driver.md:131-133 says the Waiting card names owed post-merge ops; with a held gate:ops-post label the card only says "waits on pre"
+
+Returned by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · fr-wave-driver.md:493-520 "What wakes the driver" omits the 10-pass recheck of held dependents and contradicts line 116 on a judgements change
+
+Returned by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · fr-triage.md:378-380 lists the fr triage batch verbs without the new waive
+
+Returned by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: in scope) · fr-wave-driver.md:119-120 says a failed merged-PR read is asked once per pass; each re-home builds its own view and asks again
+
+Returned by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: in scope) · fr-wave-driver.md:89-91 says a manual command's no-clone hold says "run the same command again"; it says to let the driver start the batch with --checkout, or waive or edit
+
+Returned by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: in scope) · fr-triage.md:420-421 and the fr-triage skill say every landing must be in the worker's branch; one in another repository or a waived one is never checked there
+
+Returned by LensDocs.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · A re-home proves only origin's default branch, never origin/<branch>: a batch whose branch lacks a landing is re-homed, its new worker is refused by `up --requires` and ends its turn, and the ledger blocks another re-home
+
+Returned by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · A batch dispatched after an obsolete prerequisite (accepted by R15) is held from re-homing with "no PR of it in the facts" and a recheck that can never succeed, until someone waives it
+
+Returned by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · A re-home held by unread typed obligations says the next pass reads them again, but `_rehome_entry` schedules a recheck only for a hold, not a gate, so none is recorded
+
+Returned by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · A failed typed-obligations read drops its cause (a 403 shows only as "cannot be read"), the driver prints nothing about the waiting batch, and hand-run commands promise a "next pass"
+
+Returned by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · `_continuing` treats a git failure on the working-directory clone as "not this repository" and lets the restart or fresh start through silently; `_proof_clone` reports the same failure as a missing `--checkout`
+
+Returned by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · A malformed `fr-requires` value is answered with "run again once git can read it", which never helps, and `continuing` gives no recovery step for it or for a record with no branch or workspace
+
+Returned by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · The re-home brief enters isolation, which holds the branch in a worktree, and then says to check out that branch, which git refuses with exit 128
+
+Returned by LensErrors.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · A cloud batch dispatched before this ships, after an obsolete prerequisite, is never re-homed: prove asks for a merged PR that cannot exist (R15); no test covers it
+
+Returned by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · A re-home is requested although the batch's branch on origin lacks the landing, so a working session is replaced by one told to stop; the test covers only the default branch
+
+Returned by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · An owed typed ops-post obligation is untested for hand dispatch, adopt and the pages: obligations_of always answering "nothing owed" survives 775 tests
+
+Returned by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · A waived partial prerequisite owing gate:ops-post is tested only in the pure rule: limiting merged_labels to merged launches the dependent and survives 775 tests
+
+Returned by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · The adopt command tests mock adopt_proof and ignore its arguments: no longer checking the session's own worktree HEAD (at=None) survives 775 tests
+
+Returned by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · The cross-repository dispatch test replaces dispatch_batch and rebuilds its reads, so wrong or dropped driver clones and scope in the real function survive
+
+Returned by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · No test runs the driver's pass for a cloud dependent: treating every runner as local in _proofs survives 775 tests, against R3
+
+Returned by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-tests-r8 · finding [open] (reviewer: in scope) · The re-home test covers one not-landed hold only: removing the retry, the gate, the typed obligations or the said-once report each survives, and a gate hold records no retry
+
+Returned by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-tests-r9 · finding [open] (reviewer: in scope) · Three fail-closed record paths are untested: landings already recorded, the start read back after the record, and a clone that cannot be read
+
+Returned by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-tests-r10 · finding [open] (reviewer: in scope) · batch edit --after could drop the waivers of prerequisites that stay, and no test would fail
+
+Returned by LensTests.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · A working directory in a git repository with no origin remote is now a git failure, not "no clone here": the proof's hold drops the `--checkout` recovery and only says to wait, and `_continuing` refuses the restart or fresh start
+
+Returned by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-errors-r9 · finding [open] (reviewer: in scope) · `continuing` collapses whitespace inside the printed `git config --unset-all` command, so for a malformed record value with two spaces or a tab it exits 5 and removes nothing
+
+Returned by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r10 · finding [open] (reviewer: in scope) · fr-wave-driver.md:709-712 says only a batch whose prerequisite is not finished goes unreported; one whose merged prerequisite owes `gate:ops-post` is also only counted as pending, with no line
+
+Returned by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r11 · finding [open] (reviewer: in scope) · The fr-triage skill (line 102) and the printed hold text say a hold is checked after 10 passes by the next pass that reads the repository; the explainer and the code say the next pass that plans
+
+Returned by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r12 · finding [open] (reviewer: in scope) · batch.py:459-473 separates `LANDED_STAGES` from its docstring, which now sits under `Obligations` and describes the wrong name
+
+Returned by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r13 · finding [open] (reviewer: in scope) · fr-wave-driver.md:709-713 lists which batches with an unmet `after` go unreported but omits one whose merged prerequisite's PR labels could not be read; the driver only counts it as pending, with no line
+
+Returned by LensChecker3.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10 created=2026-12-31T05:15:12+00:00 state=open review_scope=in -->
+### l-errors-r10 · finding [open] (reviewer: in scope) · requires.py:81-94 `_word` escapes U+0080-U+00FF non-printables as one raw byte (and others as `\u`, unknown to macOS bash 3.2), so the printed command for a value or clone path with a non-breaking space now fails and removes nothing; it worked before this fix
+
+Returned by LensChecker4.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11 created=2026-12-31T05:15:12+00:00 state=open review_scope=out -->
+### l-errors-r11 · finding [open] (reviewer: out of scope) · requires.py:172 `_read_all` splits a record value on its newline, so the printed `--unset-all` command names only the first line, exits 5 and removes nothing; the same before this fix
+
+Returned by LensChecker4.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-12-31T05:15:12+00:00 -->
+### lens-review · review · Lens review: docs-accuracy, errors and tests over the whole feature after the merge of v11.16.0
+
+Reviewers LensDocs, LensErrors and LensTests at 450c63daed: 26 findings. Fix checks: LensChecker (all 26 fixed, five new), LensChecker3 (four fixed, one new), LensChecker4 (both fixed; l-errors-r10 and the out-of-scope l-errors-r11 new). The fourth round is beyond the limit; the spec journal entry review-limit-lens-answered-by-delegate says who allowed it. Nine findings were settled by taking the re-home prerequisite check out again: a re-homed batch passed the gate when it was dispatched (R15).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-triage.md:291-293 still says an obsolete batch does not hold up a batch that waits on it; the code now blocks that dependent
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-wave-driver.md:70 says a batch dispatched before the rule is left alone, but its cloud re-home is held when a prerequisite is obsolete (prove asks for a PR that never existed)
+
+Settled by reverting the re-home check (87270bb45d), confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: fr-wave-driver.md:152-192, the general wave/after text, now sits under "Waiving a prerequisite", so "You set them with batch create/edit" reads as waivers
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: fr-wave-driver.md:131-133 says the Waiting card names owed post-merge ops; with a held gate:ops-post label the card only says "waits on pre"
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: fr-wave-driver.md:493-520 "What wakes the driver" omits the 10-pass recheck of held dependents and contradicts line 116 on a judgements change
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: fr-triage.md:378-380 lists the fr triage batch verbs without the new waive
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r7 -->
+### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: fr-wave-driver.md:119-120 says a failed merged-PR read is asked once per pass; each re-home builds its own view and asks again
+
+Settled by reverting the re-home check (87270bb45d), confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r8 -->
+### l-docs-accuracy-r8-resolved · finding [fixed] · resolves l-docs-accuracy-r8: fr-wave-driver.md:89-91 says a manual command's no-clone hold says "run the same command again"; it says to let the driver start the batch with --checkout, or waive or edit
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r9 -->
+### l-docs-accuracy-r9-resolved · finding [fixed] · resolves l-docs-accuracy-r9: fr-triage.md:420-421 and the fr-triage skill say every landing must be in the worker's branch; one in another repository or a waived one is never checked there
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: A re-home proves only origin's default branch, never origin/<branch>: a batch whose branch lacks a landing is re-homed, its new worker is refused by `up --requires` and ends its turn, and the ledger blocks another re-home
+
+Settled by reverting the re-home check (87270bb45d), confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: A batch dispatched after an obsolete prerequisite (accepted by R15) is held from re-homing with "no PR of it in the facts" and a recheck that can never succeed, until someone waives it
+
+Settled by reverting the re-home check (87270bb45d), confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: A re-home held by unread typed obligations says the next pass reads them again, but `_rehome_entry` schedules a recheck only for a hold, not a gate, so none is recorded
+
+Settled by reverting the re-home check (87270bb45d), confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: A failed typed-obligations read drops its cause (a 403 shows only as "cannot be read"), the driver prints nothing about the waiting batch, and hand-run commands promise a "next pass"
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: `_continuing` treats a git failure on the working-directory clone as "not this repository" and lets the restart or fresh start through silently; `_proof_clone` reports the same failure as a missing `--checkout`
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: A malformed `fr-requires` value is answered with "run again once git can read it", which never helps, and `continuing` gives no recovery step for it or for a record with no branch or workspace
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: The re-home brief enters isolation, which holds the branch in a worktree, and then says to check out that branch, which git refuses with exit 128
+
+Settled by reverting the re-home check (87270bb45d), confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: A cloud batch dispatched before this ships, after an obsolete prerequisite, is never re-homed: prove asks for a merged PR that cannot exist (R15); no test covers it
+
+Settled by reverting the re-home check (87270bb45d), confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: A re-home is requested although the batch's branch on origin lacks the landing, so a working session is replaced by one told to stop; the test covers only the default branch
+
+Settled by reverting the re-home check (87270bb45d), confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: An owed typed ops-post obligation is untested for hand dispatch, adopt and the pages: obligations_of always answering "nothing owed" survives 775 tests
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: A waived partial prerequisite owing gate:ops-post is tested only in the pure rule: limiting merged_labels to merged launches the dependent and survives 775 tests
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: The adopt command tests mock adopt_proof and ignore its arguments: no longer checking the session's own worktree HEAD (at=None) survives 775 tests
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: The cross-repository dispatch test replaces dispatch_batch and rebuilds its reads, so wrong or dropped driver clones and scope in the real function survive
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: No test runs the driver's pass for a cloud dependent: treating every runner as local in _proofs survives 775 tests, against R3
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-tests-r8 -->
+### l-tests-r8-resolved · finding [fixed] · resolves l-tests-r8: The re-home test covers one not-landed hold only: removing the retry, the gate, the typed obligations or the said-once report each survives, and a gate hold records no retry
+
+Settled by reverting the re-home check (87270bb45d), confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-tests-r9 -->
+### l-tests-r9-resolved · finding [fixed] · resolves l-tests-r9: Three fail-closed record paths are untested: landings already recorded, the start read back after the record, and a clone that cannot be read
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-tests-r10 -->
+### l-tests-r10-resolved · finding [fixed] · resolves l-tests-r10: batch edit --after could drop the waivers of prerequisites that stay, and no test would fail
+
+Fixed by bea0a98d62, confirmed by LensChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: A working directory in a git repository with no origin remote is now a git failure, not "no clone here": the proof's hold drops the `--checkout` recovery and only says to wait, and `_continuing` refuses the restart or fresh start
+
+Fixed by 8c2fc39d92, confirmed by LensChecker3.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-errors-r9 -->
+### l-errors-r9-resolved · finding [fixed] · resolves l-errors-r9: `continuing` collapses whitespace inside the printed `git config --unset-all` command, so for a malformed record value with two spaces or a tab it exits 5 and removes nothing
+
+Fixed by 9a8c7f621e, confirmed by LensChecker4.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r10 -->
+### l-docs-accuracy-r10-resolved · finding [fixed] · resolves l-docs-accuracy-r10: fr-wave-driver.md:709-712 says only a batch whose prerequisite is not finished goes unreported; one whose merged prerequisite owes `gate:ops-post` is also only counted as pending, with no line
+
+Fixed by 8c2fc39d92, confirmed by LensChecker3.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r11 -->
+### l-docs-accuracy-r11-resolved · finding [fixed] · resolves l-docs-accuracy-r11: The fr-triage skill (line 102) and the printed hold text say a hold is checked after 10 passes by the next pass that reads the repository; the explainer and the code say the next pass that plans
+
+Fixed by 8c2fc39d92, confirmed by LensChecker3.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r12 -->
+### l-docs-accuracy-r12-resolved · finding [fixed] · resolves l-docs-accuracy-r12: batch.py:459-473 separates `LANDED_STAGES` from its docstring, which now sits under `Obligations` and describes the wrong name
+
+Fixed by 8c2fc39d92, confirmed by LensChecker3.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13-resolved created=2026-12-31T05:15:12+00:00 state=fixed resolves=l-docs-accuracy-r13 -->
+### l-docs-accuracy-r13-resolved · finding [fixed] · resolves l-docs-accuracy-r13: fr-wave-driver.md:709-713 lists which batches with an unmet `after` go unreported but omits one whose merged prerequisite's PR labels could not be read; the driver only counts it as pending, with no line
+
+Fixed by 9c858b2d05, confirmed by LensChecker4.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11-resolved created=2026-12-31T05:15:12+00:00 state=open resolves=l-errors-r11 out_of_scope=true -->
+### l-errors-r11-resolved · finding [out-of-scope] · resolves l-errors-r11: requires.py:172 `_read_all` splits a record value on its newline, so the printed `--unset-all` command names only the first line, exits 5 and removes nothing; the same before this fix
+
+A record value with a newline, which only a hand edit makes, was split the same way before the checked fix; the command then removes nothing. Follow-up: read the values with git config -z.
+
+<!-- fr:journal kind=decision scope=plan id=review-rounds-feat-batch-prerequisite-ancestry-3883372441c5 created=2026-12-31T05:15:15+00:00 decided_by=operator -->
+### review-rounds-feat-batch-prerequisite-ancestry-3883372441c5 · decision · the operator marks 1 open finding(s) as follow-ups
+
+Open after 4 rounds of review, known open defects, for close-out to file where fr files issues:
+
+- l-errors-r10
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved created=2026-12-31T05:15:15+00:00 state=open resolves=l-errors-r10 out_of_scope=true answered_by=operator -->
+### l-errors-r10-resolved · finding [out-of-scope] · resolves l-errors-r10: requires.py:81-94 `_word` escapes U+0080-U+00FF non-printables as one raw byte (and others as `\u`, unknown to macOS bash 3.2), so the printed command for a value or clone path with a non-breaking space now fails and removes nothing; it worked before this fix
+
+A known open defect: the operator's answer to review-rounds-feat-batch-prerequisite-ancestry-3883372441c5.
