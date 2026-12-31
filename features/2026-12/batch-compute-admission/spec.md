@@ -30,7 +30,7 @@ the driver's limits (#2352) and hosted CI (#2354) alone.
 | R11 | `fr hosts capacity` also shows the CPU budget and where it comes from, what is granted and what is free, the most one command gets, every holder with its id, command, directory, asked and granted CPUs, age, state, parent and the processes of it that fr can name, and every waiter in order with what holds it back. `--json` prints the same as data under `compute`, and every key it had before keeps its meaning. A wait names its cause: the CPU budget, the container runtime, memory, the outer grant, or an earlier waiter. The text says that this count is apart from the session slots, from a drive's limits and from open pull requests, and that a command started without it is not counted. |
 | R12 | `fr hosts release <id>` also takes the id of a CPU reservation. Such an id starts with `cpu-` and holds no `/`, which every work item id does, so the two never meet. It frees a reservation fr cannot judge, with `--yes`; without it it only says what it would do. It refuses one whose processes still run, naming those it can and how to find the others, and one that holds reservations nested in it, naming the ones to release first. fr proposes that command wherever it shows a reservation it cannot judge. |
 | R13 | `fr verification walk` holds up to 2 CPUs, at least 1, while it installs and runs its scenarios, without a change to how it is called or witnessed. It waits as R6 says, with the same limit and the same lines on stderr. |
-| R14 | super-fr's own suite reserves for itself: outside CI, a pytest run of this repo with workers, however it was started, reserves its count or `-n auto`'s before it starts them and starts only as many as it was granted. It waits as R6 says and then exits 75. The tests that run and the evidence fr accepts do not change. A run in CI, one without workers and one that only collects reserve nothing. |
+| R14 | super-fr's own suite reserves for itself: outside CI, a pytest run of this repo with `-n`, however it was started, reserves its count or `-n auto`'s before it starts workers and starts only as many as it was granted. An omp shell on the operator's host sets `CI` too, and that alone is not CI. It waits as R6 says and then exits 75. The tests that run and the evidence fr accepts do not change. A run in CI, one without `-n` (`--tx` alone included) and one that only collects or prints reserve nothing. |
 | R15 | The long-command rule in every brief tells the agent to start a parallel suite or a build with `fr hosts run --`, in the detached or background form when its harness limits a call, since the wait counts toward that limit, and to leave `fr verification walk` bare. A repo opts its fast tier in by writing it that way in `.fr/ci.yaml`; fr rewrites no repo's command by itself. |
 | R16 | The command is no way around fr's guards: the approval guard judges the command behind `fr hosts run --` as it judges the one behind `fr isolation exec --`, on every harness, and evidence that reads which program a command ran reads past it. |
 | R17 | The operator pages explain the CPU budget, its file, the command, how a repo opts in and what to do about a stuck reservation. They name what is not covered: commands started without it; a command that ignores its grant; a worker that closed the files it inherited and whose environment fr cannot read, because it cleared it, because macOS hides that of its own programs (`/bin`, `/usr/bin`), or because Linux hides that of a protected process; containers that a command starts and leaves running (`docker run -d`); and GitHub Actions. They also say that a background process a command leaves behind (an ssh master, a build daemon) keeps the reservation until it ends, and how to find it. |
@@ -138,12 +138,15 @@ of that cap set the variables themselves.
 
 - `fr verification walk` claims in process around the install and the scenarios. Its command
   line stays bare, so its witness (`fr.run.observed.walks_run`) is unchanged. A wait that runs
-  out is a `WalkError`.
+  out is a `WalkError`. What the walk read before the wait (strategy, rows, a clean checkout, the
+  code tree) it reads again after it, and a difference ends it with nothing run: its log must never
+  vouch for other code than it ran.
 - `tests/conftest.py` claims in a `pytest_cmdline_main` hook. xdist's own is `tryfirst` and turns
   `numprocesses` into its worker list, so this one is `tryfirst` too, which pluggy calls earlier
   because a conftest registers later, and it returns None, as the first other value would end the
-  run. It claims only in the controller, when `numprocesses` is set, `CI` is not true and the run
-  does more than collect. It resolves `auto` as xdist does: none under `--pdb`, at most
+  run. It claims only in the controller, when `numprocesses` is set, the run is not a CI job's
+  (`fr.ci_env.on_ci_runner`: in an omp shell only a provider's own variable says so) and does more
+  than collect or print. It resolves `auto` as xdist does: none under `--pdb`, at most
   `--maxprocesses`, and `auto_workers` with `FR_PYTEST_WORKERS` still says how many are asked for.
   It then sets `numprocesses` to the grant, and xdist does the rest. `tests/` is in `testpaths`, so
   a run of this suite loads it in time. A ledger that cannot be used stops the run with its reason.
