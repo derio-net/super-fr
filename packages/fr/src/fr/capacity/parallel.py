@@ -418,6 +418,8 @@ def fitted(
     """*argv* and its `MAKEFLAGS` with every count above *cpus* lowered to it, and the phrases."""
     line, out, lowered = list(argv), dict(env), []
     word = command_word(argv)
+    if word is not None and word.wrapped:  # an inner `fr hosts run` fits its own command
+        return line, out, lowered
     tool = _BY_PROGRAM.get(word.name) if word is not None else None
     counts = _counts(argv, word, tool) if tool is not None and word is not None else None
     for count in counts or ():

@@ -76,9 +76,20 @@ CASES: list[tuple[str, dict[str, str], int, int, bool, str, str | None]] = [
         4,
         8,
         True,
-        "fr hosts run --cpus 2 -- make -j4",
+        "fr hosts run --cpus 2 -- make -j8",  # p1-r29: the inner run fits its own
         None,
     ),
+    (
+        "fr hosts run --cpus 8 -- tool -j {cpus}",
+        {},
+        2,
+        1,
+        True,
+        "fr hosts run --cpus 8 -- tool -j {cpus}",
+        None,
+    ),
+    ("fr hosts run -- pytest -n 4", {}, 2, 4, True, "fr hosts run -- pytest -n 4", None),
+    ("fr hosts run -- make -j{cpus}", {}, 2, CPUS, True, "fr hosts run -- make -j{cpus}", None),
     # {cpus}
     ("mytool --threads {cpus} --x={cpus}", {}, 3, 1, True, "mytool --threads 3 --x=3", None),
     # left alone
