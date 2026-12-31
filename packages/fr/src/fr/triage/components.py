@@ -882,9 +882,12 @@ class Linker:
             return f"{base}/issues/{number}"
         return None
 
-    def prose(self, escaped: str) -> str:
+    def prose(self, escaped: str, before: str = "") -> str:
         """*escaped* (text already HTML-escaped, outside any code span) with each reference
-        that has a link turned into one; every other character is returned as it was."""
+        that has a link turned into one; every other character is returned as it was.
+        *before* is the escaped text that reads just before *escaped* where it was cut from
+        (a code or bold span's content), so a reference glued to it is judged as in the
+        whole text: `other-org/widgets`#5 is no bare `#5` (review p3-r1)."""
 
         def link(m: re.Match[str]) -> str:
             from fr.triage.model import issue_key
@@ -898,4 +901,11 @@ class Linker:
             mark = self._mark(issue_key(repo, int(m.group(2))), href)
             return f'<a href="{_esc(href)}" rel="noopener noreferrer"{mark}>{m.group(0)}</a>'
 
-        return _REF.sub(link, escaped)
+        # A search from `len(before)` still lets the lookbehind read *before*.
+        text = before + escaped
+        out, last = [], len(before)
+        for m in _REF.finditer(text, last):
+            out += [text[last : m.start()], link(m)]
+            last = m.end()
+        out.append(text[last:])
+        return "".join(out)

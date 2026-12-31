@@ -17,6 +17,7 @@ from fr.triage.origins import Origin, OriginIssue, Origins, OriginsFacts, render
 from fr.triage.records import (
     TITLE_WITHHELD,
     forge_records,
+    inline,
     marked,
     pr_record,
     published_copy,
@@ -231,12 +232,29 @@ def test_a_scope_of_two_owners_repos_sharing_a_name_never_reaches_a_page(
 
 def test_a_reference_to_another_owners_repo_of_the_same_name_is_never_marked() -> None:
     """The only items a page's Linker holds are its scope's, so `other-org/widgets#1`, whose
-    key `widgets#1` is the scope's inspectable issue, stays text: no link, no marker."""
+    key `widgets#1` is the scope's inspectable issue, stays text: no link, no marker. A
+    reference is judged by the text before it as it reads, so a repo name in a code or bold
+    span does not leave its `#1` to read as the scope's own (p3-r1)."""
     linker, _ = _records()
     text = "other-org/widgets#1 is not example-org/widgets#1"
     out = linker.prose(text)
     assert out.startswith("other-org/widgets#1 is not <a ")
     assert out.count("data-inspect") == 1 and "example-org/widgets/issues/1" in out
+    for glued in ("`other-org/widgets`#1", "**other-org/widgets**#1", "`widgets`#1",
+                  "**see `gears`**#1", "`x`example-org/widgets#1"):  # fmt: skip
+        assert "<a " not in inline(glued, linker), glued
+    for linked in ("**#1**", "**see #1**", "`x` #1", "**(#1)**", "`x`, #1", "see #1"):
+        assert 'data-inspect="widgets#1">#1</a>' in inline(linked, linker), linked
+    f = facts(
+        [issue(1), issue(1, repo="example-org/gears",
+                         url="https://github.com/example-org/gears/issues/1")],
+        kind="org", repos=[REPO, "example-org/gears"],
+    )  # fmt: skip
+    several, _ = forge_records(f, judgements({}), issues_link=False)
+    out = inline("`gears`#1, `x`example-org/gears#1 and **example-org/gears#1**", several)
+    assert out.count("<a ") == 1 and 'data-inspect="gears#1">example-org/gears#1</a></strong>' in (
+        out
+    )
 
 
 # --------------------------------------------------------------------- pages and templates

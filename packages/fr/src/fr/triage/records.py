@@ -66,32 +66,37 @@ def inline(text: str, linker: Linker | None = None) -> str:
     A single left-to-right pass: code content is literal, and code inside bold
     nests validly (`<strong><code>x</code></strong>`) because only the bold
     span's own text is scanned for code. A link's href comes from the linker's inputs,
-    never from the text, and the text it wraps is already escaped.
+    never from the text, and the text it wraps is already escaped. Each piece between
+    spans is linked with the text that reads before it, a span's content included, so a
+    reference glued to a span is judged as in the whole text (review p3-r1).
     """
 
-    def plain(escaped: str) -> str:
-        return escaped if linker is None else linker.prose(escaped)
+    def plain(escaped: str, before: str) -> str:
+        return escaped if linker is None else linker.prose(escaped, before)
 
-    def bold(escaped: str) -> str:
+    def bold(escaped: str, before: str) -> str:
         out, last = [], 0
         for m in _CODE.finditer(escaped):
-            out.append(plain(escaped[last : m.start()]))
-            out.append(f"<code>{m.group(1)}</code>")
-            last = m.end()
-        out.append(plain(escaped[last:]))
+            piece = escaped[last : m.start()]
+            out += [plain(piece, before), f"<code>{m.group(1)}</code>"]
+            before, last = m.group(1), m.end()
+        out.append(plain(escaped[last:], before))
         return "".join(out)
 
     escaped = esc(text)
-    out, last = [], 0
+    out, last, before = [], 0, ""
     for m in _INLINE.finditer(escaped):
-        out.append(plain(escaped[last : m.start()]))
-        out.append(
-            f"<code>{m.group(1)}</code>"
-            if m.group(1) is not None
-            else f"<strong>{bold(m.group(2))}</strong>"
-        )
+        piece = escaped[last : m.start()]
+        out.append(plain(piece, before))
+        before = piece or before
+        if m.group(1) is not None:
+            out.append(f"<code>{m.group(1)}</code>")
+            before = m.group(1)
+        else:
+            out.append(f"<strong>{bold(m.group(2), before)}</strong>")
+            before = _CODE.sub(r"\1", m.group(2))
         last = m.end()
-    out.append(plain(escaped[last:]))
+    out.append(plain(escaped[last:], before))
     return "".join(out)
 
 
