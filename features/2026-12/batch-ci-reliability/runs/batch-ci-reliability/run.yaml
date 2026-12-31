@@ -3,7 +3,7 @@ run: 2026-12-batch-ci-reliability
 workflow: fr-goal@2
 branch: feat/batch-ci-reliability
 started: '2026-12-31T03:25:26+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2026-12-31T07:39:02+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2026-12-31T07:39:42+00:00'
+    state: done
+    at: '2026-12-31T07:59:16+00:00'
     units:
       step/spec-review:
         attempts:
@@ -109,11 +109,22 @@ steps:
             predecessor: 4956211a33cebbc782e332fc8dcc36119e646aa614286cd3e406be76852760e9
             revision: d41ea4cec8d1f6f487c660fc2c43fc6544d5781296600b9068a90c900522a001
             transitions: []
+            receipt: 8bcef974f49792059ba0218a22bbb8df2308bff658030122bfc39961b9123ec5
+            results:
+              spec: 9a5b16c0ea6cbec456ef33fbfef8fd185d290e0d13f67fb9fe512336d8805854
+          agent: SpecReview
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 1470e0cb-2fad-43e0-94ee-b437deba8488
+          returned: '2026-12-31T07:58:48+00:00'
+          outcome: done
+        evidence:
+          review: spec-review-1
+          reviewer: SpecReview
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15
   plan:
     state: pending
   plan-review:
