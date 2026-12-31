@@ -43,3 +43,23 @@ full-policy: Record the broader scope: keep #1286 as S5 and include the package-
 hold: Leave Q3 open; do not push.
 
 Operator answer: {"q3":"hot-readers"}
+
+<!-- fr:journal kind=discovery scope=epic id=deferred-blood-exploration created=2026-12-31T08:25:05+00:00 -->
+### deferred-blood-exploration · discovery · Revisit selective Blood acceleration only if Python profiles justify it
+
+Defer selective native acceleration until the Python work has been measured. Keep orchestration and domain decisions in Python. This is a possible future exploration, not a third epic, a language choice or a commitment to rewrite super-fr.
+
+#### When to revisit Blood
+
+At the assessment step of the [Python sequencing recommendation](../python-architecture/journal.md#suggested-waves), repeat the [#2376 baselines](https://github.com/derio-net/super-fr/issues/2376) after the relevant architecture and performance changes. Record the command, input sizes, revisions, host, elapsed time, CPU profile and peak memory. Separate Python computation from Git, process startup, filesystem and forge waits.
+
+Open a new wayfinding discussion only if a repeatable, isolated CPU-bound operation still accounts for enough end-to-end time to matter and further Python changes are unlikely to deliver the same benefit at lower cost. Estimate the best possible command saving from that operation's measured share before investing in a port. If waiting dominates or the remaining saving is small, stop and retain Python.
+
+If the evidence warrants a comparison:
+
+- Compare optimized Python, Blood and Rust on the same operation and inputs. Count startup, calls across the language boundary, data conversion and copies. Judge the full command, including small repositories, rather than only a native microbenchmark.
+- Preserve results, ordering, diagnostics, failures and a tested Python fallback when a native component cannot be installed or loaded. Keep mutable gate decisions out of the accelerator.
+- Verify build, packaging, installation and execution separately for Apple Silicon and Intel macOS. Check the current toolchain's host and target support. Cross-compiling an Intel artifact does not establish that it installs or runs on an Intel Mac.
+- Compare distribution, release and maintenance costs, including AI-agent implementation, review and repair effort using super-fr itself. Count the cost of maintaining parity across implementations, not only the first port.
+
+The [performance chart](epic.md) remains Python-only. Bring the evidence and a recommendation, including the option to do nothing, to the operator before starting any native work.
