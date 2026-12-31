@@ -37,6 +37,7 @@ from fr.triage.approval import ApprovalVerdict
 from fr.triage.batch import (
     BatchStage,
     ForeignPr,
+    Obligations,
     QueueEntry,
     batch_item_id,
     batch_pr,
@@ -235,8 +236,8 @@ class Snapshot:
     # for `ops-post`); a batch absent here is judged as carrying no gate
     dep_labels: Mapping[str, tuple[str, ...] | None] = field(default_factory=dict)
     # spec 2026-12-batch-workflow-solo §D: what a landed batch's typed obligations still owe
-    # ("" none, None unread), for an `after` on it and for its close-out (`_lifecycles`)
-    dep_lifecycle: Mapping[str, str | None] = field(default_factory=dict)
+    # for an `after` on it ("" none, or `Unread`) and for its close-out ("" none, None unread)
+    dep_lifecycle: Mapping[str, Obligations] = field(default_factory=dict)
     closeout_lifecycle: Mapping[str, str | None] = field(default_factory=dict)
     # 2026-12-batch-prerequisite-ancestry R1-R6: batch id -> its landings' proof, read (by the
     # driver; False: the board's offline view) only for one whose prerequisites are satisfied

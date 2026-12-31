@@ -22,7 +22,7 @@ from fr.placement.forge_guard import StealthForgeWriteError
 from fr.triage import ci_rerun
 from fr.triage.approval import settle_approvals
 from fr.triage.approval_labels import ensure_approval_label, facts_without_label
-from fr.triage.batch import batch_repo, pr_open_queue
+from fr.triage.batch import Unread, batch_repo, pr_open_queue
 from fr.triage.batch_dispatch import TRIAGE_CONFIG_PATH
 from fr.triage.batch_drive import (
     Snapshot,
@@ -283,7 +283,9 @@ class ExecuteMixin(DriverState):
         self._pass_workers = None if self.queue_only else self._read_workers(facts, judgements)
         self._failed_starts(facts, judgements)  # the order a failed start leaves (p1-r12)
         snap = self.snapshot(facts, judgements, self.ports.now(), carried, in_pass=True)
-        self._told.obligations = {d: w for d, w in snap.dep_lifecycle.items() if w is not None}
+        self._told.obligations = {
+            d: w for d, w in snap.dep_lifecycle.items() if not isinstance(w, Unread)
+        }
         if self.yes:  # batch-landing-evidence R5: kept before the pass acts
             self._keep_baselines(facts, judgements)
         if paced is not None and paced.dispatch_held is not None:

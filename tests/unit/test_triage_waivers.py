@@ -11,7 +11,7 @@ import pytest
 import yaml
 from fr.cli import app
 from fr.commands import triage_batch_cmd
-from fr.triage.batch import UNSATISFIABLE, dependency_state, dependency_state_at
+from fr.triage.batch import UNSATISFIABLE, Unread, dependency_state, dependency_state_at
 from fr.triage.model import Batch, Facts, Issue, PullRequest, load_judgements
 from typer.testing import CliRunner
 
@@ -101,7 +101,7 @@ def test_ops_post_still_holds_a_waived_landed_prerequisite(stage: str) -> None:
     assert dependency_state_at(b, "a", stage, labels=None) == "waiting"  # unread labels
     owed = "its post-merge ops are owed: ops-post (r1)"
     assert dependency_state_at(b, "a", stage, lifecycle=owed) == "waiting"  # typed obligation
-    assert dependency_state_at(b, "a", stage, lifecycle=None) == "waiting"  # unread obligations
+    assert dependency_state_at(b, "a", stage, lifecycle=Unread("x")) == "waiting"  # unread
     passed = ("gate:ops-post", "gate:ops-post-passed")
     assert dependency_state_at(b, "a", stage, labels=passed) == "satisfied"
 

@@ -30,6 +30,7 @@ from typing import Any
 from fr.debt.render import redact
 from fr.git_policy.writer import refuse_unattended_under_ask
 from fr.hostclient import forge_error_kind
+from fr.isolation.requires import known_default
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
     NOT_READ,
@@ -45,7 +46,14 @@ from fr.triage.approval import (
     live_approval,
     undecided,
 )
-from fr.triage.batch import QueueEntry, pr_open_queue
+from fr.triage.batch import (
+    Obligations,
+    QueueEntry,
+    batch_repo,
+    derive_batch_stage,
+    merged_labels,
+    pr_open_queue,
+)
 from fr.triage.batch_dispatch import visible
 from fr.triage.batch_drive import checks_verdict, default_selection
 from fr.triage.batch_drive_types import RerunVerdict
@@ -54,8 +62,18 @@ from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.label_trust import TrustReader, Unread
 from fr.triage.labelled_head import MOVED_WHY, RELABEL
-from fr.triage.model import BatchEvent, Facts, Judgements, PullRequest, QueueEntryRef
-from fr.triage.prerequisites import StartProof, board_proofs
+from fr.triage.model import Batch, BatchEvent, Facts, Judgements, PullRequest, QueueEntryRef
+from fr.triage.prerequisites import (
+    READ_ERRORS,
+    NoCloneError,
+    Reads,
+    StartProof,
+    View,
+    obligations_of,
+    prove,
+    runs_here,
+    unwaived,
+)
 from fr.triage.scope_config import scope_id
 from fr.triage.views import fact_approvals, facts_scope_args
 from fr.triage.wave_queue import QueueConfig, RefusedBuild
@@ -84,9 +102,9 @@ class BoardReads:
     proofs: Mapping[str, StartProof] = field(default_factory=dict)
     # the options the page's printed commands carry, so each reads its state (p2-r15)
     scope_args: tuple[str, ...] = ()
-    # prerequisite id -> what its typed obligations owe as the proofs read them, "" none,
-    # None unread: the page's own snapshot judges by it, as the driver's does (p2-r22)
-    lifecycle: Mapping[str, str | None] = field(default_factory=dict)
+    # prerequisite id -> what its typed obligations owe as the proofs read them, "" none, or
+    # `Unread`: the page's own snapshot judges by it, as the driver's does (p2-r22)
+    lifecycle: Mapping[str, Obligations] = field(default_factory=dict)
 
     def counted(
         self, batch: str, verdict: ApprovalVerdict, *, listed: bool = False
@@ -184,6 +202,87 @@ def _clone(repo: str, clone_for: Callable[[str], Path | None]) -> _Clone:
     return _Clone(path)
 
 
+def board_proofs(
+    batches: Sequence[Batch],
+    facts: Facts,
+    *,
+    view: View,
+    clone_path: Callable[[str], Path | None],
+    client_for: Callable[[str], Any],
+    scope: Sequence[str] = (),
+    read: dict[str, Obligations] | None = None,
+) -> dict[str, StartProof]:
+    """The pages' proofs (R12): the one gate and proof through the board's own clients and
+    clones, with no fetch: `origin/<default>` as the clone last fetched it. Each merged PR is
+    viewed once per render, a failure too, and its typed obligations read once, unless *read*
+    holds the driver's answer of this pass (dep id -> why it owes, "" none); each one read is
+    added to *read*, which the page's cards then judge by (p2-r22). A batch one of
+    whose repositories, a waived prerequisite's apart, has no clone here, or one whose
+    `origin/HEAD` names no default branch, gets none: it reads as not checked, never ready.
+    Nothing contacts origin or writes the clone (p2-r16)."""
+    from fr.triage.gitseam import Checkout
+
+    stages = {b.id: derive_batch_stage(b, facts) for b in batches}
+    by_id = {b.id: b for b in batches}
+    seen: dict[tuple[str, int], Mapping[str, Any] | Exception] = {}
+
+    def once(repo: str, number: int) -> Mapping[str, Any]:
+        if (repo, number) not in seen:
+            try:
+                seen[repo, number] = view(repo, number)
+            except Exception as exc:  # noqa: BLE001 — kept, and raised again for each (p2-r17)
+                seen[repo, number] = exc
+        got = seen[repo, number]
+        if isinstance(got, Exception):
+            raise got
+        return got
+
+    names: dict[str, str | None] = {}
+
+    def name_of(repo: str) -> str | None:  # the default branch the clone knows, never asked
+        if repo not in names:
+            path = clone_path(repo)
+            try:
+                names[repo] = None if path is None else known_default(path)
+            except READ_ERRORS:  # a clone that cannot be entered: not checked here (p2-r21)
+                names[repo] = None
+        return names[repo]
+
+    def here(batch: Batch) -> bool:
+        if not batch.after or stages.get(batch.id) != "proposed":
+            return False  # no proof is asked of it: its clone is not read
+        deps = [by_id[d] for d in unwaived(batch, stages, by_id) if d in by_id]
+        repos = {batch_repo(dep, facts) for dep in deps} | {batch_repo(batch, facts)}
+        return all(r and name_of(r) is not None for r in repos)
+
+    def clone(repo: str) -> Checkout:
+        path, name = clone_path(repo), name_of(repo)
+        if path is None or name is None:
+            raise NoCloneError(repo)
+        known: str = name
+
+        class Known(Checkout):  # its own `default_branch` may run `remote set-head`
+            def default_branch(self) -> str:
+                return known
+
+        return Known(path)
+
+    labels = merged_labels(batches, stages, facts)
+    lives: dict[str, Obligations] = read if read is not None else {}
+
+    def obligations(d: str) -> Obligations:
+        if d not in lives:
+            lives[d] = obligations_of(by_id[d], facts, client_for)
+        return lives[d]
+
+    out: dict[str, StartProof] = {}
+    for b in batches:
+        if here(b):
+            reads = Reads(once, clone, runs_here(b, facts), labels, obligations, tuple(scope))
+            out[b.id] = prove(b, batches, facts, reads)
+    return out
+
+
 def read_board(
     facts: Facts,
     judgements: Judgements,
@@ -239,7 +338,7 @@ def read_board(
         return kept.get((repo, number)) or client_of(repo).pr_view(repo, number)
 
     scope = tuple(facts_scope_args(facts) if scope_args is None else scope_args)
-    lives: dict[str, str | None] = dict(told.obligations)
+    lives: dict[str, Obligations] = dict(told.obligations)
     found = board_proofs(
         judgements.batches, facts, view=view, clone_path=lambda r: clone_of(r).path,
         client_for=client_of, scope=scope, read=lives,

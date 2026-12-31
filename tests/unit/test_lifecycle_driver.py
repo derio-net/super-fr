@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from fr.triage import wave_driver_reach, wave_driver_snapshot
+from fr.triage.batch import Obligations, Unread
 from fr.triage.batch_drive import drive_pass, is_gated
 from fr.triage.label_trust import TrustReader
 from fr.verification.labels import Qualifier, gate_pass_comment
@@ -125,9 +126,9 @@ def test_obligations_from_an_untrusted_author_are_no_obligations() -> None:
 
 def test_an_unread_pr_is_unknown_and_a_closed_out_batch_is_not_read() -> None:
     dep, close = _read(RuntimeError("HTTP 502"))
-    assert dep == {"m": None} and close == {"m": None}
+    assert dep == {"m": Unread("HTTP 502")} and close == {"m": None}  # with its cause
     dep, close = _read(RuntimeError("never read"), closed=True)
-    assert dep == {"m": None} and close == {}  # the `after` still reads it; the close-out is done
+    assert dep == {"m": Unread("never read")} and close == {}  # the close-out is done
 
 
 # ------------------------------------------- delivery publishes them, labels or not
@@ -254,11 +255,11 @@ def test_typed_ops_obligations_hold_an_after_and_an_unread_one_too() -> None:
     batches = [_dispatched("base", 1), _batch("child", 2, after=["base"])]
     stages = {"base": "merged", "child": "proposed"}
 
-    def plan(lifecycle: str | None) -> Any:
+    def plan(lifecycle: Obligations) -> Any:
         snap = _snap(batches, stages, released=frozenset({"base"}), existing=frozenset(),
                      dep_lifecycle={"base": lifecycle}, **_proven("child"))  # fmt: skip
         return drive_pass(snap)
 
     assert ("dispatch", "child") not in _kinds(plan("its post-merge ops are owed: x").actions)
-    assert ("dispatch", "child") not in _kinds(plan(None).actions)
+    assert ("dispatch", "child") not in _kinds(plan(Unread("HTTP 502")).actions)
     assert ("dispatch", "child") in _kinds(plan("").actions)

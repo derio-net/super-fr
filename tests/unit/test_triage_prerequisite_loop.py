@@ -24,6 +24,7 @@ from fr.gh import GhError
 from fr.ghclient import UnsupportedForgeOperation
 from fr.isolation.requires import Landing, required
 from fr.triage import pacing_state
+from fr.triage.batch import Unread
 from fr.triage.board_reads import read_board
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
@@ -205,7 +206,7 @@ def test_a_waived_partial_prerequisites_typed_obligations_still_hold_the_pass(
     """A partial prerequisite, waived, whose PR's typed obligations cannot be read: the pass
     asks them as it does a merged one's, and a waiver does not lift them."""
     _landings_proven(monkeypatch)
-    monkeypatch.setattr(WaveDriver, "_lifecycle_of", lambda self, facts, b: None)
+    monkeypatch.setattr(WaveDriver, "_lifecycle_of", lambda self, facts, b: Unread("HTTP 502"))
     world.issues.update({1: "closed", 4: "open", 2: "open"})
     world.pr(101, "feat/batch-b1", [1], state="MERGED", merged_at=NOW.isoformat())
     waiver = "[{prerequisite: b1, stage: partial, reason: r, at: '2026-10-02T00:00:00Z'}]"
@@ -388,6 +389,38 @@ def test_an_unread_typed_obligation_is_asked_again_on_the_next_pass(
     code, out = rig.drive(tmp_path)
     assert failed and len(rig.collects) == 2, (rig.collects, out)
     assert _events(tmp_path, "b2") == ["dispatch"]
+
+
+def test_the_driver_says_why_unread_obligations_hold_a_batch_once_per_cause(
+    tmp_path: Path, world: World, runner: FakeRunner, clones: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """l-errors-r4, R12: b1's typed obligations cannot be read on passes 1 and 2, for the same
+    cause; the driver says why b2 is held, with that cause, once, and launches it on pass 3."""
+    clone, dev = clones
+    landing = _merged(dev)
+    _git(dev, "push", "-q", "origin", "main")
+    _world(tmp_path, world, landing)
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, after="[b1]"))  # fmt: skip
+    listed = world.list_issue_comments
+    rig = _rig(tmp_path, world, monkeypatch, 3, lambda n: None)
+
+    def two_passes_fail(repo: str, number: int) -> Any:
+        if number == 101 and len(rig.naps) < 2:
+            raise GhError("HTTP 403: Resource not accessible by token")
+        return listed(repo, number)
+
+    monkeypatch.setattr(world, "list_issue_comments", two_passes_fail)
+    code, out = rig.drive(tmp_path)
+    said = " ".join(out.split())
+    held = "held b2: waits for b1 (its PR's typed obligations cannot be read ("
+    assert said.count(held) == 1, out
+    why = said.split(held)[1]
+    assert why.index("HTTP 403: Resource not accessible by token)") < why.index(
+        "; the next pass checks again, for 10 passes"
+    ), out
+    assert _events(tmp_path, "b2") == ["dispatch"], out
 
 
 def test_a_hold_found_at_dispatch_is_checked_again_on_the_next_pass(

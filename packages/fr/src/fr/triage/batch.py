@@ -457,6 +457,19 @@ members still open (wave-driver §A), or obsolete, which has no landing (spec
 prerequisite is waived (`Batch.waivers`) or removed from its `after`."""
 
 LANDED_STAGES: frozenset[BatchStage] = frozenset({"merged", "partial"})
+
+
+@dataclass(frozen=True)
+class Unread:
+    """A landed batch's typed obligations that could not be read (spec
+    2026-12-batch-workflow-solo §D): never met. *cause* is the failure, cleaned."""
+
+    cause: str
+
+
+Obligations = str | Unread
+"""What a landed batch's typed obligations still owe an `after` on it: "" none, the reason
+they owe, or `Unread`."""
 """The stages whose PR merged, so whose `ops-post` gate an `after` on them waits for."""
 
 
@@ -489,7 +502,7 @@ def check_dependencies(batches: Sequence[Batch]) -> None:
 
 
 def dependency_why(
-    stage: str | None, labels: Iterable[object] | None = (), lifecycle: str | None = ""
+    stage: str | None, labels: Iterable[object] | None = (), lifecycle: Obligations = ""
 ) -> str:
     """Why a `merged` or `partial` batch whose PR carries *labels* does not yet satisfy an
     `after` on it (gates-and-queue R29e): an `ops-post` instance still held, or labels that
@@ -503,8 +516,11 @@ def dependency_why(
     if labels is None:
         return "its PR's labels cannot be read, so whether its ops-post gate passed is unknown"
     # spec 2026-12-batch-workflow-solo §D: typed obligations a removed label cannot erase
-    if lifecycle is None:
-        return "its PR's typed obligations cannot be read, so whether its ops passed is unknown"
+    if isinstance(lifecycle, Unread):
+        return (
+            f"its PR's typed obligations cannot be read ({lifecycle.cause}), so whether its ops "
+            "passed is unknown"
+        )
     if lifecycle:
         return lifecycle
     names = [str(n) for n in labels]
@@ -543,15 +559,15 @@ def dependency_state_at(
     stage: str | None,
     *,
     labels: Iterable[object] | None = (),
-    lifecycle: str | None = "",
+    lifecycle: Obligations = "",
     moved: datetime | None = None,
 ) -> DependencyState:
     """The one rule for an `after` of *batch* on *dep_id*, at *stage* (None: no such batch),
     which last moved at *moved* (`last_moved`, for its waiver).
 
     `merged` satisfies it once no `ops-post` instance is held (gates-and-queue R29e;
-    `dependency_why`: *labels* None is unread, *lifecycle* the typed obligations' reason, None
-    unread), whether or not it is waived. Every other finished stage can never be met, unless
+    `dependency_why`: *labels* None is unread, *lifecycle* the typed obligations' reason, or
+    `Unread`), whether or not it is waived. Every other finished stage can never be met, unless
     *batch* waives it at that stage; a waived `partial` still waits for its `ops-post` gate.
     `obsolete` has no landing (R10), but meets a batch dispatched before this rule (R15).
     Whether the landing is in the start is `fr.triage.prerequisites`'s question, not this."""

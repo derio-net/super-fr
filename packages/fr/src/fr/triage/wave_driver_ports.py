@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from fr.triage.activity import Item, Seen
     from fr.triage.approval import ApprovalVerdict, DriverVerdicts, EventWriter, PatchIdOf
     from fr.triage.baseline import Baseline, Unknown
-    from fr.triage.batch import BatchStage
+    from fr.triage.batch import BatchStage, Obligations
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot, Summary
     from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
     from fr.triage.batch_merge import MergeConflictError, MergeContext, MergeStopError
@@ -326,7 +326,7 @@ class DriverState(Protocol):
     def _proofs(
         self, facts: Facts, batches: Sequence[Batch], chosen: Sequence[Batch],
         stages: Mapping[str, str], labels: Mapping[str, tuple[str, ...] | None],
-        lifecycle: Mapping[str, str | None],
+        lifecycle: Mapping[str, Obligations],
     ) -> dict[str, StartProof]: ...  # fmt: skip
 
     def _cancelled_only(self, client: GhClient, repo: str, pr: LivePr, handed: bool) -> LivePr: ...

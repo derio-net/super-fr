@@ -26,6 +26,8 @@ from fr.triage.approved_fragment import (
 from fr.triage.approved_fragment import Unread as FragmentUnread
 from fr.triage.batch import (
     BatchStage,
+    Obligations,
+    Unread,
     allowed_authors,
     batch_branch,
     batch_repo,
@@ -62,7 +64,13 @@ from fr.triage.model import (
     Launch,
     PullRequest,
 )
-from fr.triage.prerequisites import NoCloneError, StartProof, pass_proofs, runs_here
+from fr.triage.prerequisites import (
+    NoCloneError,
+    StartProof,
+    pass_proofs,
+    runs_here,
+    unread_wait,
+)
 from fr.triage.runview import view_of
 from fr.triage.session_tabs import batch_sessions
 from fr.triage.wave_driver_ports import DriverState
@@ -241,10 +249,11 @@ class ReadsMixin(DriverState):
         chosen: Sequence[Batch],
         stages: Mapping[str, str],
         labels: Mapping[str, tuple[str, ...] | None],
-        lifecycle: Mapping[str, str | None],
+        lifecycle: Mapping[str, Obligations],
     ) -> dict[str, StartProof]:
         """The landings' proofs of the chosen batches that could start (R1-R6), asked every
-        pass. A remote runner's start is never read (R3)."""
+        pass. A remote runner's start is never read (R3). A proposed batch that waits on typed
+        obligations no read answered is said held, once per batch and cause (R12)."""
 
         def local(batch: Batch) -> bool:
             try:
@@ -262,11 +271,14 @@ class ReadsMixin(DriverState):
             if (p := proofs.get(b.id)) and p.hold and (repo := batch_repo(b, facts)):
                 self._hold_again[f"{b.id}\0{p.hold.kind}\0{p.hold.found}"] = repo
             for d in b.after if stages.get(b.id) == "proposed" else ():  # p2-r25: gated one
-                if (
-                    d in lifecycle
-                    and lifecycle[d] is None
-                    and (repo := batch_repo(by_id[d], facts))
-                ):
+                if not isinstance(life := lifecycle.get(d, ""), Unread):
+                    continue
+                if labels.get(d, ()) is not None:  # l-errors-r4: why, with its cause
+                    wait = unread_wait(b, d, life, self.scope_args)
+                    self._report_once(
+                        f"obligations\0{b.id}\0{d}\0{life.cause}", f"held {b.id}: waits for {wait}"
+                    )
+                if repo := batch_repo(by_id[d], facts):
                     self._hold_again[f"{b.id}\0obligations-unread\0{d}"] = repo
         return proofs
 

@@ -8,9 +8,10 @@ One gate for every caller: `prove` first asks `dependency_gate`, the stage, waiv
 `ops-post` rule (typed obligations included; one that cannot be read is not met), then proves
 each landing on its repository's fetched default branch and, on a local runner, in the batch's
 start. The pass (`pass_gate`, `pass_proofs`), `batch dispatch` by hand, `batch adopt` and the
-pages (`board_proofs`) all ask it, so they cannot differ. Whatever a read raises for one batch
-(`READ_ERRORS`) is that batch's `Hold`, never a pass and never a crash of the pass: fr never puts
-the PR's head, a label, an issue's state or the local HEAD in place of a missing proof (R4).
+pages (`board_reads.board_proofs`) all ask it, so they cannot differ. Whatever a read raises for
+one batch (`READ_ERRORS`) is that batch's `Hold`, never a pass and never a crash of the pass: fr
+never puts the PR's head, a label, an issue's state or the local HEAD in place of a missing proof
+(R4).
 `prove` writes nothing; `ensure_start` writes the record of `fr.isolation.requires` and makes a
 missing branch through `gitseam.Checkout`, and changes no branch or workspace that exists (R5).
 A hold is worded once, by `hold_text` (R12); forge and git text is cleaned where a `Hold`
@@ -44,6 +45,8 @@ from fr.isolation.requires import (
 from fr.isolation.types import IsolationError
 from fr.triage.batch import (
     LANDED_STAGES,
+    Obligations,
+    Unread,
     batch_branch,
     batch_pr,
     batch_repo,
@@ -84,18 +87,11 @@ READ_ERRORS: tuple[type[BaseException], ...] = (
 anything else is a programming error and is not hidden. The two forge reads (the merged PR's
 view, its typed obligations) are unread on any failure, caught at those calls (p2-r11)."""
 
-UNREAD_OBLIGATIONS = (
-    "its PR's typed obligations cannot be read, so whether its ops passed is unknown; the next "
-    "pass reads them again, for 10 passes; after that, the next pass that reads this "
-    "repository does; a forge that cannot list a PR's comments (GitLab, Gitea) never "
-    "answers, and a waiver does not lift it"
-)
-"""Why a merged prerequisite whose typed obligations are unread still waits (p2-r1): the same
-answer the driver's own read gives, said plainly."""
-
 REMOTE_RUNNERS = frozenset({CLOUD_RUNNER})
 """Runners whose sessions run on another host: the driver cannot read their start (R3)."""
 
+NO_LANDING = "its PR has typed obligations and no head the forge names"
+"""The cause of typed obligations that cannot be judged: they are read at the PR's head."""
 NOT_CHECKED = "its prerequisites' landings were not checked here"
 """A batch with prerequisites no read proved or held (the board's offline view): never ready."""
 NOT_PROVEN = "its prerequisites' landings were not proven this pass"
@@ -267,12 +263,14 @@ def dependency_gate(
     by_id: Mapping[str, Batch],
     stages: Mapping[str, str],
     labels: Mapping[str, tuple[str, ...] | None],
-    lifecycle: Mapping[str, str | None],
+    lifecycle: Mapping[str, Obligations],
     scope: Sequence[str] = (),
+    again: str = AGAIN,
 ) -> tuple[GateKind, str] | None:
     """The stage, waiver and `ops-post` rule of every `after` of *batch*
-    (`batch.dependency_state_at`, typed obligations in *lifecycle*: None is unread, which is not
-    met): `blocked` with the waiver or edit that recovers it, `waiting` with why, or None."""
+    (`batch.dependency_state_at`, typed obligations in *lifecycle*: `Unread` is not met, and
+    says *again*, the caller's way on): `blocked` with the waiver or edit that recovers it,
+    `waiting` with why, or None."""
     dead: list[str] = []
     waits: list[str] = []
     for d in batch.after:
@@ -289,16 +287,31 @@ def dependency_gate(
             recovery = _recovery(batch, d, scope, known=d in by_id)
             dead.append(f"{d} is {stage or 'unknown'}; {recovery}")
         elif state == "waiting":
-            why = dependency_why(stage, labels.get(d, ()), lifecycle.get(d, ""))
-            if labels.get(d, ()) is not None and lifecycle.get(d, "") is None:
-                why = f"{UNREAD_OBLIGATIONS}: to start without it, remove it from `after` with "
-                why += _edit(batch, d, scope)
+            life = lifecycle.get(d, "")
+            if labels.get(d, ()) is not None and isinstance(life, Unread):
+                waits.append(unread_wait(batch, d, life, scope, again))
+                continue
+            why = dependency_why(stage, labels.get(d, ()), life)
             waits.append(f"{d} ({clean_text(why) if why else f'it is {stage}'})")
     if dead:
         return "blocked", f"waits on {'; '.join(dead)}"
     if waits:
         return "waiting", f"waits for {', '.join(waits)}"
     return None
+
+
+def unread_wait(
+    batch: Batch, dep: str, unread: Unread, scope: Sequence[str], again: str = AGAIN
+) -> str:
+    """The wait on prerequisite *dep* whose typed obligations are *unread* (p2-r1, l-errors-r4):
+    the cause, the caller's way on, the forges that never answer and the edit that starts
+    *batch* without it."""
+    return clean_text(
+        f"{dep} (its PR's typed obligations cannot be read ({unread.cause}), so whether its ops "
+        f"passed is unknown; {again}; a forge that cannot list a PR's comments (GitLab, Gitea) "
+        "never answers, and a waiver does not lift it: to start without it, remove it from "
+        f"`after` with {_edit(batch, dep, scope)})"
+    )
 
 
 def pass_gate(batch: Batch, snap: Snapshot) -> tuple[GateKind, str] | None:
@@ -329,15 +342,15 @@ def pass_gate(batch: Batch, snap: Snapshot) -> tuple[GateKind, str] | None:
 class Reads:
     """What one caller reads a proof through: the merged PR's *view*, a fetched *clone* per
     repository, whether the runner is *local* (its start is read), the merged prerequisites'
-    *labels* and *obligations* (dep id -> why its typed obligations still owe, "" none, None
-    unread), the *scope* its printed commands carry, and whether a person runs it as a
+    *labels* and *obligations* (dep id -> why its typed obligations still owe, "" none, or
+    `Unread`), the *scope* its printed commands carry, and whether a person runs it as a
     *command* (its way on is to run it again) or the driver does (the next pass)."""
 
     view: View
     clone: Clone
     local: bool
     labels: Mapping[str, tuple[str, ...] | None]
-    obligations: Callable[[str], str | None]
+    obligations: Callable[[str], Obligations]
     scope: tuple[str, ...] = ()
     command: bool = False
 
@@ -348,6 +361,11 @@ class Reads:
 
 def _words(exc: BaseException) -> str:
     return " ".join(str(getattr(exc, "output", "") or exc).split()) or type(exc).__name__
+
+
+def unread_of(exc: BaseException) -> Unread:
+    """Typed obligations a failed read leaves unread, with its cause cleaned (l-errors-r4)."""
+    return Unread(clean_text(_words(exc)))
 
 
 def _named(landing: Landing) -> str:
@@ -584,7 +602,7 @@ def prove(
     proof = StartProof(batch.id, branch, reads.local)
     stages = {d: derive_batch_stage(by_id[d], facts) for d in batch.after if d in by_id}
     lifecycle = {d: reads.obligations(d) for d, s in stages.items() if s in LANDED_STAGES}
-    gate = dependency_gate(batch, by_id, stages, reads.labels, lifecycle, reads.scope)
+    gate = dependency_gate(batch, by_id, stages, reads.labels, lifecycle, reads.scope, reads.again)
     if gate is not None:
         return replace(proof, gate=gate)
     waived = tuple(d for d in batch.after if _waived(batch, d, stages, by_id))
@@ -721,11 +739,11 @@ def continuing(root: Path, branch: str, again: str = AGAIN) -> str | None:
 # ------------------------------------------------------------------ the callers' reads
 
 
-def obligations_of(dep: Batch, facts: Facts, client_for: Callable[[str], Any]) -> str | None:
+def obligations_of(dep: Batch, facts: Facts, client_for: Callable[[str], Any]) -> Obligations:
     """Why *dep*'s merged PR's typed obligations still owe an `ops-post` pass, read through
     *client_for*'s client as the driver reads them (`SnapshotMixin._lifecycle_of`): "" none,
-    None unread (no client, or a forge that cannot list comments), which is never met (spec
-    2026-12-batch-workflow-solo §D)."""
+    `Unread` with its cause (no client, or a forge that cannot list comments), which is never
+    met (spec 2026-12-batch-workflow-solo §D)."""
     from fr.triage.approval import marker_writer, read_lifecycle_markers
     from fr.triage.label_trust import TrustReader
     from fr.verification.lifecycle import ops_dependency_why
@@ -741,10 +759,10 @@ def obligations_of(dep: Batch, facts: Facts, client_for: Callable[[str], Any]) -
         landing = pr.head_oid if life.typed else ""
         if life.typed and not landing:
             landing = str(client.pr_view(pr.repo, pr.number).get("head_oid") or "")
-    except Exception:  # noqa: BLE001
-        return None
+    except Exception as exc:  # noqa: BLE001
+        return unread_of(exc)
     if life.typed and not landing:
-        return None
+        return Unread(NO_LANDING)
     return ops_dependency_why(life, landing)
 
 
@@ -772,7 +790,7 @@ def command_reads(
             return checkout
         raise NoCloneError(asked, "this command reads only the clone of its batch's repository")
 
-    def obligations(d: str) -> str | None:
+    def obligations(d: str) -> Obligations:
         return obligations_of(by_id[d], facts, client_for)
 
     return Reads(
@@ -848,87 +866,6 @@ def runs_here(batch: Batch, facts: Facts, to: str | None = None) -> bool:
     return (to or batch.launch.runner or config.defaults.launch.runner) not in REMOTE_RUNNERS
 
 
-def board_proofs(
-    batches: Sequence[Batch],
-    facts: Facts,
-    *,
-    view: View,
-    clone_path: Callable[[str], Path | None],
-    client_for: Callable[[str], Any],
-    scope: Sequence[str] = (),
-    read: dict[str, str | None] | None = None,
-) -> dict[str, StartProof]:
-    """The pages' proofs (R12): the one gate and proof through the board's own clients and
-    clones, with no fetch: `origin/<default>` as the clone last fetched it. Each merged PR is
-    viewed once per render, a failure too, and its typed obligations read once, unless *read*
-    holds the driver's answer of this pass (dep id -> why it owes, "" none); each one read is
-    added to *read*, which the page's cards then judge by (p2-r22). A batch one of
-    whose repositories, a waived prerequisite's apart, has no clone here, or one whose
-    `origin/HEAD` names no default branch, gets none: it reads as not checked, never ready.
-    Nothing contacts origin or writes the clone (p2-r16)."""
-    from fr.triage.gitseam import Checkout
-
-    stages = {b.id: derive_batch_stage(b, facts) for b in batches}
-    by_id = {b.id: b for b in batches}
-    seen: dict[tuple[str, int], Mapping[str, Any] | Exception] = {}
-
-    def once(repo: str, number: int) -> Mapping[str, Any]:
-        if (repo, number) not in seen:
-            try:
-                seen[repo, number] = view(repo, number)
-            except Exception as exc:  # noqa: BLE001 — kept, and raised again for each (p2-r17)
-                seen[repo, number] = exc
-        got = seen[repo, number]
-        if isinstance(got, Exception):
-            raise got
-        return got
-
-    names: dict[str, str | None] = {}
-
-    def name_of(repo: str) -> str | None:  # the default branch the clone knows, never asked
-        if repo not in names:
-            path = clone_path(repo)
-            try:
-                names[repo] = None if path is None else known_default(path)
-            except READ_ERRORS:  # a clone that cannot be entered: not checked here (p2-r21)
-                names[repo] = None
-        return names[repo]
-
-    def here(batch: Batch) -> bool:
-        if not batch.after or stages.get(batch.id) != "proposed":
-            return False  # no proof is asked of it: its clone is not read
-        deps = [by_id[d] for d in unwaived(batch, stages, by_id) if d in by_id]
-        repos = {batch_repo(dep, facts) for dep in deps} | {batch_repo(batch, facts)}
-        return all(r and name_of(r) is not None for r in repos)
-
-    def clone(repo: str) -> Checkout:
-        path, name = clone_path(repo), name_of(repo)
-        if path is None or name is None:
-            raise NoCloneError(repo)
-        known: str = name
-
-        class Known(Checkout):  # its own `default_branch` may run `remote set-head`
-            def default_branch(self) -> str:
-                return known
-
-        return Known(path)
-
-    labels = merged_labels(batches, stages, facts)
-    lives: dict[str, str | None] = read if read is not None else {}
-
-    def obligations(d: str) -> str | None:
-        if d not in lives:
-            lives[d] = obligations_of(by_id[d], facts, client_for)
-        return lives[d]
-
-    out: dict[str, StartProof] = {}
-    for b in batches:
-        if here(b):
-            reads = Reads(once, clone, runs_here(b, facts), labels, obligations, tuple(scope))
-            out[b.id] = prove(b, batches, facts, reads)
-    return out
-
-
 def pass_proofs(
     chosen: Iterable[Batch],
     batches: Sequence[Batch],
@@ -936,7 +873,7 @@ def pass_proofs(
     *,
     stages: Mapping[str, str],
     labels: Mapping[str, tuple[str, ...] | None],
-    lifecycle: Mapping[str, str | None],
+    lifecycle: Mapping[str, Obligations],
     view: View,
     clone: Clone,
     local: Callable[[Batch], bool],

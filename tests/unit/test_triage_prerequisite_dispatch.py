@@ -433,6 +433,10 @@ def test_hand_dispatch_asks_the_rule_the_pass_asks(world: Any, case: str) -> Non
         "unread": "cannot be read",
     }[case]
     assert why in flat, out
+    if case == "unread":  # l-errors-r4: its cause, and a command's own way on
+        assert "cannot be read (HTTP 502 the forge is down)" in flat, out
+        assert "run the same command again" in flat and "next pass" not in flat, out
+        assert "(GitLab, Gitea) never answers" in flat, out
     assert runner.dispatched == [] and git(o.clone, "branch", "--list", BRANCH) == ""
 
 
