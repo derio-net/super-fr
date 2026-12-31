@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=7 -->
+<!-- fr:journal-schema=8 -->
 # Journal: 2026-12-batch-ci-reliability
 
 <!-- fr:journal kind=discovery scope=spec id=brief-2354 created=2026-12-31T07:38:08+00:00 input=true -->

@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=7 -->
+<!-- fr:journal-schema=8 -->
 # Journal: 2026-12-batch-ci-reliability--ci-reliability
 
 <!-- fr:journal kind=discovery scope=plan id=p1-test-durations-source created=2026-12-31T08:42:16+00:00 phase=1 -->
