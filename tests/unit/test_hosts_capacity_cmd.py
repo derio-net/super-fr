@@ -315,24 +315,22 @@ def test_a_broken_ledger_exits_2_with_one_line(world: World) -> None:
     for args in (("capacity",), ("release", A, "--yes")):
         out = world.run(*args)
         assert out.exit_code == 2
-        assert "capacity.json" in out.output and "Traceback" not in out.output
-        assert len(out.output.strip().splitlines()) == 1
+        assert "capacity.json" in out.stderr and "Traceback" not in out.output
+        assert len(out.stderr.strip().splitlines()) == 1
 
 
 def test_a_busy_lock_exits_2(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Both counts are under it, and each says so."""
+    import time
+
     from fr.file_lock import exclusive_file_lock
 
     monkeypatch.setattr(cmd, "sleep", lambda s: None)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
     with exclusive_file_lock(ledger_dir() / "capacity.lock"):
         out = world.run("capacity")
-    assert out.exit_code == 2 and "locked" in out.output and "Traceback" not in out.output
-
-
-def test_a_bad_hosts_yaml_exits_2(world: World) -> None:
-    (world.config / "hosts.yaml").write_text("schema_version: 1\nslots: 0\n")
-    out = world.run("capacity")
-    assert out.exit_code == 2 and "hosts.yaml" in out.output
-    assert "Traceback" not in out.output
+    assert out.exit_code == 2 and "Traceback" not in out.output
+    assert out.stdout == "" and [("locked" in x) for x in out.stderr.splitlines()] == [True, True]
 
 
 # -- the CPUs beside the slots (spec 2026-12-batch-compute-admission R11, R12) ---------------
@@ -545,15 +543,56 @@ def test_capacity_json_carries_the_cpus_under_compute_and_every_earlier_key(
     assert "not counted" in compute["counts"]
 
 
+@pytest.mark.parametrize("broken", ["hosts.yaml", "capacity.json"])
+def test_a_session_count_that_cannot_be_read_still_shows_the_cpus_then_exits_2(
+    world: World, cpus: Cpus, broken: str
+) -> None:
+    """l-errors-r5: the holders and the release command stay in reach."""
+    cpus.hold(UNKNOWN, 2, lock="missing")
+    cpus.write()
+    if broken == "hosts.yaml":
+        (world.config / broken).write_text("schema_version: 1\nslots: 0\n")
+    else:
+        (ledger_dir() / broken).write_text("not json")
+    out = world.run("capacity")
+    assert out.exit_code == 2 and "Traceback" not in out.output
+    assert out.stdout.startswith("CPUs: 2 of 9 granted")
+    assert f"fr hosts release {UNKNOWN} --yes" in out.stdout
+    (line,) = out.stderr.splitlines()
+    assert line.startswith("fr hosts:") and broken in line
+    out = world.run("capacity", "--json")
+    assert out.exit_code == 2
+    shown = json.loads(out.stdout)
+    assert set(shown) == {"unreadable", "compute"} and broken in shown["unreadable"]
+    assert shown["compute"]["granted"] == 2
+
+
+def test_two_counts_that_cannot_be_read_are_each_named(world: World) -> None:
+    ledger_dir().mkdir(parents=True)
+    for name in ("capacity.json", "compute.json"):
+        (ledger_dir() / name).write_text("not json")
+    out = world.run("capacity", "--json")
+    assert out.exit_code == 2
+    shown = json.loads(out.stdout)
+    assert "capacity.json" in shown["unreadable"]
+    assert "compute.json" in shown["compute"]["unreadable"]
+    first, second = world.run("capacity").stderr.splitlines()
+    assert "capacity.json" in first and "compute.json" in second
+
+
 def test_release_of_a_cpu_id_refuses_a_running_one_with_or_without_yes(
     world: World, cpus: Cpus
 ) -> None:
+    """l-simplicity-r1, l-docs-accuracy-r4: both say the same, and how to find the others."""
     cpus.hold(RUNNING, 2)
     cpus.write()
     cpus.processes = {4242: (RUNNING,)}
-    for args in ((), ("--yes",)):
-        out = world.run("release", RUNNING, *args)
-        assert out.exit_code == 1 and "still runs" in out.output and "4242" in out.output
+    said = [world.run("release", RUNNING, *args) for args in ((), ("--yes",))]
+    assert [out.exit_code for out in said] == [1, 1] and said[0].output == said[1].output
+    text = said[0].output
+    assert "still runs" in text and "4242" in text
+    assert f"`lsof {ledger_dir() / 'compute' / RUNNING}.lock`" in text
+    assert "ps -Eww" in text and "/proc/<pid>/environ" in text
 
 
 def test_release_of_a_cpu_id_refuses_one_with_a_nested_hold(world: World, cpus: Cpus) -> None:

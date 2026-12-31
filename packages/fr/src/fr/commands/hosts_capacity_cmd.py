@@ -6,8 +6,8 @@ This module is a sanctioned soft point into `fr_dispatch` (`tests/unit/test_impo
 `_SOFT_POINTS`): `load_runner` and `work_item` import it inside a function, behind
 `importlib.util.find_spec("fr_dispatch")`. Without it every runner is "not installed".
 
-Exit codes: 0 shown, released or a release previewed; 1 a release refused; 2 the ledger, its
-lock or `hosts.yaml` cannot be used, always one line.
+Exit codes: 0 shown, released or a release previewed; 1 a release refused; 2 a ledger, its
+lock, `hosts.yaml` or `compute.yaml` cannot be used, one line for each count it leaves unread.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import importlib.util
 import json
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated, Any, NoReturn, get_args
 
 import typer
@@ -92,9 +92,10 @@ def _capacity() -> FileHostCapacity:
     )
 
 
-def _unusable(exc: CapacityError) -> NoReturn:
-    typer.echo(f"fr hosts: {' '.join(str(exc).split())}", err=True)
-    raise typer.Exit(2) from exc
+def _unusable(*errors: CapacityError) -> NoReturn:
+    for exc in errors:
+        typer.echo(f"fr hosts: {' '.join(str(exc).split())}", err=True)
+    raise typer.Exit(2) from errors[0]
 
 
 def _refuse(message: str) -> NoReturn:
@@ -109,15 +110,6 @@ def _guarded[T](call: Callable[[], T]) -> T:
         _unusable(exc)
 
 
-def _age(delta: timedelta) -> str:
-    seconds = max(0, int(delta.total_seconds()))
-    if seconds < 60:
-        return f"{seconds}s"
-    if seconds < 3600:
-        return f"{seconds // 60}m"
-    return f"{seconds // 3600}h{seconds % 3600 // 60:02d}m"
-
-
 def _state(snap: Snapshot, holder: Holder) -> tuple[str, str]:
     answer = snap.answers.get(holder.token)
     if answer is None:
@@ -128,7 +120,7 @@ def _state(snap: Snapshot, holder: Holder) -> tuple[str, str]:
         return answer.state, f"absent, kept until its launch is over: {answer.detail}"
     if answer.state == "silent":
         since = holder.silent_since or snap.taken_at
-        return answer.state, f"silent for {_age(snap.taken_at - since)}: {answer.detail}"
+        return answer.state, f"silent for {cpu.age(snap.taken_at - since)}: {answer.detail}"
     if answer.state == "elsewhere":
         return answer.state, f"cannot be asked here: {answer.detail}"
     return answer.state, f"server gone: {answer.detail}"
@@ -188,7 +180,7 @@ def _text(snap: Snapshot) -> list[str]:
         for holder in snap.holders:
             _, shown = _state(snap, holder)
             box = "  [container]" if holder.container else ""
-            age = _age(snap.taken_at - holder.reserved_at)
+            age = cpu.age(snap.taken_at - holder.reserved_at)
             lines.append(f"  {holder.session.runner}  {holder.session.item}  {shown}  {age}{box}")
             if snap.proposes_release(holder):
                 lines.append(f"      release it: {snap.release_command(holder)}")
@@ -196,7 +188,7 @@ def _text(snap: Snapshot) -> list[str]:
         lines += ["", "Waiting, oldest first:"]
         for n, (waiter, reason) in enumerate(snap.queue, 1):
             box = "  [container]" if waiter.container else ""
-            age = _age(snap.taken_at - waiter.since)
+            age = cpu.age(snap.taken_at - waiter.since)
             lines.append(f"  {n}. {label(waiter.session)}  {age}{box}  {reason}")
     if snap.freed:
         lines += ["", "Freed now, their runner says they are absent:"]
@@ -274,20 +266,30 @@ def capacity_cmd(
 ) -> None:
     """Ask the runners, free the slots of absent sessions, then show slots, load, memory,
     the container runtime, holders and waiters; then free the CPUs of ended commands and show
-    the CPU budget, its holders and its waiters."""
-    snap = _guarded(_capacity().settle)
+    the CPU budget, its holders and its waiters. When one of the two cannot be read, the other
+    is shown, then why (exit 2)."""
+    errors: list[CapacityError] = []
+    lines: list[str] = []
+    try:
+        slots = _capacity().settle()
+        data = _json(slots)
+        lines += _text(slots)
+    except CapacityError as exc:
+        errors.append(exc)
+        data = {"unreadable": str(exc)}
     try:
         cpus = cpu.compute().settle()
-    except CapacityError as exc:  # the session slots are shown, then why the CPUs are not
-        if as_json:
-            typer.echo(json.dumps({**_json(snap), "compute": {"unreadable": str(exc)}}, indent=2))
-        else:
-            typer.echo("\n".join(_text(snap)))
-        _unusable(exc)
+        data["compute"] = cpu.data(cpus)
+        lines += cpu.text(cpus)
+    except CapacityError as exc:
+        errors.append(exc)
+        data["compute"] = {"unreadable": str(exc)}
     if as_json:
-        typer.echo(json.dumps({**_json(snap), "compute": cpu.data(cpus)}, indent=2))
-        return
-    typer.echo("\n".join([*_text(snap), *cpu.text(cpus)]))
+        typer.echo(json.dumps(data, indent=2))
+    elif lines:
+        typer.echo("\n".join(lines).lstrip("\n"))
+    if errors:
+        _unusable(*errors)
 
 
 def release_cmd(
