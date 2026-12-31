@@ -3,7 +3,7 @@ run: 2026-12-batch-handback-test-policy
 workflow: fr-goal-light@2
 branch: feat/batch-handback-test-policy
 started: '2026-12-31T16:29:22+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -511,8 +511,10 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
           fix_checks: 1:FixCheckOne:667f30ab472d..54c9ae748c4b
   journal-check:
-    state: running
-    at: '2026-12-31T19:55:56+00:00'
+    state: done
+    at: '2026-12-31T19:56:06+00:00'
+    exit: 0
+    stdout: ''
     units:
       step/journal-check:
         attempts:
@@ -557,6 +559,10 @@ steps:
             predecessor: 1fe3e4af66f49ab431d9ac21a4e642af9b7f1aa61111395c960e65a875077368
             revision: 208ae1d0e849e6a4274e93abf214d12693d0a2d3f70c29b3b5dc188b961bc9b0
             transitions: []
+            receipt: f2247a7f71501b037442e5365a3e9df1dfd54dc5dbcf2896f9235bbc5e9aa71e
+            results: {}
+          returned: '2026-12-31T19:56:06+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
