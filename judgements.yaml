@@ -41425,6 +41425,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T22:31:12.929232Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -60389,6 +60396,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T22:31:19.318132Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -64312,6 +64326,15 @@ batches:
     head: baa6871615d79307c614caad42d98819ef4569a1
     patch_id: 104f0939a0e4284c0c35d8f92be96daca4e86434
     fragment: 5b7574d505272b974fc914282483286e71ed5fd53a8426b4a2b22e2b929e9b2d
+  - kind: closeout
+    at: '2026-12-31T22:31:55.247992Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-handback-test-policy
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-31T22:32:01.610041Z'
+    keys:
+    - super-fr#2391
 - id: omp-command-visibility
   title: Show the original bash command in omp approval cards and honor existing allow rules
   ids:
@@ -70097,6 +70120,9 @@ queues:
   - kind: train_end
     at: '2026-12-31T22:25:00.455438Z'
     detail: 'the train ends: landed handback-test-policy'
+  - kind: queue_merged
+    at: '2026-12-31T22:30:56.951504Z'
+    main: 32a71dcada3197c433ac13792fbdcfc63dd3914a
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'

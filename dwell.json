@@ -174,31 +174,6 @@
       ],
       "truncated": false
     },
-    "handback-test-policy": {
-      "column": "pr-open",
-      "column_since": "2026-12-31T16:59:15.094738Z",
-      "column_first_seen": false,
-      "wait": "queue",
-      "wait_since": "2026-12-31T21:14:42.751579Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-12-31T16:27:22.971075Z",
-          "end": "2026-12-31T16:59:15.094738Z",
-          "first_seen": true
-        },
-        {
-          "column": "pr-open",
-          "wait": "agent",
-          "start": "2026-12-31T16:59:15.094738Z",
-          "end": "2026-12-31T21:14:42.751579Z",
-          "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
     "omp-command-visibility": {
       "column": "pr-open",
       "column_since": "2026-12-31T18:30:48.902590Z",
@@ -7678,6 +7653,38 @@
           "wait": "queue",
           "start": "2026-12-30T21:33:59.674743Z",
           "end": "2026-12-30T22:06:14.029380Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "handback-test-policy": {
+      "column": "done",
+      "column_since": "2026-12-31T22:32:14.604835Z",
+      "column_first_seen": false,
+      "wait": null,
+      "wait_since": "2026-12-31T22:32:14.604835Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-31T16:27:22.971075Z",
+          "end": "2026-12-31T16:59:15.094738Z",
+          "first_seen": true
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-31T16:59:15.094738Z",
+          "end": "2026-12-31T21:14:42.751579Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "queue",
+          "start": "2026-12-31T21:14:42.751579Z",
+          "end": "2026-12-31T22:32:14.604835Z",
           "first_seen": false
         }
       ],
