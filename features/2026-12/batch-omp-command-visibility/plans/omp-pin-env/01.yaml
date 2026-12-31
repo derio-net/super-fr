@@ -1,0 +1,126 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Deliver the omp pin through omp's shell environment
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - omp-command-as-written
+  - omp-pin-survives-without-prefix
+  - omp-pin-keeps-fr-working
+  - omp-pin-delivery-docs
+  tier: standard
+  files:
+  - packages/fr-harness-core/src/*.ts
+  - packages/fr-harness-core/test/*.ts
+  - packages/fr-omp-extension/src/*.ts
+  - packages/fr-omp-extension/test/*.ts
+  - packages/fr-opencode-plugin/dist/*
+  - plugins/super-fr/hooks/pre/fr-omp.js
+  - packages/fr/src/fr/harness/parity.yaml
+  - tests/scenarios/*
+  - tests/integration/test_scenarios.py
+  - tests/unit/*.py
+  - docs/*.md
+  - .docs-reviews/*
+  estimate_lines: 700
+tasks:
+- number: 1
+  title: The shared core (R2, R4, R6)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red: packages/fr-harness-core/test/pin.test.ts. `pinEnv(identity, harness)` gives both variables, and only FR_HARNESS with no identity; it refuses a name that is no harness, as `pinPrefix` does. `namesPin` is true for `unset FR_HARNESS_FR`, `export FR_HARNESS=x`, `FR_HARNESS_FR=x fr status` and `grep FR_HARNESS_FR src`; false for `git status`, `FR_HARNESSES=1` and `echo MY_FR_HARNESS`. In the core's fr test (or a new one): `runFr` starts a stand-in fr whose environment has no FR_HARNESS_FR while this process has one, keeps every other variable, and keeps an env that the caller passed otherwise.
+  - id: P1.T1.S2
+    text: |-
+      Green: `pinEnv` and `namesPin` in pin.ts, `pinPrefix` written from the same two names; `runFr` in fr.ts drops FR_HARNESS_FR from the child's environment and exports the function that does it, for the extension's detached spawn. Rewrite the pin.ts header: how the value reaches the shell on omp.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: one place holds the two variable names and the harness-name check.
+- number: 2
+  title: The extension (R1, R2, R3, R4, R5, R7, R8)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: the fake host in packages/fr-omp-extension/test/host.ts gains the shell-config slice (`api.pi.settings.getShellConfig()`), a cached copy of process.env that is rebuilt after the main session's session_start handlers ended, as omp 19.9.1 does, with a switch to lack it, throw, or drop a named variable (the project .env case). Each test restores process.env. In shell.test.ts: after session_start an allowed command returns undefined, also in a workspace while armed and for a subagent; a copied pin is taken off; without the slice, with a throw, with a dropped, stale or foreign value, and before session_start ended, the command carries today's prefix; after a command that names a pin variable the next call of that session alone carries it and the one after does not, while another session is not touched; a call that both follows and names one carries it and marks the next; a blocked call marks nothing; no identity gives FR_HARNESS=omp only and leaves an inherited pin; a hung identity ends session_start within the budget. The gates give the same answers as before on both paths. The existing prefix tests keep their meaning as the fallback's tests.
+  - id: P1.T2.S2
+    text: |-
+      Green: omp.ts types the slice; index.ts starts the identity at load, awaits it first in session_start and writes `pinEnv` into process.env, and decides per call as the spec's flow says. `shells.remember` still runs for every pinned call, so a nested ast_edit is judged as before. The unbind's detached spawn drops FR_HARNESS_FR. An unchanged command returns undefined.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: the decision is one small function with its reasons in a comment; comments in index.ts and own-commands.ts that say every call is pinned by a rewrite are corrected.
+- number: 3
+  title: The bundles and the evidence readers (R9)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: the committed bundle, driven by test/drive.ts, answers an allowed workspace command with null after a session_start (drive.ts gains a way to run session_start first), and with the prefix without one. tests/unit/test_run_observed_omp.py (or the file that covers `strip_pin`): a session file with one prefixed and one plain command gives both commands as the model wrote them, and an unprefixed `fr verification walk` is witnessed.
+  - id: P1.T3.S2
+    text: |-
+      Green: rebuild with `scripts/build-ts.sh omp` and `scripts/build-ts.sh opencode`; both `--check` pass. Run `bun test` and the typecheck in packages/fr-harness-core, packages/fr-omp-extension and packages/fr-opencode-plugin.
+- number: 4
+  title: The scenario on the real omp (R1 to R5)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Write tests/scenarios/omp-command-visibility.sh with a small helper under tests/scenarios/ (Python stdlib: a mock OpenAI-compatible model on 127.0.0.1 and an ACP client over stdio) and its test in tests/integration/test_scenarios.py, in the form of the omp-extension scenario (exit 3 without omp, bun or python3, reported as a skip). It uses a throwaway HOME, drops every PI_*, OMP*, FR_* and XDG_* variable of the caller, installs the plugin with `omp plugin`, and checks the five points of the spec's Verification section. Every wait has a deadline and every process it started ends with it. Update omp-extension.sh where it pins the old rewrite.
+  - id: P1.T4.S2
+    text: |-
+      Prove it can fail: run the helper against the bundle of origin/main and see point 1 and 2 fail; then run it against this branch's bundle and see all five pass. Record both results in the plan journal.
+- number: 5
+  title: Docs and declarations (R10)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      Update docs/omp.md (Pin, omp's own commands, What stays unpinned, A pin from the model) and the omp scope notes of `fr-binary-pin` and `fr-isolation-guard` in parity.yaml. Say when the prefix still appears, that `!` commands are pinned and `eval` cells are not, and that session start waits for `fr --identity`. Correct every other page or comment that says the omp extension rewrites every command (search FR_HARNESS_FR, pinPrefix and "prefix"). Run `uv run fr harness parity --check` and `uv run fr docs check --base origin/main`; edit a page that is wrong now, and stamp one that still holds in .docs-reviews/feat-batch-omp-command-visibility.yaml.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

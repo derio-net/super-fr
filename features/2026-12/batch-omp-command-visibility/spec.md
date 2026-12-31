@@ -145,3 +145,9 @@ drive the same rules through the fake host in CI. No live omp, home or setting i
 ## Test Plan
 
 Nothing to walk: the scenario drives the real omp against the candidate before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-omp-command-visibility--omp-pin-env | `derio-net/super-fr` | `2026-12-batch-omp-command-visibility--omp-pin-env` | — |
