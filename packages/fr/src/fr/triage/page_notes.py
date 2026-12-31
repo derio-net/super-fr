@@ -20,9 +20,12 @@ from html import escape
 from typing import Literal
 
 from fr.triage.drive_limits import (
+    BLOCKED,
     NO_LEDGER,
     NO_REPO,
     UNKNOWN,
+    WAITS,
+    WORKING,
     Look,
     Record,
     counts_line,
@@ -236,9 +239,10 @@ def _warning(
 
 
 def _read_active(batches: Iterable[str], limits: Record | None) -> list[str]:
-    """Those of *batches* that the driver's last pass read itself and counted a slot for."""
+    """Those of *batches* that the driver's last pass read as working or blocked, so counted a
+    slot for: the other words count a batch without a read."""
     counted = limits.workers if limits is not None else {}
-    return [b for b in batches if not counted.get(b, UNKNOWN).startswith(UNKNOWN)]
+    return [b for b in batches if counted.get(b) in (WORKING, WAITS, BLOCKED)]
 
 
 def _information(

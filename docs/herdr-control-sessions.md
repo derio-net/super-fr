@@ -518,8 +518,8 @@ or blocked tab and another agent kind are never read, and a pane with no pane id
 A pane that cannot be read leaves only its item unread, with the cause. The pages then show
 that item as unknown. It keeps its worker slot while its batch is in flight or inside its
 [24 hours](explainers/fr-wave-driver.md#why-are-there-two-limits), because a state fr cannot
-read is never a free slot. When herdr cannot list its agents, every idle or done item is
-unread in the same way. Working and blocked items keep their status.
+read is never a free slot. When herdr cannot list its agents, every idle or done item is unread in the same
+way. Working and blocked items keep their status.
 
 <!-- site:illustration robot-sizes -->
 

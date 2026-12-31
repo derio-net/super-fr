@@ -11,10 +11,12 @@ from typing import Any
 from fr.triage import page_notes
 from fr.triage.drive_limits import (
     CANNOT_TELL,
+    JUST_STARTED,
     NO_LEDGER,
     NO_REPO,
     WORKING,
     Record,
+    elsewhere_words,
     unknown_words,
 )
 from fr.triage.page_notes import LIMITS as LIMITS_KEY
@@ -155,6 +157,9 @@ def test_a_batch_past_24_hours_the_driver_read_as_working_is_said_to_hold_its_sl
                             _record(workers={"a1": WORKING}), archived={"a1", "a2"})  # fmt: skip
     assert info.kind == "info" and "no worker slot" not in info.text
     assert "The driver's last pass read a1 itself and counted a worker slot." in info.text
+    for words in (JUST_STARTED, elsewhere_words("hc")):  # l-docs-accuracy-r11: counted, not read
+        (old,) = session_notes(archived, {}, WAVES, _record(workers={"a1": words}))
+        assert "They hold no worker slot." in old.text and "itself" not in old.text, words
 
 
 def test_a_repo_not_in_the_facts_and_an_unread_ledger_are_warnings_of_their_own() -> None:
