@@ -76,7 +76,6 @@ rows:
       states:
       - issue-phone
       - issue-phone-dark
-      - filters-phone
       - long-title-phone
       interactions:
       - back-control-returns
@@ -104,6 +103,8 @@ rows:
       - link-opens-issue-in-closed-section
       - batches-reload-keeps-issue-and-scroll
       - browser-back-closes
+      - next-adds-no-history-step
+      - back-after-a-filter-change-keeps-the-filter
       - link-to-filtered-out-batch
       - anchor-leaves-inspector-open
     scenario: tests/scenarios/triage-interactions.sh
@@ -130,6 +131,7 @@ rows:
       - enter-moves-into-inspector
       - close-returns-focus
       - keys-switched-off
+      - issue-announced
     scenario: tests/scenarios/triage-interactions.sh
   - id: triage-filter-bar
     capability: triage pages
@@ -152,6 +154,7 @@ rows:
       - overview-bar
       - origins-bar
       - bar-dark
+      - filters-phone
       interactions:
       - add-value
       - edit-chip
@@ -183,6 +186,7 @@ rows:
       - delete
       - built-in-view
       - filters-survive-reload
+      - address-filters-keep-remembered
     scenario: tests/scenarios/triage-interactions.sh
   - id: triage-interactions-offline
     capability: triage pages
