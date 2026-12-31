@@ -97,6 +97,33 @@ CASES: list[tuple[str, dict[str, str], int, int, bool, str, str | None]] = [
         "fr hosts run --cpus 2 -- tool -j {cpus}",
         None,
     ),
+    (  # p1-r30: in a container the inner run cannot see the outer grant
+        "fr isolation exec -- fr hosts run -- pytest -n 8",
+        {},
+        2,
+        8,
+        True,
+        "fr isolation exec -- fr hosts run -- pytest -n 2",
+        None,
+    ),
+    (
+        "uv run fr isolation exec --branch b -- fr hosts run -- make -j8",
+        {},
+        2,
+        8,
+        True,
+        "uv run fr isolation exec --branch b -- fr hosts run -- make -j2",
+        None,
+    ),
+    (  # the inner run is on the host here, and is the one that enters the container
+        "fr hosts run --container -- fr isolation exec -- pytest -n 8",
+        {},
+        2,
+        8,
+        True,
+        "fr hosts run --container -- fr isolation exec -- pytest -n 8",
+        None,
+    ),
     ("fr hosts run -- pytest -n 4", {}, 2, 4, True, "fr hosts run -- pytest -n 4", None),
     ("fr hosts run -- make -j{cpus}", {}, 2, CPUS, True, "fr hosts run -- make -j{cpus}", None),
     # {cpus}
@@ -194,6 +221,8 @@ def test_a_line_asks_and_is_fitted(
         ("./build.sh --secret=hunter2", "build.sh", None, 1),
         # p1-r7: wrapped again, the inner command's workers are its own, not the outer's
         ("fr hosts run -- pytest -n 4", "fr (pytest)", "pytest", 1),
+        # on a host worktree the inner run does see the outer grant, and may take all of it
+        ("fr isolation exec -- fr hosts run -- pytest -n 4", "fr (pytest)", "pytest", 1),
         ("fr hosts run --cpus 4 -- fr hosts run -- pytest -n 4", "fr (pytest)", "pytest", 1),
         ("fr isolation exec -- make -j4", "fr (make)", "make", 4),
         # p1-r25: a tool fr does not know, wrapped, has one worker of its own

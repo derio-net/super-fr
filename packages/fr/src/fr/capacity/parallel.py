@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 CPUS_WORD = "{cpus}"
@@ -106,13 +106,15 @@ _PY_VALUED = frozenset({"-X", "-W", "-Q"})
 class Word:
     """The command word: its index, the name a tool is looked up by (a module for `-m`), the
     program that was run, where the command behind the first `fr hosts run` starts (0: it is
-    behind none), and the `NAME=value` words before it, by name, with their index."""
+    behind none), the `NAME=value` words before it, by name, with their index, and whether
+    `fr isolation exec` stands before that `fr hosts run`."""
 
     index: int
     name: str
     program: str
     wrapped: int = 0
     assigned: Mapping[str, int] = field(default_factory=dict)
+    isolated: bool = False
 
 
 @dataclass(frozen=True)
@@ -161,6 +163,15 @@ def _hosts_run(argv: Sequence[str], i: int) -> int:
 
 def command_word(argv: Sequence[str]) -> Word | None:
     """The command word behind the prefixes, or None when there is none fr can name."""
+    word = _command_word(argv)
+    if word is None or not word.wrapped:
+        return word
+    before = list(argv[: word.wrapped])
+    isolated = any(before[i : i + 2] == ["isolation", "exec"] for i in range(len(before)))
+    return replace(word, isolated=isolated)
+
+
+def _command_word(argv: Sequence[str]) -> Word | None:
     i, wrapped, assigned = 0, 0, {}
     while i < len(argv):
         word, base = argv[i], os.path.basename(argv[i])
@@ -420,7 +431,8 @@ def fitted(
     line, out = list(argv), dict(env)
     lowered: list[str] = []
     word = command_word(argv)
-    if word is not None and word.wrapped:  # an inner `fr hosts run` fits its own command
+    if word is not None and word.wrapped and not word.isolated:
+        # an inner `fr hosts run` fits its own command; one in a container cannot see this grant
         own = [a.replace(CPUS_WORD, str(cpus)) for a in line[: word.wrapped]]
         if own != line[: word.wrapped]:
             lowered.append(f"{CPUS_WORD} -> {cpus}")
