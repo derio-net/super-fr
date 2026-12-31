@@ -72,7 +72,7 @@ def test_the_check_reads_each_thing_once_and_says_what_it_said(
         "files": 25, "added": 0, "old names": 16, "features": 5, "merged": 4,
         "frozen files": 19, "rows": 7, "rows that wait for a label": 2, "debt lines": 9,
         "runs whose gates were compared": 2, "artifacts checked": 30,
-        "stale artifacts a migration moves": 9,
+        "stale artifacts a migration moves": 10,  # main's ops artifact 4 made ops.yaml one
     }  # fmt: skip
     kinds = Counter(key[0] for key in seen)
     assert kinds["settings"] == 1 and kinds["migrate"] > 0 and kinds["ref-format"] > 0, seen

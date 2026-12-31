@@ -132,6 +132,7 @@ triage batch dispatch	command	shown
 triage batch adopt	command	shown
 triage batch merge	command	shown
 triage batch drive	command	shown
+triage batch waive	command	shown
 triage architecture	group	shown
 triage architecture render	command	shown
 triage scope	group	shown
@@ -229,6 +230,7 @@ ops secret	command	shown
 ops clip	command	shown
 ops scratch	command	shown
 ops stub	command	shown
+ops publish	command	shown
 ops gate	command	shown
 tester	group	shown
 tester gate	command	shown
