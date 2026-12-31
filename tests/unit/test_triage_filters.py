@@ -619,6 +619,10 @@ assert.strictEqual(p.location.hash, "#inspect=o%2Fr%231&stage=backlog&sort=prior
 same(p.chips(), ["Stage: backlog"]);
 p.go("#inspect=o%2Fr%231&stage=merged");
 same(p.chips(), ["Stage: merged"], "an address naming a filter replaces them");
+p.edit("Stage");
+p.go("#stage=backlog");
+same(p.chips(), ["Stage: backlog"]);
+assert.ok(p.menu().hidden, "and closes a menu, which still ticked the old values");
 """,
         script=ADDRESS_SCRIPT + FILTER_SCRIPT + INSPECT_SCRIPT,
     )

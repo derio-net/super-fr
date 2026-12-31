@@ -571,8 +571,9 @@ FILTER_SCRIPT = """
   body.appendChild(menu);
   var opener = null, closing = null, shutting = false;
   // The one way a menu closes (`Esc`, an outside press, its chip removed, the page scrolled
-  // or resized, the focus gone elsewhere). The focus goes back to the opener when asked or
-  // when it was in the menu, to Add filter when the opener went with an empty filter.
+  // or resized, the focus gone elsewhere, another state from the address). The focus goes back
+  // to the opener when asked or when it was in the menu, to Add filter when the opener went
+  // with an empty filter.
   function closeMenu(refocus) {
     if (menu.hidden) { return; }
     var inside = menu.contains(document.activeElement);
@@ -871,6 +872,7 @@ FILTER_SCRIPT = """
     if (raw) {
       clearTimeout(typing);
       typing = 0;
+      closeMenu(false);
       take(raw, "the address");
       apply();
     }
