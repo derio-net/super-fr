@@ -19,6 +19,7 @@ import pytest
 from fr.commands import triage_batch_cmd
 from fr.settle.managed import MERGE_TARGET_CI_SENTENCE, MERGE_TARGET_SENTENCE
 from fr.triage.model import QueueBlock, QueueOpenEvent, load_judgements
+from fr.triage.recovery_tests import PolicyUnreadError
 from fr.triage.wave_driver import WaveDriver
 
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
@@ -281,6 +282,73 @@ def test_an_unread_policy_holds_an_ejections_hand_back_which_stays_owed(
     assert event.delivered == "session"
 
 
+@pytest.mark.parametrize("path", ["probe", "red"])
+def test_a_git_timeout_naming_the_base_holds_the_hand_back_not_the_pass(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch, path: str,
+) -> None:  # fmt: skip
+    """p1-r1: a git that does not answer raises; the pass goes on and says it holds."""
+    from fr.git import GitUnavailableError
+
+    def _hangs(root: Path) -> str:
+        raise GitUnavailableError("git timed out after 30 s")
+
+    _policy(checkout.path, CI_TIER)
+    PATHS[path](world, tmp_path, checkout, messenger)
+    monkeypatch.setattr("fr.run.ci_evidence.remote_default_ref", _hangs)
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert code in (0, 3) and "git timed out after 30 s" in out, out
+    assert "its hand-back is held" in out
+    assert _sent(messenger) == [] and _handbacks(tmp_path) == []
+
+
+def test_a_held_red_ejection_says_so_also_when_its_reason_was_said(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+) -> None:  # fmt: skip
+    """p1-r2: the pass's red warning said the reason at this head; the same driver's queue then
+    ejects it red. The line says that the hand-back is held, never that it was handed over."""
+    from fr.triage.queue_exec import QueueExecutor
+    from fr.triage.wave_queue import QueueAction
+
+    _policy(checkout.path, UNREAD)
+    _red_pr(world, tmp_path, checkout, messenger)
+    _code, out = _drive(tmp_path, "--once", "--yes")
+    assert REFUSED in out
+    ports = RecordingQueue.ports
+    ports.record(QueueOpenEvent(kind="queue_open", at=T0), base="m0" * 20)
+    (record,) = load_judgements(tmp_path / "judgements.yaml").queues
+    action = QueueAction(
+        "queue-eject", REPO, "eject b1: PR #101 (batch b1) fails test", entries=("b1",),
+        reason="red", checks=("test",), batch="b1", head="sha-101",
+    )  # fmt: skip
+
+    assert QueueExecutor(ports)._eject(action, record) == "ejected; its hand-back is held"
+    assert _sent(messenger) == [] and _handbacks(tmp_path) == []
+
+
+@pytest.mark.parametrize("path", ["reissue", "carry"])
+def test_another_drivers_session_is_left_to_it_before_the_policy_is_read(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch, path: str,
+) -> None:  # fmt: skip
+    """p1-r5: this driver will not send there, so an unread policy is not its to report."""
+    from fr.triage.driver import HostDriver
+
+    _policy(checkout.path, CI_ONLY)
+    PATHS[path](world, tmp_path, checkout, messenger)
+    action = RecordingQueue.script.pop(101)
+    _drive(tmp_path, "--once", "--yes")
+    _policy(checkout.path, UNREAD)
+    monkeypatch.setattr(HostDriver, "carries", lambda self, name: False)
+
+    said = RecordingQueue.ports.hand_back(action)
+
+    assert "left to that runner's driver" in said and REFUSED not in said, said
+    assert _sent(messenger) == []
+
+
 @pytest.mark.parametrize("path", ["reissue", "carry"])
 @pytest.mark.parametrize(("body", "base", "reason"), CAUSES)
 def test_an_unread_policy_holds_a_reissue_or_carry_quietly_once_and_retries(
@@ -385,16 +453,20 @@ def test_each_repo_of_one_driver_hands_back_with_its_own_policy(
                     checks=("test",))  # fmt: skip
     facts = World().facts()
 
-    lines = {}
+    lines, held = {}, {}
     for repo in roots:
         runner = SimpleNamespace(message=lambda target, text, repo=repo: sent.update({repo: text}))
         target = SimpleNamespace(id=f"{repo}/run/batch-b1")
-        lines[repo] = driver._red_hand_back(
-            action, facts, None, batch, repo, "fake", target, runner
-        )
+        try:
+            lines[repo] = driver._red_hand_back(
+                action, facts, None, batch, repo, "fake", target, runner
+            )
+        except PolicyUnreadError as exc:
+            held[repo] = exc.reason
 
     assert f"`{TIER_COMMAND}`" in sent["o/tier"] and "fast tier" not in sent["o/plain"]
     assert sent["o/tier"] != sent["o/plain"] and "o/unread" not in sent
-    line, acted = lines["o/unread"]
-    assert REFUSED in line and not acted
+    assert list(held) == ["o/unread"] and REFUSED in held["o/unread"]
     assert [lines[r][1] for r in ("o/tier", "o/plain")] == [True, True] and len(events) == 2
+    # p1-r4: the next paced pass reads the held repo again, and only that one
+    assert driver._queue_again == {"o/unread"}

@@ -320,6 +320,23 @@ def test_suite_policy_refuses_a_policy_it_cannot_read(tmp_path: Path, body: str)
     assert not isinstance(refused.value, FastTierBaseError)
 
 
+def test_a_git_timeout_naming_the_base_is_a_refusal_with_its_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r1: `remote_default_ref` raises when git does not answer (a loaded host's timeout)."""
+    from fr.git import GitUnavailableError
+    from fr.run.ci_evidence import FastTierBaseError, suite_policy
+
+    def _hangs(root: Path) -> str:
+        raise GitUnavailableError("git timed out after 30 s")
+
+    root = _with_ci_yaml(tmp_path, "gate_checks: [ci-ok]\ntests: ci\n" + FAST_TIER_DECL)
+    monkeypatch.setattr("fr.run.ci_evidence.remote_default_ref", _hangs)
+    with pytest.raises(FastTierBaseError) as refused:
+        suite_policy(root)
+    assert refused.value.reason == "git timed out after 30 s"
+
+
 @pytest.mark.parametrize("break_it", ["two-remotes", "no-remote"])
 def test_suite_policy_refuses_a_base_git_cannot_name(tmp_path: Path, break_it: str) -> None:
     """The cases of `test_a_fast_tier_with_no_base_refuses_the_brief`: never a blank base,

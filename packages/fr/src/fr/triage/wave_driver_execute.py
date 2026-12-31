@@ -61,7 +61,7 @@ from fr.triage.model import (
 )
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
-from fr.triage.recovery_tests import PolicyUnreadError, held_handback
+from fr.triage.recovery_tests import PolicyUnreadError
 from fr.triage.render import plural
 from fr.triage.session_tabs import failure, show_pass
 from fr.triage.session_watch import publish_pass, summary_breakdown
@@ -727,7 +727,8 @@ class ExecuteMixin(DriverState):
         try:
             line, did = self._queue_hand_back_did(queued, facts, repo)
         except PolicyUnreadError as exc:  # handback-test-policy R6: still owed, said once
-            line, did = f"{owed.detail}; {held_handback(exc)}", False
+            held = self._policy_held(owed.reason, batch.id, action.head, owed.detail, exc)
+            line, did = held, False
         if not line:
             return "", did  # nothing new this pass (the hand-back's line names the eject)
         # a retry that sent nothing says each cause once per owed head (l-errors-r2): the same
@@ -741,7 +742,11 @@ class ExecuteMixin(DriverState):
         if action.kind == "warn" and action.red:  # a failing batch PR: recover it (§C)
             if action.batch in self._held_now:
                 return "", False  # another scope holds it (R6)
-            return self._recover(action, facts)
+            try:
+                return self._recover(action, facts)
+            except PolicyUnreadError as exc:  # handback-test-policy R6: read again later
+                held = self._policy_held("red", action.batch, action.head, action.detail, exc)
+                return held, False
         if action.kind in ("warn", "foreign"):
             if action.head:  # a warn with no head is said every pass
                 self.warned.add(action.head)

@@ -8,7 +8,7 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 from __future__ import annotations
 
 import shlex
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from rich.markup import escape
@@ -169,9 +169,7 @@ class RecoveryMixin(DriverState):
         try:
             tests = self._suite_policy(repo)
         except PolicyUnreadError as exc:  # R6: nothing sent, nothing recorded, said once
-            return self._probe_said(
-                batch, action, f"policy\0{exc.reason}", f"{said}; {held_handback(exc)}"
-            ), False
+            return self._policy_held("conflict", batch.id, action.head, said, exc), False
         last = last_dispatch(batch)
         brief = conflict_brief(
             batch, tests=tests, pr=action.pr, head=action.head, paths=tuple(paths),
@@ -280,11 +278,22 @@ class RecoveryMixin(DriverState):
     def _suite_policy(self, repo: str) -> SuitePolicy | None:
         """*repo*'s test policy, read at its clone by the reader of the phase and `deliver`
         briefs (spec 2026-12-batch-handback-test-policy R1). One fr refuses, or a fast tier
-        whose base git cannot name, is `PolicyUnreadError`: the hand-back is held (R6)."""
+        whose base git cannot name, is `PolicyUnreadError`: the hand-back is held (R6), and
+        the next paced pass reads the repo again."""
         try:
             return suite_policy(self.checkout(repo).path)
         except CiEvidenceRefused as exc:
+            self._queue_again.add(repo)  # it may be a failed read of the protection rules
             raise PolicyUnreadError(repo, str(exc)) from exc
+
+    def _policy_held(
+        self, kind: str, batch_id: str, head: str, detail: str, exc: PolicyUnreadError
+    ) -> str:
+        """*detail* and why its hand-back of *kind* (`conflict` or `red`: a head may owe both)
+        is held, once per (batch, head, reason) whichever path met it (R6); "" after that."""
+        return self._once(
+            f"policy\0{kind}\0{batch_id}\0{head}\0{exc.reason}", f"{detail}; {held_handback(exc)}"
+        )
 
     def _red_event(self, action: Action, batch: Batch, delivered: str) -> RedHandbackEvent:
         assert action.pr is not None
@@ -304,16 +313,13 @@ class RecoveryMixin(DriverState):
         target: Any,
         runner: Any,
     ) -> tuple[str, bool]:
-        try:
-            tests = self._suite_policy(repo)
-        except PolicyUnreadError as exc:  # R6: nothing sent, nothing recorded, said once
-            return self._said_once(
-                batch, action, f"policy\0{exc.reason}", held_handback(exc)
-            ), False
+        """Message the red brief to the session. A policy that cannot be read raises
+        `PolicyUnreadError` before anything is sent or recorded (R6): the pass's own red
+        warning, the owed retry and the queue's eject each report it."""
         pr = batch_pr(batch, facts)
         brief = red_brief(
-            batch, tests=tests, pr_url=pr.url if pr else f"PR #{action.pr}", head=action.head,
-            checks=action.checks,
+            batch, tests=self._suite_policy(repo), pr_url=pr.url if pr else f"PR #{action.pr}",
+            head=action.head, checks=action.checks,
         )  # fmt: skip
         try:
             runner.message(target, brief)
@@ -381,12 +387,12 @@ class RecoveryMixin(DriverState):
         judgements: Judgements,
         batch: Batch,
         repo: str,
-        brief: str = "",
+        brief: Callable[..., str] | None = None,
     ) -> tuple[str, bool]:
-        """Deliver the brief (*brief*, else the conflict brief): to the target's session when
-        it takes a message (idle or done, R3), else nothing while it is working or blocked,
-        else to a fresh conflict session (R20, R23). The conflict brief follows the repo's
-        test policy; one that cannot be read raises `PolicyUnreadError` before anything is
+        """Deliver the brief (*brief* called with the repo's test policy as `tests`, else the
+        conflict brief): to the target's session when it takes a message (idle or done, R3),
+        else nothing while it is working or blocked, else to a fresh conflict session (R20,
+        R23). A policy that cannot be read raises `PolicyUnreadError` before anything is
         sent or recorded, for the caller to report (handback-test-policy R6)."""
         last = last_dispatch(batch)
         name, target, launch = self._hand_back_target(facts, batch, repo)
@@ -394,18 +400,19 @@ class RecoveryMixin(DriverState):
         ctx = self._ctx_or_hold(facts, repo)
         if ctx is None:  # R13
             return f"{stopped}; held: default branch unknown", False
-        brief = brief or conflict_brief(
-            batch, tests=self._suite_policy(repo), pr=action.pr, head=exc.head, paths=exc.paths,
-            branch=branch, base=ctx.main, mirrors=facts.config_for(repo).mirrors, onto=exc.onto,
-            onto_ref=exc.onto_ref,
-        )  # fmt: skip
-        if not self.adapter.carries(name):  # p4-o2: another driver's session
+        if not self.adapter.carries(name):  # p4-o2: another driver's session, before any read
             return (
                 f"{stopped}; its session runs on {name}, which this driver lacks: left to "
                 "that runner's driver",
                 False,
             )
-        status, failure = self._offer(name, target, brief, batch)
+        tests = self._suite_policy(repo)
+        text = brief(tests=tests) if brief is not None else conflict_brief(
+            batch, tests=tests, pr=action.pr, head=exc.head, paths=exc.paths, branch=branch,
+            base=ctx.main, mirrors=facts.config_for(repo).mirrors, onto=exc.onto,
+            onto_ref=exc.onto_ref,
+        )  # fmt: skip
+        status, failure = self._offer(name, target, text, batch)
         if status == "failed":
             return (
                 f"{stopped}; hand-back to {target.id} failed, retried later: {failure}",
@@ -420,7 +427,7 @@ class RecoveryMixin(DriverState):
         if status not in (None, "absent"):
             return f"{stopped}; its session is {status}: nothing sent, retried later", False
         return self._fresh_conflict(
-            exc, stopped, judgements, facts, batch, repo, brief=brief, name=name, launch=launch,
+            exc, stopped, judgements, facts, batch, repo, brief=text, name=name, launch=launch,
             branch=branch,
         )  # fmt: skip
 

@@ -527,7 +527,10 @@ def suite_policy(repo_root: Path) -> SuitePolicy | None:
     template = declared_fast_tier(repo_root)
     if template is None:
         return SuitePolicy(mode, None)
-    base = remote_default_ref(repo_root)
+    try:
+        base = remote_default_ref(repo_root)
+    except GitUnavailableError as e:  # a timeout on a loaded host is a reason, not a crash
+        raise FastTierBaseError(str(e)) from e
     if not isinstance(base, str) or not base:
         raise FastTierBaseError(
             base.reason if isinstance(base, GitRefusal) else "no remote default ref"

@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     from fr.triage.queue_comment import CommentBook
     from fr.triage.queue_exec import QueueExecutor, QueueWriter
     from fr.triage.quota import Pace
+    from fr.triage.recovery_tests import PolicyUnreadError
     from fr.triage.session_watch import SessionWatch
     from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, SinglePass
     from fr.triage.wave_queue import QueueAction, QueuePlan
@@ -515,6 +516,10 @@ class DriverState(Protocol):
     ) -> tuple[str, bool]: ...
 
     def _recover(self, action: Action, facts: Facts) -> tuple[str, bool]: ...
+
+    def _policy_held(
+        self, kind: str, batch_id: str, head: str, detail: str, exc: PolicyUnreadError
+    ) -> str: ...
 
     def _post_merge(
         self,
