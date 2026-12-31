@@ -343,3 +343,28 @@ def test_settings_check_names_an_environment_over_the_write_limit(tmp_path: Path
     land_on_main(root, f"schema: 4\nenvironments:\n  {long}: {{holds_final: true}}\n")
     problems = [p for p in check_settings(root) if p.id == "environment-name-too-long"]
     assert len(problems) == 1 and long in problems[0].message
+
+
+def test_the_file_at_one_commit_is_read_from_git_once(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A commit's file never changes: every fr process loads the settings several times, and
+    git is asked for the same blob once (#2354). A new commit on the default ref is read."""
+    import fr.settings.load as load
+
+    _land_on_main(repo, "artifacts:\n  gates: off\n")
+    asked: list[tuple[str, ...]] = []
+    real = load.git_answer
+
+    def counting(root: Path, *args: str, **kwargs: object) -> object:
+        asked.append(args)
+        return real(root, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(load, "git_answer", counting)
+    reads = [load_settings(repo) for _ in range(3)]
+    assert reads[0] == reads[1] == reads[2]
+    assert reads[0].settings.artifacts.gates == "off"
+    shown = [a for a in asked if a[0] in ("ls-tree", "show")]
+    assert len(shown) == 2, shown  # one ls-tree and one show, for the first load alone
+    _land_on_main(repo, "artifacts:\n  gates: on\n")
+    assert load_settings(repo).settings.artifacts.gates == "on"

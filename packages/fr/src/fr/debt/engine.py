@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import subprocess
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -404,15 +404,28 @@ def _safe_branch(repo_root: Path, branch: str) -> bool:
     return done.returncode == 0
 
 
+def _safe_branches(repo_root: Path) -> Callable[[str], bool]:
+    """`_safe_branch`, asking git once per name: many cursors and plans name one branch."""
+    known: dict[str, bool] = {}
+
+    def safe(branch: str) -> bool:
+        if branch not in known:
+            known[branch] = _safe_branch(repo_root, branch)
+        return known[branch]
+
+    return safe
+
+
 def open_plan_branches(
     repo_root: Path, sweep: PlanSweep, *, layout: Layout
 ) -> tuple[dict[str, str], SourceStatus]:
     """The run branch of each open plan of *sweep* (in progress, or complete and not merged),
     whose activity the debt report dates, and whether the run cursors could be read. A plan
     with no branch is not in it. The conversion check compares the two sides by this."""
-    owned = {n: b for n, b in sweep.branches.items() if _safe_branch(repo_root, b)}
+    safe = _safe_branches(repo_root)
+    owned = {n: b for n, b in sweep.branches.items() if safe(b)}
     try:
-        runs = _run_branches(repo_root, layout=layout)
+        runs = _run_branches(repo_root, layout=layout, safe=safe)
         status = SourceStatus(state="read")
     except ViewUnreachable as e:  # the cursors are unread, never absent
         runs, status = {}, SourceStatus(state="unavailable", why=" ".join(str(e).split()))
@@ -421,9 +434,12 @@ def open_plan_branches(
     return {n: branches[n] for n in open_plans if n in branches}, status
 
 
-def _run_branches(repo_root: Path, *, layout: Layout | None = None) -> dict[str, str]:
+def _run_branches(
+    repo_root: Path, *, layout: Layout | None = None, safe: Callable[[str], bool] | None = None
+) -> dict[str, str]:
     """plan name -> run branch, from every run cursor that emitted the plan; outside `repo`
     the cursors of every feature, read from the view."""
+    safe = safe if safe is not None else _safe_branches(repo_root)
     out: dict[str, str] = {}
     cursors: list[str] = []
     layout = layout if layout is not None else layout_for(repo_root, read_only=True)
@@ -449,7 +465,7 @@ def _run_branches(repo_root: Path, *, layout: Layout | None = None) -> dict[str,
         if not isinstance(data, dict) or not isinstance(data.get("branch"), str):
             continue
         for plan in emitted_in(data, "plan"):
-            if _safe_branch(repo_root, data["branch"]):
+            if safe(data["branch"]):
                 out[Path(plan).name] = data["branch"]
     return out
 
