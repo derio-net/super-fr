@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:da33609ccf95280c8b4ed8a084500cc01b0a2ef02c7084d2453473a40c8c404a body:b49c8c73ac63eee4e94fa482bc365b0ab5a54a6faea28621f2f91df7d159fa13
+// fr-omp-extension sha256:97d62eb320ecaf94f0406ef7f089a43518043dc9940828ba7779d6f1741a934b body:b49c8c73ac63eee4e94fa482bc365b0ab5a54a6faea28621f2f91df7d159fa13
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";

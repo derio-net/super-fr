@@ -96,8 +96,8 @@ describe("the TypeScript shell gate decides every captured row as the bash guard
   }
 });
 
-// The omp adapter writes pin.ts's pinPrefix onto every command (spec 2026-12-15-omp-harness R8)
-// and says so with `pinPrefixed`; the gate then judges the command as it was written. OpenCode
+// An omp command may carry pin.ts's pinPrefix (the pin's fallback, super-fr#2390), and the
+// adapter says so with `pinPrefixed`; the gate then judges the command as it was written. OpenCode
 // writes no prefix and passes no option, so an `export …;` line is judged whole, as bash does.
 describe("a pinned command is judged as the command the agent wrote (review finding p2-r2)", () => {
   const ID = "9.2.8 /opt/fr/lib/python3.14/site-packages/fr";
