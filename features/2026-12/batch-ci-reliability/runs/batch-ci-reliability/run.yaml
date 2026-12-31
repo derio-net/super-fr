@@ -417,7 +417,7 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6
           fix_checks: 1:Phase1Check:eb5e951bd91c..e0174992d4e4;2:Phase1CheckB:e0174992d4e4..cf37b39a04eb
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T09:10:23+00:00'
           ticket:
@@ -466,12 +466,20 @@ steps:
             - predecessor: 2db476159ef34472801b3a419a82a67290ad2316bce256cd8902716f4bab8087
               event: claim
               results: {}
+            receipt: 0820631de92a2713709f37a08585785ff67ff0026ac1d5cc47efae270399de28
+            results:
+              plan: 15013d12455978ee41f0282884cb1caf3aa60329e546cd606e5bf6d3f86a79b9
           agent: Phase2Scenarios
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 1470e0cb-2fad-43e0-94ee-b437deba8488
+          returned: '2026-12-31T11:38:45+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:

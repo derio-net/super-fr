@@ -131,3 +131,190 @@ It reads and compares every condition before acting. e0174992d4.
 ### p1-r6-resolved · finding [fixed] · resolves p1-r6: No test pins continue-on-error on split-check's seal and publish steps (phase 1)
 
 Pinned with the time limits. e0174992d4.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-baseline created=2026-12-31T11:36:57+00:00 phase=2 -->
+### p2-baseline · discovery · Baseline of the four scenarios on this host, per step and per fr command (R6) (phase 2)
+
+macOS host, load averages 11 to 36 throughout (other sessions). Every pair below ran
+before (CIREL/prefix-b, an install of the tree before this phase) and after (prefix-a3, an
+install of 46c926d4c8) at the same time, so both carry the same load. The session's
+harness variables were unset and a 3.14 python3 put first on PATH (CIREL/run2.sh).
+Note: CIREL/prefix, named in the brief as the code before this phase, is an editable
+install of this worktree, so it tracked every edit; it was not used for figures.
+
+real-copy, before (928 s): newest old-layout commit 159 s (one ls-tree and two greps for
+each of 5463 commits); bare copy and refs 20 s; released fr install 2 s; clones 4 s;
+released `says` 160 s; `placement convert --yes` 326 s; byte check 4 s; candidate `says`
+226 s; epic check, spec show, validate 25 s. An earlier run (08:29) took 1110 s with the
+same shape.
+
+quiet, before (370 s): 78 fr calls, 360 s of them; run resolve 190 s over 19 calls,
+push 17 s/6, run advance 17 s/5, verification set 16 s/3, acceptance set-status 15 s/4.
+cutover, before (458 s): 64 fr calls, 439 s; run resolve 197 s/8, push 26 s/6,
+placement move 16 s/2, isolation up 14 s/5. stealth, before (764 s, load 19 to 36): 85
+fr calls, 737 s; run resolve 310 s/18, push 59 s/11, run advance 57 s/6.
+
+What each script checks (its fail, require_exit, expect_grep, refuse_grep, same, says and
+fr commands, from the script and the helpers it sources) is listed in
+CIREL/checks-before.txt: real-copy 83 lines, quiet 225, stealth 225, cutover 337.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-profiles created=2026-12-31T11:36:57+00:00 phase=2 -->
+### p2-profiles · discovery · Where the conversion and the walk commands spend, above 5% (R6) (phase 2)
+
+`fr placement convert --yes` on a copy of the old branch, cProfile (583 s profiled, 306 s
+plain): pure-Python YAML composing 263 s (45%), from registry._yaml_read_key 72 s (the
+stamps of text_version and migrate_text), run_model.parse_run_state 37 s, the cursor
+guards check_source/refuse_unreadable_v12_cursor about 30 s each, old_layout._emitted_specs
+27 s; migrate_text 189 s (32%), 3318 calls from view._as_current (old_layout.every 122 s,
+clean_read.every 66 s) and 1219 from validate._in_memory; open_plan_branches 110 s (19%),
+4 calls, twice per side (debt.compute and convert_check.open_branches); load_settings 882
+calls 70 s (12%) from verification.exit._build 32 s, _promote 28 s, ops.holds 9 s;
+merged._Git.lines 1279 git processes 42 s (7%); _safe_branch 780 git processes 17 s (3%).
+
+placement-quiet walk, every fr process under cProfile (82 processes, 424 s): imports 96 s
+(23%; fr.cli's module 79 s, the command modules it imported), git processes 297 s (70%):
+settings loads 403 calls 41 s (10%), layout_for 2005 calls 33 s (8%), fold.effective 43 s
+(10%). run resolve (8 profiles, 125 s): apply_record 62 s, writes.commit 53 s, the advance
+chain 38 s, publication.reconcile 28 s, about 330 git processes per call spread over
+~40 callers, load_settings 117 calls 13 s (11%), layout_for 10 s (8%), imports 11 s (9%).
+push (6, 18 s): 84 git processes each, atomic_push 8 s (44%), imports 4 s (24%).
+run advance (5, 19 s): 105 git processes each, commit_records 5 s (26%), tickets.decide
+3 s (16%). closeout feature (2, 5.5 s): 117 git processes each, atomic_push 3 s (57%).
+Profiles: CIREL/pc/before.prof, CIREL/prof-quiet-b/*.prof.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-says-proof created=2026-12-31T11:36:57+00:00 phase=2 -->
+### p2-says-proof · discovery · The `says` helper gives byte-identical output inside fr's caches (P2.T2.S3) (phase 2)
+
+Same paths, a fresh origin, clone and HOME each run (CIREL/proof-says.sh), the helper of
+this phase against the unchanged one: released fr 9.2.8 on the old copy 192621 bytes
+identical (171 s unchanged, 175 s now: it has git_cache.scope only and gains nothing);
+candidate on the old copy 195812 bytes identical (283 s -> 112 s); candidate on the
+converted copy 195812 bytes identical (395 s -> 190 s).
+
+<!-- fr:journal kind=discovery scope=plan id=p2-released-read-breaks created=2026-12-31T11:36:57+00:00 phase=2 -->
+### p2-released-read-breaks · discovery · A broken released read fails the real-copy script (P2.T2.S4) (phase 2)
+
+A copy of the script with the released interpreter replaced by /usr/bin/false
+(CIREL/break-tree) exited 1 after 233 s: the background read printed "SCENARIO FAIL: the
+fr of /usr/bin/false cannot read the branch of .../old/copy", and after the conversion
+`wait` failed the script with "the released fr's read of the branch before the
+conversion".
+
+<!-- fr:journal kind=decision scope=plan id=p2-dropped-branches-once created=2026-12-31T11:36:57+00:00 phase=2 -->
+### p2-dropped-branches-once · decision · Each side's open plan branches are still read twice in the conversion check (R9) (phase 2)
+
+Passing the branches debt.compute read to convert_check.open_branches would save the
+second cursor reading, but _run_branches prints each skipped cursor on stderr
+(say_skipped): read once, those lines would print once instead of twice, an output
+change R9 forbids. The second reading is cheap now that each text is migrated once.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-results created=2026-12-31T11:36:57+00:00 phase=2 -->
+### p2-results · discovery · Before and after on this host, per scenario and step (R6, R7) (phase 2)
+
+Pairs run at once (load 7 to 36). Coverage: CIREL/checks-after.txt against
+checks-before.txt lacks nothing; the real-copy script's two changed lines are the same
+checks reworded (`|| fail "clones of the copy"`, `says "$RELEASED" ... &`), and it gains
+three (the search's own failure, the wait, the released origin still at the old tip).
+
+real-copy 928 s -> 384 s (-59%; target -50%): newest commit 159 -> 0.6 s; copy 20 -> 15;
+clones 4 -> 2; released `says` 160 s -> off the critical path (beside the conversion,
+done when `wait` ran); conversion 326 -> 211 s (with the released read beside it;
+alone 516 -> 277 s, -46%, output, commit and every ref identical); candidate `says`
+226 -> 122 s; the rest unchanged.
+placement-quiet 370 s -> 307 s (-17%; target -25%): run resolve 190 -> 159 s, push 17 ->
+14, run advance 17 -> 13. cutover-rehearsal 458 s -> 373 s (-18.5%; target -25%): run
+resolve 197 -> 162 s, push 26 -> 20, isolation up 14 -> 11. placement-stealth 764 s ->
+702 s (-8%; target -25%; load 19 to 36, the heaviest of the four pairs): push 59 -> 44 s,
+run advance 57 -> 48, run resolve 310 -> 310.
+An earlier quiet pair with the lazy command tree alone: 518 -> 473 s (-9%).
+
+Per change: the lazy command tree: `fr --version` 1.10 -> 0.35 s, `fr run --help` 1.38
+-> 0.67 s, `fr settings paths` 0.78 -> 0.25 s (6 alternating runs each, load 29). A
+commit's settings file read from git once: one settings load 104 -> 61, 124 -> 83,
+102 -> 100 ms (20 loads, three rounds, load 13 to 21), a walk does about 400. The
+conversion check's memos: in the profile they were 32% (migrations), 12% (settings) and
+3% (branch checks) of the command; together with the rest, 516 -> 277 s.
+
+Host figures suggest real-copy meets its target; quiet, stealth and cutover do not on
+this host (p2-walk-targets). Only the medians of three green CI runs settle any of them.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-git-repeats created=2026-12-31T11:36:57+00:00 phase=2 -->
+### p2-git-repeats · discovery · Most of a walk's git processes were exact repeats inside one fr process; one cache answers them (phase 2)
+
+Every git process of placement-quiet logged (a sitecustomize wrapper round subprocess:
+fr argv, cwd, git argv, caller, seconds; CIREL/gittrace, analysed by CIREL/gtan.py), and
+grouped by (cwd, argv) within one fr process. Before this phase: 13518 git processes in
+113 fr processes, 7775 exact repeats (58%): 6450 ref/config/location reads (b), 787
+reads by object id (a), 206 of the working tree or index (c), 332 writes, network and
+other. After the earlier commits of this phase: 12829, 7134 repeats. In 7 `run resolve`
+calls: 2305 git processes, 1428 repeats (1180 of class b: `rev-parse --verify --quiet
+refs/remotes/origin/main^{commit}` 120, `--show-toplevel` 110, `--absolute-git-dir` 109,
+`--verify HEAD` 105, `origin/fr^{commit}` 85, `for-each-ref` 113, `remote get-url` 32);
+one `run advance` about 104 git processes, 35 repeats; one `push` about 80, 20 repeats.
+
+Removed at the lowest shared function: `fr.git_cache.answer`, which `fr.git.git_answer`,
+`fr.git._run_git`, `fr.artifacts.view._git` and `fr.git_policy.push.run_git` ask, so
+every caller gains unedited. Inside the command's existing scope a listed read-only
+question (location, a full ref or HEAD, symbolic-ref, remote, a config key,
+for-each-ref, and ls-tree/cat-file/show/rev-list/merge-base/log of object ids or HEAD,
+`cat-file --batch` of object ids) runs once and is answered again while a stamp of
+what it read is unchanged: git_cache's fingerprint (configs, git env, HEAD,
+packed-refs) plus the named loose ref files, every file below a for-each-ref prefix,
+and for history the shallow file, grafts and replace refs. A commit, a moved or packed
+ref, a new nested ref, a branch switch and a config edit mid-command are each seen by
+the next question (tests/unit/test_git_cache_answers.py, 22 tests; two tests of
+test_git_cache.py now check the stored keys, since the questions under a refusal are
+answered from the new layer). Class c (status, diff, ls-files) is left alone.
+
+Result, quiet walk with the cache (round v1, 106 of its 113 fr processes before the run
+was stopped): 7421 git processes, 1996 exact repeats; that is about -43% git processes
+against 12829. What repeats now is mostly `cat-file --batch` of names that are not
+object ids and `rev-list --stdin` (input differs), writes and pushes, and the working
+tree reads of class c. The scripts' own fixed cost was measured too: 87 helper Pythons
+0.5 s and 4 `settings paths` 3.8 s per quiet walk, under 2%, so left alone.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-walk-targets created=2026-12-31T11:36:57+00:00 phase=2 -->
+### p2-walk-targets · discovery · R7's targets for the three walks are settled by CI's medians at deliver, not on this host (phase 2)
+
+Measured before the cache: quiet -17%, cutover -18.5%, stealth -8% (p2-results). With
+it, the quiet walk starts about 43% fewer git processes (p2-git-repeats), and process
+counts do not depend on load. The timed pairs with the cache (two rounds of quiet,
+cutover, stealth) were started and stopped unfinished: the host's load reached 91
+(other sessions), so no seconds from them are comparable. What is left after it is
+not repetition: writes, pushes, fetches, working-tree reads and reads with differing
+input. The pairs (CIREL/walks2.sh) or CI's medians settle the seconds; no check, step
+or limit was changed.
+
+Driver's note: recorded as a discovery because no phase work is left that this names. The row ci-slow-scenarios-halved stays not-implemented until three green CI runs give the medians; a missed target goes to the operator then, as R7 says.
+
+<!-- fr:journal kind=finding scope=plan id=p2-own-artifacts-red created=2026-12-31T11:36:57+00:00 phase=2 state=open review_scope=out -->
+### p2-own-artifacts-red · finding [open] (reviewer: out of scope) · test_this_repos_own_artifacts_are_structurally_valid fails on origin/fr, with or without this phase (phase 2)
+
+It reads origin/fr: the plan of 2026-12-batch-archived-worker-slots (archived-slots)
+misses step ids P1.T1.S3 and P1.T3.S7 in its state. It fails the same with this phase's
+product changes stashed; it is that feature's artifact, not this change.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-31T11:36:57+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+measurement only: no code of the product or the scripts changed
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-31T11:36:57+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the search is one function beside the helper's other verbs, and the caches are opened by one context manager used by `of` alone; nothing was left duplicated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-31T11:36:57+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+each memo is one scope beside the existing ones (one_reading, git_cache.scope) and one helper (_once, _safe_branches); a shared branches result was tried and dropped (p2-dropped-branches-once), so nothing was left to fold
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2026-12-31T11:36:57+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+the root entries are one table (_ENTRIES) read by one builder (_built); the walking tests share tests/cli_tree.py
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t5 created=2026-12-31T11:36:57+00:00 phase=2 -->
+### no-refactor-p2-t5 · discovery · no-refactor-because P2.T5 (phase 2)
+
+measurement and documentation only
