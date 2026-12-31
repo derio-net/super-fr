@@ -41041,6 +41041,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T15:01:04.833651Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -59648,6 +59655,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-31T15:01:24.408985Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -69037,6 +69051,28 @@ queues:
     members:
     - batch: origins-freshness
     - batch: archived-worker-slots
+  - kind: queue_built
+    at: '2026-12-31T15:00:13.110946Z'
+    slot: 1
+    sha: e7ad1a1129f1ae0be9999a6f36d4c07746f614c4
+    entry:
+      batch: origins-freshness
+    head: 010dab01b8e5b2c1eff279e9f619a183c913ebcc
+    patch_id: 56f493980902fa8107d3fe23dd222f9aa895e006
+    base: b7eea6dd4f1cbcade66c81481bd58723a045d8f5
+    parent: b7eea6dd4f1cbcade66c81481bd58723a045d8f5
+    release:
+      sha: 9853b924aceb2b290c5b032ad61f645bb7e1d272
+      kind: final
+      version: 11.20.0
+  - kind: queue_conflict
+    at: '2026-12-31T15:00:35.647903Z'
+    entry:
+      batch: archived-worker-slots
+    head: 0082105ce3e243c9e1ac2d7d11aa661cea19ad3c
+    paths:
+    - packages/fr/src/fr/triage/shell.py
+    onto: e7ad1a1129f1ae0be9999a6f36d4c07746f614c4
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
