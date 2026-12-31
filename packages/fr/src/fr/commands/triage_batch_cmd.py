@@ -58,6 +58,8 @@ from fr.closeout import close_out_inputs_changed as close_out_inputs_changed
 from fr.commands import triage_cmd, triage_kanban_cmd
 from fr.commands.triage_cmd import (
     DirOpt,
+    MaxInflightOpt,
+    MaxWorkersOpt,
     OrgOpt,
     QuotaFloorOpt,
     RepoOpt,
@@ -127,13 +129,10 @@ from fr.triage.batch import (
     batch_repo,
     check_dependencies,
     check_open_membership,
-    closeout_state,
-    dependency_state,
     derive_batch_stage,
     effective_handle,
     last_dispatch,
     left_scope,
-    left_scope_note,
     mixed_themes,
     parse_refs,
     pr_open_queue,
@@ -143,6 +142,7 @@ from fr.triage.batch import (
     save_batches,
     session_state,
     suggest,
+    wave_columns,
     withdrawal_body,
     withdrawn_already,
 )
@@ -238,6 +238,8 @@ from fr.triage.wave_queue import queue_landed
 if TYPE_CHECKING:
     from fr_dispatch.protocols import Runner
     from fr_dispatch.work_item import WorkItem
+
+    from fr.triage.activity import Item, Seen
 
 
 DISPATCH_INSTALL_HINT = (
@@ -620,18 +622,6 @@ def _write(
         _fail(str(exc))
 
 
-def _wave_columns(batch: Batch, batches: list[Batch], facts: Facts | None) -> str:
-    """The `batch list` wave, dependency and close-out columns (wave-driver §A)."""
-    deps = ",".join(
-        f"{d}({dependency_state(batch, d, batches, facts)})" if facts is not None else d
-        for d in batch.after
-    )
-    closeout = closeout_state(batch)
-    wave = "-" if batch.wave is None else str(batch.wave)
-    after = f"  after {deps}" if deps else ""
-    return f"  wave {wave}{after}  close-out {closeout}{left_scope_note(batch, facts)}"
-
-
 def _warn_mixed_themes(batch: Batch, judgements: Judgements) -> None:
     """Print the §C d3 warning after a create/edit write; never a refusal."""
     if themes := mixed_themes(batch, judgements):
@@ -666,7 +656,7 @@ def batch_list_command(
         _fail(str(exc))
     for b in batches:
         console.print(
-            f"{b.id}  {plural(len(b.ids), 'issue')}  {b.title}{_wave_columns(b, batches, facts)}",
+            f"{b.id}  {plural(len(b.ids), 'issue')}  {b.title}{wave_columns(b, batches, facts)}",
             markup=False,
             soft_wrap=True,
         )
@@ -1914,6 +1904,7 @@ def loop_command(
     scope: Scope,
     scope_args: list[str],
     max_inflight: int,
+    max_workers: int | None = None,
     interval: int,
     workspace_prefix: str,
     keep_sessions: bool,
@@ -1927,6 +1918,8 @@ def loop_command(
     argv = ["fr", "triage", "batch", "drive", *(batch_ids or []), *scope_args]
     if max_inflight != DEFAULT_MAX_INFLIGHT:
         argv += ["--max-inflight", str(max_inflight)]
+    if max_workers is not None:
+        argv += ["--max-workers", str(max_workers)]
     if interval != DEFAULT_INTERVAL:
         argv += ["--interval", str(interval)]
     if workspace_prefix != DEFAULT_WORKSPACE_PREFIX:
@@ -2200,6 +2193,12 @@ def work_item(**fields: Any) -> WorkItem:
     return WorkItem(**fields)
 
 
+def observe(runner: Any, items: Sequence[Item]) -> dict[str, Seen | str]:
+    """What *runner* says of the sessions *items* name: the read the session watch and the
+    pages make (`triage_kanban_cmd._observe`), for the driver's worker limit."""
+    return triage_kanban_cmd._observe(runner, [triage_kanban_cmd.work_item(i) for i in items])
+
+
 @overload
 def session_supports(session: object, kind: Literal["closer"], /) -> TypeIs[CloserLike]: ...
 @overload
@@ -2268,10 +2267,11 @@ def command_ports() -> DriverPorts:
         loose_ledgers=_late("loose_ledgers"),
         probe_item=_late("probe_item"),
         try_load=_late("try_load"),
+        observe=_late("observe"),
         write_board=_late("triage_kanban_cmd", "write_board"),
         publish=_late("triage_kanban_cmd", "publish"),
         one_line=_late("triage_kanban_cmd", "one_line"),
-        write_backlog=_late("triage_cmd", "write_backlog"),
+        write_overview=_late("triage_cmd", "write_overview"),
         write_origins=_page("triage_origins_cmd", "write_origins"),
         write_architecture=_page("triage_architecture_cmd", "write_architecture"),
         write_history=_page("triage_history_cmd", "write_history"),
@@ -2295,6 +2295,7 @@ def build_driver(
     batch_ids: list[str] | None,
     checkout: list[str] | None,
     max_inflight: int,
+    max_workers: int | None = None,
     yes: bool,
     workspace_prefix: str = DEFAULT_WORKSPACE_PREFIX,
     keep_sessions: bool = False,
@@ -2330,6 +2331,7 @@ def build_driver(
         named=batch_ids,
         checkouts=checkouts,
         max_inflight=max_inflight,
+        max_workers=max_workers,
         yes=yes,
         workspace_prefix=workspace_prefix,
         keep_sessions=keep_sessions,
@@ -2372,10 +2374,8 @@ def batch_drive_command(
         typer.Argument(help="Batches to drive; default: every batch with a wave (else all)."),
     ] = None,
     once: Annotated[bool, typer.Option("--once", help="One pass, then exit (0, 3 or 2).")] = False,
-    max_inflight: Annotated[
-        int,
-        typer.Option("--max-inflight", min=1, help="Batches dispatched and unmerged at once."),
-    ] = DEFAULT_MAX_INFLIGHT,
+    max_inflight: MaxInflightOpt = DEFAULT_MAX_INFLIGHT,
+    max_workers: MaxWorkersOpt = None,
     interval: Annotated[
         int, typer.Option("--interval", min=1, help="Seconds between passes in loop mode.")
     ] = DEFAULT_INTERVAL,
@@ -2422,10 +2422,12 @@ def batch_drive_command(
     workspace: WorkspaceOpt = None,
 ) -> None:
     """Drive batches to completion: merge what is ready, close out what merged,
-    dispatch what may start (wave order, then merge order, then id).
+    dispatch what may start (wave order, then merge order, then id) while both limits
+    have room: --max-inflight counts this drive's batches dispatched and not landed,
+    --max-workers every active worker of the scope.
 
     Exit codes: 0 acted or everything is done; 3 nothing to do while work remains;
-    2 a refusal (a runner's preflight included); 1 a forge write failed.
+    2 a refusal; 1 a forge write failed, or a runner refused or failed to start a batch.
     """
     if not workspace_prefix.strip():
         _fail("--workspace-prefix must not be blank")
@@ -2442,7 +2444,8 @@ def batch_drive_command(
     if supervise:
         _supervise_drive(scope, target, repo=repo, org=org, dir_override=dir_override,
                          workspace=workspace, batch_ids=batch_ids, max_inflight=max_inflight,
-                         interval=interval, workspace_prefix=workspace_prefix,
+                         max_workers=max_workers, interval=interval,
+                         workspace_prefix=workspace_prefix,
                          keep_sessions=keep_sessions, checkout=checkout,
                          quota_floor=quota_floor)  # fmt: skip
     pacer = make_pacer(target, quota_floor=quota_floor, interval_s=interval)  # refuses a bad floor
@@ -2452,6 +2455,7 @@ def batch_drive_command(
         batch_ids=batch_ids,
         checkout=checkout,
         max_inflight=max_inflight,
+        max_workers=max_workers,
         yes=yes,
         workspace_prefix=workspace_prefix,
         keep_sessions=keep_sessions,
@@ -2464,6 +2468,7 @@ def batch_drive_command(
             scope=scope,
             scope_args=triage_kanban_cmd.scope_args(repo, org, dir_override, workspace),
             max_inflight=max_inflight,
+            max_workers=max_workers,
             interval=interval,
             workspace_prefix=workspace_prefix,
             keep_sessions=keep_sessions,

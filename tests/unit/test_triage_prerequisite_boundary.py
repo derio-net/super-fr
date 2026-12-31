@@ -20,7 +20,7 @@ from fr.commands import triage_batch_cmd
 from fr.gh import GhError
 from fr.ghclient import UnsupportedForgeOperation
 from fr.isolation.requires import Landing, record
-from fr.triage import prerequisites, wave_driver_execute
+from fr.triage import prerequisites, wave_driver_slots
 from fr.triage.batch_drive import drive_pass
 from fr.triage.batch_drive_types import Action
 from fr.triage.gitseam import Checkout
@@ -315,8 +315,9 @@ def test_the_driver_proves_a_cross_repository_dependent_in_its_own_clones(
         proofs.append(prove(dep, judgements.batches, facts_, reads))
         raise PrerequisiteHoldError(dep.id, "stopped before the claims")
 
-    monkeypatch.setattr(wave_driver_execute, "dispatch_batch", dispatching)
-    driver._label_seen, driver._unstarted = set(), set()  # what a pass starts with
-    driver._act(Action("dispatch", "dep", ""), world_, 0)
+    monkeypatch.setattr(wave_driver_slots, "dispatch_batch", dispatching)
+    driver._label_seen, driver._unstarted, driver._planned = set(), set(), {"dep"}  # a pass's
+    monkeypatch.setattr(driver, "_slot_hold", lambda judgements: None)  # both limits have room
+    driver._act(Action("dispatch", "dep", ""), world_)
     [proof] = proofs
     assert proof.reason is None and proof.elsewhere == ((OTHER, Landing(landing, "pre")),)

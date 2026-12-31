@@ -19,7 +19,7 @@ from fr.triage.batch import (
 from fr.triage.batch_drive import drive_pass, finished_waves
 from fr.triage.model import Batch, Facts, Issue, Judgements
 from fr.triage.prerequisites import StartProof
-from fr.triage.views import cancelled_waves, drive_snapshot, next_up, preselected_wave
+from fr.triage.views import cancelled_waves, drive_snapshot, next_up
 
 REPO = "derio-net/example-repo"
 DISPATCH = {
@@ -162,12 +162,6 @@ def test_a_wave_of_obsolete_and_cancelled_batches_is_finished() -> None:
 def test_an_all_obsolete_wave_delivered_nothing() -> None:
     batches = [_batch("a", [1], wave=1)]
     assert cancelled_waves(batches, {"a": "obsolete"}) == frozenset({"1"})
-
-
-def test_preselected_wave_skips_an_obsolete_batch() -> None:
-    batches = [_batch("a", [1], wave=2), _batch("b", [2], wave=1)]
-    facts = _facts(*_closed(1), _issue(2))
-    assert preselected_wave(facts, _judgements(*batches)) == 1
 
 
 def test_the_waiting_view_does_not_list_a_batch_waiting_on_an_obsolete_one() -> None:

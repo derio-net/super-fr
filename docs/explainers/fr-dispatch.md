@@ -304,15 +304,17 @@ herdr-core, the newer herdr, whose CLI is `hc`. See [fr-triage](fr-triage.md), t
 guide](../herdr-control-sessions.md) and the [cloud guide](../cloud-setup.md).
 
 Beside the runner itself, a runner may add small optional protocols. `SessionInspector` reports
-each session's status, and `SessionNotes` says why a session is blocked. `SessionActivity`
-says which idle sessions still have background shells, monitors or subagents running. The
-Batches page uses it to show `waits for background`. The herdr runner implements it by
-reading the screen of each idle Claude pane; a runner without it simply reports none.
+each session's status, and `SessionNotes` says why a session is blocked.
 `SessionObserver` reports what each session does now: its status, whether a block is a
-question or a permission prompt, and since when. It never reports what the session says.
+question or a permission prompt, and since when. It never reports what the session says. It
+also says which idle sessions still have background shells, monitors or subagents running,
+and the Batches page shows those as `waits for background`. The classic herdr runner tells
+that by reading the screen of each idle Claude pane.
 `OrchestratorAlerter` gives a notice to the orchestrator when a worker waits for an answer.
 The `herdr-core` runner implements both (see
 [Waits and notices](../herdr-control-sessions.md#waits-and-notices)).
+`RehomeTracker` says whether a re-home is still pending. The wave driver sends that batch
+nothing until it is done; the claude-cloud runner implements it.
 `SessionPresenter` puts each session where the operator can see it and says whether that
 worked (`show_sessions(items)`, a `SessionView` for each). The herdr-core runner shows its
 workers in Herdr tabs ([workers in Herdr tabs](../herdr-control-sessions.md#workers-in-herdr-tabs)).

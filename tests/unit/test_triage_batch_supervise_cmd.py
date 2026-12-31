@@ -53,13 +53,17 @@ def test_supervise_runs_the_same_arguments_less_supervise_and_takes_no_lock(
     monkeypatch.setattr(triage_batch_cmd, "_supervise", supervise)
     monkeypatch.setattr(triage_batch_cmd, "drive_lock", no_lock)
     monkeypatch.setattr(triage_batch_cmd, "_host_lease", no_lock)
-    result = _run(tmp_path, "--supervise", "--yes", "--interval", "30", "--max-inflight", "2")
+    result = _run(
+        tmp_path, "--supervise", "--yes", "--interval", "30", "--max-inflight", "2",
+        "--max-workers", "1",
+    )  # fmt: skip
     assert result.exit_code == 0
     args = seen["args"]
     assert args[:3] == ["triage", "batch", "drive"]
     assert "--supervise" not in args and "--yes" in args and "--once" not in args
     assert args[args.index("--interval") + 1] == "30"
     assert args[args.index("--max-inflight") + 1] == "2"
+    assert args[args.index("--max-workers") + 1] == "1"  # l-tests-r2
     assert seen["target"] == tmp_path
 
 

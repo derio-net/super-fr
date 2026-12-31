@@ -557,11 +557,11 @@ def test_the_batches_page_shows_all_three_answers(board: tuple[Path, Forge]) -> 
 def test_the_backlog_asks_for_the_label_and_shows_no_failing_ci(board: tuple[Path, Forge]) -> None:
     from datetime import UTC, datetime
 
-    from fr.commands.triage_cmd import write_backlog
+    from fr.commands.triage_cmd import write_overview
     from fr.triage.model import Scope
 
     state, forge = board
-    written = write_backlog(Scope(kind="repo", target=REPO), state, now=datetime.now(UTC))
+    written = write_overview(Scope(kind="repo", target=REPO), state, now=datetime.now(UTC))
     page = written.path.read_text("utf-8")
     flat = _flat(written.path)
     assert 'data-need="approve-pr" data-ref="x"' in page and "holds triage" in flat
@@ -590,7 +590,7 @@ def test_what_was_not_read_is_on_the_pages_and_on_stderr(
 
     from fr.cli import app
     from fr.commands import triage_kanban_cmd
-    from fr.commands.triage_cmd import write_backlog
+    from fr.commands.triage_cmd import write_overview
     from fr.triage.model import Scope
     from typer.testing import CliRunner
 
@@ -606,7 +606,7 @@ def test_what_was_not_read_is_on_the_pages_and_on_stderr(
     out, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), state,
                                            scope_args=SCOPE_ARGS)  # fmt: skip
     assert said in _flat(out)
-    written = write_backlog(Scope(kind="repo", target=REPO), state, now=datetime.now(UTC))
+    written = write_overview(Scope(kind="repo", target=REPO), state, now=datetime.now(UTC))
     assert said in _flat(written.path)
     result = CliRunner().invoke(app, ["triage", "queue", "list", "--repo", REPO, "--dir",
                                       str(state)])  # fmt: skip
@@ -724,7 +724,7 @@ def test_the_drivers_pages_read_through_its_checkouts(
     from datetime import UTC, datetime
 
     from fr.commands import triage_kanban_cmd
-    from fr.commands.triage_cmd import write_backlog
+    from fr.commands.triage_cmd import write_overview
     from fr.triage.model import Scope
 
     state, forge = board
@@ -738,7 +738,7 @@ def test_the_drivers_pages_read_through_its_checkouts(
     monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(nowhere))
     forge.checks_error = GhError("HTTP 502: checks refused")
     checkouts = {REPO.lower(): clone}
-    written = write_backlog(Scope(kind="repo", target=REPO), state, now=datetime.now(UTC),
+    written = write_overview(Scope(kind="repo", target=REPO), state, now=datetime.now(UTC),
                             checkouts=checkouts)  # fmt: skip
     assert "merge queue is held" in _flat(written.path)
     out, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), state,
@@ -1001,12 +1001,12 @@ def test_a_holds_reason_is_masked_and_a_broken_read_holds(
 
 
 def test_the_pages_a_driver_writes_use_its_rerun_memo(board: tuple[Path, Forge]) -> None:
-    """l-tests-r10: through `write_board` and `write_backlog`, a refused re-run is red and one
+    """l-tests-r10: through `write_board` and `write_overview`, a refused re-run is red and one
     just asked for is under way."""
     import time
     from datetime import UTC, datetime
 
-    from fr.commands.triage_cmd import write_backlog
+    from fr.commands.triage_cmd import write_overview
     from fr.commands.triage_kanban_cmd import write_board
     from fr.triage.ci_rerun import RerunMemo
     from fr.triage.model import Scope
@@ -1015,7 +1015,7 @@ def test_the_pages_a_driver_writes_use_its_rerun_memo(board: tuple[Path, Forge])
 
     def pages(memo: RerunMemo | None) -> tuple[str, str]:
         out, _ = write_board(scope, board[0], scope_args=SCOPE_ARGS, rerun_memo=memo)
-        written = write_backlog(scope, board[0], now=datetime.now(UTC), rerun_memo=memo)
+        written = write_overview(scope, board[0], now=datetime.now(UTC), rerun_memo=memo)
         return _flat(out), written.path.read_text("utf-8")
 
     batches, backlog = pages(None)
@@ -1035,7 +1035,7 @@ def test_every_surface_hands_ci_none_to_the_live_reads(
 
     from fr.cli import app
     from fr.commands import triage_queue_cmd
-    from fr.commands.triage_cmd import write_backlog
+    from fr.commands.triage_cmd import write_overview
     from fr.commands.triage_kanban_cmd import write_board
     from fr.triage.model import Scope
     from typer.testing import CliRunner
@@ -1044,7 +1044,7 @@ def test_every_surface_hands_ci_none_to_the_live_reads(
     scope = Scope(kind="repo", target=REPO)
     out, _ = write_board(scope, state, scope_args=SCOPE_ARGS, ci_none={REPO})
     assert "re-run CI" not in _flat(out)
-    write_backlog(scope, state, now=datetime.now(UTC), ci_none={REPO})
+    write_overview(scope, state, now=datetime.now(UTC), ci_none={REPO})
     monkeypatch.setattr(triage_queue_cmd, "local_ci_none", lambda facts: (frozenset({REPO}), []))
     result = CliRunner().invoke(app, ["triage", "queue", "list", "--repo", REPO, "--dir",
                                       str(state)])  # fmt: skip

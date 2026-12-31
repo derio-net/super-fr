@@ -29,6 +29,7 @@ from fr.triage.batch_drive_types import Action
 from fr.triage.batch_merge import MergeConflictError, trial_conflicts
 from fr.triage.code_identity import IdentityUnread, changed
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure
+from fr.triage.drive_limits import REHOMING
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
 from fr.triage.fresh_sessions import handles_of
@@ -168,7 +169,7 @@ class RecoveryMixin(DriverState):
             branch=last.branch if last else batch_branch(batch), base=main,
             mirrors=facts.config_for(repo).mirrors,
         )  # fmt: skip
-        status, failure = self._offer(name, target, brief)
+        status, failure = self._offer(name, target, brief, batch)
         if status == "failed":
             return self._probe_said(
                 batch,
@@ -229,17 +230,13 @@ class RecoveryMixin(DriverState):
                 ), False  # fmt: skip
             else:
                 runner = self.runner(name)
-                if self.ports.session_supports(runner, "messenger") and self.ports.session_supports(
-                    runner, "inspector"
-                ):
-                    try:
-                        status = runner.session_statuses([target]).get(target.id, "unknown")
-                    except Exception as exc_:  # noqa: BLE001 - retried later
-                        return self._said_once(
-                            batch, action, "status", f"its session could not be read: {exc_}"
-                        ), False
-                else:
-                    status = "absent"  # this runner cannot be messaged: no session can take it
+                try:
+                    read = self._read_session(name, target, batch)
+                except Exception as exc_:  # noqa: BLE001 - retried later
+                    return self._said_once(
+                        batch, action, "status", f"its session could not be read: {exc_}"
+                    ), False
+                status = "absent" if read is None else read  # None: no session can take it
             decision = red_decision(events, action.pr, action.head, checks, status)
         if decision == "skip":
             return "", False
@@ -382,7 +379,7 @@ class RecoveryMixin(DriverState):
                 "that runner's driver",
                 False,
             )
-        status, failure = self._offer(name, target, brief)
+        status, failure = self._offer(name, target, brief, batch)
         if status == "failed":
             return (
                 f"{stopped}; hand-back to {target.id} failed, retried later: {failure}",
@@ -478,20 +475,32 @@ class RecoveryMixin(DriverState):
                 kept.extend(handles_of(b))
         return kept
 
-    def _offer(self, name: str, target: Any, brief: str) -> tuple[str | None, str]:
-        """The hand-back's session step, shared by batch-PR and archive conflicts: the
-        target's status, messaging it the brief when it takes one (`idle`, `done`). None: the
-        runner can neither tell nor take a message (a fresh session follows, as on `absent`);
-        `failed` with the error: retried later, never the drive's end."""
+    def _read_session(self, name: str, target: Any, batch: Batch) -> str | None:
+        """The one read every hand-back makes of its session (red, conflict probe, queue eject
+        and its retry, archive conflict): its status. None: the runner can neither tell nor
+        take a message. `REHOMING`: this pass re-homed *batch*, or its runner still holds that
+        re-home (p1-r13), so nothing is sent, no event is written and no fresh session starts
+        until a later pass (p1-r1). Raising is a failed read."""
+        item = batch_item_id(str(getattr(target, "repo", "")), batch.id)
+        if batch.id in self._rehomed_now or self._rehome_pending(name, item):
+            return REHOMING
         runner = self.runner(name)
         if not (
             self.ports.session_supports(runner, "messenger")
             and self.ports.session_supports(runner, "inspector")
         ):
-            return None, ""
+            return None
+        return runner.session_statuses([target]).get(target.id, "unknown")
+
+    def _offer(self, name: str, target: Any, brief: str, batch: Batch) -> tuple[str | None, str]:
+        """The hand-back's session step, shared by batch-PR and archive conflicts: the
+        target's status (`_read_session`), messaging it the brief when it takes one (`idle`,
+        `done`). None: the runner can neither tell nor take a message (a fresh session follows,
+        as on `absent`); `failed` with the error: retried later, never the drive's end."""
+        runner = self.runner(name)
         try:
-            status = runner.session_statuses([target]).get(target.id, "unknown")
-            if takes_message(status):
+            status = self._read_session(name, target, batch)
+            if takes_message(status) and self.ports.session_supports(runner, "messenger"):
                 runner.message(target, brief)
         except Exception as exc:  # noqa: BLE001 - retried later, never the drive's end
             return "failed", str(exc)
@@ -591,22 +600,24 @@ class RecoveryMixin(DriverState):
             )
         return f"ran {shlex.join(command)}", True
 
-    def _drift(self, facts: Facts, snap: Snapshot) -> None:
+    def _drift(self, facts: Facts, snap: Snapshot) -> frozenset[str]:
         """R17, §G: read each live batch's run cursor from its PR head and ask its runner
         to re-home a run recorded under another fr major, once per (run, major) and once
         the session is idle or done; a run with no recorded version is reported once. Only runners
         this driver carries that can re-home are asked; anything that cannot be read is
-        skipped this pass, never guessed."""
+        skipped this pass, never guessed. The batches it re-homed: each takes a worker slot
+        before any start of the pass, and this driver remembers when, also when the ledger
+        could not be written (batch-worker-capacity R6, R7)."""
         from fr.triage import drift
 
         release = self.fr_release
         if release is None:
-            return
+            return frozenset()
         try:
             ledger = drift.load_ledger(self.target)
         except TriageError as exc:
             self._report_once(f"drift\0{exc}", f"version drift not checked: {exc}")
-            return
+            return frozenset()
         runs: list[drift.RunVersion] = []
         runners: dict[str, Any] = {}
         for batch in snap.batches:
@@ -691,6 +702,7 @@ class RecoveryMixin(DriverState):
                 )
                 continue
             asked.append(rehome)
+            self._rehomed[rehome.item] = self.ports.now()
             self.ports.say(
                 f"rehome {rehome.batch}: run {rehome.run} started on fr {rehome.recorded}, the "
                 f"latest release is {release}: asked to re-home its session ({handle})"
@@ -708,3 +720,4 @@ class RecoveryMixin(DriverState):
                 drift.save_ledger(self.target, ledger)
             except OSError as exc:
                 self._report_once(f"ledger\0{exc}", f"{drift.REHOMES_FILE} not written: {exc}")
+        return frozenset(r.batch for r in asked)

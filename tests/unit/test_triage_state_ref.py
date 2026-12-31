@@ -123,6 +123,7 @@ def test_ref_files_is_the_one_list_and_names_the_durable_export_set() -> None:
         "subsystems.yaml",
         "board/",
         "backlog/",
+        "overview/",
         "issues/",
         "origins/",
         "architecture/",

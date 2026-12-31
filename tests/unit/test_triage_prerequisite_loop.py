@@ -421,11 +421,11 @@ def test_a_hold_found_at_dispatch_is_checked_again_on_the_next_pass(
     assert _events(tmp_path, "b2") == ["dispatch"]
 
 
-def test_the_drivers_backlog_page_prints_the_edit_with_the_drivers_options(
+def test_the_drivers_overview_page_prints_the_edit_with_the_drivers_options(
     tmp_path: Path, world: World, runner: FakeRunner, clones: tuple[Path, Path],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
-    """p2-r23: b1's typed obligations cannot be read; the Backlog page the driver writes
+    """p2-r23: b1's typed obligations cannot be read; the Overview page the driver writes
     prints the way out with the driver's own `--repo` and `--dir`."""
     clone, dev = clones
     landing = _merged(dev)
@@ -446,7 +446,7 @@ def test_the_drivers_backlog_page_prints_the_edit_with_the_drivers_options(
         checkouts={REPO.lower(): clone}, max_inflight=4, yes=True, scope_args=args,
     )  # fmt: skip
     driver._write_pages(False)
-    page = " ".join(html.unescape((tmp_path / "backlog.html").read_text("utf-8")).split())
+    page = " ".join(html.unescape((tmp_path / "overview.html").read_text("utf-8")).split())
     assert f"fr triage batch edit b2 --no-after {shlex.join(args)}" in page
 
 

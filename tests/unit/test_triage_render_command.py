@@ -1,4 +1,4 @@
-"""`fr triage render`'s snapshot handling (wave-driver R16, R17; review ri-2, ri-4, ri-5).
+"""`fr triage overview`'s snapshot handling (wave-driver R16, R17; review ri-2, ri-4, ri-5).
 
 Every state directory and every git repo is under tmp_path; the repo under test is
 never read or written.
@@ -35,7 +35,7 @@ def _state(tmp_path: Path) -> Path:
 
 def _render(state: Path, *extra: str, repo: str = SCOPE) -> str:
     result = CliRunner().invoke(
-        app, ["triage", "backlog", "--repo", repo, "--dir", str(state), *extra]
+        app, ["triage", "overview", "--repo", repo, "--dir", str(state), *extra]
     )
     assert result.exit_code == 0, result.output
     return result.output
@@ -118,7 +118,7 @@ def test_a_checkout_of_another_repo_is_not_this_scopes_matrix(
     facts_doc["issues"].append(issue(40))
     (state / "facts.json").write_text(json.dumps(facts_doc), encoding="utf-8")
     _render(state)
-    page = (state / "backlog.html").read_text(encoding="utf-8")
+    page = (state / "overview.html").read_text(encoding="utf-8")
     assert "acceptance rows: not tracked for this scope" in page
     assert "Acceptance rows moved" not in page
 
@@ -133,7 +133,7 @@ def test_no_matrix_says_so_instead_of_dropping_the_group(
     _render(state)
     assert _stored_acceptance(state) is None
     _render(state)
-    page = (state / "backlog.html").read_text(encoding="utf-8")
+    page = (state / "overview.html").read_text(encoding="utf-8")
     assert "acceptance rows: not tracked for this scope" in page
 
 
@@ -165,9 +165,9 @@ def test_a_render_that_raises_leaves_no_snapshot(
 
     monkeypatch.setattr(cmd, "render_issues", boom)
     state = _state(tmp_path)
-    result = CliRunner().invoke(app, ["triage", "backlog", "--repo", SCOPE, "--dir", str(state)])
+    result = CliRunner().invoke(app, ["triage", "overview", "--repo", SCOPE, "--dir", str(state)])
     assert result.exit_code != 0
-    assert _snaps(state) == [] and not (state / "backlog.html").exists()
+    assert _snaps(state) == [] and not (state / "overview.html").exists()
     assert not (state / "issues.html").exists()
 
 
@@ -199,7 +199,7 @@ def test_a_failed_prune_is_a_warning_not_an_error(
     (state / "facts.json").write_text(json.dumps(facts_doc), encoding="utf-8")
     out = _render(state)
     assert "warning" in out and "cannot prune" in out
-    assert (state / "backlog.html").is_file()
+    assert (state / "overview.html").is_file()
 
 
 # ---------------------------------------------- ri-5: a re-render keeps "Since last report"
@@ -222,7 +222,7 @@ def test_two_identical_renders_store_one_snapshot_and_keep_the_earlier_diff(
     _render(state)
     _render(state)
     assert len(_snaps(state)) == 2, "an identical board is not stored again"
-    page = (state / "backlog.html").read_text(encoding="utf-8")
+    page = (state / "overview.html").read_text(encoding="utf-8")
     assert "<td>widgets#40</td>" in page, "the diff is still against the last different snapshot"
     assert "Nothing changed" not in page
 
@@ -237,7 +237,7 @@ def test_re_rendering_the_only_snapshot_says_nothing_changed(
     _render(state)
     _render(state)
     assert len(_snaps(state)) == 1
-    assert "Nothing changed" in (state / "backlog.html").read_text(encoding="utf-8")
+    assert "Nothing changed" in (state / "overview.html").read_text(encoding="utf-8")
 
 
 # ------------------------------------------------ the board link (batch-board R13)
@@ -246,10 +246,10 @@ def test_re_rendering_the_only_snapshot_says_nothing_changed(
 def test_the_render_command_links_the_board_only_when_board_html_exists(tmp_path: Path) -> None:
     state = _state(tmp_path)
     _render(state)
-    assert "batches.html" not in (state / "backlog.html").read_text(encoding="utf-8")
+    assert "batches.html" not in (state / "overview.html").read_text(encoding="utf-8")
     (state / "batches.html").write_text("<html></html>", encoding="utf-8")
     _render(state)
-    assert 'href="batches.html"' in (state / "backlog.html").read_text(encoding="utf-8")
+    assert 'href="batches.html"' in (state / "overview.html").read_text(encoding="utf-8")
 
 
 # ------------------------------------- one name per page (triage-pages-ux R1-R3)
@@ -260,31 +260,64 @@ def _invoke(state: Path, *words: str) -> tuple[int, str]:
     return result.exit_code, result.output
 
 
-def test_fr_triage_backlog_writes_both_pages_and_removes_the_old_file(tmp_path: Path) -> None:
+def test_fr_triage_overview_writes_both_pages_and_removes_the_old_files(tmp_path: Path) -> None:
+    """spec 2026-12-batch-triage-shell R10: both old files go, and nothing says a new name."""
     state = _state(tmp_path)
-    (state / "triage.html").write_text("stale", encoding="utf-8")
-    code, out = _invoke(state, "backlog")
+    for old in ("triage.html", "backlog.html"):
+        (state / old).write_text("stale", encoding="utf-8")
+    code, out = _invoke(state, "overview")
     assert code == 0, out
-    assert (state / "backlog.html").is_file() and (state / "issues.html").is_file()
+    assert (state / "overview.html").is_file() and (state / "issues.html").is_file()
     assert not (state / "triage.html").exists(), "the old-named copy stays behind"
+    assert not (state / "backlog.html").exists(), "the Backlog's copy stays behind"
     assert "is now" not in out
+    assert f"wrote {state / 'overview.html'} and issues.html" in " ".join(out.split())
 
 
-def test_fr_triage_render_is_an_alias_that_says_so(tmp_path: Path) -> None:
+@pytest.mark.parametrize("old", ["backlog", "render"])
+def test_an_old_name_says_the_new_one_then_does_the_same(tmp_path: Path, old: str) -> None:
     state = _state(tmp_path)
-    (state / "triage.html").write_text("stale", encoding="utf-8")
-    code, out = _invoke(state, "render")
+    (state / "backlog.html").write_text("stale", encoding="utf-8")
+    code, out = _invoke(state, old)
     assert code == 0, out
-    assert "fr triage render is now fr triage backlog" in out
-    assert (state / "backlog.html").is_file() and (state / "issues.html").is_file()
-    assert not (state / "triage.html").exists()
+    assert f"fr triage {old} is now fr triage overview" in out
+    assert (state / "overview.html").is_file() and (state / "issues.html").is_file()
+    assert not (state / "backlog.html").exists()
+    assert "<h1>Overview</h1>" in (state / "overview.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("old", ["backlog", "render"])
+def test_an_old_name_takes_the_options_of_the_new_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old: str
+) -> None:
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    monkeypatch.chdir(bare)
+    opened: list[str] = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    state = _state(tmp_path)
+    mx = _matrix(tmp_path / "elsewhere", {"row-z": "unwired"})
+    code, out = _invoke(state, old, "--open", "--matrix", str(mx))
+    assert code == 0, out
+    assert opened == [(state / "overview.html").resolve().as_uri()]
+    assert _stored_acceptance(state) == {"row-z": "unwired"}
 
 
 def test_the_aliases_are_hidden_from_help() -> None:
     out = CliRunner().invoke(app, ["triage", "--help"]).output
-    assert "backlog" in out and "batches" in out
-    assert not any(line.split()[:1] in (["render"], ["board"]) for line in
+    assert "overview" in out and "batches" in out
+    assert not any(line.split()[:1] in (["render"], ["board"], ["backlog"]) for line in
                    (raw.strip("│ ") for raw in out.splitlines()))  # fmt: skip
+
+
+def test_the_help_and_open_name_overview(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    out = " ".join(CliRunner().invoke(app, ["triage", "overview", "--help"]).output.split())
+    assert "Write the Overview and Issues pages" in out and "Open Overview in a browser" in out
+    opened: list[str] = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    state = _state(tmp_path)
+    assert _invoke(state, "overview", "--open")[0] == 0
+    assert opened == [(state / "overview.html").resolve().as_uri()]
 
 
 def _section_ids(page: str) -> list[str]:
@@ -299,40 +332,76 @@ def test_with_only_board_both_pages_read_it_and_say_so(tmp_path: Path) -> None:
     (state / "board" / "manifest.yaml").write_text(
         yaml.safe_dump({"sections": ["batches", "prs", "needs", "since"]}), encoding="utf-8"
     )
-    code, out = _invoke(state, "backlog")
+    code, out = _invoke(state, "overview")
     assert code == 0, out
-    backlog = (state / "backlog.html").read_text(encoding="utf-8")
+    overview = (state / "overview.html").read_text(encoding="utf-8")
     issues = (state / "issues.html").read_text(encoding="utf-8")
-    ids = _section_ids(backlog)
+    ids = _section_ids(overview)
     assert ids.index("batches") < ids.index("needs-you-now") < ids.index("since-last-report")
     flat = " ".join(out.split())
-    for title in ("Backlog", "Issues"):
+    for title in ("Overview", "Issues"):
         assert f"{title}: no {title.lower()}/ directory" in flat
     assert "board/" in flat
     assert "manifest names `prs`, which is now on the Issues page; skipped" in flat
-    assert "manifest names `needs`, which is now on the Backlog page; skipped" in flat
-    assert "now on the Issues page; skipped" in backlog and "board/" in backlog
-    assert "now on the Backlog page; skipped" in issues and "board/" in issues
-    assert 'id="prs"' in issues and 'id="prs"' not in backlog
+    assert "manifest names `needs`, which is now on the Overview page; skipped" in flat
+    assert "now on the Issues page; skipped" in overview and "board/" in overview
+    assert "now on the Overview page; skipped" in issues and "board/" in issues
+    assert 'id="prs"' in issues and 'id="prs"' not in overview
 
 
-def test_a_backlog_directory_wins_over_board(tmp_path: Path) -> None:
+def test_an_overview_directory_wins_over_backlog_and_backlog_over_board(tmp_path: Path) -> None:
+    """R10: the manifest comes from overview/, else backlog/, else board/, with the note."""
     state = _state(tmp_path)
     for d in ("board", "backlog"):
         (state / d).mkdir()
     (state / "board" / "manifest.yaml").write_text("sections: [since]\n", encoding="utf-8")
     (state / "backlog" / "manifest.yaml").write_text(
-        yaml.safe_dump({"sections": ["waves", "since"]}), encoding="utf-8"
+        yaml.safe_dump({"sections": ["since", "waves"]}), encoding="utf-8"
     )
-    code, out = _invoke(state, "backlog")
+    code, out = _invoke(state, "overview")
     assert code == 0, out
-    assert "Backlog: no backlog/ directory" not in " ".join(out.split())
-    ids = _section_ids((state / "backlog.html").read_text(encoding="utf-8"))
-    assert ids.index("waves") < ids.index("since-last-report")
-    # the fallback is per page: Issues has no issues/ directory, so it still reads board/
     flat = " ".join(out.split())
+    assert (
+        "Overview: no overview/ directory, so its manifest and fragments are read from "
+        "backlog/; copy them to overview/ to keep them once backlog/ is gone" in flat
+    )
+    ids = _section_ids((state / "overview.html").read_text(encoding="utf-8"))
+    assert ids.index("since-last-report") < ids.index("waves")
+    # the fallback is per page: Issues has no issues/ directory, so it still reads board/
     note = "Issues: no issues/ directory, so its manifest and fragments are read from board/"
     assert note in flat
     issues = (state / "issues.html").read_text(encoding="utf-8")
     assert "Issues: no issues/ directory" in " ".join(issues.split())
-    assert "manifest names `since`, which is now on the Backlog page; skipped" in issues
+    assert "manifest names `since`, which is now on the Overview page; skipped" in issues
+
+    (state / "overview").mkdir()
+    (state / "overview" / "manifest.yaml").write_text(
+        yaml.safe_dump({"sections": ["waves", "since"]}), encoding="utf-8"
+    )
+    code, out = _invoke(state, "overview")
+    assert code == 0, out
+    assert "no overview/ directory" not in " ".join(out.split())
+    ids = _section_ids((state / "overview.html").read_text(encoding="utf-8"))
+    assert ids.index("waves") < ids.index("since-last-report")
+
+
+def test_a_manifest_that_does_not_name_other_waves_puts_it_after_its_entries(
+    tmp_path: Path,
+) -> None:
+    """R11: an older manifest names the old five sections; the new one comes after them, in
+    the default order, and the command says so."""
+    state = _state(tmp_path)
+    (state / "overview").mkdir()
+    (state / "overview" / "manifest.yaml").write_text(
+        yaml.safe_dump({"sections": ["since", "needs", "next-up", "waves", "batches"]}),
+        encoding="utf-8",
+    )
+    code, out = _invoke(state, "overview")
+    assert code == 0, out
+    ids = _section_ids((state / "overview.html").read_text(encoding="utf-8"))
+    order = ["since-last-report", "needs-you-now", "next-up", "waves", "batches", "other-waves"]
+    assert [i for i in ids if i in order] == order
+    assert (
+        "Overview: the manifest does not name other-waves; they are shown after the entries "
+        "it lists, in the default order" in " ".join(out.split())
+    )

@@ -1,0 +1,4 @@
+reviewed: 2026-12-30
+pages:
+  docs/merge-protection.md: "still true after CI's test job went from 7 to 10 shards: ci-ok, the lanes and the request label are unchanged, and the page names no shard count"
+  docs/explainers/fr-audit.md: "still true after the shared page shell and the Overview rename: the architecture page's command, inputs and generated sections are unchanged, and the page never names Backlog"

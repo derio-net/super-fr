@@ -1,14 +1,15 @@
-"""The board's decision views (wave-driver R16-R20; Test Plan 8 and 13).
+"""The board's decision views (wave-driver R16-R20; Test Plan 8 and 13; spec
+2026-12-batch-triage-shell R11-R15).
 
-Pure render over constructed facts: Since last report, Needs you now, Next up,
-the wave tabs and the Closing order, in the order R20 gives, with everything the
-board showed before still present. The tab MARKUP is asserted (roles, `hidden`,
-roving tabindex, preselection, the no-script fallback); the script's key
-handling is asserted from its source, because no browser runs in CI.
+Pure render over constructed facts: Overview's Needs you now, Active waves, Next up, Other
+unfinished waves, Since last report and All batches, in that order, with everything the
+board showed before still present. The scripts' behaviour is unit-tested under node and seen
+in the browser evidence; here the markup they act on is asserted.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -16,15 +17,17 @@ import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.batch_drive import drive_pass
 from fr.triage.model import Facts, Judgements
-from fr.triage.render import render_backlog, render_issues, wave_table
+from fr.triage.render import render_issues, render_overview, wave_table
 from fr.triage.snapshot import diff_snapshots, take_snapshot
 from fr.triage.views import (
+    batch_stages,
     drive_snapshot,
     needs_you,
     next_up,
-    preselected_wave,
+    split_unfinished_waves,
 )
 
+from tests.unit.node_dom import DOM, needs_node, run_node
 from tests.unit.triage_board_fixtures import (
     REPO,
     URL,
@@ -49,6 +52,11 @@ def _needs(page: str) -> list[tuple[str, str]]:
     return re.findall(r'data-need="([a-z-]+)" data-ref="([^"]*)"', _section(page, "needs-you-now"))
 
 
+def _both_waves(page: str) -> str:
+    """Active waves and Other unfinished waves, the two sections that hold wave blocks."""
+    return _section(page, "waves") + _section(page, "other-waves")
+
+
 # -------------------------------------------------------------- the order (R20)
 
 
@@ -64,15 +72,16 @@ def _with_pattern() -> tuple[Facts, Judgements]:
     )
 
 
-def test_the_backlog_is_ordered_since_needs_next_waves_then_batches() -> None:
-    page = render_backlog(*_with_pattern())
+def test_overview_is_ordered_needs_waves_next_then_the_closed_folds() -> None:
+    page = render_overview(*_with_pattern())
     at = _order(
         page,
         'class="mast"',
-        'id="since-last-report"',
         'id="needs-you-now"',
-        'id="next-up"',
         'id="waves"',
+        'id="next-up"',
+        'id="other-waves"',
+        'id="since-last-report"',
         'id="batches"',
     )
     assert at == sorted(at) and len(set(at)) == len(at)
@@ -109,17 +118,22 @@ def test_the_issues_page_sections_are_closed_folds_with_their_count(
         assert re.search(r'<span class="count">\d+</span>', m.group(2)), sid
 
 
-def test_the_backlog_sections_are_open_folds_keeping_their_ids_and_headings() -> None:
-    page = render_backlog(*_with_pattern())
-    for sid, title in (
-        ("since-last-report", "Since last report"),
-        ("needs-you-now", "Needs you now"),
-        ("next-up", "Next up"),
-        ("waves", "Waves"),
-        ("batches", "Batches"),
+def test_overview_opens_needs_waves_and_next_up_and_closes_the_rest() -> None:
+    """R11: three open folds, then three closed ones, each a heading that carries its set."""
+    page = render_overview(*_with_pattern())
+    for sid, title, open_ in (
+        ("needs-you-now", "Needs you now", True),
+        ("waves", "Active waves", True),
+        ("next-up", "Next up", True),
+        ("other-waves", "Other unfinished waves", False),
+        ("since-last-report", "Since last report", False),
+        ("batches", "All batches", False),
     ):
+        state = " open" if open_ else ""
         assert re.search(
-            rf'<details id="{sid}" class="fold" open><summary><h2>{title}</h2>', page
+            rf'<details id="{sid}" class="fold" data-rev="[0-9a-f]{{12}}"{state}><summary>'
+            rf"<h2>{title}</h2>",
+            page,
         ), sid
 
 
@@ -142,8 +156,8 @@ def test_the_backlog_has_one_nested_fold_per_tier_and_unranked_with_the_filter_b
 
 def test_everything_the_board_showed_before_is_still_there() -> None:
     f, jd = busy()
-    backlog, issues = render_backlog(f, jd), render_issues(f, jd)
-    for needle in ('class="mast"', 'id="batches"', "Backlog triage", "<footer>"):
+    backlog, issues = render_overview(f, jd), render_issues(f, jd)
+    for needle in ('class="mast"', 'id="batches"', "<h1>Overview</h1>", '<footer class="foot">'):
         assert needle in backlog, needle
     for needle in (
         'class="mast"',  # masthead and its counts
@@ -153,7 +167,7 @@ def test_everything_the_board_showed_before_is_still_there() -> None:
         'data-tier="1"',
         'data-tier="2"',
         "Issues",
-        "<footer>",
+        '<footer class="foot">',
     ):
         assert needle in issues, needle
     for key in ("widgets#3", "widgets#9", "widgets#13"):
@@ -167,7 +181,7 @@ def test_everything_the_board_showed_before_is_still_there() -> None:
 
 
 def test_the_first_render_says_there_is_no_earlier_snapshot() -> None:
-    page = render_backlog(*busy())
+    page = render_overview(*busy())
     assert "No earlier snapshot" in _section(page, "since-last-report")
 
 
@@ -182,7 +196,7 @@ def _changed() -> tuple[Facts, Judgements, str]:
     issues.append(issue(14))
     f2 = facts(issues)
     after = take_snapshot(f2, jd, acceptance={"row-a": "ci"})
-    return f2, jd, render_backlog(f2, jd, diff_snapshots(before, after))
+    return f2, jd, render_overview(f2, jd, diff_snapshots(before, after))
 
 
 def _rows(sect: str) -> list[list[str]]:
@@ -220,7 +234,7 @@ def test_a_batch_row_links_to_its_card() -> None:
 
 
 def test_needs_you_now_lists_each_kind_and_the_unplaced_issues() -> None:
-    page = render_backlog(*busy(delivered=True))
+    page = render_overview(*busy(delivered=True))
     got = set(_needs(page))
     assert got == {
         ("approve-pr", "b-draft"),
@@ -235,7 +249,7 @@ def test_needs_you_now_lists_each_kind_and_the_unplaced_issues() -> None:
 
 
 def test_every_need_row_names_and_links_its_pr_issue_or_batch() -> None:
-    page = render_backlog(*busy(delivered=True))
+    page = render_overview(*busy(delivered=True))
     rows = re.findall(r'<li class="need".*?</li>', _section(page, "needs-you-now"), flags=re.S)
     assert len(rows) == 8
     for row in rows:
@@ -248,9 +262,79 @@ def test_every_need_row_names_and_links_its_pr_issue_or_batch() -> None:
 
 
 def test_a_healthy_board_needs_nothing() -> None:
-    page = render_backlog(*healthy())
+    page = render_overview(*healthy())
     assert _needs(page) == []
-    assert "Nothing needs you now" in _section(page, "needs-you-now")
+    sect = _section(page, "needs-you-now")
+    assert "Nothing needs you now" in sect and 'class="need-group"' not in sect
+
+
+def _groups(page: str) -> list[tuple[str, int, int, str | None]]:
+    """Each Needs you now group: its label, its count, the rows it shows, and the label of
+    its "Show all" (None without one)."""
+    out = []
+    sect = _section(page, "needs-you-now")
+    for m in re.finditer(r'<div class="need-group" data-label="[^"]*">', sect):
+        group = _div_at(sect[m.start() :])
+        label, count = re.search(  # type: ignore[union-attr]
+            r'<h3>(.*?) <span class="count">(\d+)</span></h3>', group
+        ).groups()
+        head = group.split('<details id="needs-all-', 1)[0]
+        more = re.search(r'<details id="needs-all-[^"]+" class="show-all" data-remember>'
+                         r"<summary>(Show all \d+)</summary>", group)  # fmt: skip
+        out.append((label, int(count), head.count('<li class="need"'), more and more.group(1)))
+    return out
+
+
+def _div_at(text: str) -> str:
+    """The `div` *text* starts with, nested `div`s counted."""
+    depth = 0
+    for t in re.finditer(r"<(/?)div\b", text):
+        depth += -1 if t.group(1) else 1
+        if depth == 0:
+            return text[: t.end() + 1]
+    raise AssertionError("the group never closes")
+
+
+def _needing(rows: list[tuple[str, str]]) -> Any:
+    """`needs_you` patched to return one Need per `(kind, ref)` of *rows*, in order."""
+    from fr.triage.views import Need
+
+    return lambda *a, **k: [Need(kind, ref, f"{kind} {ref}", None) for kind, ref in rows]
+
+
+def test_needs_you_now_groups_rows_by_label_in_the_order_of_their_first_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R12: `ledger-unread` and `gated-unread` share a label, so they are one group; the
+    groups come in the order their first rows have; each shows 5 rows, the rest behind
+    "Show all <n>", and no control for a group of 5 or fewer."""
+    from fr.triage import render
+
+    rows = [("needs-tester", f"t{n}") for n in range(7)]
+    rows[1:1] = [("ledger-unread", "l1")]
+    rows += [("gated-unread", "g1"), ("approve-pr", "p1")]
+    rows += [("ledger-unread", f"l{n}") for n in range(2, 6)]
+    monkeypatch.setattr(render, "needs_you", _needing(rows))
+    page = render_overview(*healthy())
+    assert _groups(page) == [
+        ("Needs you · Tester", 7, 5, "Show all 7"),
+        ("Gate labels unread", 6, 5, "Show all 6"),
+        ("Label a green PR approved-fr", 1, 1, None),
+    ]
+    sect = _section(page, "needs-you-now")
+    assert 'id="needs-all-needs-you-tester"' in sect and 'id="needs-all-gate-labels-unread"' in sect
+    # every row is there once, and the section counts them all
+    assert sorted(_needs(page)) == sorted(rows)
+    assert re.search(r'<h2>Needs you now</h2> <span class="count">14</span>', sect)
+
+
+def test_a_group_of_exactly_five_has_no_show_all(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr.triage import render
+
+    monkeypatch.setattr(render, "needs_you", _needing([("unplaced", f"w#{n}") for n in range(5)]))
+    page = render_overview(*healthy())
+    assert _groups(page) == [("Unplaced issue", 5, 5, None)]
+    assert "needs-all-" not in page
 
 
 def test_needs_you_reads_the_same_facts_the_driver_reads() -> None:
@@ -282,7 +366,7 @@ def test_a_foreign_pr_on_a_batch_branch_needs_the_operator() -> None:
     rows = [r for r in needs_you(f, jd) if r.kind == "foreign-pr"]
     assert [(r.ref, r.href) for r in rows] == [("x", f"{URL}/pull/40")]
     assert "opened from a fork" in rows[0].text
-    assert ("foreign-pr", "x") in _needs(render_backlog(f, jd))
+    assert ("foreign-pr", "x") in _needs(render_overview(f, jd))
     assert not [r for r in needs_you(f, jd) if r.kind == "approve-pr"]
 
 
@@ -346,16 +430,16 @@ def test_retired_release_blocks_the_whole_repo_on_the_board(ci: dict[str, str]) 
 
 def test_next_up_is_the_order_a_drive_plan_prints() -> None:
     f, jd = _free_batches()
-    plan = drive_pass(drive_snapshot(f, jd, max_inflight=3))
+    plan = drive_pass(drive_snapshot(f, jd, limits=_limits(3)))
     printed = [a.batch for a in plan.actions if a.kind == "dispatch"]
-    rows = next_up(f, jd, max_inflight=3)
+    rows = next_up(f, jd, limits=_limits(3))
     assert [r.ref for r in rows if r.kind == "batch" and not r.waiting] == printed
     assert printed == ["w1-third", "w1-second", "w1-first"]
 
 
 def test_next_up_carries_tier_size_dependencies_and_the_reason() -> None:
     f, jd = _free_batches()
-    rows = {r.ref: r for r in next_up(f, jd, max_inflight=3)}
+    rows = {r.ref: r for r in next_up(f, jd, limits=_limits(3))}
     first = rows["w1-first"]
     assert (first.tier, first.size, first.deps) == (2, "S", ())
     assert first.wave == "1" and "wave" not in first.reason
@@ -363,14 +447,25 @@ def test_next_up_carries_tier_size_dependencies_and_the_reason() -> None:
     assert late.waiting and late.deps == ("w1-first",)
     assert "w1-first" in late.reason
     free = rows["w2-free"]
-    assert free.waiting and "in-flight cap" in free.reason
-    # the driver's own count (batch-driver-truth R1): the three it starts fill the cap
-    assert "(3 of 3 in flight)" in free.reason
+    # the plan's own words (batch-worker-capacity R11): the three it starts fill the limit
+    assert free.waiting and free.reason.startswith(
+        "the outstanding limit (--max-inflight 3) is full: w1-first (just started)"
+    )
+
+
+def _limits(n: int) -> Any:
+    """The record of a driver that ran with `--max-inflight n` and read no worker active."""
+    from datetime import UTC, datetime
+
+    from fr.triage.drive_limits import Record
+
+    return Record(at=datetime(2026, 12, 30, tzinfo=UTC), max_inflight=n, max_workers=n,
+                  outstanding={}, workers={})  # fmt: skip
 
 
 def test_next_up_page_rows_follow_that_order_and_features_follow_in_rank_order() -> None:
     f, jd = busy()
-    page = render_backlog(f, jd)
+    page = render_overview(f, jd)
     refs = re.findall(r'data-next="([a-z]+)" data-ref="([^"]*)"', _section(page, "next-up"))
     assert refs == [
         ("batch", "e-next"),
@@ -381,12 +476,28 @@ def test_next_up_page_rows_follow_that_order_and_features_follow_in_rank_order()
     assert "most value" in sect and "/fr-goal first" in sect
 
 
+@pytest.mark.parametrize(("n", "more"), [(10, None), (11, "Show all 11")])
+def test_next_up_shows_ten_rows_and_puts_the_rest_behind_show_all(n: int, more: str | None) -> None:
+    """R12: ten rows fit with no control; the eleventh goes behind "Show all 11"."""
+    f = facts([issue(k) for k in range(1, n + 1)])
+    jd = judgements(
+        {f"widgets#{k}": j(1) for k in range(1, n + 1)},
+        [batch(f"b{k:02}", [k], wave=1) for k in range(1, n + 1)],
+    )
+    sect = _section(render_overview(f, jd), "next-up")
+    head = sect.split('<details id="next-up-all"', 1)[0]
+    assert head.count('<li class="next"') == 10
+    assert sect.count('<li class="next"') == n, "no row is dropped"
+    got = re.search(r'id="next-up-all" class="show-all" data-remember><summary>(.*?)<', sect)
+    assert (got and got.group(1)) == more
+
+
 # ----------------------------------------------------------- closing order (R9)
 
 
 def test_the_closing_order_counts_kinds_and_draws_waves_features_and_parked() -> None:
-    page = render_backlog(*busy())
-    sect = _section(page, "waves")
+    page = render_overview(*busy())
+    sect = _both_waves(page)
     counts = dict(re.findall(r'data-kind="([a-z-]+)"><b>(\d+)</b>', sect))
     assert counts == {"defect": "7", "feature": "2", "parked": "1", "unkinded": "1"}
     for header in ("Batch", "Skill", "Issues", "Why", "Size", "Depends on", "Stage"):
@@ -406,135 +517,175 @@ def test_the_closing_order_counts_kinds_and_draws_waves_features_and_parked() ->
 def test_a_file_without_kind_renders_the_old_page_plus_empty_closing_order() -> None:
     f = facts([issue(1)])
     jd = judgements({"widgets#1": j()})
-    assert 'data-kind="unkinded"><b>1</b>' in render_backlog(f, jd)
+    assert 'data-kind="unkinded"><b>1</b>' in render_overview(f, jd)
     assert 'data-key="widgets#1"' in render_issues(f, jd)
 
 
-# -------------------------------------------------------------- wave tabs (R16)
+# ------------------------------------------- active and other waves (shell R13, R14)
 
 
-def _tabs(page: str) -> list[dict[str, str]]:
-    sect = _section(page, "waves")
-    tabs = re.findall(r'<button[^>]*role="tab"[^>]*>', sect)
-    return [dict(re.findall(r'([a-z-]+)="([^"]*)"', t)) for t in tabs]
+def _blocks(sect: str) -> list[str]:
+    return re.findall(r'<div class="wave" id="wave-panel-([^"]+)"', sect)
 
 
-def test_the_wave_tabs_are_an_aria_tablist_with_roving_focus() -> None:
-    page = render_backlog(*busy())
-    sect = _section(page, "waves")
-    assert 'role="tablist"' in sect
-    tabs = _tabs(page)
-    assert [t["data-key"] for t in tabs] == ["1", "2", "3"]
-    assert sum(t["aria-selected"] == "true" for t in tabs) == 1
-    for t in tabs:
-        assert t["tabindex"] == ("0" if t["aria-selected"] == "true" else "-1")
-    panels = re.findall(r'<div[^>]*role="tabpanel"[^>]*>', sect)
-    assert len(panels) == 3
-    for t in tabs:
-        assert re.search(rf'id="{t["aria-controls"]}"[^>]*aria-labelledby="{t["id"]}"', sect)
-
-
-def test_the_most_recent_unmerged_wave_is_preselected() -> None:
-    f, jd = busy()
-    assert preselected_wave(f, jd) == 3  # e-next is unmerged in wave 3
-    selected = next(t for t in _tabs(render_backlog(f, jd)) if t["aria-selected"] == "true")
-    assert selected["data-key"] == "3"
-
-
-def test_when_every_batch_has_merged_the_highest_wave_is_preselected() -> None:
-    merged = [pr(10, "feat/batch-a", state="MERGED"), pr(11, "feat/batch-b", state="MERGED")]
-    f = facts(
-        [issue(1, state="closed", prs=[merged[0]]), issue(2, state="closed", prs=[merged[1]])]
-    )
+def _spread() -> tuple[Facts, Judgements]:
+    """Wave 1 finished (its one batch cancelled), waves 2 and 4 each with a dispatched batch,
+    wave 3 with none, and one batch with no wave."""
+    cancel = {"kind": "cancel", "at": "2026-10-01T12:00:00Z"}
+    f = facts([issue(n) for n in range(1, 7)])
     jd = judgements(
-        {"widgets#1": j(), "widgets#2": j()},
+        {f"widgets#{n}": j() for n in range(1, 7)},
         [
-            batch("a", [1], wave=1, events=[dispatch("a")]),
-            batch("b", [2], wave=2, events=[dispatch("b")]),
+            batch("one", [1], wave=1, events=[dispatch("one"), cancel]),
+            batch("two", [2], wave=2, events=[dispatch("two")]),
+            batch("two-b", [3], wave=2),
+            batch("three", [4], wave=3),
+            batch("four", [5], wave=4, events=[dispatch("four")]),
+            batch("loose", [6]),
         ],
     )
-    assert preselected_wave(f, jd) == 2
-    jd2 = judgements(
-        {"widgets#1": j(), "widgets#2": j()},
-        [
-            batch("a", [1], wave=2, events=[dispatch("a")]),
-            batch("b", [2], wave=1, events=[dispatch("b")]),
-        ],
+    return f, jd
+
+
+def test_a_wave_with_a_dispatched_batch_is_active_and_a_finished_one_is_in_neither() -> None:
+    f, jd = _spread()
+    active, other = split_unfinished_waves(jd, batch_stages(f, jd))
+    assert list(active) == ["4", "2"], "highest wave first"
+    assert [b.id for b in active["2"]] == ["two", "two-b"]
+    assert list(other) == ["3", "none"], "the batches with no wave come last"
+    page = render_overview(f, jd)
+    assert _blocks(_section(page, "waves")) == ["4", "2"]
+    assert _blocks(_section(page, "other-waves")) == ["3", "none"]
+    assert 'id="wave-panel-1"' not in page
+    assert re.search(r'<h2>Active waves</h2> <span class="count">2</span>', page)
+    assert re.search(r'<h2>Other unfinished waves</h2> <span class="count">2</span>', page)
+
+
+def test_each_wave_block_has_its_heading_its_summary_and_its_table() -> None:
+    page = render_overview(*_spread())
+    block = re.search(r'<div class="wave" id="wave-panel-2" data-wave="2">.*?</table>', page, re.S)
+    assert block
+    assert "<h3>Wave 2</h3>" in block.group(0)
+    assert '<p class="wave-sum">1 in flight, 1 waiting</p>' in block.group(0)
+    assert block.group(0).count("<tr data-batch=") == 2
+    assert "<h3>No wave</h3>" in _section(page, "other-waves")
+
+
+def test_wave_counts_put_every_stage_in_one_group() -> None:
+    from fr.triage.batch import BATCH_STAGES
+    from fr.triage.render import WAVE_COUNTS
+
+    grouped = [s for _, stages in WAVE_COUNTS for s in stages]
+    assert sorted(grouped) == sorted(BATCH_STAGES) and len(grouped) == len(set(grouped))
+
+
+def test_a_wave_summary_adds_up_to_its_batches_and_leaves_out_zero_counts() -> None:
+    from fr.triage.render import _wave_summary, _Waves
+
+    stages = ["merged", "partial", "dispatched", "pr-open", "proposed", "proposed", "cancelled",
+              "abandoned", "obsolete", "left-scope"]  # fmt: skip
+    batches = judgements(
+        {f"widgets#{n}": j() for n in range(len(stages))},
+        [batch(f"b{n}", [n], wave=5) for n in range(len(stages))],
+    ).batches
+    w = _Waves({}, {}, {f"b{n}": s for n, s in enumerate(stages)}, frozenset({"b2"}))
+    line = _wave_summary(batches, w)
+    assert line == (
+        "1 merged, 1 merged with issues still open, 2 in flight, 2 waiting, "
+        "4 ended without merging · 1 needs you"
     )
-    assert preselected_wave(f, jd2) == 2
+    counts = [int(part.split(" ")[0]) for part in line.split(" · ")[0].split(", ")]
+    assert sum(counts) == len(batches)
+    w = _Waves({}, {}, {"b0": "merged", "b1": "merged"}, frozenset())
+    assert _wave_summary(batches[:2], w) == "2 merged"
 
 
-def test_an_earlier_wave_is_preselected_while_it_is_the_one_with_unmerged_work() -> None:
-    f, jd = healthy()  # a-merged (wave 1) merged; b-next (wave 2) not
-    assert preselected_wave(f, jd) == 2
-    pending = judgements(
-        {"widgets#1": j(), "widgets#2": j()},
-        [
-            batch("a-merged", [1], wave=1, events=[dispatch("a-merged")]),
-            batch("b-done", [2], wave=2, events=[dispatch("b-done")]),
-        ],
-    )
-    merged = pr(11, "feat/batch-b-done", state="MERGED")
-    f2 = facts(
-        [issue(1, prs=[pr(10, "feat/batch-a-merged")]), issue(2, state="closed", prs=[merged])]
-    )
-    assert preselected_wave(f2, pending) == 1
+def test_a_batch_needs_you_through_its_id_its_pr_or_an_issue_key_and_counts_once() -> None:
+    from fr.triage.render import _waves
+    from fr.triage.views import Need
+
+    f, jd = busy()
+    needs = [
+        Need("blocked-batch", "d-blocked", "t", None),
+        Need("approve-pr", "example-org/widgets#11", "t", None),  # b-draft's PR
+        Need("unplaced", "widgets#5", "t", None),  # c-red's issue
+        Need("post-merge", "d-blocked", "t", None),  # the same batch again
+        Need("unplaced", "widgets#9", "t", None),  # in no batch
+    ]
+    w = _waves(f, jd, needs)
+    assert w.needing == {"d-blocked", "b-draft", "c-red"}
+    wave2 = [b for b in jd.batches if b.wave == 2]
+    assert _wave_summary_need(wave2, w) == "2 need you"
 
 
-def test_with_scripts_disabled_every_wave_is_shown() -> None:
-    sect = _section(render_backlog(*busy()), "waves")
-    panels = re.findall(r'<div[^>]*role="tabpanel"[^>]*>', sect)
-    assert panels and not any(" hidden" in p for p in panels), "no panel is hidden in the markup"
-    tablist = re.search(r'<div[^>]*role="tablist"[^>]*>', sect)
-    assert tablist is not None and " hidden" in tablist.group(0), (
-        "the tab row is inert without a script, so it is hidden until one runs"
-    )
-    labels = re.findall(
-        r'<div[^>]*role="tabpanel"[^>]*>\s*<h3 class="panel-label">([^<]+)</h3>', sect
-    )
-    tab_texts = re.findall(r'role="tab"[^>]*>([^<]+)</button>', sect)
-    assert labels == tab_texts and len(labels) == len(panels), "every pane names its wave"
-    assert all(t.startswith("Wave ") or t == "No wave" for t in labels)
+def _wave_summary_need(batches: list[Any], w: Any) -> str:
+    from fr.triage.render import _wave_summary
+
+    return _wave_summary(batches, w).split(" · ")[1]
 
 
-def test_with_scripts_enabled_the_label_is_visually_hidden_but_stays_in_the_dom() -> None:
-    page = render_backlog(*busy())
-    script = next(
-        s for s in re.findall(r"<script\b[^>]*>(.*?)</script>", page, flags=re.S) if "tablist" in s
-    )
-    assert 'classList.add("js")' in script, "the script marks the component as live"
-    css = re.search(r"<style>(.*?)</style>", page, flags=re.S)
-    assert css is not None
-    rule = re.search(r"\.tabs\.js [^{]*panel-label\s*\{([^}]*)\}", css.group(1))
-    assert rule is not None and "clip" in rule.group(1)
-    assert "display: none" not in rule.group(1), "assistive tech still reads it"
-    sect = _section(page, "waves")
-    assert sect.count('class="panel-label"') == len(re.findall(r'role="tabpanel"', sect))
+def test_the_needs_you_count_on_a_wave_comes_from_the_rows_needs_you_now_shows() -> None:
+    page = render_overview(*busy(delivered=True))
+    block = re.search(r'id="wave-panel-2".*?<p class="wave-sum">([^<]*)</p>', page, re.S)
+    assert block and block.group(1).endswith("· 2 need you")  # b-draft's label, c-red's CI
 
 
-def test_the_tab_script_hides_panels_with_the_hidden_attribute_and_handles_the_keys() -> None:
-    page = render_backlog(*busy())
-    script = re.findall(r"<script\b[^>]*>(.*?)</script>", page, flags=re.S)
-    tabs_script = next(s for s in script if "tablist" in s)
-    for token in ("ArrowRight", "ArrowLeft", "Home", "End", "hidden", "tabindex", "aria-selected"):
-        assert token in tabs_script, token
-    assert len(script) == 1, "one script element: the viewer's and the shared tab script"
+def test_no_active_wave_says_so_and_keeps_the_kind_toolbar() -> None:
+    f = facts([issue(1), issue(2)])
+    jd = judgements({"widgets#1": j(), "widgets#2": j()}, [batch("w", [1], wave=3)])
+    sect = _section(render_overview(f, jd), "waves")
+    assert "No active wave: no unfinished wave has a dispatched batch." in sect
+    assert 'id="closing-order"' in sect and 'role="toolbar"' in sect
+    assert _blocks(sect) == []
 
 
-def test_the_tab_component_is_one_reusable_function() -> None:
-    from fr.triage.components import tabs
+# The kind toolbar and both wave sections, opened once with `KIND_FILTER_SCRIPT`.
+KIND_HARNESS = """
+const row = (kinds) => new El("tr", { "data-kinds": kinds });
+const empty = () => new El("p", { class: "quiet kinds-empty", hidden: "" });
+const wave = (key, kids) => new El("div", { class: "wave", id: "wave-panel-" + key },
+  [new El("table", {}, kids), empty()]);
+const button = (kind) => new El("button", { "data-kind": kind, "aria-pressed": "true" });
+const buttons = ["defect", "feature", "parked", "unkinded"].map(button);
+const body = new El("body", {}, [
+  new El("details", { id: "waves" }, [
+    new El("div", { id: "closing-order" }, [new El("div", { role: "toolbar" }, buttons)]),
+    wave("2", [row("defect"), row("feature")]),
+  ]),
+  new El("details", { id: "other-waves" }, [
+    wave("3", [row("defect")]), wave("none", [row("unkinded")]),
+  ]),
+]);
+const p = openPage(body, %s);
+const wavePanel = (key) => p.get("wave-panel-" + key);
+const shown = (key) => wavePanel(key).querySelectorAll("tr").map((r) => !r.hidden);
+const said = (key) => !wavePanel(key).querySelector("p").hidden;
+"""
 
-    html = tabs("arch", "Views", [("a", "First", "<p>1</p>"), ("b", "Second", "<p>2</p>")], 1)
-    assert html.count('role="tab"') == 2 and html.count('role="tabpanel"') == 2
-    assert html.index('aria-selected="true"') > html.index("First")
-    assert 'id="arch-tab-b"' in html and 'aria-controls="arch-panel-b"' in html
+
+@needs_node
+def test_the_kind_filter_hides_rows_in_both_wave_sections_and_says_when_a_block_is_empty() -> None:
+    from fr.triage.render import KIND_FILTER_SCRIPT
+
+    scenario = """
+assert.deepStrictEqual([shown("2"), shown("3"), shown("none")], [[true, true], [true], [true]]);
+p.click(buttons[0]);  // defect off
+assert.deepStrictEqual([shown("2"), shown("3"), shown("none")], [[false, true], [false], [true]]);
+assert.deepStrictEqual([said("2"), said("3"), said("none")], [false, true, false]);
+p.click(buttons[1]);  // feature off too
+assert.deepStrictEqual([said("2"), said("3")], [true, true]);
+p.click(buttons[0]);  // defect back on
+assert.deepStrictEqual([shown("2"), shown("3")], [[true, false], [true]]);
+assert.deepStrictEqual([said("2"), said("3")], [false, false]);
+"""
+    run_node(DOM + KIND_HARNESS % json.dumps(KIND_FILTER_SCRIPT) + scenario)
 
 
 # ------------------------------------------------- the page itself (R12), no patch
 
 
 def test_the_page_has_a_real_title_and_the_three_theme_variants() -> None:
-    page = render_backlog(*busy())
+    page = render_overview(*busy())
     assert re.search(r"<title>[^<]*widgets[^<]*</title>", page)
     css = re.search(r"<style>(.*?)</style>", page, flags=re.S)
     assert css is not None
@@ -545,29 +696,30 @@ def test_the_page_has_a_real_title_and_the_three_theme_variants() -> None:
 
 
 def test_the_phone_gutter_is_sixteen_pixels() -> None:
-    css = re.search(r"<style>(.*?)</style>", render_backlog(*busy()), flags=re.S).group(1)  # type: ignore[union-attr]
-    phone = re.findall(r"@media \(max-width: 4\d\dpx\) \{(.*?)\n\}", css, flags=re.S)
-    assert phone
-    assert any(re.search(r"main \{[^}]*padding-left: 16px; padding-right: 16px", p) for p in phone)
+    css = re.search(r"<style>(.*?)</style>", render_overview(*busy()), flags=re.S).group(1)  # type: ignore[union-attr]
+    assert "@media (max-width: 480px) { :root { --pad: 16px; } }" in css
+    assert "minmax(var(--pad), 1fr) minmax(0, var(--max)) minmax(var(--pad), 1fr)" in css
     assert "padding: 0 10px" not in css
 
 
 def test_render_stays_deterministic_and_escapes_new_text() -> None:
     f, jd = busy()
-    assert render_backlog(f, jd) == render_backlog(f, jd)
+    assert render_overview(f, jd) == render_overview(f, jd)
     evil = judgements(
         {"widgets#1": j()},
         [batch("x", [1], wave=1, rationale="<script>alert(1)</script>")],
     )
-    page = render_backlog(facts([issue(1)]), evil)
+    page = render_overview(facts([issue(1)]), evil)
     assert "<script>alert(1)</script>" not in page
 
 
-def test_no_waves_means_no_tabs() -> None:
+def test_no_waves_says_so_and_keeps_the_toolbar() -> None:
     f = facts([issue(1)])
-    page = render_backlog(f, judgements({"widgets#1": j()}))
-    assert '<div role="tablist"' not in page
-    assert "No waves" in _section(page, "waves")
+    page = render_overview(f, judgements({"widgets#1": j()}))
+    sect = _section(page, "waves")
+    assert "No active wave: no batch carries a <code>wave</code> yet." in sect
+    assert 'id="closing-order"' in sect
+    assert "No other unfinished wave." in _section(page, "other-waves")
 
 
 # ------------------------------------------------- finished waves (triage-pages-goal R8)
@@ -627,37 +779,6 @@ def test_finished_waves_is_the_driver_predicate_re_exported() -> None:
     assert views.finished_waves is batch_drive.finished_waves
 
 
-def test_preselected_wave_is_restricted_to_among() -> None:
-    f = facts([issue(1), issue(2), issue(3)])
-    jd = judgements(
-        {f"widgets#{n}": j() for n in (1, 2, 3)},
-        [
-            batch("a", [1], wave=1, events=[dispatch("a")]),
-            batch("b", [2], wave=2, events=[dispatch("b")]),
-            batch("c", [3], wave=3, events=[dispatch("c")]),
-        ],
-    )
-    assert preselected_wave(f, jd) == 3
-    assert preselected_wave(f, jd, among={"1", "2"}) == 2
-    assert preselected_wave(f, jd, among={"1"}) == 1
-    assert preselected_wave(f, jd, among=set()) is None
-
-
-def test_among_finished_keys_picks_the_highest_finished() -> None:
-    f = facts([issue(1), issue(2)])
-    jd = judgements(
-        {f"widgets#{n}": j() for n in (1, 2)},
-        [
-            batch("a", [1], wave=1, events=[dispatch("a"), CANCEL]),
-            batch("b", [2], wave=2, events=[dispatch("b"), CANCEL]),
-        ],
-    )
-    from fr.triage.views import finished_waves
-
-    done = finished_waves(jd.batches, _stages(f, jd))
-    assert preselected_wave(f, jd, among=done) == 2
-
-
 def test_batch_stages_derives_every_batch() -> None:
     from fr.triage.views import batch_stages
 
@@ -670,7 +791,7 @@ def test_batch_stages_derives_every_batch() -> None:
 
 
 def test_the_wave_table_has_a_tier_column_after_batch() -> None:
-    page = render_backlog(*busy())
+    page = render_overview(*busy())
     heads = re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>", _section(page, "waves"))
     assert heads[:8] == [
         "Batch",
@@ -700,7 +821,7 @@ def test_the_wave_tables_scroll_sideways_instead_of_wrapping_by_the_letter() -> 
     from fr.triage.components import GRID_CSS
 
     assert "min-width" in GRID_CSS and "white-space: nowrap" in GRID_CSS
-    page = render_backlog(*busy())
+    page = render_overview(*busy())
     assert GRID_CSS in page
     assert 'class="tablewrap"' in _section(page, "waves")
 
@@ -709,7 +830,7 @@ def test_the_wave_tables_scroll_sideways_instead_of_wrapping_by_the_letter() -> 
 
 
 def test_a_wave_that_left_the_board_because_it_was_cancelled_is_named() -> None:
-    """gh#1000: a wave of cancelled batches counts as finished and leaves the tabs; the
+    """gh#1000: a wave of cancelled batches counts as finished and leaves Overview; the
     board says so, rather than letting it vanish."""
     cancel = {"kind": "cancel", "at": "2026-10-01T12:00:00Z"}
     f = facts([issue(1), issue(2)])
@@ -720,8 +841,9 @@ def test_a_wave_that_left_the_board_because_it_was_cancelled_is_named() -> None:
             batch("b", [2], wave=2, events=[dispatch("b")]),
         ],
     )
-    sect = _section(render_backlog(f, jd), "waves")
-    assert "wave-tab-1" not in sect
+    page = render_overview(f, jd)
+    sect = _section(page, "waves")
+    assert 'id="wave-panel-1"' not in page
     assert "Wave 1</a> was cancelled" in sect and 'href="history.html"' in sect
     assert 'href="history.html#history-wave-panel-1">Wave 1</a>' in sect  # R12: its History tab
 
@@ -737,7 +859,7 @@ def test_the_wave_table_stacks_into_labelled_cards_at_phone_width() -> None:
     assert 'class="grid stack"' in table
     cells = re.findall(r'<td[^>]*data-label="([^"]+)"', table)
     assert cells[:8] == ["Batch", "Tier", "Skill", "Issues", "Why", "Size", "Depends on", "Stage"]
-    page = render_backlog(f, jd)
+    page = render_overview(f, jd)
     assert re.search(r"@media \(max-width: 480px\) \{[^}]*table\.grid\.stack", page)
 
 
@@ -812,31 +934,34 @@ def test_the_board_plan_blocks_a_batch_with_an_untrusted_member() -> None:
 
 
 def test_next_up_shows_the_wave_as_a_linked_field_and_links_batch_and_dependencies() -> None:
-    page = render_backlog(*busy())
+    page = render_overview(*busy())
     sect = _section(page, "next-up")
     row = re.search(r'<li class="next" data-next="batch" data-ref="e-next".*?</li>', sect, re.S)
     assert row
-    assert 'href="backlog.html#batch-e-next"' in row.group(0)
-    assert '<span class="tag wave"><a href="backlog.html#wave-panel-3">wave 3</a></span>' in (
+    assert 'href="overview.html#batch-e-next"' in row.group(0)
+    assert '<span class="tag wave"><a href="overview.html#wave-panel-3">wave 3</a></span>' in (
         row.group(0)
     )
+    # each link names an element of the page: a card in All batches, a block in a wave section
+    assert 'id="batch-e-next"' in _section(page, "batches")
+    assert 'id="wave-panel-3"' in _both_waves(page)
 
 
 def test_a_waiting_batch_links_its_dependencies_to_their_cards() -> None:
     f, jd = _free_batches()
-    sect = _section(render_backlog(f, jd), "next-up")
-    deps = re.findall(r'after <a href="(backlog\.html#batch-[^"]+)">', sect)
-    assert deps and "backlog.html#batch-w1-first" in deps
+    sect = _section(render_overview(f, jd), "next-up")
+    deps = re.findall(r'after <a href="(overview\.html#batch-[^"]+)">', sect)
+    assert deps and "overview.html#batch-w1-first" in deps
 
 
 def test_a_feature_row_has_no_wave_field() -> None:
-    page = render_backlog(*busy())
+    page = render_overview(*busy())
     sect = _section(page, "next-up")
     row = re.search(r'<li class="next" data-next="feature".*?</li>', sect, re.S)
     assert row and 'class="tag wave"' not in row.group(0)
 
 
-def test_next_up_wave_links_go_to_the_backlog_tab_since_only_live_batches_are_listed() -> None:
+def test_next_up_wave_links_go_to_the_overview_block_since_only_live_batches_are_listed() -> None:
     cancel = {"kind": "cancel", "at": "2026-10-01T12:00:00Z"}
     f = facts([issue(1), issue(2)])
     jd = judgements(
@@ -848,10 +973,10 @@ def test_next_up_wave_links_go_to_the_backlog_tab_since_only_live_batches_are_li
     )
     rows = next_up(f, jd)
     assert [r.wave for r in rows if r.ref == "b"] == ["1"]
-    sect = _section(render_backlog(f, jd), "next-up")
+    sect = _section(render_overview(f, jd), "next-up")
     # a batch Next up lists is not terminal, so its wave is never finished: never a History link
     assert "history.html" not in sect
-    assert 'href="backlog.html#wave-panel-1">wave 1</a>' in sect
+    assert 'href="overview.html#wave-panel-1">wave 1</a>' in sect
 
 
 def test_reasons_and_rationale_link_forge_references_outside_code() -> None:
@@ -860,7 +985,7 @@ def test_reasons_and_rationale_link_forge_references_outside_code() -> None:
         {"widgets#1": j(), "widgets#2": j()},
         [batch("a", [1], wave=1, rationale="fixes #2, see `#1` and example-org/widgets#1")],
     )
-    sect = _section(render_backlog(f, jd), "waves")
+    sect = _both_waves(render_overview(f, jd))
     assert 'href="https://github.com/example-org/widgets/issues/2"' in sect
     assert "<code>#1</code>" in sect
     assert sect.count(">example-org/widgets#1</a>") == 1  # the prose; `#1` is code
@@ -870,7 +995,7 @@ def test_reasons_and_rationale_link_forge_references_outside_code() -> None:
 
 
 def test_the_closing_order_kinds_are_pressed_toggles_in_a_toolbar() -> None:
-    sect = _section(render_backlog(*busy()), "closing-order")
+    sect = _section(render_overview(*busy()), "closing-order")
     assert 'role="toolbar"' in sect
     buttons = re.findall(r"<button[^>]*>", sect)
     assert len(buttons) == 4
@@ -880,7 +1005,19 @@ def test_the_closing_order_kinds_are_pressed_toggles_in_a_toolbar() -> None:
     ]  # fmt: skip
 
 
-def test_each_wave_row_names_its_kinds_and_each_panel_holds_a_hidden_message() -> None:
+def test_the_kind_toolbar_says_it_filters_both_wave_sections_and_what_its_numbers_count() -> None:
+    """Review p2-r4: the toolbar sits under Active waves but also filters Other unfinished
+    waves, and its numbers are open issues, not the batches it shows or hides."""
+    sect = _section(render_overview(*busy()), "closing-order")
+    heading = re.search(r"<h3>([^<]*)</h3>", sect)
+    assert heading and heading.group(1) == "Show batches by issue kind"
+    text = re.sub(r"<[^>]+>", "", sect)
+    assert "Active waves and Other unfinished waves" in text
+    assert "The numbers count open issues." in text
+    assert "Closing order" not in text
+
+
+def test_each_wave_row_names_its_kinds_and_each_block_holds_a_hidden_message() -> None:
     f = facts([issue(n) for n in range(1, 4)])
     jd = judgements(
         {"widgets#1": j(kind="defect"), "widgets#2": j(kind="feature"), "widgets#3": j()},
@@ -889,28 +1026,29 @@ def test_each_wave_row_names_its_kinds_and_each_panel_holds_a_hidden_message() -
             batch("b", [3], wave=1),
         ],
     )
-    sect = _section(render_backlog(f, jd), "waves")
+    sect = _both_waves(render_overview(f, jd))
     kinds = dict(re.findall(r'<tr data-batch="([^"]+)" data-kinds="([^"]*)"', sect))
     assert kinds == {"a": "defect feature", "b": "unkinded"}
-    panels = re.findall(r'<div role="tabpanel".*?</div></div>', sect, re.S)
-    assert panels and all(
-        '<p class="quiet kinds-empty" hidden>No batch of the selected kinds.</p>' in p
-        for p in panels
+    blocks = re.findall(r'<div class="wave".*?</table></div>(.*?)</div>', sect, re.S)
+    assert blocks and all(
+        b == '<p class="quiet kinds-empty" hidden>No batch of the selected kinds.</p>'
+        for b in blocks
     )
 
 
 def test_the_kind_filter_has_the_structure_its_script_acts_on() -> None:
     from fr.triage.render import KIND_FILTER_SCRIPT
 
-    page = render_backlog(*busy())
+    page = render_overview(*busy())
     assert KIND_FILTER_SCRIPT in page and KIND_FILTER_SCRIPT not in render_issues(*busy())
-    waves = _section(page, "waves")
+    waves = _both_waves(page)
     closed = {"defect", "feature", "parked", "unkinded"}
     kinds = re.findall(r'<tr data-batch="[^"]+" data-kinds="([^"]*)"', waves)
     assert kinds and all(set(k.split(" ")) <= closed and k for k in kinds)
     toolbar = _section(page, "closing-order")
     assert re.findall(r'aria-pressed="([a-z]+)"', toolbar) == ["true"] * 4
-    # every panel the script looks in holds rows and its message, hidden to start with
-    panels = re.findall(r'<div role="tabpanel".*?<p class="quiet kinds-empty"([^>]*)>', waves, re.S)
-    assert panels and all(" hidden" in p for p in panels)
+    # every block the script looks in, in both sections, holds rows and its message, hidden
+    # to start with
+    blocks = re.findall(r'<div class="wave".*?<p class="quiet kinds-empty"([^>]*)>', waves, re.S)
+    assert len(blocks) == len(_blocks(waves)) > 1 and all(" hidden" in p for p in blocks)
     assert waves.count("<tr data-batch=") == len(kinds)

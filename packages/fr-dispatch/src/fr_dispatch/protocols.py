@@ -246,25 +246,23 @@ class SessionNotes(Protocol):
 
 
 @runtime_checkable
-class SessionActivity(Protocol):
-    """An optional protocol beside `Runner`, never part of it: which sessions sit at an
-    idle prompt while background shells, monitors or subagents run (spec
-    2026-11-27-board-session-state R3). `SessionStatus` stays the closed six-value
-    Literal; a runner that can read a session's screen reports the rest here, and the
-    Batches page shows `waits for background` instead of `waits for agent`."""
-
-    def session_background(self, items: Sequence[WorkItem]) -> frozenset[str]:
-        """The ids of the items whose session is idle with background work. Raising is a
-        failed read; a session the runner cannot read is simply left out."""
-        ...
-
-
-@runtime_checkable
 class SessionFocuser(Protocol):
     """An optional protocol beside `Runner`, never part of it: bring a session forward."""
 
     def focus(self, item: WorkItem) -> bool:
         """Focus the item's session; False when there is none. Raising is a failed focus."""
+        ...
+
+
+@runtime_checkable
+class RehomeTracker(Protocol):
+    """An optional protocol beside `Runner`, never part of it: whether a re-home this runner
+    was asked for is still pending (its new session not yet recorded). The wave driver sends
+    that batch nothing and keeps its worker slot meanwhile (spec
+    2026-12-batch-worker-capacity, p1-r13)."""
+
+    def rehome_pending(self, item_id: str) -> bool:
+        """True while a re-home of *item_id* is asked and not yet recorded."""
         ...
 
 

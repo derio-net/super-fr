@@ -809,9 +809,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
         ArtifactKind(
             name="epic",
             # A design that spans several features (spec
-            # `2026-11-29-epics-architect-design` R1, R4). Born at 1 with no
-            # migration; a later shape change follows artifact-versioning.md.
-            current_version=1,
+            # `2026-11-29-epics-architect-design` R1, R4). Born at 1. 2: the optional
+            # `## Relationships` table (spec 2026-12-batch-epic-relationships R1), migration
+            # `fr.artifacts.epic_relationships` — stamp-only.
+            current_version=2,
             locator=repo_glob("epic", "*.md"),
             clean=("epic",),
             stamp="`fr_schema:` in the front matter",

@@ -106,13 +106,13 @@ def test_an_unproven_batch_is_held_takes_no_slot_and_an_independent_one_starts()
     facts, judgements = _world()
     held = StartProof("dep", "feat/batch-dep", local=True, hold=HOLD)
     snap = replace(
-        drive_snapshot(facts, judgements, max_inflight=1), proofs={"dep": held}, proofs_read=True
+        drive_snapshot(facts, judgements), max_inflight=1, proofs={"dep": held}, proofs_read=True
     )
     plan = drive_pass(snap)
     actions = {a.batch: (a.kind, a.detail) for a in plan.actions if a.batch in ("dep", "free")}
     assert actions["dep"] == ("held", hold_text(HOLD))
     assert actions["free"][0] == "dispatch"  # the cap of 1 is not taken by the hold
-    assert plan.summary.pending >= 1 and "dep" not in plan.occupants
+    assert plan.summary.pending >= 1 and "dep" not in plan.outstanding
 
 
 def test_a_proven_batch_is_dispatched() -> None:

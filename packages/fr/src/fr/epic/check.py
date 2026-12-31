@@ -3,25 +3,30 @@
 
 `check_epic` returns a list of `Problem`s, one group of rules at a time: the structure
 validator's (`_structure`), the decisions and the journal that backs them (`_decisions`),
-the rules that read other files (`_cross_file`), and, when asked, the ready check
-(`_readiness`). `check_spec_links` is the one repo-wide group: the spec keys that belong to
-no epic. No forge access lives here: the issue states a ready check needs come in
-through the `IssueStates` port (`fr.epic.ready`). A group of the forge plan is one more
-function in the concatenation, never an edit to these.
+the rules that read other files (`_cross_file`), the relationships with other charts
+(`fr.epic.links.problems`, over the input `checkout_charts` reads), and, when asked, the
+ready check (`_readiness`). `check_spec_links` is the one repo-wide group: the spec keys
+that belong to no epic. No forge access lives here: the issue states a ready check needs
+come in through the `IssueStates` port (`fr.epic.ready`). A group of the forge plan is one
+more function in the concatenation, never an edit to these.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 from fr.acceptance.logical import EPIC_KINDS, resolve_logical_at
 from fr.acceptance.model import AcceptanceError
 from fr.artifacts.layout import layout_for
-from fr.epic.index import check_index
+from fr.epic.index import Behind, check_index
+from fr.epic.links import Charts, charts_from, held
+from fr.epic.links import problems as relationship_problems
 from fr.epic.model import Epic, EpicError, parse_epic
 from fr.epic.ready import IssueStates, OfflineIssues, ready
-from fr.epic.speclink import SpecLink, malformed_keys, spec_links, spec_name, specs_naming
+from fr.epic.speclink import SpecLink, malformed_keys, read_specs, spec_links, spec_name
 from fr.issue_relations import IssueState, NativeSnapshot, QualifiedIssue
 from fr.journal.model import (
     JournalEntry,
@@ -78,6 +83,39 @@ def live_slugs(root: Path) -> list[str]:
     return sorted(set(layout_for(Path(root), read_only=True).held(EPIC_KINDS[0])) - set(shut))
 
 
+def checkout_charts(root: Path, edited: Mapping[str, Path] | None = None) -> Charts:
+    """Every chart as a reader of the checkout sees it, live and closed (archived under
+    `repo`): the input `fr.epic.links` judges. The specs that name each and the closed records
+    are read when first asked for, once. *edited* reads a chart from that file instead
+    (`fr epic save`'s copy)."""
+    from fr.epic import root as epic_root
+
+    layout = layout_for(Path(root), read_only=True)
+    live = layout.held(EPIC_KINDS[0])
+    places = dict(live)
+    archived: dict[str, Path] = {}
+    if layout.archives:
+        archived = {s: p for s, p in layout.held(EPIC_KINDS[1]).items() if s not in live}
+        places |= archived
+    names = {slug: layout.name_of(path) for slug, path in places.items()}
+    places |= dict(edited or {})
+    texts: dict[str, tuple[str, str]] = {}
+    unread: dict[str, str] = {}
+    for slug, path in places.items():
+        try:
+            texts[slug] = (names.get(slug, str(path)), path.read_text())
+        except (OSError, UnicodeError) as e:
+            unread[slug] = str(e)
+    specs = cache(lambda: read_specs(root))  # one read, for the links and the unread ones
+    return charts_from(
+        texts,
+        closed=lambda: {*archived, *epic_root.closed(root)},
+        specs=lambda: specs().links,
+        unread=unread,
+        unread_specs=lambda: [u for u in (*specs().unread, *specs().malformed) if u.archived],
+    )
+
+
 def load_epic(root: Path, slug: str) -> LoadedEpic:
     """Epic *slug*, parsed. `EpicError` when it is missing or its grammar cannot be read."""
     path, archived = locate_epic(root, slug)
@@ -97,12 +135,15 @@ def check_epic(
     ready_for: str | None = None,
     issues: IssueStates | None = None,
     path: Path | None = None,
+    charts: Charts | None = None,
 ) -> list[Problem]:
     """Every problem with epic *slug*, in the order of the groups. *ready_for* adds the
     ready check for that sub-feature, read through *issues* (default: offline). *path*
     reads the epic from that file instead of the one *slug* resolves to (`fr epic save`'s
-    copy, spec 2026-12-09-epics-off-repo R6); its journal and every other file are read
-    from *root* as always."""
+    copy, spec 2026-12-09-epics-off-repo R6), also among the other charts; its journal and
+    every other file are read from *root* as always. *charts*: every chart, read once by a
+    caller that checks several (`checkout_charts`)."""
+    edited = path is not None
     if path is None:
         path, _ = locate_epic(root, slug)
     problems = _structure(path)
@@ -111,9 +152,17 @@ def check_epic(
     except EpicError:
         return problems  # the structure problem is the parse error; nothing else can be read
     problems += _decisions(root, slug, epic)
-    problems += _cross_file(root, slug, epic)
+    if charts is None:
+        charts = checkout_charts(root, {slug: path} if edited else None)
+    if slug not in charts.charts:
+        # the file was found by another spelling (a filesystem that ignores case): the charts
+        # are keyed by the stored one, so no check of another chart could find this one
+        why = charts.unread.get(slug)
+        raise EpicError(f"no epic {slug!r}" + (f": {why}" if why else ""))
+    problems += _cross_file(root, slug, epic, charts.specs_of(slug))
+    problems += [Problem(code, why) for code, why in relationship_problems(charts, slug)]
     if ready_for is not None:
-        problems += _readiness(root, slug, epic, ready_for, issues or OfflineIssues())
+        problems += _readiness(root, slug, epic, ready_for, issues or OfflineIssues(), charts)
     return problems
 
 
@@ -125,20 +174,23 @@ def check_published(
     body: str,
     parent: NativeSnapshot,
     *,
-    revision: str | None = None,
+    revision: Behind | None = None,
     closed: bool = False,
 ) -> tuple[list[Problem], list[str]]:
     """Compare only the owned span and charted edges. Extra children are informative.
-    *revision*: the commit of the earlier saved chart the index was proved to hold."""
+    *revision*: the saved chart the index was proved to hold (`Source.superseded`)."""
     problems: list[Problem] = []
     notes: list[str] = []
-    if revision:
-        behind = f"the index holds the saved chart of {revision[:12]}; preview a refresh with "
-        problems.append(Problem("index-behind", f"{behind}`fr epic publish {slug}`"))
+    if revision and closed:
+        # its own chart did not change, and fr publishes no closed epic again
+        notes.append(f"the index {revision.why}; it stays as it is")
+    elif revision:
+        behind = f"the index {revision.why}; preview a refresh with `fr epic publish {slug}`"
+        problems.append(Problem("index-behind", behind))
     elif why := check_index(body, slug, checkout, authoritative, closed=closed):
         problems.append(Problem("index", why))
     if parent.children is None:
-        return problems, ["native links unchecked: this forge has no sub-issues"]
+        return problems, [*notes, "native links unchecked: this forge has no sub-issues"]
     linked: set[QualifiedIssue] = set()
     for child in parent.children:
         if child.state is IssueState.UNKNOWN or child.identity in linked:
@@ -235,7 +287,8 @@ def _answered(root: Path, where: str, entry: JournalEntry) -> list[Problem]:
     return []
 
 
-def _cross_file(root: Path, slug: str, epic: Epic) -> list[Problem]:
+def _cross_file(root: Path, slug: str, epic: Epic, links: list[SpecLink]) -> list[Problem]:
+    """*links*: the specs that name epic *slug*."""
     problems: list[Problem] = []
     files = epic_files(root, slug)
     if any(a for _, a in files) and any(not a for _, a in files):
@@ -244,7 +297,6 @@ def _cross_file(root: Path, slug: str, epic: Epic) -> list[Problem]:
                 "slug-duplicate", f"epic {slug} exists both live and archived: one file per slug"
             )
         )
-    links = specs_naming(root, slug)
     layout = layout_for(root, read_only=True)
     held = {s.id for s in epic.sub_features}
     live_by_sub: dict[str, list[SpecLink]] = {}
@@ -291,10 +343,11 @@ def check_spec_links(root: Path) -> list[Problem]:
 
 
 def _readiness(
-    root: Path, slug: str, epic: Epic, sub_feature: str, issues: IssueStates
+    root: Path, slug: str, epic: Epic, sub_feature: str, issues: IssueStates, charts: Charts
 ) -> list[Problem]:
     try:
-        reasons = ready(epic, sub_feature, specs_naming(root, slug), issues)
+        reasons = ready(epic, sub_feature, charts.specs_of(slug), issues)
     except EpicError as e:
         return [Problem("not-ready", str(e))]
+    reasons += held(charts, slug, sub_feature, issues)
     return [Problem("not-ready", reason) for reason in reasons]

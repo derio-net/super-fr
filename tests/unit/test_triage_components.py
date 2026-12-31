@@ -3,8 +3,10 @@ R12, R17; §D, §E, §I). Every input is an in-memory fixture."""
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from fr.triage import components
@@ -19,7 +21,6 @@ from fr.triage.components import (
     Linker,
     batch_href,
     fold,
-    tabs,
     wave_href,
 )
 from fr.triage.fragments import Entry, Resolved
@@ -29,8 +30,9 @@ from fr.triage.kanban import build_board
 from fr.triage.kanban_render import render_board
 from fr.triage.model import Facts
 from fr.triage.origins import Origins, OriginsFacts, render_origins
-from fr.triage.render import inline, render_backlog, render_issues
+from fr.triage.render import inline, render_issues, render_overview
 
+from tests.unit.node_dom import DOM, needs_node, run_node
 from tests.unit.triage_board_fixtures import busy, facts, issue, j, judgements
 
 AT = datetime(2026, 11, 18, 9, 30, tzinfo=UTC)
@@ -70,7 +72,7 @@ def _every_page() -> dict[str, str]:
     f, jd = busy()
     resolved = Resolved(order=[Entry(g) for g in HISTORY_GENERATED])
     return {
-        "backlog": render_backlog(f, jd, rendered_at=AT),
+        "overview": render_overview(f, jd, rendered_at=AT),
         "issues": render_issues(f, jd, rendered_at=AT),
         "history": render_history(f, jd, snapshots=[], resolved=resolved),
         "architecture": render_architecture(
@@ -79,11 +81,12 @@ def _every_page() -> dict[str, str]:
         "origins": render_origins(
             OriginsFacts(scope=f.scope, since="2026-01-01", collected_at=f.collected_at, issues=[]),
             Origins(),
+            scope=f.scope,
         ),
     }
 
 
-@pytest.mark.parametrize("name", ["backlog", "issues", "history", "architecture", "origins"])
+@pytest.mark.parametrize("name", ["overview", "issues", "history", "architecture", "origins"])
 def test_every_renderer_includes_the_page_css_and_script(name: str) -> None:
     page = _every_page()[name]
     assert PAGE_CSS in page and PAGE_SCRIPT in page
@@ -101,48 +104,171 @@ def test_the_batches_page_includes_the_page_css_and_script() -> None:
 # --------------------------------------------------------------- the tabs contract
 
 
-def test_tabs_markup_has_the_ids_the_hash_script_relies_on() -> None:
-    h = tabs("wave", "Waves", [("2", "Wave 2", "<p>x</p>"), ("none", "No wave", "")], 1)
-    for key in ("2", "none"):
-        assert f'id="wave-panel-{key}"' in h
-        assert f'aria-controls="wave-panel-{key}"' in h
-        assert f'id="wave-tab-{key}"' in h
-    # the default tab is the selected one and the only one in the tab order
-    assert re.search(r'id="wave-tab-none"[^>]*aria-selected="true"[^>]*tabindex="0"', h)
-    assert re.search(r'id="wave-tab-2"[^>]*aria-selected="false"[^>]*tabindex="-1"', h)
-    # with scripts off every panel shows and the tab row does not
-    assert '<div role="tablist" aria-label="Waves" hidden>' in h
-    assert h.count("hidden") == 1
+# An authored fragment's tab set, as an operator writes one for Architecture's dated pipeline
+# diagrams: no page generates tabs any more, so `TABS_SCRIPT` and `TABS_CSS` serve these.
+TAB_FRAGMENT = """<div class="tabs" data-tabs>
+<div role="tablist" aria-label="Pipeline by date" hidden>
+<button type="button" role="tab" id="pipe-tab-a" aria-controls="pipe-panel-a"
+ aria-selected="false" tabindex="-1">2026-12-01</button>
+<button type="button" role="tab" id="pipe-tab-b" aria-controls="pipe-panel-b"
+ aria-selected="true" tabindex="0">2026-12-08</button>
+<button type="button" role="tab" id="pipe-tab-c" aria-controls="pipe-panel-c"
+ aria-selected="false" tabindex="-1">2026-12-15</button>
+</div>
+<div role="tabpanel" id="pipe-panel-a" aria-labelledby="pipe-tab-a" tabindex="0">
+<h3 class="panel-label">2026-12-01</h3><p>a</p></div>
+<div role="tabpanel" id="pipe-panel-b" aria-labelledby="pipe-tab-b" tabindex="0">
+<h3 class="panel-label">2026-12-08</h3><p>b</p></div>
+<div role="tabpanel" id="pipe-panel-c" aria-labelledby="pipe-tab-c" tabindex="0">
+<h3 class="panel-label">2026-12-15</h3><p id="inner-c">c</p></div>
+</div>"""
+
+
+def _architecture_with_tabs() -> str:
+    """Architecture with `TAB_FRAGMENT` as an authored fragment, through the real splice."""
+    from fr.triage.fragments import validate_fragment
+
+    validate_fragment("pipeline.html", TAB_FRAGMENT)
+    f, jd = busy()
+    resolved = Resolved(order=[Entry("pipeline.html")], fragments={"pipeline.html": TAB_FRAGMENT})
+    return render_architecture(f, jd, subsystems=Subsystems(), measured={}, resolved=resolved)
 
 
 def test_every_tab_of_a_rendered_page_controls_a_panel_a_hash_can_name() -> None:
     from tests.unit.triage_board_fixtures import id_ancestors
 
-    for name, page in _every_page().items():
+    pages = {**_every_page(), "architecture-with-tabs": _architecture_with_tabs()}
+    found = 0
+    for name, page in pages.items():
+        assert TABS_SCRIPT in page, name  # every page runs the script an authored set needs
         ids = id_ancestors(page)
         for target in re.findall(r'role="tab"[^>]*aria-controls="([^"]+)"', page):
             assert target in ids, (name, target)
-    backlog = _every_page()["backlog"]
-    ids = id_ancestors(backlog)
-    assert "wave-panel-1" in ids and "wave-tab-1" in ids
-    # a link to a panel (backlog.html#wave-panel-<k>) names an element that exists
-    for href in re.findall(r'href="backlog\.html#(wave-panel-[^"]+)"', backlog):
+            found += 1
+    assert found == 3, "the authored tab set is the only one, and every tab was checked"
+    overview = _every_page()["overview"]
+    ids = id_ancestors(overview)
+    assert "wave-panel-1" in ids and '<div class="tabs" data-tabs>' not in overview
+    # a link to a wave (overview.html#wave-panel-<k>) names an element that exists
+    links = re.findall(r'href="overview\.html#(wave-panel-[^"]+)"', overview)
+    assert links
+    for href in links:
         assert href in ids, href
+
+
+def _tree(html_text: str) -> list[Any]:
+    """*html_text* as nested `[tag, attrs, children]`, text dropped: what the node DOM is built
+    from, so the script runs over the fixture's own markup."""
+    from html.parser import HTMLParser
+
+    root: list[Any] = ["body", {}, []]
+    stack = [root]
+
+    class P(HTMLParser):
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            node: list[Any] = [tag, {k: v or "" for k, v in attrs}, []]
+            stack[-1][2].append(node)
+            stack.append(node)
+
+        def handle_endtag(self, tag: str) -> None:
+            while len(stack) > 1 and stack.pop()[0] != tag:
+                pass
+
+    P().feed(html_text)
+    return root
+
+
+# `load(hash)`: the authored tab set opened once with `TABS_SCRIPT`.
+TABS_HARNESS = """
+const SCRIPT = %s;
+const TREE = %s;
+const build = (node) => new El(node[0], node[1], node[2].map(build));
+function load(hash) {
+  const p = openPage(build(TREE), SCRIPT, { hash: hash });
+  const get = p.get;
+  return Object.assign(p, {
+    selected: () => ["a", "b", "c"].filter((k) =>
+      get("pipe-tab-" + k).getAttribute("aria-selected") === "true"),
+    shown: () => ["a", "b", "c"].filter((k) => !get("pipe-panel-" + k).hidden),
+    order: () => ["a", "b", "c"].map((k) => get("pipe-tab-" + k).getAttribute("tabindex")),
+    key: (k, name) => get("pipe-tab-" + k).fire("keydown",
+      { key: name, prevented: false, preventDefault() { this.prevented = true; } }),
+  });
+}
+"""
+
+
+def _tabs_node(scenario: str) -> None:
+    tree = json.dumps(_tree(TAB_FRAGMENT))
+    run_node(DOM + TABS_HARNESS % (json.dumps(TABS_SCRIPT), tree) + scenario)
+
+
+@needs_node
+def test_the_tab_script_shows_the_row_and_only_the_selected_panel() -> None:
+    """With the script the tab row shows, the set is marked live (`js`: its CSS then hides each
+    panel's own heading visually), only the selected panel shows, and only its tab is in the
+    tab order. With no script the markup shows every panel and hides the row."""
+    _tabs_node("""
+const p = load("");
+assert.strictEqual(p.get("pipe-tab-a").parentElement.hidden, false);
+assert.ok(p.get("pipe-panel-a").parentElement.classList.contains("js"));
+assert.deepStrictEqual(p.selected(), ["b"]);
+assert.deepStrictEqual(p.shown(), ["b"]);
+assert.deepStrictEqual(p.order(), ["-1", "0", "-1"]);
+""")
+
+
+@needs_node
+def test_the_tab_script_moves_with_the_arrows_home_and_end_and_a_click() -> None:
+    _tabs_node("""
+const p = load("");
+let e = p.key("b", "ArrowRight");
+assert.ok(e.prevented);
+assert.deepStrictEqual([p.selected(), p.shown()], [["c"], ["c"]]);
+assert.strictEqual(focused, p.get("pipe-tab-c"));
+p.key("c", "ArrowRight");  // wraps to the first
+assert.deepStrictEqual(p.selected(), ["a"]);
+p.key("a", "ArrowLeft");   // wraps to the last
+assert.deepStrictEqual(p.selected(), ["c"]);
+p.key("c", "Home");
+assert.deepStrictEqual([p.selected(), p.shown()], [["a"], ["a"]]);
+p.key("a", "End");
+assert.deepStrictEqual([p.selected(), p.order()], [["c"], ["-1", "-1", "0"]]);
+e = p.key("c", "x");       // any other key does nothing
+assert.ok(!e.prevented);
+assert.deepStrictEqual(p.selected(), ["c"]);
+p.click(p.get("pipe-tab-b"));
+assert.deepStrictEqual([p.selected(), p.shown()], [["b"], ["b"]]);
+""")
+
+
+@needs_node
+def test_a_hash_naming_a_panel_or_an_element_in_one_selects_its_tab() -> None:
+    _tabs_node("""
+let p = load("#inner-c");
+assert.deepStrictEqual([p.selected(), p.shown()], [["c"], ["c"]]);
+p.go("#pipe-panel-a");
+assert.deepStrictEqual([p.selected(), p.shown()], [["a"], ["a"]]);
+p.go("#nothing-here");     // a hash naming nothing changes nothing
+assert.deepStrictEqual(p.selected(), ["a"]);
+""")
 
 
 def test_the_fold_targets_a_hash_can_reach_sit_inside_their_details() -> None:
     from tests.unit.triage_board_fixtures import id_ancestors
 
-    page = _every_page()["backlog"]
+    page = _every_page()["overview"]
     ids = id_ancestors(page)
     folds = [i for i, chain in ids.items() if i in {
-        "since-last-report", "needs-you-now", "next-up", "waves", "batches"
+        "since-last-report", "needs-you-now", "next-up", "waves", "other-waves", "batches"
     }]  # fmt: skip
-    assert len(folds) == 5
+    assert len(folds) == 6
     for card in re.findall(r'<details class="batch"[^>]*\bid="(batch-[^"]+)"', page):
-        assert ("details", "batches") in ids[card], card  # a card link opens the Batches fold
-    for panel in re.findall(r'role="tabpanel" id="(wave-panel-[^"]+)"', page):
-        assert ("details", "waves") in ids[panel], panel  # a wave link opens the Waves fold
+        assert ("details", "batches") in ids[card], card  # a card link opens All batches
+    blocks = re.findall(r'<div class="wave" id="(wave-panel-[^"]+)"', page)
+    assert blocks
+    for block in blocks:  # a wave link opens the wave section that holds it (R15)
+        assert {("details", "waves"), ("details", "other-waves")} & set(ids[block]), block
     issues = id_ancestors(render_issues(*busy(), rendered_at=AT))
     for row in [i for i in issues if i.startswith("backlog-tier-")]:
         assert ("details", "backlog-by-tier") in issues[row], row
@@ -230,10 +356,10 @@ def test_a_non_https_url_is_never_kept() -> None:
 
 
 def test_wave_and_batch_targets() -> None:
-    assert wave_href("2", False) == "backlog.html#wave-panel-2"
+    assert wave_href("2", False) == "overview.html#wave-panel-2"
     assert wave_href("2", True) == "history.html#history-wave-panel-2"
-    assert batch_href("a-b") == "backlog.html#batch-a-b"
-    assert batch_href("a b") == "backlog.html#batch-a%20b"
+    assert batch_href("a-b") == "overview.html#batch-a-b"
+    assert batch_href("a b") == "overview.html#batch-a%20b"
 
 
 def test_the_linker_is_built_from_every_item_the_inputs_hold() -> None:
@@ -310,7 +436,7 @@ def test_a_key_link_never_takes_a_non_https_url_and_escapes_the_text() -> None:
 
 def test_the_lists_that_name_issues_link_them() -> None:
     f, jd = busy()
-    waves = render_backlog(f, jd, rendered_at=AT)
+    waves = render_overview(f, jd, rendered_at=AT)
     href = 'href="https://github.com/example-org/widgets/issues/6"'
     row = re.search(r'<tr data-batch="d-blocked".*?</tr>', waves, re.S)
     assert row and href in row.group(0)  # the wave table's Issues column
@@ -345,11 +471,11 @@ def test_the_history_wave_table_links_its_issues_too() -> None:
 
 def test_a_wave_tables_depends_on_links_each_batch_to_its_card() -> None:
     f, jd = busy()
-    page = render_backlog(f, jd, rendered_at=AT)
+    page = render_overview(f, jd, rendered_at=AT)
     row = re.search(r'<tr data-batch="d-blocked".*?</tr>', page, re.S)
     assert row
     cell = re.search(r'data-label="Depends on">(.*?)</td>', row.group(0), re.S)
-    assert cell and cell.group(1) == '<a href="backlog.html#batch-z-cancelled">z-cancelled</a>'
+    assert cell and cell.group(1) == '<a href="overview.html#batch-z-cancelled">z-cancelled</a>'
     none = re.search(r'<tr data-batch="e-next".*?</tr>', page, re.S)
     assert none and 'data-label="Depends on">-</td>' in none.group(0)
 

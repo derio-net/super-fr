@@ -2,7 +2,7 @@
 renders (spec 2026-11-18-triage-pages-ux R6, R7).
 
 It is the previous page-writing pass's unfinished wave set and whether a wave finish is
-still owed a snapshot (a pass whose Backlog write failed). A new process (a host restart,
+still owed a snapshot (a pass whose Overview write failed). A new process (a host restart,
 the cloud driver's next wake) reads it back, so a wave finished while no driver ran still
 snapshots once. It holds no measurement: Architecture's line counts stay in the process that
 took them (they name commits of a repo that may be private), and a new process measures on

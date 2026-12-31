@@ -731,13 +731,34 @@ def edit(repo_root: Path, slug: str) -> Path:
     return copy
 
 
+def _stamped(text: str, slug: str, scratch: Path) -> Path:
+    """*text* written as `<scratch>/<slug>.md`, at the stamp the `## Relationships` table needs
+    when it holds one (spec 2026-12-batch-epic-relationships R1): the migration gate never
+    writes the shared epic root, so a hand-edited copy is raised here."""
+    from fr.artifacts.registry import artifact_kind
+    from fr.epic.model import RELATIONSHIPS_SCHEMA, EpicError, parse_epic
+
+    path = scratch / f"{slug}.md"
+    path.write_text(text)
+    try:
+        epic = parse_epic(text)
+    except EpicError:
+        return path  # the check reports what the grammar cannot read
+    if epic.holds_relationships and (epic.schema or 0) < RELATIONSHIPS_SCHEMA:
+        artifact_kind("epic").write_version(path, RELATIONSHIPS_SCHEMA)
+    return path
+
+
 def save(repo_root: Path, slug: str) -> str | None:
     """Land the copy `edit` made of epic *slug* in one pushed commit, with no retry (R6);
     the commit. Refuses (`EpicError`, or `EpicRootRefused`) on any problem `check_epic`
-    reports for the copy (structure, decisions and journal, cross-file), when the epic file
-    changed on the fetched tip since the commit the copy was taken from, and when the push
-    is refused. The copy is never changed; it and its base file are deleted once the
-    commit is on the remote."""
+    reports for the copy (structure, decisions and journal, cross-file, relationships), when
+    the epic file changed on the fetched tip since the commit the copy was taken from, and
+    when the push is refused. The copy is never changed: what is checked and landed is its
+    text at the stamp it needs (`_stamped`). It and its base file are deleted once the commit
+    is on the remote."""
+    import tempfile
+
     from fr.epic.check import check_epic
     from fr.epic.create import check_slug
     from fr.epic.model import EpicError
@@ -774,13 +795,16 @@ def save(repo_root: Path, slug: str) -> str | None:
                 f"was taken from {base[:12]}: run `fr epic edit {slug}` again after setting "
                 f"your copy {copy} aside, and re-apply your change"
             )
-        problems = check_epic(repo_root, slug, path=copy)
+        with tempfile.TemporaryDirectory(prefix="fr-epic-save-") as scratch:
+            checked = _stamped(text, slug, Path(scratch))
+            problems = check_epic(repo_root, slug, path=checked)
+            landed = checked.read_text()
         if problems:
             raise EpicError(
                 f"cannot save {copy}:\n  " + "\n  ".join(f"{p.code}: {p.message}" for p in problems)
             )
         target = _file(epic_root, "epic", slug)
-        target.write_text(text)
+        target.write_text(landed)
         return [target]
 
     sha = commit_epic(repo_root, build, f"chore(epic): save {slug}", retry=False)

@@ -122,13 +122,9 @@ def loose_ledgers(
     return tuple(out)
 
 
-def act_loose(
-    driver: WaveDriver, action: Action, facts: Facts, in_flight: int
-) -> tuple[str, bool, int]:
+def act_loose(driver: WaveDriver, action: Action, facts: Facts) -> tuple[str, bool]:
     """R4: a loose PR's `awaiting-live` or `gate-pass` (`batch == ""`, `repo` set) runs the
     writer a batch's does. No claim holds it: `_held_now` holds only batch ids."""
     if action.kind == "awaiting-live":
-        line, did = driver._label_awaiting(action, facts)
-    else:
-        line, did = driver._pass_gate(action, facts, action.repo)
-    return line, did, in_flight
+        return driver._label_awaiting(action, facts)
+    return driver._pass_gate(action, facts, action.repo)

@@ -394,27 +394,27 @@ def test_the_batches_page_prints_the_edit_with_its_own_options(page: Any) -> Non
     assert f"fr triage batch edit dep --no-after {shlex.join(args)}" in _printed(out)
 
 
-def test_the_backlog_page_prints_the_edit_with_its_own_options(page: Any) -> None:
+def test_the_overview_page_prints_the_edit_with_its_own_options(page: Any) -> None:
     state, o, _ = page
     args = ["--repo", REPO, "--dir", str(state)]
-    written = triage_cmd.write_backlog(
+    written = triage_cmd.write_overview(
         Scope(kind="repo", target=REPO), state, now=datetime.now(UTC),
         checkouts={REPO: o.clone}, scope_args=args,
     )  # fmt: skip
     assert f"fr triage batch edit dep --no-after {shlex.join(args)}" in _printed(written.path)
 
 
-def test_the_backlog_command_prints_the_edit_with_its_own_options(
+def test_the_overview_command_prints_the_edit_with_its_own_options(
     page: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state, o, _ = page
     monkeypatch.chdir(o.clone)  # the clone it runs in is the repo's
     monkeypatch.setattr(Checkout, "origin_repo", lambda self: REPO)
-    result = CliRunner().invoke(app, ["triage", "backlog", "--repo", REPO, "--dir", str(state)])
+    result = CliRunner().invoke(app, ["triage", "overview", "--repo", REPO, "--dir", str(state)])
     assert result.exit_code == 0, result.output
     args = ["--repo", REPO, "--dir", str(state.resolve())]
     assert f"fr triage batch edit dep --no-after {shlex.join(args)}" in _printed(
-        state / "backlog.html"
+        state / "overview.html"
     )
 
 

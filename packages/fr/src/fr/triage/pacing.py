@@ -122,6 +122,7 @@ class Pacer:
         releasing: Iterable[str] = (),
         marks: Mapping[str, str] | None = None,
         tips: Mapping[str, tuple[str, ...]] = MappingProxyType({}),
+        wake: Iterable[str] = (),
     ) -> probe.PassPlan:
         """Probe every repo (before any collect, R8) and decide the pass (R7, R9-R11).
         No previous facts is always a full pass: there is nothing to carry.
@@ -133,7 +134,9 @@ class Pacer:
         deadline passed (`probe.deadline_repos`), *releasing* (`probe.releasing_repos`, #2181)
         those whose queue the last pass left work to try again (`PacingState.retrying`) and those
         whose queue *marks* (`probe.queue_marks`) changed. *tips*
-        (`probe.train_tips`) are probed, and their repos are live ones below the floor."""
+        (`probe.train_tips`) are probed, and their repos are live ones below the floor. *wake*
+        are the repos of batches a limit held whose slot has freed since: read too, so the
+        pass plans (batch-worker-capacity R12)."""
         now = self._now()
         state = replace(self.state, summary=self.state.summary or {}) if board else self.state
         full = facts is None or probe.full_due(self.state, now, below_floor=essential)
@@ -145,6 +148,7 @@ class Pacer:
             always |= {*releasing, *self.state.releasing}
             always |= {r for r, (_, n) in self.state.retrying.items() if n < QUEUE_TRIES}
             always |= {r for r, n in self.state.holds.values() if n < QUEUE_TRIES}
+            always |= set(wake)
         plan = probe.plan_pass(
             state if facts is not None else replace(state, full_at=None, essential_at=None),
             now,

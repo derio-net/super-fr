@@ -325,6 +325,148 @@ def _requests(outbox: Path, kind: str) -> list[dict[str, Any]]:
     return [r for r in json.loads(outbox.read_text())["requests"] if r["kind"] == kind]
 
 
+# ------------------------------------------- re-homes and the worker limit (p1-r10)
+
+B9 = (
+    '  - id: b9\n    title: b9\n    ids: ["super-fr#9"]\n    wave: 1\n'
+    "    launch: {runner: claude-cloud, harness: claude, model: claude-opus-5-5}\n"
+)
+
+
+def _rehoming(world: World, state: Path) -> None:
+    """b3 is re-homed by the next pass; b9 waits to start on the same runner."""
+    world.issues[9] = "open"
+    _drifting(world, state, cursors={3: "5.17.1"})
+    with (state / "judgements.yaml").open("a", encoding="utf-8") as f:
+        f.write(B9)
+
+
+def _workers(driver: Any, state: Path) -> dict[str, str]:
+    from fr.triage.model import load_judgements, load_scope_facts
+
+    scope = triage_batch_cmd._scope(REPO, None)
+    facts = load_scope_facts(state / "facts.json", scope)
+    return driver._read_workers(facts, load_judgements(state / "judgements.yaml"))
+
+
+def _limited(tmp_path: Path) -> tuple[Path, Any]:
+    ws, state = _workspace(tmp_path, "ws")
+    return state, ("--workspace", str(ws), "--state-repo", REPO, "--max-workers", "1")
+
+
+def test_a_rehome_takes_a_worker_slot_before_a_start_of_the_same_pass(
+    tmp_path: Path, world: World, drive: list[Any]
+) -> None:
+    state, args = _limited(tmp_path)
+    _rehoming(world, state)
+    outbox = tmp_path / "outbox.json"
+    result = _pass(state, outbox, *args)
+    assert result.exit_code in (0, 3), result.output
+    assert [r["item"] for r in _requests(outbox, "rehome")] == [ITEM]
+    held = "held b9: the worker limit (--max-workers 1) is full: b3 (just started)"
+    assert held in result.output, result.output
+    assert _requests(outbox, "dispatch") == []
+
+
+def test_a_rehome_holds_its_slot_on_the_next_pass_from_the_ledger(
+    tmp_path: Path, world: World, drive: list[Any]
+) -> None:
+    from tests.unit.triage_driver_helpers import make_driver
+
+    state, args = _limited(tmp_path)
+    _rehoming(world, state)
+    assert _pass(state, tmp_path / "outbox.json", *args).exit_code in (0, 3)
+    assert drift.load_ledger(state).rehomes
+    fresh = make_driver(
+        triage_batch_cmd._scope(REPO, None), state, named=None, checkouts={}, max_inflight=3,
+        yes=False,
+    )  # fmt: skip
+    assert _workers(fresh, state)["b3"] == "just started"
+
+
+def test_a_rehome_the_ledger_could_not_keep_holds_its_slot_from_memory(
+    tmp_path: Path, world: World, drive: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state, args = _limited(tmp_path)
+    _rehoming(world, state)
+    built: list[Any] = []
+    real_build, real_save = triage_batch_cmd.build_driver, drift.save_ledger
+
+    def build(*a: Any, **k: Any) -> Any:
+        built.append(real_build(*a, **k))
+        return built[-1]
+
+    def save(state_dir: Path, ledger: Ledger) -> None:
+        if ledger.rehomes:
+            raise OSError(28, "No space left on device")
+        real_save(state_dir, ledger)
+
+    monkeypatch.setattr(triage_batch_cmd, "build_driver", build)
+    monkeypatch.setattr(drift, "save_ledger", save)
+    result = _pass(state, tmp_path / "outbox.json", *args)
+    assert "not written" in result.output, result.output
+    assert not drift.load_ledger(state).rehomes
+    (driver,) = built
+    assert _workers(driver, state)["b3"] == "just started"
+
+
+def test_a_pending_rehome_takes_no_hand_back_and_holds_its_slot_until_recorded(
+    tmp_path: Path, world: World, drive: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r13: through the real mailbox, while the re-home asked in pass 1 is pending, a red
+    hand-back sends nothing and records nothing, and b3 holds its worker slot; once the
+    re-home is recorded, the hand-back goes to the new session."""
+    from dataclasses import replace
+
+    from fr.triage import batch_drive
+    from fr.triage.batch_drive_types import Action
+    from fr.triage.model import load_judgements
+
+    state, args = _limited(tmp_path)
+    _rehoming(world, state)
+    outbox = tmp_path / "outbox.json"
+    assert _pass(state, outbox, *args).exit_code in (0, 3)
+    (rehome,) = _requests(outbox, "rehome")
+    real = batch_drive.drive_pass
+
+    def plan(snap: Any) -> Any:
+        red = Action("warn", "b3", "CI failing", pr=103, head="sha-103", red=True)
+        got = real(snap)
+        return replace(got, actions=(red, *got.actions))
+
+    monkeypatch.setattr(triage_batch_cmd, "drive_pass", plan)
+    drive[0] = drive[0] + timedelta(minutes=10)  # past the 5 minutes of the re-home's time
+    second = _pass(state, outbox, *args)
+    assert "held b9: the worker limit (--max-workers 1) is full: b3 (being re-homed)" in (
+        second.output
+    ), second.output
+    assert "its session is being re-homed: nothing sent, retried later" in second.output
+    assert _requests(outbox, "message") == []
+    (b3,) = [b for b in load_judgements(state / "judgements.yaml").batches if b.id == "b3"]
+    assert "red_handback" not in [e.kind for e in b3.events]
+
+    results = tmp_path / "results.json"
+    results.write_text(json.dumps([{"id": rehome["id"], "session": "s-b3-new"}]))
+    assert _record(state, outbox, results).exit_code == 0
+    drive[0] = drive[0] + timedelta(minutes=10)
+    statuses = tmp_path / "statuses.json"
+    statuses.write_text(json.dumps({"s-b3-new": "completed"}))  # the new session, done
+    third = _pass(state, outbox, *args, "--statuses", str(statuses))
+    messages = [(r["item"], r["session"]) for r in _requests(outbox, "message")]
+    assert messages == [(ITEM, "s-b3-new")], third.output
+
+
+def test_the_rehomed_drivers_command_keeps_both_limits() -> None:
+    brief = drift.driver_brief(
+        scope_args=["--repo", REPO], state_repo=None, host_id="h", release="v7.0.0",
+        generation=2, limits=(3, 2),
+    )  # fmt: skip
+    assert (
+        f"fr triage drive pass --repo {REPO} --max-inflight 3 --max-workers 2 --generation 2"
+        in brief
+    )
+
+
 def test_a_retired_repo_never_rehomes_an_idle_session_on_major_change(
     tmp_path: Path, world: World, drive: list[Any]
 ) -> None:
@@ -566,7 +708,8 @@ def test_a_new_major_rehomes_the_driver_itself_and_its_lease_carries_over(
     _drifting(world, state, cursors={3: "5.17.1"}, release="v6.0.0")
     outbox = tmp_path / "outbox.json"
 
-    first = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO)
+    first = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO,
+                  "--max-workers", "2")  # fmt: skip
 
     assert first.exit_code == 0, first.output
     requests = json.loads(outbox.read_text())["requests"]
@@ -580,6 +723,7 @@ def test_a_new_major_rehomes_the_driver_itself_and_its_lease_carries_over(
     assert stop["request_tag"] == "driver:rehome:v6.0.0"
     assert HOST_ID in stop["prompt"] and "fr triage drive pass" in stop["prompt"]
     assert "--generation 1" in stop["prompt"]
+    assert "--max-workers 2" in stop["prompt"]  # l-tests-r2
     assert selfupdate["installs"] == []
     holder = load_lease(state)
     assert holder is not None and holder.holder.endswith(f"cloud:{HOST_ID}")

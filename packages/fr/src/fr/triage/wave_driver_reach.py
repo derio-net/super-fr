@@ -27,9 +27,6 @@ from fr.triage.batch_dispatch import (
 from fr.triage.batch_dispatch import (
     ForgeReadError as ForgeReadError,  # defined with dispatch_batch, which raises it
 )
-from fr.triage.batch_dispatch import (
-    RunnerDispatchError as RunnerDispatchError,
-)
 from fr.triage.batch_drive import wave_group
 from fr.triage.batch_merge import MergeContext, choose_method_source
 from fr.triage.batch_preflight import _host_of as _host_of
@@ -43,6 +40,9 @@ from fr.triage.lease import LeaseLost, acquire, check_held, mark_pass, release
 from fr.triage.model import Batch, CursorAnswer, Facts, PullRequest, TriageConfig
 from fr.triage.operation_lock import driver_state_lock, pass_state_lock
 from fr.triage.privacy import VisibilityUnreadable
+from fr.triage.runner_ready import (
+    RunnerDispatchError as RunnerDispatchError,
+)
 from fr.triage.runview import placement_tip
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_ports import DriverPorts, DriverState, RunnerLike

@@ -634,6 +634,18 @@ def closeout_state(batch: Batch) -> CloseoutState:
     return "started"
 
 
+def wave_columns(batch: Batch, batches: list[Batch], facts: Facts | None) -> str:
+    """The `batch list` wave, dependency and close-out columns (wave-driver §A)."""
+    deps = ",".join(
+        f"{d}({dependency_state(batch, d, batches, facts)})" if facts is not None else d
+        for d in batch.after
+    )
+    closeout = closeout_state(batch)
+    wave = "-" if batch.wave is None else str(batch.wave)
+    after = f"  after {deps}" if deps else ""
+    return f"  wave {wave}{after}  close-out {closeout}{left_scope_note(batch, facts)}"
+
+
 # ------------------------------------------------------------------ writer
 
 # A top-level key, plain or quoted (`batches:`, `"batches":`, `'batches':`) —
