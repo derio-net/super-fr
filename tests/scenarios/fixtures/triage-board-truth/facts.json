@@ -51,7 +51,8 @@
       "unit": null,
       "pre_ops": false,
       "pre_ops_unread": null,
-      "planless_debug": null
+      "planless_debug": null,
+      "queue_evidence": false
      },
      "cursor_read": "read",
      "cursor_detail": null,
@@ -113,7 +114,8 @@
       "unit": null,
       "pre_ops": false,
       "pre_ops_unread": null,
-      "planless_debug": null
+      "planless_debug": null,
+      "queue_evidence": false
      },
      "cursor_read": "read",
      "cursor_detail": null,
@@ -167,7 +169,8 @@
     "unit": null,
     "pre_ops": false,
     "pre_ops_unread": null,
-    "planless_debug": null
+    "planless_debug": null,
+    "queue_evidence": false
    },
    "cursor_read": "read",
    "cursor_detail": null,
@@ -206,7 +209,8 @@
     "unit": null,
     "pre_ops": false,
     "pre_ops_unread": null,
-    "planless_debug": null
+    "planless_debug": null,
+    "queue_evidence": false
    },
    "cursor_read": "read",
    "cursor_detail": null,

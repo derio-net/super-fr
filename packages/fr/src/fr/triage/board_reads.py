@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ from fr.debt.render import redact
 from fr.git_policy.writer import refuse_unattended_under_ask
 from fr.hostclient import forge_error_kind
 from fr.labels import APPROVED_FR
+from fr.queue_enforcement import Enforcement
 from fr.triage.approval import (
     NOT_READ,
     UNREAD_HERE,
@@ -79,6 +81,11 @@ class BoardReads:
     notes: tuple[str, ...] = ()
     operators: Mapping[str, Mapping[str, ApprovalVerdict]] = field(default_factory=dict)
     refused_builds: Mapping[str, RefusedBuild] = field(default_factory=dict)
+    # repo -> whether the forge enforces the merge queue, as the driver reads it
+    # (queue-delivery-evidence R7); a repo absent here reads `unread`
+    enforcement: Mapping[str, Enforcement] = field(default_factory=dict)
+    # repo -> since when the driver could not read that, on the driver's own page
+    enforcement_since: Mapping[str, datetime] = field(default_factory=dict)
 
     def counted(
         self, batch: str, verdict: ApprovalVerdict, *, listed: bool = False
@@ -216,8 +223,41 @@ def read_board(
                      ci_none, rerun_memo)  # fmt: skip
     queued = {e.pr.repo for e in queue} | set(_operator_pending(facts, judgements))
     holds = _holds(queued, facts, clone_of, notes)
+    enforcement = _enforcement(queue, facts, forge_of, clone_of)
     return BoardReads(approvals, reruns, holds, notes.lines(), operators,
-                      dict(told.refused_builds))  # fmt: skip
+                      dict(told.refused_builds), enforcement,
+                      dict(told.enforcement_since))  # fmt: skip
+
+
+def _enforcement(
+    queue: Sequence[QueueEntry],
+    facts: Facts,
+    forge_of: Callable[[str], _Forge],
+    clone_of: Callable[[str], _Clone],
+) -> dict[str, Enforcement]:
+    """Whether the forge enforces the merge queue, for each repo with a batch whose evidence
+    relies on it, read as the driver reads it (`queue_exec.read_enforcement`, queue-delivery-
+    evidence R7). With no clone here it is `unread`, so such a batch holds on the page."""
+    from fr.queue_enforcement import config_lapse
+    from fr.triage.queue_exec import read_enforcement, safe_answer
+
+    relying = {e.pr.repo for e in queue if e.pr.cursor is not None and e.pr.cursor.queue_evidence}
+    out: dict[str, Enforcement] = {}
+    for repo in sorted(relying):
+        if (lapsed := config_lapse(facts.config_for(repo))) is not None:  # no clone, no forge
+            out[repo] = lapsed
+            continue
+        clone = clone_of(repo)
+        if clone.path is None:
+            out[repo] = Enforcement("unread", clone.why)
+            continue
+        try:
+            out[repo] = read_enforcement(
+                forge_of(repo), Checkout(clone.path), repo, facts.config_for(repo)
+            )
+        except Exception as exc:  # noqa: BLE001 — never raises: unread, as a failed read is
+            out[repo] = Enforcement("unread", str(exc))
+    return {repo: safe_answer(answer) for repo, answer in out.items()}
 
 
 NO_DIFF_WHY = (

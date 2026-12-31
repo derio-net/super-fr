@@ -356,6 +356,17 @@ def test_recovery_checks_the_issued_ci_run_before_publishing_its_receipt(tmp_pat
     gate.update(run_status="in_progress", run_conclusion="")
     held = advance(run)
     assert held.exit_code == 75, (held.exception, held.output)
+    assert "boundary" in held.output and "fr run advance" in held.output, held.output
+    with monkeypatch.context() as m:
+
+        def unread(*args):
+            raise ci.EnforcementUnread("a forge read failed: HTTP 502")
+
+        m.setattr("fr.run.proof_recovery._check", unread)
+        held = advance(run)
+    assert held.exit_code == 75, (held.exception, held.output)
+    assert "HTTP 502" in held.output and "boundary" in held.output, held.output
+    assert "fr run advance" in held.output, held.output
     gate.update(run_status="completed", run_conclusion="success", run_attempt=2)
     changed = advance(run)
     assert changed.exit_code == 2 and "replaced" in changed.output, changed.output

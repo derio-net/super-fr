@@ -32,7 +32,8 @@ from fr.artifacts.emitted import emitted_in
 from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.checkstate import bucket_verdict
-from fr.labels import awaiting_ops_pre, gate_held
+from fr.labels import gate_held
+from fr.queue_enforcement import Enforcement
 from fr.triage.approval import ApprovalVerdict
 from fr.triage.batch import (
     UNSATISFIABLE,
@@ -88,7 +89,6 @@ from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-g
 )
 from fr.triage.mergeability import conflicting
 from fr.triage.model import (
-    PLANLESS_HELD,
     Batch,
     CloseoutEvent,
     CloseoutHoldEvent,
@@ -362,6 +362,8 @@ class Snapshot:
     # board and `drive --plan` read none of these, so they leave them empty.
     wave_queues: Mapping[str, QueueConfig] = field(default_factory=dict)
     queue_records: tuple[QueueRecord, ...] = ()
+    queue_enforcement: Mapping[str, Enforcement] = field(default_factory=dict)  # R7 per repo
+    enforcement_since: Mapping[str, datetime] = field(default_factory=dict)  # `unread` since
     queue_slots: Mapping[str, SlotCheck] = field(default_factory=dict)
     # Each queue repo's default branch name: an entry based on any other is refused.
     queue_defaults: Mapping[str, str] = field(default_factory=dict)
@@ -863,9 +865,9 @@ def _member_reports(
 ) -> tuple[list[Action], list[str], list[str]]:
     """A repo's pr-open batches before the queue takes them (R22), by `batch_readiness` over
     the queue's own snapshot (R4): failing is a red `warn` wherever it sits; unapproved is
-    *awaiting* (an unapproved draft is no member); approved but not delivered (readiness R2)
-    or gated (fr-ops R14) is *awaiting* and `held`. Only what the queue admits is ready."""
-    from fr.triage.readiness import batch_readiness, delivered, gated, gated_why
+    *awaiting* (an unapproved draft is no member); approved but held (`readiness.held_why`) is
+    *awaiting* and `held`. Only what the queue admits is ready."""
+    from fr.triage.readiness import batch_readiness, delivered, gated, held_why
 
     qs = queue_snapshot(snap, repo)
     actions: list[Action] = []
@@ -887,13 +889,9 @@ def _member_reports(
             ready.append(bid)
         elif not r.approved:
             awaiting.extend(() if pr.draft else (bid,))
-        elif not r.delivered.ok or gated(entry.batch.id, pr, qs):
+        elif r.kind == "queue-unproven" or not r.delivered.ok or gated(bid, pr, qs):
             awaiting.append(bid)
-            why = awaiting_ops_pre(pr.number) if r.delivered.ok else (
-                f"approved, not delivered: {r.delivered.reason}")  # fmt: skip
-            if r.delivered.ok and (doubt := gated_why(bid, pr, qs)) in PLANLESS_HELD:
-                why = doubt  # gh#2174: a review lifts this hold, not `fr ops gate`
-            actions.append(Action("held", bid, why, pr=pr.number))
+            actions.append(Action("held", bid, held_why(r, bid, pr, qs), pr=pr.number))
     return actions, awaiting, ready
 
 
@@ -992,6 +990,8 @@ def queue_snapshot(
         gated_merged=snap.gated_merged.get(repo, ()), gated_unread=snap.gated_unread.get(repo, ""),
         final_envs=snap.final_envs.get(repo), envs_unread=snap.envs_unread.get(repo, ""),
         refused_build=snap.refused_builds.get(repo),
+        enforcement=snap.queue_enforcement.get(repo, Enforcement()),
+        enforcement_since=snap.enforcement_since.get(repo),
     )  # fmt: skip
 
 

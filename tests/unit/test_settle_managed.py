@@ -65,6 +65,7 @@ def _driver_briefs() -> dict[str, str]:
         render_brief,
     )
     from fr.triage.model import Facts, Issue, Judgements
+    from fr.triage.queue_handback import carry_brief
 
     repo = "derio-net/super-fr"
     judgements = Judgements.model_validate(
@@ -109,11 +110,47 @@ def _driver_briefs() -> dict[str, str]:
             mirrors=(),
         ),  # fmt: skip
         "archive": archive_conflict_brief(b, pr=2, head="abc", branch="c/a", base="origin/main"),
+        "carry": carry_brief(
+            b,
+            pr=1,
+            head="abc",
+            reset="def",
+            carried=("c1",),
+            onto="m1",
+            onto_ref="main",
+            branch="feat/batch-b1",
+        ),  # fmt: skip
     }
 
 
-@pytest.mark.parametrize("name", ["batch", "red", "conflict", "archive"])
+@pytest.mark.parametrize("name", ["batch", "red", "conflict", "archive", "carry"])
 def test_every_driver_brief_carries_the_managed_sentence(name: str) -> None:
     from fr.settle.managed import MANAGED_SENTENCE
 
     assert MANAGED_SENTENCE in _driver_briefs()[name]
+
+
+@pytest.mark.parametrize("name", ["batch", "red", "conflict", "archive", "carry"])
+def test_every_driver_brief_says_when_to_merge_the_target_branch(name: str) -> None:
+    """queue-delivery-evidence R12: a worker merges the target only for a named blocker;
+    being behind is none."""
+    from fr.settle.managed import MERGE_TARGET_SENTENCE
+
+    brief = _driver_briefs()[name]
+    assert brief.count(MERGE_TARGET_SENTENCE) == 1
+    for blocker in ("a conflict", "an upstream fix", "an integration failure"):
+        assert blocker in MERGE_TARGET_SENTENCE
+    assert "Being behind" in MERGE_TARGET_SENTENCE and "its own checks" in MERGE_TARGET_SENTENCE
+
+
+def test_the_merge_sentence_is_true_where_no_queue_proves_the_landing() -> None:
+    """queue-delivery-evidence p1b-r7: every brief carries it, also in a repo with
+    `queue.ci: none`; and it names the way to fresh proof under the current-base rule."""
+    from fr.settle.managed import MERGE_TARGET_SENTENCE
+
+    assert "queue" not in MERGE_TARGET_SENTENCE
+    route = MERGE_TARGET_SENTENCE.partition("because the base moved, ")[2]
+    assert "fetch the target" in route and "newer pull-request run" in route
+    # l-docs-accuracy-r1: the log leads, and the run must report the new base too
+    assert 0 < route.index("full-suite log") < route.index("tests: ci")
+    assert "also reports the new base" in route

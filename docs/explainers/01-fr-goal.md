@@ -1363,13 +1363,19 @@ can relax this for its own pull request with a `settle.` line in its specificati
 The description's `## PR settle` section shows that line and its reason.
 
 So before it resolves `deliver`, the agent runs `fr pr settle --wait <s>`. If it exits
-4, the agent fixes the pull request. A conflict is fixed by merging `origin/<base>`
-into the branch, never by rebase or force-push, so the history and any approval stay as
-they were. A red check is fixed by an ordinary commit. The agent pushes with `fr push`
-and runs the command again. After three fix rounds it stops and reports to you. When
-the `deliver` resolve has pushed, the agent runs the same loop once more and reports
-what it said. A fix at that point is a commit after `deliver`. If the command exits 2, it
-names what to fix, such as a missing pull request. That fix does not count as a round.
+4, the agent fixes the pull request. A conflict is fixed by merging `origin/<base>` into
+the branch, never by rebase or force-push, so the history and any approval stay as they
+were. The agent merges the base only for such a blocker: a conflict, an upstream fix the
+pull request needs, or an integration failure that needs a change in it. Being behind is
+none, because a merge changes the revision, which then needs its own checks. If
+`deliver` refuses its test proof because the base moved, the agent fetches the base and
+gives a full-suite log. CI counts then only from a newer pull-request run that also
+reports the new base, and a push alone may not bring one. A red check is fixed by an
+ordinary commit. The agent pushes with `fr push` and runs the command again. After three
+fix rounds it stops and reports to you. When the `deliver` resolve has pushed, the agent
+runs the same loop once more and reports what it said. A fix at that point is a commit
+after `deliver`. If the command exits 2, it names what to fix, such as a missing pull
+request. That fix does not count as a round.
 The pull request can stay pending on the same commit: CI has not finished, or GitHub
 has not yet said whether it merges cleanly. After 45 minutes of that, counted from the
 first time the command reported it pending, the command exits 2 instead. The agent then stops and reports the pull request as blocked on what the

@@ -311,7 +311,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     for its own checks, and the driver says why once. The queue has two kinds of entry: a
     batch's pull request, and a pull request you add yourself (below). Both enter under one
     rule: open, approved at its head, its own checks green, no conflict, and no `gate:ops-pre`
-    still open. fr's own close-out, archive and housekeeping pull requests are not entries:
+    still open. A batch whose delivery relies on the merge queue also needs the queue proven
+    enforced in that pass ([below](#when-does-it-merge-and-what-does-it-refuse)). fr's own
+    close-out, archive and housekeeping pull requests are not entries:
     in a repo the driver serves, a close-out opens no pull request at all. A record an
     older driver wrote with such an entry shows that entry as `legacy`. If a collected
     close-out from that driver blocks a placement move, stop the driver and
@@ -844,7 +846,29 @@ The driver refuses to merge any of these:
   not take the repo for one with no CI, and a queue set to `ci: none` is held with the reason;
 - a pull request without your label;
 - a pull request from a fork or a foreign author;
-- a batch another scope holds.
+- a batch another scope holds;
+- a batch whose delivery relies on the merge queue, in a pass that did not prove the queue
+  enforced.
+
+A batch's run can deliver on green CI from an older `main` when the forge enforces the queue's
+own proof (queue-verified delivery, described in the workflow shapes reference). The queue
+still builds and tests the combination that lands, so the batch needs no new CI run when
+`main` moves. The driver admits such a batch only after it reads, once in the pass for each
+repo with one, that the repo still meets every condition: the `queue:` block, the rulesets
+with their strict gate checks and force-push block, and empty bypass lists. Until then the
+card reads "Approved, held: its evidence relies on the merge queue, and <reason>", and
+`fr triage batch merge` says the same. When a condition no longer holds, the batch leaves its
+train. Restore what the reason names, or have the session deliver again on the current
+base: it reopens the run's `deliver` step, fetches the base, and gives a full-suite log. CI
+counts then only from a newer pull-request run that also reports the new base. Reopening a debug
+run also reopens its declaration and its review, so the fix is reviewed again first. The
+workflow shapes reference has the commands. When the read failed for now, the driver reads
+it again on the next pass, and an open
+train that holds such a batch waits as it is, landing nothing. The driver says the cause once,
+and once it has lasted `queue.stall_hours` it asks for you on every pass. The hold does not
+change whether the batch counts as delivered, whether a red pull request goes back to its
+session, or whether the board asks for your label. A board drawn without live reads, and a
+facts file collected by an older fr, hold the batch too.
 
 It refuses to guess. When a push alters a batch's diff, fr removes the label, and you label
 it again: you approved those changes, not a branch.
