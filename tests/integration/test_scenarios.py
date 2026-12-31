@@ -440,6 +440,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "archived-worker-slots",
         "omp-stamps",
         "omp-extension",
+        "omp-command-visibility",
         "omp-install",
         "omp-readers",
         "usage-unpriced-reasons",
@@ -1295,6 +1296,27 @@ def test_omp_extension(installed: Path, tmp_path: Path) -> None:
         pytest.skip(done.stdout.strip())
     assert done.returncode == 0, f"omp-extension:\n{done.stdout[-1500:]}\n{done.stderr[-2500:]}"
     assert "ok: omp-extension" in done.stdout
+
+
+def test_omp_command_visibility(installed: Path, tmp_path: Path) -> None:
+    """Rows omp-command-as-written, omp-pin-survives-without-prefix and omp-pin-keeps-fr-working
+    (spec 2026-12-batch-omp-command-visibility, super-fr#2390): the real `omp acp` shows and
+    approves the command the agent wrote, and the pin still reaches the shell. Needs `omp`, `bun`
+    and `python3`; without one the script exits 3, a skip."""
+    script = SCENARIOS / "omp-command-visibility.sh"
+    fixture = tmp_path / "fixture"
+    fixture.mkdir()
+    env = _env(installed)
+    subprocess.run(["git", "init", "-q", str(fixture)], check=True, env=env)
+    done = subprocess.run(
+        [str(script)], cwd=fixture, env=env, capture_output=True, text=True, check=False
+    )
+    if done.returncode == 3:
+        pytest.skip(done.stdout.strip())
+    assert done.returncode == 0, (
+        f"omp-command-visibility:\n{done.stdout[-1500:]}\n{done.stderr[-2500:]}"
+    )
+    assert "ok: omp-command-visibility" in done.stdout
 
 
 def test_omp_install(installed: Path, tmp_path: Path) -> None:

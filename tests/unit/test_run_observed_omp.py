@@ -159,11 +159,11 @@ def _two_bash_calls(first: str, second: str) -> object:
 
         def own(record: dict) -> bool:
             message = record.get("message") or {}
-            data = record.get("data") or {}
+            started = record.get("customType") == "tool_execution_start"
             return (
                 any(block["id"] == call_id for block in tool_calls([record], "bash"))
                 or message.get("toolCallId") == call_id
-                or (record.get("customType") == "tool_execution_start" and data.get("toolCallId") == call_id)
+                or (started and record["data"].get("toolCallId") == call_id)
             )
 
         mine = [r for r in records if own(r)]
