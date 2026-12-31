@@ -44,3 +44,16 @@ def in_ci(env: Mapping[str, str] | None = None) -> bool:
     """Whether any `CI_ENV_VARS` marker is truthy: the one "is this CI?" answer."""
     environ = os.environ if env is None else env
     return any(ci_truthy(environ, name) for name in CI_ENV_VARS)
+
+
+def omp_shell(env: Mapping[str, str]) -> bool:
+    """Whether this process runs in an omp shell, which sets `CI` on the operator's own host
+    too (#2121)."""
+    return env.get("FR_HARNESS") == "omp" or bool(env.get("OMP_BASH_SESSION"))
+
+
+def on_ci_runner(env: Mapping[str, str]) -> bool:
+    """Whether this host is a CI job's own: `in_ci`, but in an omp shell only a provider's
+    marker says so, never `CI` alone."""
+    names = CI_ENV_VARS if not omp_shell(env) else tuple(n for n in CI_ENV_VARS if n != "CI")
+    return any(ci_truthy(env, name) for name in names)

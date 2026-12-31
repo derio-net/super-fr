@@ -19,8 +19,8 @@
 #           quotes is hidden (\001, \002), so quoted text stays one word. `$(` and a backtick
 #           open a command of their own, also inside double quotes;
 #   judge   finds the command word past assignments and wrappers. It queues the argument of
-#           `sh -c`, `eval` and `fr isolation exec` as a text of its own, and gives a `gh`'s
-#           words to a short list of patterns.
+#           `sh -c`, `eval`, `fr isolation exec` and `fr hosts run` as a text of its own, and
+#           gives a `gh`'s words to a short list of patterns.
 # packages/fr-harness-core/src/approval.ts is the same algorithm, function for function, and
 # tests/fixtures/approval-commands.json holds the commands both must answer alike.
 #
@@ -77,8 +77,8 @@ function judge(cmd,    W, n, i, w, wrapped, alone, t) {
     if (W[i] == "" || W[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || w ~ /^(if|then|elif|else|do|while|until|!|[{])$/) continue
     if (w ~ /^(env|command|exec|nohup|time|timeout|sudo|xargs)$/) wrapped = 1
     else if (w == "uv" && W[i + 1] == "run") { wrapped = 1; i++ }
-    else if (w == "fr" && W[i + 1] == "isolation" && W[i + 2] == "exec") { wrapped = alone = 1; i += 2 }
-    else if (wrapped && W[i] ~ /^(-[Iu]|--project|--repo|--branch)$/) i++
+    else if (w == "fr" && (W[i + 1] == "isolation" && W[i + 2] == "exec" || W[i + 1] == "hosts" && W[i + 2] == "run")) { wrapped = alone = 1; i += 2 }
+    else if (wrapped && W[i] ~ /^(-[Iu]|--project|--repo|--branch|--cpus|--wait)$/) i++
     else if (!wrapped || W[i] !~ /^(-|[0-9.]+[smh]?$)/) break
   }
   if (alone && W[i] ~ /[\001\002]/) QUEUE[++QUEUED] = show(W[i])

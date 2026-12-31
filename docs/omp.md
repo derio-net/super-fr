@@ -283,6 +283,10 @@ check a fix (`fr run fix-check`). Two conditions apply:
 
 A reviewer that ran a test or a script no longer counts. Dispatch a fresh checker instead.
 
+An executor on omp starts a parallel suite or a build with `fr hosts run --`
+([CPUs for tests and builds](host-capacity.md#cpus-for-tests-and-builds)). The time it waits for
+CPUs counts toward the limit of the call.
+
 An executor on omp runs a long command with the bash tool's `timeout`, which is in seconds
 (300 by default). For a longer run, it detaches the command and waits for a small file that
 records the exit status beside the log. A run that ends without that file was killed. The
