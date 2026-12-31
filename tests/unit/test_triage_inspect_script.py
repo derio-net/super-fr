@@ -185,6 +185,9 @@ assert.ok(p.get("fold").open && p.links("k9")[0].scrolled && p.shows() === "titl
 p = load({ hash: "#inspect=k9", navigation: "reload" });
 assert.ok(!p.get("fold").open && !p.links("k9")[0].scrolled, "a reload keeps the page as it was");
 assert.strictEqual(p.shows(), "title k9", "and the issue");
+p = load({ hash: "#inspect=k2" });
+assert.ok(!p.row("k1").open, "a mention of k2 in k1's record opens nothing");
+assert.ok(p.row("k2").classList.contains("inspected"));
 p = load();
 p.go("#inspect=k9");  // the address typed over on the open page
 assert.ok(p.get("fold").open && p.shows() === "title k9", "a typed address reveals too");

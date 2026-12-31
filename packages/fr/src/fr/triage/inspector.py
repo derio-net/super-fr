@@ -192,6 +192,13 @@ INSPECT_SCRIPT = """
   });
   function has(k) { return k in rows || k in tpls; }
   function keyOf(n) { return n.getAttribute("data-inspect") || ""; }
+  // An item of the list: a row, or a link outside the panel and outside a row's record (a
+  // record's own links are mentions, which reveal nothing).
+  function listed(n) {
+    if (panel.contains(n)) { return false; }
+    if (n.tagName === "DETAILS") { return true; }
+    return n.tagName === "A" && !(n.closest && n.closest(".record"));
+  }
 
   // The panel, built here: a page with scripts off has none.
   var panel = el("aside", "inspector");
@@ -248,8 +255,7 @@ INSPECT_SCRIPT = """
     var out = [], last = "";
     each(document.querySelectorAll("[data-inspect]"), function (n) {
       var k = keyOf(n);
-      if (panel.contains(n) || !has(k) || !shown(n)) { return; }
-      if (n.tagName !== "A" && n.tagName !== "DETAILS") { return; }
+      if (!listed(n) || !has(k) || !shown(n)) { return; }
       if (k === last) { return; }
       last = k;
       out.push(n);
@@ -265,7 +271,7 @@ INSPECT_SCRIPT = """
   function firstOf(k, visible) {
     var found = null;
     each(document.querySelectorAll("[data-inspect]"), function (n) {
-      if (!found && keyOf(n) === k && !panel.contains(n) && (!visible || shown(n))) {
+      if (!found && keyOf(n) === k && listed(n) && (!visible || shown(n))) {
         found = itemOf(n);
       }
     });
