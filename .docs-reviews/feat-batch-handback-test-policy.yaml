@@ -1,0 +1,5 @@
+reviewed: 2026-12-31
+pages:
+  docs/explainers/fr-triage.md: "recovery briefs now word their checks by the repo's test policy and the driver holds a hand-back whose policy it cannot read; the page names neither, and fr-wave-driver.md describes both, so it still holds"
+  docs/herdr-control-sessions.md: "a hand-back whose test policy cannot be read is held and tried again like a failed send; the page's delivery and retry of hand-backs still holds"
+  docs/reference/workflow-shapes.md: "tests_brief now reads the policy through suite_policy with the same output and refusals; the page's tests=ci and fast-tier rules for a unit still hold"
