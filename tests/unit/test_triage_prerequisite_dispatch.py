@@ -456,6 +456,21 @@ def test_a_malformed_record_value_is_held_with_the_command_that_removes_it(world
     assert code == 0 and len(runner.dispatched) == 1, out
 
 
+def test_a_landing_the_record_already_names_is_proven_too(world: Any) -> None:
+    """l-tests-r9: an entry `--requires` added (no label) that origin's default branch lacks
+    holds the dispatch, which would launch a worker isolation then refuses."""
+    state, o, client, runner = world
+    _land(o, client)
+    git(o.dev, "switch", "-q", "-c", "side", "main")
+    side = commit(o.dev, "side")
+    git(o.dev, "push", "-q", "origin", "side")
+    git(o.clone, "fetch", "-q", "origin")
+    git(o.clone, "config", "--add", f"branch.{BRANCH}.fr-requires", side)
+    code, out = _dispatch(state, "dep", "--yes")
+    assert code == 2 and side in out and runner.dispatched == [], out
+    assert _branch(o) == ""
+
+
 def test_a_cancelled_batchs_stale_branch_on_origin_follows_its_steps_to_a_launch(
     world: Any,
 ) -> None:

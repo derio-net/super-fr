@@ -281,6 +281,36 @@ def test_a_proofs_clone_git_cannot_read_holds_with_gits_words(
     assert "Permission denied" in str(raised.value)
 
 
+def test_a_clone_the_driver_cannot_enter_keeps_the_session(tmp_path: Path) -> None:
+    """l-tests-r9: its `--checkout` is no clone git can read: a reason, never a pass."""
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    ports = SimpleNamespace(make_checkout=lambda path: Checkout(path))
+    driver = SimpleNamespace(path_of=lambda repo: plain, ports=ports)
+    why = RecoveryMixin._continuing(driver, REPO, "feat/x")
+    assert why is not None and why.startswith(f"{REPO}'s clone cannot be read: "), why
+
+
+def test_a_branch_moved_between_the_proof_and_the_record_is_held(tmp_path: Path) -> None:
+    """l-tests-r9, R13: the start is read back after the record is written; a branch that
+    lost the landing meanwhile holds the batch, and nothing launches."""
+    from fr.isolation.requires import Landing, Start
+    from fr.triage.prerequisites import PrerequisiteHoldError
+
+    o = origin(tmp_path)
+    before = git(o.clone, "rev-parse", "HEAD")
+    _, landing = o.land("feat/batch-pre")
+    git(o.clone, "fetch", "-q", "origin")
+    tip = git(o.clone, "rev-parse", "origin/main")
+    git(o.clone, "branch", "feat/batch-dep", tip)  # the start the proof read holds it
+    proof = StartProof("dep", "feat/batch-dep", True, landings=(Landing(landing, "pre"),),
+                       default=tip, start=Start(tip, "local", "feat/batch-dep"))  # fmt: skip
+    git(o.clone, "branch", "-f", "feat/batch-dep", before)  # moved before the record
+    with pytest.raises(PrerequisiteHoldError) as held:
+        ensure_start(proof, Checkout(o.clone))
+    assert "stale-start" in str(held.value) and landing in str(held.value)
+
+
 # ------------------------------------------------------------------ adopt
 
 
