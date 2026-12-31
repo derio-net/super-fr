@@ -245,6 +245,8 @@ html:has(.fbar-q:focus) { scroll-padding-top: 0; }
   background: var(--ground); border: 1px solid var(--line); border-radius: 4px;
   padding: 3px 6px; }
 .fbar-menu .fbar-save button { width: auto; border: 1px solid var(--line); }
+.fbar-menu .fbar-why { color: var(--sev-2); font-size: .85rem; overflow-wrap: anywhere; }
+.fbar-menu .fbar-why:empty { margin: 0; }
 @container fbar (max-width: 639px) {
   .fbar-in { flex-wrap: wrap; }
   .fbar-in::after { content: ""; order: 5; flex: 0 0 100%; height: 0; }
@@ -759,11 +761,28 @@ FILTER_SCRIPT = """
     name.setAttribute("aria-label", "Name of the view");
     name.setAttribute("placeholder", "Name");
     var save = button("", "Save the current view", "menuitem");
+    // Why a name is refused is said here, beside the field, while the menu stays open: a note
+    // in the bar would move the page under it.
+    var why = el("p", "fbar-why");
+    why.id = "fbar-why";
+    why.setAttribute("role", "alert");
+    function refuse(text) {
+      why.textContent = text;
+      if (!text) {
+        name.removeAttribute("aria-invalid");
+        name.removeAttribute("aria-describedby");
+        return;
+      }
+      name.setAttribute("aria-invalid", "true");
+      name.setAttribute("aria-describedby", why.id);
+      name.focus();
+      menu.scrollTop = menu.scrollHeight;
+    }
     function saveAs() {
       var n = (name.value || "").trim();
-      if (!n) { say("Name the view first."); return; }
+      if (!n) { refuse("Name the view first."); return; }
       if (builtin.some(function (v) { return v.name === n; })) {
-        say("A built-in view is called " + n + ": choose another name.");
+        refuse("A built-in view is called " + n + ": choose another name.");
         return;
       }
       var all = saved(), at = -1;
@@ -773,12 +792,14 @@ FILTER_SCRIPT = """
       keepViews(all, (at >= 0 ? "Replaced" : "Saved") + " the view " + n + ".");
     }
     save.addEventListener("click", saveAs);
+    name.addEventListener("input", function () { refuse(""); });
     name.addEventListener("keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); saveAs(); }
     });
     form.appendChild(name);
     form.appendChild(save);
     m.appendChild(form);
+    m.appendChild(why);
   }
   viewsButton.addEventListener("click", function () { toggle(viewsButton, viewMenu); });
 

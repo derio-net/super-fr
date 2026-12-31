@@ -866,3 +866,37 @@ p = start();
 p.document.dispatchEvent({ type: "focusin", target: p.get("row-2").querySelector("a.num") });
 assert.ok(p.menu().hidden, "a focus the keyboard moved closes it");
 """)
+
+
+@needs_node
+def test_a_refused_view_name_says_why_beside_the_field_and_leaves_the_bar_as_it_is() -> None:
+    _node("""
+const p = load({ hash: "#stage=bogus" });
+const note = p.note();
+assert.ok(note);
+p.views();
+const field = p.menu().querySelector("input");
+const why = () => p.menu().querySelectorAll('[role="alert"]')
+  .find((n) => n.id === field.getAttribute("aria-describedby"));
+field.focus();
+for (const [name, reason] of [["", "Name the view first."],
+    ["Done", "A built-in view is called Done: choose another name."]]) {
+  field.value = name;
+  p.key(field, "Enter");
+  assert.ok(!p.menu().hidden, "the menu stays");
+  assert.strictEqual(why().textContent, reason);
+  assert.strictEqual(field.getAttribute("aria-invalid"), "true");
+  assert.strictEqual(field.value, name, "and so does the typed name");
+  assert.strictEqual(p.document.activeElement, field);
+  assert.strictEqual(p.note(), note, "the bar's own note does not change");
+}
+p.menu().querySelectorAll("button").find((b) => b.textContent === "Save the current view").focus();
+p.pick("Save the current view");
+assert.strictEqual(p.document.activeElement, field, "refused by the button: back to the field");
+field.value = "Mine";
+field.fire("input", { target: field });
+assert.ok(!field.hasAttribute("aria-invalid") && !why(), "typing takes the reason away");
+p.key(field, "Enter");
+assert.ok(p.menu().hidden);
+assert.strictEqual(p.note(), "Saved the view Mine.", "said by the bar once the menu closed");
+""")
