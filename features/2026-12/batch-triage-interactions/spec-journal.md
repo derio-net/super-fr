@@ -1,4 +1,4 @@
-<!-- fr:journal-schema=7 -->
+<!-- fr:journal-schema=8 -->
 # Journal: 2026-12-batch-triage-interactions
 
 <!-- fr:journal kind=discovery scope=spec id=brief created=2026-12-31T07:08:02+00:00 input=true -->
