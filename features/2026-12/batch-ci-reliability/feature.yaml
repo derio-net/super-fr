@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-ci-reliability
 base: 622cdfeb03d474521e17b5d8b5a697dc5e789dba
+heads:
+- 7cda3d50e60156568e79f8a8b02ea072a5a26a8e
