@@ -3,7 +3,7 @@ run: 2026-12-batch-origins-freshness
 workflow: fr-goal@2
 branch: feat/batch-origins-freshness
 started: '2026-12-30T22:09:24+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -608,8 +608,11 @@ steps:
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r11,p2-r12,p2-r10
           fix_checks: 1:CheckTwoA:39ad32f0a2b4..c147dfd25e0a;2:CheckTwoB:c147dfd25e0a..0d6ba94404d9;3:CheckTwoC:0d6ba94404d9..196c9255b3f2
   journal-check:
-    state: running
-    at: '2026-12-31T10:09:25+00:00'
+    state: done
+    at: '2026-12-31T10:09:50+00:00'
+    exit: 0
+    stdout: |
+      1 out-of-scope finding(s): p2-r10
     units:
       step/journal-check:
         attempts:
@@ -654,6 +657,10 @@ steps:
             predecessor: abc12e5f312f1b50afc66b35672381b3830cf219dd61ad1cc323a54d0180fc5f
             revision: a40fcf15d5edb149c3b3e456a17d430204b8e0d39470ecbf1e6bbc04d842068a
             transitions: []
+            receipt: f7e1331693a9ff7b7ee493cd67a46a0c607a7c36507c8075c23d6f15a1b5cb4b
+            results: {}
+          returned: '2026-12-31T10:09:50+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
