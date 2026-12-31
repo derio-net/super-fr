@@ -142,7 +142,8 @@ the same list, which can turn the letter and symbol keys off for every page.
 
 Issues, Overview and Origins have one filter bar: a search field, **Add filter**, a chip for
 each filter in use, **Views**, the sort on Issues, **Clear** and how many items it shows of
-how many. Values of one filter are alternatives; different filters all have to match. An
+how many. Where the bar is narrow, on a phone or beside the open inspector, the sort is in
+the Views menu. Values of one filter are alternatives; different filters all have to match. An
 item with no value for a filter matches none of its values, except "not set", which size,
 severity and theme offer. Issues filters issues by stage, tier, size, severity, theme and
 whether they were verified, and pull requests by CI and merge conflicts. Overview filters

@@ -735,3 +735,52 @@ Object.assign(box, { scrollWidth: 200 });
 p.remove("Stage");
 assert.ok(!p.bar.hasAttribute("data-two") && more.hidden, "back on one line");
 """)
+
+
+@needs_node
+def test_where_the_bar_is_too_narrow_for_the_sort_the_views_menu_holds_it() -> None:
+    _node("""
+const p = load();
+const sorter = p.bar.querySelector("select.fbar-sort"), views = p.bar.querySelector(
+  "button.fbar-views");
+p.views();
+assert.ok(p.entries().indexOf("cheapest first") < 0, "the bar shows the sort itself");
+p.esc();
+sorter.getClientRects = () => [];
+p.views();
+const radios = () => p.menu().querySelectorAll('[role="menuitemradio"]');
+same(radios().map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-checked")]),
+  [["Sort: priority", "true"], ["Sort: cheapest first", "false"], ["Sort: oldest", "false"],
+   ["Sort: number", "false"]]);
+assert.strictEqual(p.document.activeElement, radios()[0], "the keyboard starts at the sort");
+p.pick("cheapest first");
+same(p.order(), ["row-1", "pr-4", "row-2", "row-3"]);
+assert.strictEqual(sorter.value, "cheap", "the bar's own sort follows, for a wider window");
+assert.strictEqual(p.location.hash, "#sort=cheap&filter=none");
+same(p.kept(), { f: {}, sort: "cheap" });
+assert.ok(p.menu().hidden && p.document.activeElement === views, "the focus is back on Views");
+p.views();
+same(radios().map((b) => b.getAttribute("aria-checked")), ["false", "true", "false", "false"]);
+""")
+
+
+@needs_node
+def test_of_several_chips_that_come_at_once_the_first_is_scrolled_into_view() -> None:
+    _node("""
+// Chips 100px wide side by side in a strip 150px wide.
+const p = load();
+const box = p.bar.querySelector("span.fbar-chips");
+const kids = () => box.children;
+const rect = El.prototype.getBoundingClientRect;
+El.prototype.getBoundingClientRect = function () {
+  const r = rect.call(this), at = kids().indexOf(this);
+  if (this === box) { return Object.assign(r, { left: 0, width: 150 }); }
+  return at < 0 ? r : Object.assign(r, { left: at * 100 - (box.scrollLeft || 0), width: 100 });
+};
+box.scrollLeft = 0;
+p.go("#stage=backlog&size=S&theme=ui");
+same(p.chips().length, 3);
+assert.strictEqual(box.scrollLeft, 0, "an address's chips show from the first");
+p.add("CI", ["failing"]);
+assert.strictEqual(box.scrollLeft, 250, "one added shows itself");
+""")

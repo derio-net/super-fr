@@ -198,12 +198,13 @@ FILTER_CSS = """
 .fbar-chips { display: flex; gap: 6px; }
 .fbar-chips:empty { display: none; }
 .fbar-chips::-webkit-scrollbar { display: none; }
-.fbar-chip { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--accent);
+.fbar-chip { display: inline-flex; flex: 0 0 auto; max-width: 100%; border: 1px solid var(--accent);
   border-radius: 999px; overflow: hidden; background: var(--surface); }
 .fbar .fbar-chip button { border: 0; border-radius: 0; background: transparent;
   padding: 3px 8px; white-space: nowrap; max-width: 280px; overflow: hidden;
   text-overflow: ellipsis; }
 .fbar .fbar-chip .fbar-chip-x { border-left: 1px solid var(--line); color: var(--muted); }
+.fbar-count, .fbar-more { order: 6; }
 .fbar-more { font-size: .8rem; color: var(--muted); white-space: nowrap; }
 .fbar-count { font: .82rem var(--mono); color: var(--muted); white-space: nowrap; }
 .fbar-count b { color: var(--ink); font-weight: 500; }
@@ -229,6 +230,9 @@ main .fbar-note { position: absolute; left: 0; right: 0; top: 100%; max-width: n
 .fbar-menu [role="menuitemcheckbox"]::before { content: "\\2610\\00a0"; color: var(--muted); }
 .fbar-menu [role="menuitemcheckbox"][aria-checked="true"]::before { content: "\\2611\\00a0";
   color: var(--accent); }
+.fbar-menu [role="menuitemradio"]::before { content: "\\25CB\\00a0"; color: var(--muted); }
+.fbar-menu [role="menuitemradio"][aria-checked="true"]::before { content: "\\25C9\\00a0";
+  color: var(--accent); }
 .fbar-saved { display: flex; gap: 2px; align-items: center; }
 .fbar-menu .fbar-saved button { width: auto; }
 .fbar-menu .fbar-saved button:first-child { flex: 1 1 auto; }
@@ -245,18 +249,16 @@ main .fbar-note { position: absolute; left: 0; right: 0; top: 100%; max-width: n
   .fbar-in::after { content: ""; order: 5; flex: 0 0 100%; height: 0; }
   .fbar input.fbar-q { flex: 1 1 0; width: auto; min-width: 70px; }
   .fbar button.fbar-views { margin-left: 0; }
-  .fbar-count { order: 6; }
-  .fbar-noun { display: none; }
-  .fbar select.fbar-sort { order: 7; max-width: 10rem; }
+  .fbar-noun, .fbar select.fbar-sort { display: none; }
   .fbar-chips { order: 10; flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
 """
 """The bar's and its menus' styles (R13), laid out by the bar's own width, never more than two
 lines. Wide, one line while the chips fit (`FILTER_SCRIPT` measures), else the controls on
-the first and the chips on the second, scrolling sideways, the number of filters beside
-Clear saying there are more. Narrow (a phone, or beside the docked inspector), the search,
-Add filter, Views and Clear on the first line, the count, the sort and the chips on the
-second. A note hangs below the bar and counts in its height."""
+the first, the count and the chips on the second, scrolling sideways, after the number of
+filters when some are out of sight. Narrow (a phone, or beside the docked inspector) it is
+always two lines, and the sort is a group of the Views menu. No chip is wider than its line,
+so the first is always whole. A note hangs below the bar and counts in its height."""
 
 # The four sort orders of Issues (R15) read the rows' `data-order`, `data-cxrank`,
 # `data-filed` and `data-num` in each `[data-f-sort]` list; a page without a sort has none.
@@ -443,7 +445,7 @@ FILTER_SCRIPT = """
       e.n.hidden = !e.items.length || e.items.some(function (it) { return !it.n.hidden; });
     });
     count.textContent = "";
-    if (total && !seen) { count.appendChild(document.createTextNode("Nothing matches: ")); }
+    if (total && !seen) { count.appendChild(el("span", "fbar-noun", "Nothing matches: ")); }
     count.appendChild(el("b", "", String(seen)));
     count.appendChild(document.createTextNode(" of " + total));
     count.appendChild(el("span", "fbar-noun", " " + NOUN));
@@ -525,7 +527,10 @@ FILTER_SCRIPT = """
       var vals = st.f[d.id];
       var text = d.name + ": " + (vals.length
         ? vals.map(function (v) { return d.names[v]; }).join(", ") : "choose");
-      if (c.edit.textContent !== text) { c.edit.textContent = text; changed = c.n; }
+      if (c.edit.textContent !== text) {
+        c.edit.textContent = text;
+        changed = changed || c.n;
+      }
     });
     fit();
     if (changed) { into(changed); changed = null; }
@@ -537,8 +542,8 @@ FILTER_SCRIPT = """
     if (!note.hidden) { h += note.getBoundingClientRect().height; }
     root.style.setProperty("--local", Math.ceil(h) + "px");
   }
-  // One line while everything fits, else the chips on a second line of their own, scrolling
-  // sideways, with the number of filters in use beside Clear when some are out of sight.
+  // One line while everything fits, else the count and the chips on a second line, scrolling
+  // sideways, after the number of filters in use when some are out of sight.
   function fit() {
     bar.removeAttribute("data-two");
     if (inner.scrollWidth > inner.clientWidth + 1) { bar.setAttribute("data-two", ""); }
@@ -548,7 +553,8 @@ FILTER_SCRIPT = """
     if (opener) { position(); }
     height();
   }
-  // A chip just added or changed scrolls into the chip line's view, not the page.
+  // A chip just added or changed, the first of several, scrolls into the chip line's view,
+  // not the page.
   function into(n) {
     var b = chipBox.getBoundingClientRect(), r = n.getBoundingClientRect();
     if (r.left + r.width > b.left + b.width) {
@@ -675,7 +681,28 @@ FILTER_SCRIPT = """
     say(done);
     return true;
   }
+  function sortBy(v) {
+    st.sort = v;
+    sorter.value = v;
+    say("");
+    commit();
+  }
+  // Where the bar is too narrow to show the sort, the Views menu holds it.
+  function sortGroup(m) {
+    heading(m, "Sort");
+    each(sorter.querySelectorAll("option"), function (o) {
+      var v = o.getAttribute("value"), b = button("", o.textContent, "menuitemradio");
+      b.setAttribute("aria-label", "Sort: " + o.textContent);
+      b.setAttribute("aria-checked", v === st.sort ? "true" : "false");
+      b.addEventListener("click", function () {
+        closeMenu(true);
+        sortBy(v);
+      });
+      m.appendChild(b);
+    });
+  }
   function viewMenu(m) {
+    if (sorter && !sorter.getClientRects().length) { sortGroup(m); }
     if (builtin.length) {
       heading(m, "Built-in");
       builtin.forEach(function (v) {
@@ -795,11 +822,7 @@ FILTER_SCRIPT = """
     commit(true);
   });
   if (sorter) {
-    sorter.addEventListener("change", function () {
-      st.sort = sorter.value;
-      say("");
-      commit();
-    });
+    sorter.addEventListener("change", function () { sortBy(sorter.value); });
   }
   clear.addEventListener("click", function () {
     st.f = Object.create(null);
