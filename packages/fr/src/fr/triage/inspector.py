@@ -221,7 +221,12 @@ INSPECT_SCRIPT = """
   function most() { return Math.max(MIN, Math.floor(window.innerWidth * 7 / 10)); }
   function clamp(w) { return Math.max(MIN, Math.min(most(), Math.round(w))); }
   var width = clamp(Number(read(WIDTH_KEY)) || FIRST);
-  function shown(n) { return !!n && n.getClientRects().length > 0; }
+  // Chrome keeps the boxes of what a closed `details` holds: only `checkVisibility` says it
+  // is not shown.
+  function shown(n) {
+    if (!n) { return false; }
+    return n.checkVisibility ? n.checkVisibility() : n.getClientRects().length > 0;
+  }
 
   // The elements that open an issue, in page order, rendered and not hidden, one stop per
   // run of the same key (R10).

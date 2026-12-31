@@ -278,10 +278,10 @@ p.click(k3);
 assert.ok(p.document.body.classList.contains("inspect-cover"));
 assert.ok(p.main.hasAttribute("inert"), "the page behind can be neither reached nor scrolled");
 assert.ok(p.document.documentElement.classList.contains("inspect-cover"));
-assert.strictEqual(focused, p.panel().querySelector("div.insp-body"), "focus moves in at once");
+assert.ok(focused === p.panel().querySelector("div.insp-body"), "focus moves in at once");
 p.button("insp-back").click();
 assert.ok(!p.open() && !p.main.hasAttribute("inert"));
-assert.deepStrictEqual([p.window.scrollY, focused], [at, k3], "Back returns to the same place");
+assert.ok(p.window.scrollY === at && focused === k3, "Back returns to the same place");
 """)
 
 
@@ -339,7 +339,7 @@ for (const [target, init] of [[p.search, {}], [p.get("item"), {}],
 }
 assert.ok(!p.key(p.search, "Escape").defaultPrevented && p.open(), "Esc in a field is the field's");
 assert.ok(p.key(p.document.body, "/").defaultPrevented);
-assert.strictEqual(focused, p.search, "/ goes to the search field");
+assert.ok(focused === p.search, "/ goes to the search field");
 """)
 
 
@@ -384,7 +384,7 @@ summary.focus();
 p.click(summary, { detail: 0 });  // Enter on a summary is a click with no detail
 assert.ok(p.open() && focused === summary, "on a wide window the focus stays in the list");
 p.click(summary, { detail: 0 });
-assert.strictEqual(focused, p.panel().querySelector("div.insp-body"), "Enter again moves in");
+assert.ok(focused === p.panel().querySelector("div.insp-body"), "Enter again moves in");
 p.key(focused, "Escape");
-assert.strictEqual(focused, summary, "closing puts it back on the item");
+assert.ok(focused === summary, "closing puts it back on the item");
 """)

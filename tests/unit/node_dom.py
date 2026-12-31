@@ -10,8 +10,9 @@ The page has a history of entries (`history.pushState`, `replaceState`, `back`, 
 a step through it fires `popstate`, and `hashchange` when the hash differs, on the next
 `settle()`), a `performance` navigation type (`opts.navigation`, `navigate` by default), a
 window `opts.width` wide, and a layout: an element's `getBoundingClientRect().top` is its `y`
-plus `opts.shift(document)` minus the window's scroll, and `getClientRects()` is empty for an
-element that is hidden or inside a closed `details` (but for its summary)."""
+plus `opts.shift(document)` minus the window's scroll; `getClientRects()` is empty for an
+element that is hidden, and, as in Chrome, `checkVisibility()` is also false inside a closed
+`details` (but for its summary)."""
 
 from __future__ import annotations
 
@@ -96,12 +97,19 @@ class El {
     for (let n = x; n; n = n.parentElement) { if (n === this) { return true; } }
     return false;
   }
+  // As in Chrome: what a closed `details` holds keeps its boxes (its slot is only
+  // `content-visibility: hidden`), so only `checkVisibility` tells it is not shown.
   getClientRects() {
-    for (let n = this, kid = null; n; kid = n, n = n.parentElement) {
-      if (n.hidden) { return []; }
-      if (kid && n.tagName === "DETAILS" && !n.open && kid !== n.firstElementChild) { return []; }
-    }
+    for (let n = this; n; n = n.parentElement) { if (n.hidden) { return []; } }
     return [{}];
+  }
+  checkVisibility() {
+    for (let n = this, kid = null; n; kid = n, n = n.parentElement) {
+      if (n.hidden) { return false; }
+      const folded = n.tagName === "DETAILS" && !n.open && kid !== n.firstElementChild;
+      if (kid && folded) { return false; }
+    }
+    return true;
   }
   getBoundingClientRect() {
     const page = this.page;
