@@ -748,8 +748,10 @@ def _card(
     reruns = driver_owns_rerun(snapshot.live.get(batch.id)) if snapshot is not None else False
     lane = lane_of(batch, facts, stop, approval, reruns)
     column = column_of(batch, facts, batches, stop=stop, approval=approval, driver_reruns=reruns)
-    # prerequisite-ancestry p2-r8: a gate that waits (typed obligations), with or without a proof
-    gate = pass_gate(batch, snapshot) if snapshot is not None and column == "proposed" else None
+    # prerequisite-ancestry p2-r8: a gate that waits (typed obligations), with or without a
+    # proof; a card its labels put in waiting gives the gate's reason too (l-docs-accuracy-r4)
+    asks = snapshot is not None and column in ("proposed", "waiting")
+    gate = pass_gate(batch, snapshot) if asks and snapshot is not None else None
     gated = gate[1] if gate is not None and gate[0] == "waiting" else ""  # `next_up`'s (p2-r24)
     if gated:
         column = "waiting"

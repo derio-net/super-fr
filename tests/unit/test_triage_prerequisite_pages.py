@@ -352,6 +352,26 @@ def test_a_failed_merged_pr_read_is_asked_once_per_render(tmp_path: Path) -> Non
 # --------------------------------------------------------- the last check (p2-r21 to p2-r23)
 
 
+def test_the_waiting_card_of_an_owed_ops_post_label_gives_the_gates_reason(
+    tmp_path: Path,
+) -> None:
+    """l-docs-accuracy-r4, R12: an unpassed `gate:ops-post` on the prerequisite's PR puts the
+    card in the waiting column by its labels; its hint is the gate's reason, as Next up's."""
+    o, landing = _landed(tmp_path)
+    facts, judgements = _world()
+    facts = facts.model_copy(
+        update={"prs": [facts.prs[0].model_copy(update={"labels": ["gate:ops-post"]})]}
+    )
+    reads = _reads(o, _client(landing), judgements, facts)
+    board = build_board(facts, judgements, {}, reads=reads)
+    card = _card(board, "dep")
+    [column] = [col for col in board.columns if card in col.cards]
+    [row] = [r for r in next_up(facts, judgements, reads=reads) if r.ref == "dep"]
+    owed = "its post-merge ops are owed: gate:ops-post not passed"
+    assert column.key == "waiting" and owed in row.reason, row
+    assert card.hint == row.reason
+
+
 def test_the_gated_card_waits_for_its_prerequisite_not_the_queue(tmp_path: Path) -> None:
     """p2-r22: the card of a dependent the gate holds names the dependency as its party, and
     shows that prerequisite as not yet met, as its hint does."""
