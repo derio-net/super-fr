@@ -103,6 +103,16 @@
       "intervals": [],
       "truncated": false
     },
+    "archived-worker-slots": {
+      "column": "running",
+      "column_since": "2026-12-31T09:07:18.553364Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-31T09:07:18.553364Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "ci-reliability": {
       "column": "running",
       "column_since": "2026-12-31T03:23:02.406114Z",
