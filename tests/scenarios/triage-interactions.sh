@@ -176,7 +176,7 @@ closed="$(before_bar "$state/issues.html" | grep -o '</details>' | wc -l | tr -d
 expect_grep 'data-key="widgets#1"[^>]* data-item="widgets#1" data-search="[^"]*" data-f-stage="backlog" data-f-tier="1" data-f-size="S" data-f-severity="high" data-f-theme="core" data-f-verified="no"' "$issues" "a ranked row carries its values"
 expect_grep 'data-key="widgets#6"[^>]* data-f-tier="unranked" data-f-size="not-set" data-f-severity="not-set" data-f-theme="not-set" data-f-verified="no"' "$issues" "an unranked row carries not set"
 expect_grep 'data-item="widgets#30" data-search="example-org/widgets 30 pull 30" data-f-ci="pass" data-f-conflicts="no">' "$issues" "a pull request row carries its CI and conflicts, and no issue value"
-expect_grep '<details class="batch" data-batch="live-one" id="batch-live-one" data-stage="dispatched" data-item="live-one" data-search="[^"]*" data-f-kind="defect" data-f-stage="dispatched">' "$overview" "a batch card carries its kinds and stage"
+expect_grep '<details class="batch" data-batch="live-one" id="batch-live-one" data-item="live-one" data-search="[^"]*" data-f-kind="defect" data-f-stage="dispatched">' "$overview" "a batch card carries its kinds and stage"
 expect_grep '<tr data-batch="live-one" data-item="live-one" data-search="[^"]*" data-f-kind="defect" data-f-stage="dispatched">' "$overview" "and so does its wave row"
 expect_grep 'id="origin-widgets#1" data-item="widgets#1" data-search="[^"]*" data-f-state="open" data-f-category="unclassified">' "$origins" "an Origins row carries its state and category"
 # the values the bar offers are the ones the page holds, with their names
