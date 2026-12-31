@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-omp-command-visibility
 base: d9681f954ffeef43c12b9fcaa3a3f25142a17f46
+heads:
+- 91965329cbf6011db9d30685f5ff5c2fa08c6eb0
