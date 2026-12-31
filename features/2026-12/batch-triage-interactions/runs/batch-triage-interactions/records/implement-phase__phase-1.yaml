@@ -86,52 +86,52 @@ visual:
   - row: triage-inspect-issue
     script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/capture.cjs
     shots:
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/issues-open.png, shows: [issues-open, open-keeps-item-height]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/overview-open.png, shows: [overview-open]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/batches-open.png, shows: [batches-open]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/origins-open.png, shows: [origins-open]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/architecture-open.png, shows: [architecture-open]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/history-open.png, shows: [history-open]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/pull-request-open.png, shows: [pull-request-open]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/issues-open-dark.png, shows: [issues-open-dark]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/full-width.png, shows: [full-width]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/ranked-issue.png, shows: [change-keeps-place]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/drag-width.png, shows: [drag-width, close-keeps-item-height]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/width-by-keyboard.png, shows: [width-by-keyboard]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/overview-open.png, shows: [width-remembered-on-another-page]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/modifier-click-goes-to-forge.png, shows: [modifier-click-goes-to-forge]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/issues-open.png, shows: [issues-open, open-keeps-item-height]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/overview-open.png, shows: [overview-open]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/batches-open.png, shows: [batches-open]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/origins-open.png, shows: [origins-open]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/architecture-open.png, shows: [architecture-open]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/history-open.png, shows: [history-open]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/pull-request-open.png, shows: [pull-request-open]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/issues-open-dark.png, shows: [issues-open-dark]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/full-width.png, shows: [full-width]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/ranked-issue.png, shows: [change-keeps-place]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/drag-width.png, shows: [drag-width, close-keeps-item-height]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/width-by-keyboard.png, shows: [width-by-keyboard]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/overview-open.png, shows: [width-remembered-on-another-page]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/modifier-click-goes-to-forge.png, shows: [modifier-click-goes-to-forge]}
   - row: triage-inspect-content
     script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/capture.cjs
     shots:
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/ranked-issue.png, shows: [ranked-issue]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/unranked-issue.png, shows: [unranked-issue]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/withheld-title.png, shows: [withheld-title]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/duplicate.png, shows: [duplicate]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/issue-in-batch.png, shows: [issue-in-batch]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/origins-issue.png, shows: [origins-issue]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/long-detail.png, shows: [long-detail]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/ranked-issue.png, shows: [ranked-issue]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/unranked-issue.png, shows: [unranked-issue]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/withheld-title.png, shows: [withheld-title]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/duplicate.png, shows: [duplicate]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/issue-in-batch.png, shows: [issue-in-batch]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/origins-issue.png, shows: [origins-issue]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/long-detail.png, shows: [long-detail]}
   - row: triage-inspect-phone
     script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/capture.cjs
     shots:
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/issue-phone.png, shows: [issue-phone, page-behind-does-not-scroll]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/issue-phone-dark.png, shows: [issue-phone-dark]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/long-title-phone.png, shows: [long-title-phone]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/back-control-returns.png, shows: [back-control-returns, browser-back-returns]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/issue-phone.png, shows: [issue-phone, page-behind-does-not-scroll]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/issue-phone-dark.png, shows: [issue-phone-dark]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/long-title-phone.png, shows: [long-title-phone]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/back-control-returns.png, shows: [back-control-returns, browser-back-returns]}
   - row: triage-inspect-keys
     script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/capture.cjs
     shots:
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/key-list.png, shows: [key-list]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/focus-visible.png, shows: [focus-visible]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/next-and-previous.png, shows: [next-and-previous, issue-announced]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/keys-quiet-in-search-field.png, shows: [keys-quiet-in-search-field]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/escape-closes-menu-first.png, shows: [escape-closes-menu-first]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/enter-moves-into-inspector.png, shows: [enter-moves-into-inspector]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/close-returns-focus.png, shows: [close-returns-focus]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/keys-switched-off-list.png, shows: [keys-switched-off]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/keys-switched-off.png, shows: [keys-switched-off]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/key-list.png, shows: [key-list]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/focus-visible.png, shows: [focus-visible]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/next-and-previous.png, shows: [next-and-previous, issue-announced]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/keys-quiet-in-search-field.png, shows: [keys-quiet-in-search-field]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/escape-closes-menu-first.png, shows: [escape-closes-menu-first]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/enter-moves-into-inspector.png, shows: [enter-moves-into-inspector]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/close-returns-focus.png, shows: [close-returns-focus]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/keys-switched-off-list.png, shows: [keys-switched-off]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/keys-switched-off.png, shows: [keys-switched-off]}
   - row: triage-interactions-offline
     script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/capture.cjs
     shots:
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/issues-scripts-off.png, shows: [issues-scripts-off]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/overview-scripts-off.png, shows: [overview-scripts-off]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots/published-copy.png, shows: [published-copy]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/issues-scripts-off.png, shows: [issues-scripts-off]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/overview-scripts-off.png, shows: [overview-scripts-off]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/fr-insp/shots-head/published-copy.png, shows: [published-copy]}
