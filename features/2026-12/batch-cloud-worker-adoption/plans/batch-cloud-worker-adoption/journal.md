@@ -906,3 +906,12 @@ result: proof
 reason: Second session on the same branch, fr 11.13.0: isolation up refused the still-valid 72-hour grant because it names another session; the new session edited nothing
 phase: pre-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-renew-after-expiry-1 created=2026-12-31T11:18:33+00:00 -->
+### op-renew-after-expiry-1 · op · op renew-after-expiry: proof
+
+op: renew-after-expiry
+result: proof
+reason: After the hour the Edit and shell were refused as expired. A 72-hour grant for the first request word renewed it: the Edit worked, unpushed commit 1f8ed13 was still there
+phase: pre-merge
+attested_by: operator
