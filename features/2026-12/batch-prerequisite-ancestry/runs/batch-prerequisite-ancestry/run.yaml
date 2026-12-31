@@ -903,7 +903,7 @@ steps:
             code_tree: 9a0e6b95a6d6cef4a838cb9e85c4b24b620875575bc3a2da33d5dd2bac31121a
             changes: []
             predecessor: 462cd44c5c4a4321f77eba2033908418a76821be84e33bf90b6f763d862eea73
-            revision: 597f8b5c2ccaa92ad3eaa010a2fa534f252839c0aea843ceb6e8ef550c692c36
+            revision: 344e8031e272a0f2563c1cb352f32cf8e8883ab03f8abfcfa8c8f367ca397fd8
             transitions:
             - predecessor: d6adf894732845627f0be32aa913acaf7e2339ec70c9d76872cd1147403e57c2
               event: fix-check
@@ -932,6 +932,25 @@ steps:
                 findings: l-errors-r8,l-errors-r9,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12
                 opened: '2026-12-31T04:57:48.184784+00:00'
                 session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
+            - predecessor: 597f8b5c2ccaa92ad3eaa010a2fa534f252839c0aea843ceb6e8ef550c692c36
+              event: fix-checked
+              results:
+                round: '3'
+                checker: LensChecker3
+                answers: l-errors-r8=fixed,l-errors-r9=open,l-docs-accuracy-r10=fixed,l-docs-accuracy-r11=fixed,l-docs-accuracy-r12=fixed
+                raised: l-docs-accuracy-r13:in
+            - predecessor: 597f8b5c2ccaa92ad3eaa010a2fa534f252839c0aea843ceb6e8ef550c692c36
+              event: fix-check
+              results:
+                round: '4'
+                from: 8c2fc39d92b25b81f1b25a08766dc87a5afdc8bb
+                to: 9c858b2d05bc00a0cf3fd5d87292037a065a190c
+                tree: ba32d1146bebcec1ba0b7c16e3669772b99813a067b0bd0adb0b962e3bbe74b1
+                findings: l-errors-r9,l-docs-accuracy-r13
+                opened: '2026-12-31T05:12:16.524513+00:00'
+                session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
+                request: review-rounds-feat-batch-prerequisite-ancestry-3883372441c5
+                allowed: One more round
             journaled: 144
           harness: omp
           session: 616e5a8c-ec0e-473c-bfea-c90deeaaf509
