@@ -195,15 +195,16 @@ FILTER_CSS = """
 .fbar button { cursor: pointer; }
 .fbar input.fbar-q { flex: 0 1 220px; width: 220px; min-width: 110px; }
 .fbar button.fbar-views { margin-left: auto; }
-.fbar-chips { display: flex; gap: 6px; }
+.fbar-chips { display: flex; gap: 6px; padding-bottom: 1px; }
 .fbar-chips:empty { display: none; }
 .fbar-chips::-webkit-scrollbar { display: none; }
 .fbar-chip { display: inline-flex; flex: 0 0 auto; max-width: 100%; border: 1px solid var(--accent);
   border-radius: 999px; overflow: hidden; background: var(--surface); }
-.fbar .fbar-chip button { border: 0; border-radius: 0; background: transparent;
+.fbar .fbar-chip button { border: 0; border-radius: 999px 0 0 999px; background: transparent;
   padding: 3px 8px; white-space: nowrap; max-width: 280px; overflow: hidden;
   text-overflow: ellipsis; }
-.fbar .fbar-chip .fbar-chip-x { border-left: 1px solid var(--line); color: var(--muted); }
+.fbar .fbar-chip .fbar-chip-x { border-left: 1px solid var(--line); color: var(--muted);
+  border-radius: 0 999px 999px 0; }
 .fbar-count, .fbar-more { order: 6; }
 .fbar-more { font-size: .8rem; color: var(--muted); white-space: nowrap; }
 .fbar-count { font: .82rem var(--mono); color: var(--muted); white-space: nowrap; }
@@ -258,7 +259,8 @@ lines. Wide, one line while the chips fit (`FILTER_SCRIPT` measures), else the c
 the first, the count and the chips on the second, scrolling sideways, after the number of
 filters when some are out of sight. Narrow (a phone, or beside the docked inspector) it is
 always two lines, and the sort is a group of the Views menu. No chip is wider than its line,
-so the first is always whole. A note hangs below the bar and counts in its height."""
+so the first is always whole; the pixel below the chips keeps their lower edge where their line
+scrolls. A note hangs below the bar and counts in its height."""
 
 # The four sort orders of Issues (R15) read the rows' `data-order`, `data-cxrank`,
 # `data-filed` and `data-num` in each `[data-f-sort]` list; a page without a sort has none.
