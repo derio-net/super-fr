@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: On omp the approval card shows the bash command as the agent wrote it and your own allow rules match it again, because the fr pin now travels in the environment of the shell
