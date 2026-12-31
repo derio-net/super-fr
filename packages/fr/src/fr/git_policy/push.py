@@ -68,19 +68,29 @@ def run_git(
     env: Mapping[str, str] | None = None,
     stdin: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """The one git runner `fr push` and `fr pr create` use (tests record its argv)."""
-    done = subprocess.run(
-        ["git", *args],
-        cwd=cwd,
-        env=git_env({"GIT_TERMINAL_PROMPT": "0"}, env),
-        input=stdin,
-        capture_output=True,
-        text=True,
-        timeout=_TIMEOUT,
-        check=False,
-    )
-    done.stderr = without_url_creds(done.stderr or "")
-    return done
+    """The one git runner `fr push` and `fr pr create` use (tests record its argv). A read-only
+    question asked again in one command is answered from `git_cache.answer` while nothing it
+    read has changed."""
+    from fr import git_cache
+
+    def ask() -> subprocess.CompletedProcess[str]:
+        done = subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            env=git_env({"GIT_TERMINAL_PROMPT": "0"}, env),
+            input=stdin,
+            capture_output=True,
+            text=True,
+            timeout=_TIMEOUT,
+            check=False,
+        )
+        done.stderr = without_url_creds(done.stderr or "")
+        return done
+
+    if stdin is not None or env:
+        return ask()
+    # its own key: its environment is not git_answer's, so git's messages may read otherwise
+    return git_cache.answer(Path(cwd), tuple(args), ask, "push")  # type: ignore[no-any-return]
 
 
 def _git(

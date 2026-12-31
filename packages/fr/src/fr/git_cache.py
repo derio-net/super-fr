@@ -412,3 +412,222 @@ def _env_includes() -> bool:
         k.startswith("GIT_CONFIG_KEY_") and v.strip().lower().startswith("include")
         for k, v in os.environ.items()
     )
+
+
+# --- read-only git questions answered once per state (#2354) --------------------------------
+#
+# A command asks git the same read-only question many times: where the repository is, what a
+# ref or HEAD names, what the config says, what a commit holds. Inside a scope `answer` runs
+# such a question once and answers it again while a stamp of everything it read is unchanged:
+# the fingerprint above (config files, git environment, HEAD, packed-refs), plus the loose
+# ref files the question names (HEAD's branch too), the directories `for-each-ref` lists, and
+# for history (`rev-list`, `merge-base`, `log`) the shallow file, the grafts and the replace
+# refs. A write by fr or anything else moves a stat. An object id names what never changes. A
+# question with input, an exit above 1 (git could not answer) and anything not listed here
+# always go to git.
+
+_OBJECT_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+_PEELED = re.compile(r"(?P<name>[^:^~]+)(?:\^\{(?:commit|tree)\}|:[^\n]*)?")
+_LOCATION = frozenset({
+    "--show-toplevel", "--absolute-git-dir", "--git-dir", "--git-common-dir",
+    "--is-inside-work-tree", "--is-bare-repository", "--show-cdup", "--show-prefix",
+})  # fmt: skip
+_QUIET = frozenset(
+    {"--verify", "--quiet", "-q", "--end-of-options", "--symbolic-full-name", "--abbrev-ref"}
+)
+_IMMUTABLE_VERBS = frozenset({"ls-tree", "cat-file", "rev-list", "merge-base", "show", "log"})
+_PEOPLE = re.compile(r"%(?:a[nNeElLdDrti]|c[nNeElL])|%\(describe|--use-mailmap|--mailmap|--date")
+
+
+def _name_paths(located: Located, name: str) -> list[Any] | None:
+    """The files *name* (HEAD, a full ref, an object id; peeled or with `:path`) is read from,
+    or None for a name git would look up by its own rules (a short name)."""
+    found = _PEELED.fullmatch(name)
+    if found is None:
+        return None
+    base = found["name"]
+    if _OBJECT_ID.fullmatch(base):
+        return []
+    if base == "HEAD":
+        head = located.git_dir / "HEAD"
+        try:
+            text = head.read_text().strip()
+        except OSError:
+            return [head]
+        target = text.removeprefix("ref: ")
+        return [head, located.common_dir / target] if target != text else [head]
+    if base.startswith("refs/") and ".." not in base:
+        return [located.common_dir / base]
+    return None
+
+
+def _history(located: Located) -> list[Any]:
+    common = located.common_dir
+    return [common / "shallow", common / "info" / "grafts", ("tree", common / "refs" / "replace")]
+
+
+def _watch(located: Located, args: tuple[str, ...]) -> list[Any] | None:
+    """What *args* reads besides the fingerprint, or None when `answer` does not keep it."""
+    if not args:
+        return None
+    verb, rest = args[0], args[1:]
+    flags = [a for a in rest if a.startswith("-")]
+    names = [a for a in rest if not a.startswith("-")]
+    if verb == "rev-parse":
+        if rest and all(a in _LOCATION for a in rest):
+            return []
+        if len(names) == 1 and all(a in _QUIET for a in flags):
+            return _name_paths(located, names[0])
+        return None
+    if verb == "symbolic-ref":
+        if names == ["HEAD"] and all(a in ("--quiet", "-q", "--short") for a in flags):
+            return [located.git_dir / "HEAD"]
+        return None
+    if verb == "remote":
+        if not names or names[0] == "get-url" and len(names) == 2:
+            if all(a in ("--push", "--all") for a in flags):
+                return []
+        return None
+    if verb == "config":
+        if len(names) == 1 and all(a in ("--get", "--bool", "--int", "--path") for a in flags):
+            return []
+        return None
+    if verb == "for-each-ref":
+        if names and all(n.startswith("refs/") and ".." not in n for n in names):
+            if all(a.startswith(("--format=", "--count=", "--sort=")) for a in flags):
+                return [("tree", located.common_dir / n.rstrip("/")) for n in names]
+        return None
+    if verb == "cat-file" and flags and all(a.startswith("--batch") for a in flags) and not names:
+        return _history(located)  # its input is checked by `_batch_of_ids`
+    if verb in _IMMUTABLE_VERBS:
+        return _of_history(located, verb, rest, flags, names)
+    return None
+
+
+def _batch_of_ids(args: tuple[str, ...], given: str | bytes) -> bool:
+    """`cat-file --batch` (or `--batch-check`) whose every line is an object id, peeled or
+    with `:path`: what it prints never changes."""
+    if args[0] != "cat-file" or not all(a.startswith("--batch") for a in args[1:]) or not args[1:]:
+        return False
+    text = given.decode("utf-8", "surrogateescape") if isinstance(given, bytes) else given
+    for line in text.splitlines():
+        found = _PEELED.fullmatch(line)
+        if found is None or not _OBJECT_ID.fullmatch(found["name"]):
+            return False
+    return True
+
+
+def _of_history(
+    located: Located, verb: str, rest: tuple[str, ...], flags: list[str], names: list[str]
+) -> list[Any] | None:
+    """`ls-tree`, `cat-file`, `show`, `rev-list`, `merge-base` and `log` of object ids or HEAD,
+    with no path filter, nothing that reads a person's name through the mailmap, and nothing
+    `log` would read from the working tree."""
+    if "--" in rest:
+        if verb != "rev-list" or rest[-1] != "--":
+            return None
+        names = [n for n in names if n != "--"]
+    if any(_PEOPLE.search(a) for a in flags) or any(a in ("--all", "--stdin") for a in flags):
+        return None
+    if verb in ("show", "log") and not all(
+        a.startswith(("--format=", "--pretty=", "--grep=", "--max-count=", "-n", "--first-parent"))
+        or a in ("-1", "-s", "--no-patch", "--no-walk")
+        for a in flags
+    ):
+        return None
+    if verb in ("ls-tree", "cat-file") and not all(
+        a in ("-r", "-z", "--full-tree", "--name-only", "-e", "-t", "-s", "-p", "-d") for a in flags
+    ):
+        return None
+    if verb == "log" and not names:
+        names = ["HEAD"]
+    if not names:
+        return None
+    watched: list[Any] = _history(located)
+    for name in names:
+        if verb in ("ls-tree", "cat-file") and name in ("commit", "tree", "blob"):
+            continue
+        paths = _name_paths(located, name.lstrip("^"))
+        if paths is None:
+            return None
+        watched += paths
+    return watched
+
+
+def _stamp(located: Located, watched: list[Any]) -> tuple[Any, ...]:
+    parts: list[Any] = []
+    for item in watched:
+        if isinstance(item, tuple):
+            parts.append(_tree_stamp(item[1]))
+        else:
+            parts.append((str(item), _stat(item)))
+    return (fingerprint(located, None, ()), tuple(parts))
+
+
+def _tree_stamp(top: Path) -> tuple[Any, ...]:
+    """Every directory and file below *top*, as `os.stat` sees them."""
+    found: list[Any] = [(str(top), _stat(top))]
+    stack = [top]
+    while stack:
+        try:
+            entries = list(os.scandir(stack.pop()))
+        except OSError:
+            continue
+        for entry in entries:
+            found.append((entry.path, _stat(Path(entry.path))))
+            if entry.is_dir(follow_symlinks=False):
+                stack.append(Path(entry.path))
+    return tuple(sorted(found))
+
+
+_LOCATING: ContextVar[bool] = ContextVar("fr_git_cache_locating", default=False)
+_NOWHERE = Located(git_dir=Path("/nonexistent"), common_dir=Path("/nonexistent"), config_files=())
+"""A repository nowhere: `_watch` over it says whether a question is one this cache keeps."""
+_VERBS = frozenset({"rev-parse", "symbolic-ref", "remote", "config", "for-each-ref"}) | (
+    _IMMUTABLE_VERBS
+)
+
+
+def answer(
+    root: Path,
+    args: tuple[str, ...],
+    ask: Any,
+    variant: str = "",
+    given: str | bytes | None = None,
+) -> Any:
+    """`ask()` (a `subprocess.CompletedProcess` of git *args* in *root*), or, inside a scope,
+    the answer it gave while nothing it read has changed. A copy is returned each time.
+    *variant*: what else the caller's answer depends on (how it decodes the output). *given*:
+    git's input, kept only for `cat-file --batch` of object ids. A leading `-C <dir>` is the
+    question asked in *dir*."""
+    import subprocess
+
+    while len(args) > 2 and args[0] == "-C":
+        root, args = Path(root) / args[1], args[2:]
+    cache = active()
+    if cache is None or not args or args[0] not in _VERBS or _LOCATING.get():
+        return ask()  # locating asks git for its system config: that question goes to git
+    if given is not None and not _batch_of_ids(args, given):
+        return ask()
+    if _watch(_NOWHERE, args) is None:  # a question this cache never keeps: locate nothing
+        return ask()
+    token = _LOCATING.set(True)
+    try:
+        located = locate(root)
+    finally:
+        _LOCATING.reset(token)
+    watched = _watch(located, args) if located is not None else None
+    if located is None or watched is None:
+        return ask()
+    key = ("answer", located.git_dir, Path(root).resolve(), args, variant, given)
+    before = _stamp(located, watched)
+    hit = cache.get(key)
+    if hit is not None and hit[0] == before:
+        done = hit[1]
+        return subprocess.CompletedProcess(done.args, done.returncode, done.stdout, done.stderr)
+    done = ask()
+    again = _watch(located, args)
+    if done.returncode in (0, 1) and again == watched and _stamp(located, watched) == before:
+        cache[key] = (before, done)
+        return subprocess.CompletedProcess(done.args, done.returncode, done.stdout, done.stderr)
+    return done

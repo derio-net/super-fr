@@ -73,15 +73,16 @@ def _run_git(args: list[str], cwd: Path | None = None) -> str:
     Built by `git_argv`, like `git_answer`, so fr has ONE git seam and one
     ownership rule (#700): these wrappers once ran bare `git` and failed in a
     foreign-owned container worktree the way `git_answer` used to."""
-    result = subprocess.run(
-        git_argv(cwd if cwd is not None else Path.cwd(), *args),
-        env=git_env(),
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=cwd,
-    )
-    return result.stdout.strip()
+    here = cwd if cwd is not None else Path.cwd()
+
+    def ask() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            git_argv(here, *args), env=git_env(), capture_output=True, text=True, cwd=cwd
+        )
+
+    result = git_cache.answer(here, tuple(args), ask, "run")
+    result.check_returncode()
+    return str(result.stdout).strip()
 
 
 def repo_root(cwd: Path | None = None) -> Path:
@@ -177,9 +178,12 @@ def git_answer(
     Raises `GitUnavailableError` when git could not be RUN or did not finish;
     a non-zero exit is returned normally, because "this ref does not exist" is
     an answer. *stdin*, when given, is written to git's stdin. *errors* is how bytes that
-    are no UTF-8 are read: `surrogateescape` for names anyone may have pushed.
+    are no UTF-8 are read: `surrogateescape` for names anyone may have pushed. A read-only
+    question asked again in one command is answered from `git_cache.answer` while nothing it
+    read has changed.
     """
-    try:
+
+    def ask() -> subprocess.CompletedProcess[str]:
         done = subprocess.run(
             git_argv(root, *args),
             cwd=root,
@@ -192,6 +196,11 @@ def git_answer(
         )
         done.stderr = without_url_creds(done.stderr or "")
         return done
+
+    try:
+        if stdin is not None:
+            return ask()
+        return git_cache.answer(Path(root), args, ask, errors)  # type: ignore[no-any-return]
     except FileNotFoundError as e:
         raise GitMissingError("git is not installed or not on PATH") from e
     except subprocess.TimeoutExpired as e:
