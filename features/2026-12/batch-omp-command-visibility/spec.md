@@ -23,6 +23,7 @@ not the command, and a `bash.patterns` allow rule never matches (super-fr#2390).
 | The same, for a service (`name`), a leading `cd`, `zsh -c`, a comment line, and `resolve` on a staged preview | works, with the values set |
 | `pi.pi.settings.getShellConfig().prefix`, read in `tool_call` | the prefix that omp uses |
 | The operator's `!` command | has the prefix |
+| A call with `pty: true` in the terminal | no prefix; only a copy of the kept shell's environment, which fails after `umask 777` or when `env` is a function |
 | `!cd sub` in the TUI, login shell zsh | without a prefix the session moves to `sub`; with one it stays |
 | The run trace that the TUI draws after a command ran | shows the export, as today |
 
@@ -62,7 +63,8 @@ For an allowed `bash` command the extension takes off a copied pin. omp's own co
 that. For any other command it reads `getShellConfig().prefix`. When that is what the extension
 installed, the command goes out as written, and when that equals the input the handler returns
 nothing. Else the pin goes into the command. An omp without the prefix, a config that throws, a
-value from someone else and a call before `session_start` ended all end there.
+value from someone else and a call before `session_start` ended all end there. So does a call with
+`pty: true`, because omp runs that one without the prefix.
 
 ### A lone `!cd`
 
@@ -70,10 +72,15 @@ With a prefix set, omp hands a `!` command to a login shell that is not bash, an
 does not move the session. A lone `!cd` (plain, escaped or quoted words, nothing that the shell runs
 or expands) starts no `fr`. omp reads the prefix once for each command. So in `user_bash` the
 extension makes the next read of the prefix answer the operator's own, and every read after it the
-pin. A command that waits for its approval meanwhile still runs with the pin.
+pin. A command that waits for its approval meanwhile still runs with the pin. When omp does not read
+the prefix (another extension answered the command), the pin is back after one second.
 
 ### Limits
 
+- Where omp's config does not hold the pin, the operator's `!` commands and an `eval` cell's `sh()`
+  commands run without it, because the extension cannot change them.
+- With a fish login shell, `!cd` with a backslash inside single quotes can hide a command that then
+  runs without the pin (finding p1-r17, recorded as a known defect).
 - The run trace that the TUI draws after a command ran shows the export, as before this change. An
   approval card does not.
 - The process of an `eval` cell carries no pin, as before. Its `sh()` commands now do, because omp runs
@@ -132,7 +139,7 @@ with the real `omp`, starts omp against a mock model on localhost, and checks:
 1. with the rule `git status*: allow`, `git status --short` runs with no card;
 2. another command raises a card whose title and input are the command as the model wrote it;
 3. a stand-in `fr` on `PATH` sees the pin and `FR_HARNESS=omp`, called directly, through a script,
-   through a nested shell and in a service; the candidate's `fr`, reached with a pin that names
+   through a nested shell, in a service, in a subagent and in a PTY call; the candidate's `fr`, reached with a pin that names
    another `fr`, is refused;
 4. after `unset FR_HARNESS_FR`, a syntax error and a project `.env` that names the variable, the
    next command is as written and has the pin;

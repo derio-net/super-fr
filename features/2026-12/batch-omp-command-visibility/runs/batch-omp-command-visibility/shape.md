@@ -3,11 +3,11 @@
 +   shell-prefix.ts         # the pin in omp's PI_SHELL_PREFIX
 +     install(pin)                 # pin first, then the operator's own prefix
 +     holds()                      # read back per call: will omp add the pin?
-+     beforeUserCommand(command)   # a lone !cd: one read of the prefix without the pin
++     beforeUserCommand(command)   # a lone !cd: one read of the prefix (or 1 s) without the pin
     omp.ts                  # + the shell-config slice of the API
     index.ts
 +     load: ask `fr --identity`; session_start: await it, install the prefix
-~     tool_call bash: as written when holds(), else the pin goes into the command, as before
+~     tool_call bash: as written when holds() and no pty, else the pin goes into the command
 ~     user_bash: a lone !cd
   plugins/super-fr/hooks/pre/fr-omp.js     # rebuilt bundle
   packages/fr/src/fr/harness/parity.yaml   # scope note
