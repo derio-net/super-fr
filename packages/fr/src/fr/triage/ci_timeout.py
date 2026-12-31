@@ -1,0 +1,142 @@
+"""Is a merge queue candidate's red CI a confirmed job timeout? (spec
+2026-12-batch-ci-reliability R10, R16, R17, super-fr#2354)
+
+GitHub ends a job at its `timeout-minutes` with the conclusion `cancelled` and two failure
+annotations, "The job has exceeded the maximum execution time of 20m0s" and "The operation
+was canceled.". `ci.yml`'s gate `ci-ok` then fails. A cancelled conclusion alone says nothing
+of why: a manual cancel and a lost runner read the same.
+
+`judge` is pure over `commit_checks` records (latest per workflow and name) and a reader of a
+check run's annotations. It answers *timed-out*, naming each run with its attempt and the
+jobs that ran out of time, when every failure is explained by the time limit: apart from the
+gate checks the only failed checks are jobs concluded `timed_out`, the runs are finished
+`ci.yml` runs of the queue's event, and every job of them concluded `cancelled` carries
+GitHub's own annotation that it exceeded its maximum execution time. Any other read is *not*
+a timeout, and today's rules (`fr.triage.ci_rerun`) judge it; a forge with no annotations is
+one. Annotations are read only for the cancelled jobs of runs that otherwise qualify; a read
+that fails is *unread*, with its cause, and the candidate waits.
+
+A job can print a line that looks like the annotation, so a timeout earns at most a retry and
+then a hold, never a pass. No subprocess and no command-layer import.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Literal
+
+from fr.checkstate import verdict_of
+from fr.ci_request import _FORGE_FAILURES, _attempt, _finished, _rerunnable
+from fr.ghclient import UnsupportedForgeOperation
+from fr.reason_text import safe_reason
+from fr.run.ci_evidence import _run_going, _unreplaced
+
+QUEUE_EVENT = "push"
+"""The event of the runs a push to `fr-queue/**` starts: the only runs judged here."""
+
+EXCEEDED = re.compile(r"The job has exceeded the maximum execution time of \S+")
+"""GitHub's own failure annotation on a job it cancelled at its time limit."""
+
+Annotations = Callable[[int], Sequence[Mapping[str, Any]]]
+"""A check run's annotations by its id (`check_annotations`)."""
+
+
+@dataclass(frozen=True)
+class TimedOutRun:
+    """One run of a confirmed timeout: its id, its attempt and the jobs that ran out of time."""
+
+    run: int
+    attempt: int
+    jobs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Timeout:
+    """What `judge` read: `timed-out` with its *runs*, `not`, or `unread` with *why*. *since*
+    is when the driver first could not read it (in its memory), for an `unread` one."""
+
+    kind: Literal["timed-out", "not", "unread"]
+    runs: tuple[TimedOutRun, ...] = ()
+    why: str = ""
+    since: datetime | None = None
+
+    @property
+    def jobs(self) -> tuple[str, ...]:
+        """Every job that ran out of time, run by run."""
+        return tuple(j for r in self.runs for j in r.jobs)
+
+    @property
+    def attempts(self) -> tuple[tuple[int, int], ...]:
+        """Each run with its attempt: what one retry is counted by."""
+        return tuple((r.run, r.attempt) for r in self.runs)
+
+
+NOT = Timeout("not")
+
+
+def _conclusion(check: Mapping[str, Any]) -> str:
+    return str(check.get("conclusion") or "").lower()
+
+
+def _run_of(check: Mapping[str, Any]) -> int:
+    return int(check.get("run_id") or 0)
+
+
+def _exceeded(notes: Sequence[Mapping[str, Any]]) -> bool:
+    return any(
+        str(n.get("annotation_level") or "") == "failure"
+        and EXCEEDED.fullmatch(str(n.get("message") or "").strip())
+        for n in notes
+    )
+
+
+def judge(
+    checks: Sequence[Mapping[str, Any]],
+    gates: Sequence[str],
+    annotations: Annotations,
+    *,
+    event: str = QUEUE_EVENT,
+) -> Timeout:
+    """R10 over *checks*, whose *gates* ran on *event*; *annotations* is asked only for the
+    cancelled jobs of runs that otherwise qualify."""
+    every = _unreplaced([dict(c) for c in checks])
+    failing = [c for c in every if _finished(c) and verdict_of(_conclusion(c)) == "fail"]
+    if not failing or any(
+        _conclusion(c) != "timed_out" and c.get("name") not in gates for c in failing
+    ):
+        return NOT  # nothing failed, or a real failure beside the gates (R16)
+    runs = sorted({_run_of(c) for c in failing})
+    cancelled: list[dict[str, Any]] = []
+    for run in runs:
+        mine = [c for c in every if _run_of(c) == run]
+        if run <= 0 or not all(_rerunnable(c, event) for c in mine):
+            return NOT  # another workflow's or event's check
+        if any(not _finished(c) or _run_going(c) for c in mine):
+            return NOT  # the run is still going: its conclusion is to come
+        out = [c for c in mine if _conclusion(c) in ("cancelled", "timed_out")]
+        if not out:
+            return NOT  # a gate failed with no job cut off
+        cancelled += [c for c in out if _conclusion(c) == "cancelled"]
+    for check in cancelled:
+        ident = int(check.get("check_run_id") or 0)
+        if ident <= 0:
+            return NOT  # no check run to read its annotations from
+        try:
+            notes = annotations(ident)
+        except UnsupportedForgeOperation:
+            return NOT  # the forge cannot say why it was cancelled
+        except (*_FORGE_FAILURES, OSError) as exc:
+            return Timeout("unread", why=safe_reason(
+                f"the annotations of {check.get('name')} (check run {ident}) could not be "
+                f"read: {exc}", 300))  # fmt: skip
+        if not _exceeded(notes):
+            return NOT  # cancelled for another reason: by hand, a lost runner
+    return Timeout("timed-out", tuple(
+        TimedOutRun(run, max(_attempt(c) for c in every if _run_of(c) == run),
+                    tuple(sorted(str(c.get("name")) for c in every if _run_of(c) == run
+                                 and _conclusion(c) in ("cancelled", "timed_out"))))
+        for run in runs
+    ))  # fmt: skip
