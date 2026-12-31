@@ -114,7 +114,7 @@ and no prefix is visible.
   docs/omp.md
   tests/scenarios/
 +   omp-command-visibility.sh  # real omp acp and TUI, mock model, throwaway home
-+   omp_acp_walk.py            # its mock model, ACP client and terminal
++   _omp_acp_walk.py           # its mock model, ACP client and terminal
 ~   omp-extension.sh           # its pinned-command check
   tests/integration/
 ~   test_scenarios.py          # runs and registers the scenario

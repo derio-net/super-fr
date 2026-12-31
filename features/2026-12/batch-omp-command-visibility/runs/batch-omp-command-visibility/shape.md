@@ -15,7 +15,7 @@
   docs/omp.md
   tests/scenarios/
 +   omp-command-visibility.sh   # real omp, ACP and terminal, mock model, throwaway home
-+   omp_acp_walk.py
++   _omp_acp_walk.py
 ~   omp-extension.sh            # binds its session, expects the plain command
 ```
 
