@@ -123,9 +123,9 @@ def test_queue_list_prints_the_hold(monkeypatch: Any, tmp_path: Path) -> None:
     cmd._state(tmp_path, linked=linked)
     path = tmp_path / "judgements.yaml"
     doc = yaml.safe_load(path.read_text("utf-8"))
-    hold = timeout("a", 7, 3, head="h" * 40, held=True)
+    spent = [timeout("a", 7, n, head="h" * 40, held=n == 3) for n in (1, 2, 3)]
     doc |= {"schema": 22, "queues": [{"repo": REPO, "scope": cmd._sid(), "base": "m0" * 20,
-                                      "events": [hold]}]}  # fmt: skip
+                                      "events": spent}]}  # fmt: skip
     path.write_text(yaml.safe_dump(doc, sort_keys=False), "utf-8")
     (tmp_path / "facts.json").write_text(json.dumps({**cmd._facts(linked).to_json(), "config": {
         REPO: {"queue": {"ci": "push"}}}}), "utf-8")  # fmt: skip
@@ -207,11 +207,11 @@ def _operator_hold(head: str) -> dict[str, Any]:
             "head": head}  # fmt: skip
 
 
-def _with_pr(tmp_path: Path, head: str) -> None:
-    """The facts read PR #7 at *head*."""
+def _with_pr(tmp_path: Path, head: str, state: str = "OPEN") -> None:
+    """The facts read PR #7 at *head*, in *state*."""
     from tests.unit.test_triage_queue_cmd import _facts, _pr
 
-    pr = _pr(7, "fix/seven").model_copy(update={"head_oid": head})
+    pr = _pr(7, "fix/seven").model_copy(update={"head_oid": head, "state": state})
     facts = _facts().model_copy(update={"prs": [pr]})
     (tmp_path / "facts.json").write_text(json.dumps(facts.to_json()), "utf-8")
 
@@ -236,6 +236,44 @@ def test_retry_lists_only_holds_that_stand(tmp_path: Path) -> None:
     _state(tmp_path, [_operator_hold("h" * 40)])  # facts list no PR #7: its head is unread
     code, out = _run(tmp_path, "retry")
     assert code == 0 and "infrastructure hold on operator#7" in out, out
+    _state(tmp_path, [_operator_hold("h" * 40)])
+    _with_pr(tmp_path, "")  # listed, but its head cannot be read
+    code, out = _run(tmp_path, "retry")
+    assert code == 0 and "infrastructure hold on operator#7" in out, out
+
+
+@pytest.mark.parametrize("state", ["CLOSED", "MERGED"])
+def test_a_hold_on_a_pr_that_is_no_longer_open_does_not_stand(tmp_path: Path, state: str) -> None:
+    """p3-r6: a closed or merged PR has no standing hold, at whatever head the facts give it;
+    with nothing else held or halted the verb refuses and writes nothing."""
+    for head in ("h" * 40, ""):
+        _state(tmp_path, [_operator_hold("h" * 40)])
+        _with_pr(tmp_path, head, state)
+        before = (tmp_path / "judgements.yaml").read_bytes()
+        code, out = _run(tmp_path, "retry", "--yes")
+        assert code == 1 and "no halted merge queue and no infrastructure hold" in out, out
+        assert (tmp_path / "judgements.yaml").read_bytes() == before
+
+
+def test_the_attempts_a_hold_reports_are_the_ci_runs_that_timed_out_across_a_rebuild() -> None:
+    """p3-r9: two retries, the second on a rebuilt candidate (a new run, attempt 1), then the
+    hold of a third timeout: three CI runs timed out, wherever the hold is said."""
+    rebuilt = _built(2, "s2b", "b", parent="s1", at=LATER)
+    events = (*HELD[:3], timeout("b", 7, 1, sha="s2"), rebuilt,
+              timeout("b", 8, 1, sha="s2b", at=LATER),
+              timeout("b", 9, 1, sha="s2b", held=True, at=LATER), _end(at=LATER))  # fmt: skip
+    qs = _abc(*events)
+    plan = plan_queue(qs)
+    assert "in 3 attempts" in states(qs)["b"]
+    (need,) = [a for a in plan.actions if a.kind == "queue-need"]
+    assert "in 3 attempts" in need.detail
+    (got,) = entry_comments(plan, _record(*events, wave=None), {"b": 101})
+    assert "in 3 attempts" in got.body
+    from fr.triage.readiness import batch_readiness
+
+    batch = next(b for b in qs.batches if b.id == "b")
+    r = in_queue_order(batch_readiness(batch, qs), "b", plan.entries, qs)
+    assert "in 3 attempts" in r.reason
 
 
 @pytest.mark.parametrize("events", [[], [timeout("b", 7, 1)]])

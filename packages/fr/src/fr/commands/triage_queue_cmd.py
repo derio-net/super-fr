@@ -117,15 +117,18 @@ def _batch_of(repo: str, number: int, facts: Facts, judgements: Judgements) -> s
     return None
 
 
-def _entry_head(facts: Facts, judgements: Judgements, repo: str, ref: QueueEntryRef) -> str | None:
-    """The head of queue entry *ref*'s PR as the collected facts give it, None when they give
-    none (spec 2026-12-batch-ci-reliability, p3-r6): a batch's PR, else the PR by number."""
+def _entry_head(
+    facts: Facts, judgements: Judgements, repo: str, ref: QueueEntryRef
+) -> tuple[str, str] | None:
+    """Queue entry *ref*'s PR as the collected facts give it, its state and head ("" when its
+    head is unread), None when they do not give it (spec 2026-12-batch-ci-reliability, p3-r6):
+    a batch's PR, else the PR by number."""
     if ref.batch is not None:
         batch = next((b for b in judgements.batches if b.id == ref.batch), None)
         pr = batch_pr(batch, facts) if batch is not None else None
     else:
         pr = next((p for p in facts.collected_prs(repo) if p.number == ref.pr), None)
-    return (pr.head_oid or None) if pr is not None else None
+    return (str(pr.state), pr.head_oid) if pr is not None else None
 
 
 def _refuse(repo: str, number: int, why: str) -> NoReturn:

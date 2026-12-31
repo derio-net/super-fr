@@ -464,8 +464,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     set aside on an **infrastructure hold**. It keeps its approval, no session is asked for a
     fix, no release is called at fault, and the other pull requests go on without it. The
     queue line, the Batches page, `fr triage queue list` and the pull request's queue comment
-    show `infrastructure hold:` with the run, the jobs that timed out, the runs of CI the
-    combination had, why it is held and what to do next, and **Needs you now** shows it once.
+    show `infrastructure hold:` with the run, the jobs that timed out, how many runs of CI
+    timed out for that head (across rebuilds and moves of the base branch, since the last
+    `fr triage queue retry`; a re-run that never started is not one), why it is held and what
+    to do next, and **Needs you now** shows it once.
     After spent re-runs, a change that makes tests hang looks the same, so read the logs of
     the named jobs first. After a re-run that did not start, the hold says what the forge
     answered (a missing permission to re-run, say), so fix that first. Then
@@ -529,8 +531,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     the queue. It then builds and lands nothing, and **Needs you now** says why. Fix the
     cause and run `fr triage queue retry <owner/repo> --yes`. Without `--yes` the
     command only prints what it would do: the halt and every infrastructure hold it lifts
-    (one at the head the collected facts give its pull request, or a release's on the base
-    branch the queue stands on), and that every timeout count of that queue starts again.
+    (one whose pull request the collected facts give as open at the held head, or at a head
+    they could not read, or do not give at all; a closed or merged one's stands no more; a
+    release's on the base branch the queue stands on), and that every timeout count of that
+    queue starts again.
     Without `<owner/repo>` it acts on every queue of the scope that has either. It refuses
     when there is neither. The next pass builds again. A refusal that
     persists halts the queue anew. One refusal is not a halt: a push refused only because a

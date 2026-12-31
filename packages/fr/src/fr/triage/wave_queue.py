@@ -700,8 +700,9 @@ def replay(record: QueueRecord) -> Replay:
                 order = [k for k in order if k != held]
             # R19 exempts only the release-only train its held release ends (p3-r4)
             hold_ends = hold_ends or (event.held and held is None)
-        elif isinstance(event, QueueRetryEvent):  # R15: the operator lifts holds and counts
-            timeouts.retry()
+        elif isinstance(event, QueueRetryEvent):  # R15: the operator lifts holds and counts,
+            timeouts.retry()  # and with its held release that release's exemption (p3-r10)
+            hold_ends = False
         elif isinstance(event, QueueReleaseTrainEvent):  # R52: the release commit alone
             train, trains, combos, base = Train((), event.base), True, {}, event.base
             hold_ends = False

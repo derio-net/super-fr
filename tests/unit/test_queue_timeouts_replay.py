@@ -132,6 +132,35 @@ def test_a_held_entry_leaves_the_order_and_its_hold_counts_the_runs_of_ci_it_had
     assert "b" not in rep.ejected  # a hold is no ejection: no hand-back is owed
 
 
+def test_a_spent_hold_counts_its_retries_plus_one_across_a_rebuild() -> None:
+    """p3-r9: the attempts are the CI runs that timed out for the head since the last operator
+    retry, whatever run or attempt number the rebuilt candidates carry."""
+    rep = _rec(_open("b"), _built(1, "s1", "b"), timeout("b", 7, 1),
+               _built(1, "s1b", "b", at=LATER), timeout("b", 8, 1, sha="s1b", at=LATER),
+               timeout("b", 9, 1, sha="s1b", held=True, at=LATEST))  # fmt: skip
+    assert rep.timeouts.held["b"].attempts == 3
+
+
+def test_a_retry_of_two_runs_is_one_attempt_of_the_candidate() -> None:
+    spent = _rec(_open("b"), _built(1, "s1", "b"), timeout("b", 7, 1, more=(8,)),
+                 timeout("b", 7, 2, more=(8,)),
+                 timeout("b", 7, 3, more=(8,), held=True, at=LATER))  # fmt: skip
+    assert spent.timeouts.held["b"].attempts == 3
+    unstarted = _rec(_open("b"), _built(1, "s1", "b"), timeout("b", 7, 1, more=(8,)),
+                     timeout("b", 7, 1, more=(8,), asked=True),
+                     timeout("b", 7, 1, more=(8,), held=True, cause="unstarted",
+                             at=LATER))  # fmt: skip
+    assert unstarted.timeouts.held["b"].attempts == 1  # the re-run never started
+
+
+def test_the_count_starts_again_after_an_operator_retry() -> None:
+    retry = {"kind": "queue_retry", "at": LATER, "detail": "operator"}
+    rep = _rec(_open("b"), _built(1, "s1", "b"), timeout("b", 7, 1), timeout("b", 7, 2),
+               retry, timeout("b", 9, 1, sha="s2", at=LATEST),
+               timeout("b", 9, 2, sha="s2", held=True, at=LATEST))  # fmt: skip
+    assert rep.timeouts.held["b"].attempts == 2
+
+
 def test_a_held_entry_built_again_at_a_new_head_is_no_longer_held() -> None:
     rep = _rec(_open("b"), _built(1, "s1", "b"), timeout("b", 7, 1, held=True), _end(),
                _open("b", at=LATER), _built(1, "s9", "b", head="head-b2", at=LATER))  # fmt: skip
@@ -181,6 +210,15 @@ def test_a_release_hold_does_not_carry_into_a_later_train() -> None:
     rep = _rec(REL, release_timeout(9, 3, held=True, at=LATER), _open("a", at=LATEST),
                _built(1, "s1", "a", at=LATEST), FAULT | {"at": LATEST})  # fmt: skip
     assert rep.faults == 1
+
+
+def test_an_operator_retry_ends_a_held_releases_exemption() -> None:
+    """p3-r10: a release held while its end was not recorded (landings paused), then the
+    operator's retry: the train's later real fault counts, and a clean end clears."""
+    retry = {"kind": "queue_retry", "at": LATER, "detail": "operator"}
+    held = (FAULT, REL, release_timeout(9, 3, held=True, at=LATER), retry)
+    assert _rec(*held, FAULT | {"at": LATEST}).faults == 2
+    assert _rec(*held, _end(at=LATEST)).faults == 0
 
 
 def test_a_clean_end_still_clears_the_streak() -> None:

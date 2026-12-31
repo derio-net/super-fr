@@ -54,11 +54,19 @@ _REFUSED: tuple[type[Exception], ...] = (*_FORGE_FAILURES, UnsupportedForgeOpera
 
 @dataclass(frozen=True)
 class Hold:
-    """An infrastructure hold: its event, and the runs of CI its candidate had (the highest
-    attempt the event names)."""
+    """An infrastructure hold: its event, and the runs of CI that timed out for its head
+    (`ci_runs`)."""
 
     event: QueueTimeoutEvent
     attempts: int
+
+
+def ci_runs(retries: int, cause: str) -> int:
+    """The runs of CI that timed out for a head held for *cause* after *retries* recorded
+    since the last operator retry, across rebuilds and moves of `main` (p3-r9): each retry's
+    and the one that caused the hold when they are `spent`; when a re-run was `unstarted`,
+    the last retry never ran, so the runs that did are the retries' count."""
+    return retries if cause == "unstarted" else retries + 1
 
 
 @dataclass
@@ -103,7 +111,7 @@ class TimeoutFold:
             mine = self.releases.setdefault(where, Count())
         runs = sorted({(r.run, r.attempt) for r in event.runs})
         if event.held:
-            hold = Hold(event, max(r.attempt for r in event.runs))
+            hold = Hold(event, ci_runs(mine.retries, event.cause or "spent"))
             if key is not None:
                 self.held[key] = hold
             else:
@@ -192,9 +200,9 @@ def retry_action(qs: QueueSnapshot, rep: Replay, combo: Combo, t: Timeout) -> Qu
 def hold_action(qs: QueueSnapshot, rep: Replay, combo: Combo, t: Timeout) -> QueueAction:
     """The infrastructure hold of *combo*'s entry, or of its release (R13, R19), with why
     (p3-r5): its retries are spent, or the re-run it asked for did not start in time."""
-    attempts = max(r.attempt for r in t.runs)
     recorded = all(a in _counted(rep, combo).seen for a in t.attempts)
     cause = "unstarted" if recorded else "spent"
+    attempts = ci_runs(_counted(rep, combo).retries, cause)
     refused = _refusal(rep, combo, t) if recorded else ""
     what = combo.chain[-1] if combo.chain else (
         f"release {combo.released.version if combo.released else ''}")  # fmt: skip

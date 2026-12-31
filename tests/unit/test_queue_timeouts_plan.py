@@ -93,6 +93,24 @@ def test_one_retry_of_two_runs_spends_one_retry() -> None:
     assert retry.reason == "retry" and "retry 2 of 2" in retry.detail
 
 
+def test_a_hold_after_a_rebuild_counts_the_ci_runs_that_timed_out() -> None:
+    """p3-r9: the rebuilt candidate's run is at attempt 1, yet three runs timed out."""
+    rebuilt = (timeout("b", 7, 1, sha="s2"),
+               _built(2, "s2b", "b", parent="s1", at="2026-11-20T10:30:00Z"),
+               timeout("b", 8, 1, sha="s2b", at="2026-11-20T10:30:00Z"))  # fmt: skip
+    plan = _train(*rebuilt, slots={"s1": GREEN, "s2b": _timed_out(1, run=9)})
+    hold = _one(plan, "queue-timeout-hold")
+    assert hold.attempts == 3 and "in 3 attempts" in hold.detail
+
+
+def test_a_hold_after_two_retries_of_two_runs_counts_three_runs_of_ci() -> None:
+    two = SlotCheck("failing", ("ci-ok",), timeout=Timeout("timed-out", (
+        TimedOutRun(7, 3, ("test (3)",)), TimedOutRun(8, 3, ("test (3)",)))))  # fmt: skip
+    spent = (timeout("b", 7, 1, sha="s2", more=(8,)), timeout("b", 7, 2, sha="s2", more=(8,)))
+    hold = _one(_train(*spent, slots={"s1": GREEN, "s2": two}), "queue-timeout-hold")
+    assert hold.attempts == 3
+
+
 def test_the_third_timeout_holds_once_the_slots_ahead_are_green_and_lands_them() -> None:
     spent = (timeout("b", 7, 1, sha="s2"), timeout("b", 7, 2, sha="s2"))
     plan = _train(*spent, slots={"s1": GREEN, "s2": _timed_out(3)}, sessions={"b": "idle"})
