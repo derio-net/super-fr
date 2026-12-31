@@ -3,7 +3,7 @@ run: 2026-12-batch-triage-interactions
 workflow: fr-goal@2
 branch: feat/batch-triage-interactions
 started: '2026-12-30T22:08:06+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -177,8 +177,10 @@ steps:
           reviewer: SpecReviewS2b
           findings: first-review-1,first-review-2,first-review-3,first-review-4,first-review-5,first-review-6,first-review-7,first-review-8,first-review-9,first-review-10,first-review-11,first-review-12,first-review-13,first-review-14,first-review-15,first-review-16,first-review-17,first-review-18,first-review-19,s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11
   plan:
-    state: running
-    at: '2026-12-31T07:49:56+00:00'
+    state: done
+    at: '2026-12-31T08:00:40+00:00'
+    emitted:
+      plan: plans/triage-interactions
     units:
       step/plan:
         attempts:
@@ -227,8 +229,13 @@ steps:
               event: plan-table
               results:
                 spec: 12b55c1eec16a4d3b3c7d1cb580e45b99f664502bffcc81c8fca04b38979bef1
+            receipt: b3e2376a1a16d8b71b9a3cf10ea3b0878f4aee16780a366d5c95708d55309ebd
+            results:
+              spec: 12b55c1eec16a4d3b3c7d1cb580e45b99f664502bffcc81c8fca04b38979bef1
           harness: omp
           session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
+          returned: '2026-12-31T08:00:40+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
