@@ -414,7 +414,7 @@ steps:
         evidence:
           visual: triage-inspect-issue:13:e95590feba00,triage-inspect-content:7:5ae759974379,triage-inspect-phone:4:5aefd31a78b1,triage-inspect-keys:9:3bb402bb7f2f,triage-interactions-offline:3:ce5d196a1460
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-31T09:39:51+00:00'
           ticket:
@@ -465,7 +465,7 @@ steps:
             code_tree: 7ff2c05f94167a3e8d3d4952c612c75f00a003e66a5597f903080d287a907b37
             changes: []
             predecessor: 9972573d5215baf2187dabba7a04ed56d7f9590b4fce5fa5fc816ccb21bbf5c3
-            revision: 38bccf7b53afde8409a93879e39ec19d309d4a51fd6235cbe127b018c881e8e1
+            revision: 3ae8a5785bbd6d2c857d9e4d5d2c46eed7429d463aed3e12aaf60628cd115959
             transitions:
             - predecessor: e46bc4fc15b4d4783f5fa98947c560b1d68b01423bfac6046454774e87ba9a00
               event: claim
@@ -533,10 +533,28 @@ steps:
                 session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
                 request: review-rounds-feat-batch-triage-interactions-e6a3614d44f6
                 allowed: One more round
+            - predecessor: 38bccf7b53afde8409a93879e39ec19d309d4a51fd6235cbe127b018c881e8e1
+              event: fix-checked
+              results:
+                round: '4'
+                checker: CheckPhase1d
+                answers: p1-r21=fixed,p1-r22=fixed
+                raised: p1-r23:in
+            receipt: 171f9b810f2e8e5c28f0ea6260e5b208431f9a71177829a5293946434ed23359
+            results:
+              journal:plan: dba7e676862ca401c050c42904827072a9afe9ac1dcda29030ed6f407c3601bb
             journaled: 8
           agent: ReviewPhase1
           harness: omp
           session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
+          returned: '2026-12-31T13:43:05+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: ReviewPhase1
+          visual: triage-inspect-issue:15:2e545c57a601,triage-inspect-content:7:e8844e576659,triage-inspect-phone:6:164d034e0db1,triage-inspect-keys:9:2aeacb5ecf52,triage-interactions-offline:3:ce5d196a1460
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19,p1-r20,p1-r21,p1-r22
+          fix_checks: 1:CheckPhase1:a1e51b5f9886..abb4568af79b;2:CheckPhase1b:abb4568af79b..961ab09070fd;3:CheckPhase1c:961ab09070fd..94838be11a45;4:CheckPhase1d:94838be11a45..868e34bc0a2d
   journal-check:
     state: pending
   lens-review:
