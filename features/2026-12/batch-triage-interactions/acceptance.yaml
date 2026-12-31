@@ -56,9 +56,17 @@ rows:
     origin:
     - spec:2026-12-batch-triage-interactions#R4
     - spec:2026-12-batch-triage-interactions#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_records.py#test_a_ranked_issue_shows_what_the_ranking_holds_and_where_it_was_read
+      - super-fr:tests/unit/test_triage_records.py#test_a_batch_reads_as_the_batch_s_with_its_wave
+      - super-fr:tests/unit/test_triage_records.py#test_a_withheld_title_and_body_stay_withheld
+      - super-fr:tests/unit/test_triage_records.py#test_an_origins_record_holds_the_classification_and_links_issues_only_when_held
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_interactions
+    status: ci
+    notes: Shipped by super-fr#2311. Scripts run under node in CI and were driven in
+      a browser at desktop and phone width.
     verify: candidate
     visual:
       states:
