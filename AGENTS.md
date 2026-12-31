@@ -275,7 +275,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`schema: 2`, R20): `facts.json` (collect), `judgements.yaml` (the
     agent's, shape in spec §3.D), the pages (`fr triage overview` writes Overview
     and Issues, `batches` the Batches page; one name each, read from
-    `components.PAGES`, spec 2026-11-18-triage-pages-ux). It is never
+    `components.PAGES`, spec 2026-11-18-triage-pages-ux). Every page shares three modules
+    (spec 2026-12-batch-triage-interactions): `records.py` renders the issue records the
+    inspector shows, `inspector.py` holds the address script, the inspector and the keys as
+    constants that import no renderer, and `filters.py` the one filter bar of Issues, Overview
+    and Origins with its saved views. The state directory is never
     committed by default, so it is NOT an artifact kind. This repo keeps a
     durable copy of its own scope's inputs and history (judgements, origins,
     subsystems, snapshots, the architecture fragments' sources) in

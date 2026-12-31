@@ -48,8 +48,12 @@ Stages are derived by `check` and `render`, never stored. Never write facts your
    (computed, never typed: green drafts, failing CI, blocked batches, stale dispatches, unfinished `post_merge`, unplaced issues; one group per label, 5 rows each,
    the rest behind "Show all"), **Active waves** (unfinished waves with a dispatched batch, highest first: their counts, how many need you, their tables),
    **Next up** (the driver's order, 10 rows, then "Show all"); closed: **Other unfinished waves**, **Since last report** (the diff from the previous snapshot) and
-   **All batches** (cards, stage filter, planned merge order). Issues holds the lists: duplicates, the backlog by tier, features, parked, awaiting live, patterns,
+   **All batches** (cards, planned merge order). Issues holds the lists: duplicates, the backlog by tier, features, parked, awaiting live, patterns,
    debt and PRs. Report back the page's path, what changed, what needs the operator and the forge commands you recommend (on GitHub, `gh …`).
+   On every page a click on an issue opens it in the inspector beside the list (its facts, ranking, pull requests and batches, and the source it was read from);
+   `<page>.html#inspect=<key>`, the key's `#` written `%23`, links straight to it. Keys: `j`/`k` next and previous, `Enter` open, `Esc` close, `/` search, `?` the list.
+   Issues, Overview and Origins share one filter bar: values of one filter are alternatives, filters all apply; once changed, the address carries them
+   (`issues.html#stage=pr-ready,in-progress&sort=cheap`, `filter=none` when cleared), and Views saves, applies, replaces and deletes named views per scope and page.
 5. **Batch.** Propose groups of judged issues to ship as one run and one PR (`fr triage batch suggest` is input,
    never the answer); create the accepted ones with `fr triage batch create <id> --title T --issue KEY...`. When suggest, create or edit prints an `overlap in wave N` line, merge the two, move one to wave N+1, or accept that whichever lands second gets the conflict hand-back.
 
