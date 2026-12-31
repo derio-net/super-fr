@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 from fr.gh import GhError
 from fr.triage.ci_timeout import judge
-from fr.triage.model import QueueBuiltEvent, QueueLandEvent, QueueTimeoutEvent
+from fr.triage.model import QueueBuiltEvent, QueueLandEvent, QueueTimeoutEvent, QueueWaitEvent
 from fr.triage.queue_exec import read_slots
 from fr.triage.queue_trust import Proof
 from fr.triage.wave_queue import Combo, QueueConfig, QueueSnapshot
@@ -89,6 +89,7 @@ class TimeoutDriver(Driver):
     """`Driver` with its slots read as the wave driver reads them."""
 
     prove: Callable[[Combo], Proof | None] | None = None
+    yes = True  # the driver writes what its reads owe only under --yes
 
     def snapshot(self) -> QueueSnapshot:
         snap = super().snapshot()
@@ -96,11 +97,15 @@ class TimeoutDriver(Driver):
             return snap
         f = self.f
         assert isinstance(f, TimeoutForge)
+        waits: list[QueueWaitEvent] = []
         slots, _, _ = read_slots(
             f, REPO, self.records[-1], GATES, now=self.clock,
             wait_minutes=self.config.check_wait_minutes, prove=self.prove,
             timeout=lambda tip, checks: judge(checks, GATES, partial(f.check_annotations, REPO)),
+            waits=waits,
         )  # fmt: skip
+        for event in waits if self.yes else ():
+            self.record(event)
         return replace(snap, slots=slots)
 
 
@@ -206,6 +211,72 @@ def test_an_unread_annotation_waits_with_nothing_retried_held_or_landed(tmp_path
     assert check.verdict == "pending" and check.timeout is not None
     assert check.timeout.kind == "unread" and "HTTP 502" in check.timeout.why
     assert (f.reruns, _timeouts(d), d.w.main()) == ([], [], base)
+
+
+def _broken(f: TimeoutForge, broken: list[bool]) -> None:
+    """*f*'s annotation reads fail while `broken[0]` holds."""
+    read = f.check_annotations
+
+    def notes(repo: str, check_run_id: int) -> list[dict[str, Any]]:
+        if broken[0]:
+            raise GhError("HTTP 502: Bad Gateway")
+        return read(repo, check_run_id)
+
+    f.check_annotations = notes  # type: ignore[method-assign]
+
+
+def _needs(d: TimeoutDriver) -> list[str]:
+    return [a.detail for a in d.last_plan.actions if a.kind == "queue-need"]
+
+
+def test_a_new_process_per_pass_asks_once_the_unread_spell_lasted(tmp_path: Path) -> None:
+    """R17 on a driver that runs one process per pass (the cloud driver's `drive pass`): when
+    the evidence first could not be read is the record's, so the Need comes after
+    `check_wait_minutes` (30 here); one failed read alone asks nobody."""
+    d = _driver(tmp_path, fresh=True)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    _broken(f, [True])
+    _passes(d, 2, minutes=10)  # built; the first failed read
+    assert _needs(d) == []
+    unread = [e for e in d.events(QueueWaitEvent) if e.sha.startswith("timeout-unread:")]
+    assert len(unread) == 1
+    _passes(d, 2, minutes=10)  # 20 min of failed reads: still nobody
+    assert _needs(d) == [] and len(d.events(QueueWaitEvent)) == 1
+    _passes(d, 1, minutes=10)  # 30 min
+    (need,) = _needs(d)
+    assert "could not be read for 30 min" in need and "HTTP 502" in need
+
+
+def test_a_later_unread_spell_starts_its_own_clock(tmp_path: Path) -> None:
+    d = _driver(tmp_path, fresh=True)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    broken = [True]
+    _broken(f, broken)
+    _passes(d, 5, minutes=10)  # built, then 30 min unread: a Need
+    assert _needs(d)
+    broken[0] = False
+    _passes(d, 1, minutes=10)  # read: a timeout, retried; the spell ends
+    shas = [e.sha.split(":")[0] for e in d.events(QueueWaitEvent)]
+    assert shas == ["timeout-unread", "timeout-read"]
+    assert [e.held for e in _timeouts(d)] == [False]
+    broken[0] = True
+    _passes(d, 2, minutes=10)  # its second attempt timed out, unread again: 10 min, no Need
+    assert _needs(d) == []
+    _passes(d, 2, minutes=10)  # 30 min of the new spell
+    assert _needs(d)
+
+
+def test_without_yes_no_unread_clock_is_written(tmp_path: Path) -> None:
+    d = _driver(tmp_path)
+    f = d.f
+    assert isinstance(f, TimeoutForge)
+    _passes(d, 1)  # built (the executor's writes are no subject here)
+    d.yes = False
+    _broken(f, [True])
+    _passes(d, 3, minutes=10)
+    assert d.events(QueueWaitEvent) == []
 
 
 def _sequence(tmp_path: Path, *, fresh: bool) -> tuple[list[list[str]], list[str]]:

@@ -6290,6 +6290,43 @@ def test_a_combination_that_timed_out_is_retried_once_recorded_never_rebuilt(
             for e in events] == [(SLOT_SHA, 7, 1, ["shard-3"], False)]  # fmt: skip
 
 
+def test_an_unread_timeout_starts_its_clock_in_the_record_only_with_yes(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Spec 2026-12-batch-ci-reliability R17, through the driver: whether the slot timed out
+    cannot be read (its cancelled job's annotations fail), so the slot waits and the record
+    holds when that began, for a driver that runs one process per pass; a plan-mode pass
+    writes nothing."""
+    from fr.gh import GhError
+
+    _provable_b1(tmp_path, world, checkout, monkeypatch, trust=False, required=True)
+    ran = {"workflow": "CI", "status": "completed", "run_id": 7, "run_attempt": 1,
+           "run_event": "push", "run_path": ".github/workflows/ci.yml",
+           "run_status": "completed"}  # fmt: skip
+    checks = [{**ran, "name": "test", "conclusion": "failure", "check_run_id": 1},
+              {**ran, "name": "shard-3", "conclusion": "cancelled", "check_run_id": 2}]  # fmt: skip
+
+    def unread(repo: str, ident: int) -> list[dict[str, Any]]:
+        raise GhError("HTTP 502: Bad Gateway")
+
+    monkeypatch.setattr(world, "commit_checks", lambda repo, sha: checks
+                        if sha == SLOT_SHA else [])  # fmt: skip
+    monkeypatch.setattr(world, "check_annotations", unread, raising=False)
+    monkeypatch.setattr(wave_driver_queue, "QueueExecutor", queue_exec.QueueExecutor)
+    monkeypatch.setattr(queue_exec.QueueExecutor, "resume", lambda self, *a: [])
+
+    def clocks() -> list[str]:
+        return [e.sha for q in load_judgements(tmp_path / "judgements.yaml").queues
+                for e in q.events if e.kind == "queue_wait"]  # fmt: skip
+
+    code, out = _drive(tmp_path, "--once")
+    assert clocks() == [] and "rebuilt fresh" not in out, out
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert clocks() == [f"timeout-unread:{SLOT_SHA}"], out
+    assert "rebuilt fresh" not in out and "queue-eject" not in out, out
+
+
 def test_a_planted_queue_trusted_event_lands_nothing_without_a_proof(
     tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
     monkeypatch: pytest.MonkeyPatch,

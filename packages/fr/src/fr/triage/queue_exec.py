@@ -79,7 +79,9 @@ from fr.triage.queue_facts import (
     PROOF,
     PROVEN,
     PUSHED,
+    READ,
     RERUN,
+    UNREAD,
     check_waits,
     late_pushes,
     read_back_done,
@@ -1504,6 +1506,7 @@ def read_slots(
     prove: Callable[[Combo], Proof | None] | None = None,
     rerun: RerunRead | None = None,
     timeout: TimeoutRead | None = None,
+    waits: list[QueueWaitEvent] | None = None,
 ) -> tuple[dict[str, SlotCheck], list[str], dict[str, Proof]]:
     """Each standing combination of *record* (sha -> its verdict), and a Need per required
     check that never reported on one of them in time, naming it (R7), and one per check
@@ -1527,8 +1530,11 @@ def read_slots(
 
     Before that, a failing combination is asked of *timeout* (spec 2026-12-batch-ci-reliability
     R10, R17): a confirmed timeout stays failing and carries what timed out, for the planner to
-    retry or hold; one whose evidence could not be read is pending, carrying why; only one
-    that is no timeout goes on to *rerun*."""
+    retry or hold; one whose evidence could not be read is pending, carrying why and since when
+    *record* says it has been unread (R17: a driver may run one process per pass); only one
+    that is no timeout goes on to *rerun*. The `queue_wait` events that clock needs (an unread
+    spell begun at *now*, `UNREAD`, or one ended, `READ`) are appended to *waits*, for the
+    caller to record under `--yes` only; with no *waits* nothing is owed."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
     built_at |= {e.release.sha: e.at for e in record.events
                  if isinstance(e, QueueReleaseTrainEvent)}  # fmt: skip
@@ -1539,6 +1545,7 @@ def read_slots(
     proofs: dict[str, Proof] = {}
     rep = replay(record)
     standing = [*rep.combos.values(), *([rep.release_train] if rep.release_train else [])]
+    spells = check_waits([record])  # R17: when each tip's timeout evidence was first unread
     for combo in standing:
         absent = False
         try:
@@ -1553,9 +1560,15 @@ def read_slots(
             checks, required, built_at=since, now=now, wait_minutes=wait_minutes
         )
         judged = timeout(combo.tip, checks) if verdict.verdict == "failing" and timeout else None
+        began = spells.get(UNREAD + combo.tip)
+        unread = judged is not None and judged.kind == "unread"
+        if waits is not None and (began is None) == unread:  # a spell begins, or ends
+            waits.append(QueueWaitEvent(kind="queue_wait", at=now,
+                                        sha=(UNREAD if unread else READ) + combo.tip))  # fmt: skip
         if judged is not None and judged.kind == "timed-out":
             verdict = replace(verdict, timeout=judged)
-        elif judged is not None and judged.kind == "unread":
+        elif judged is not None and unread:
+            judged = replace(judged, since=began or now)
             verdict, late = SlotCheck("pending", timeout=judged), ()
         elif verdict.verdict == "failing" and rerun is not None:
             asked = rerun(combo.tip)
@@ -1834,17 +1847,18 @@ def read_proven_slots(
     report: Callable[[str, str], Any] | None = None,
     rerun: RerunRead | None = None,
     timeout: TimeoutRead | None = None,
+    waits: list[QueueWaitEvent] | None = None,
 ) -> tuple[dict[str, SlotCheck], list[str], list[QueueTrustedEvent]]:
-    """`read_slots` of *record* with *rerun* and *timeout*, and with `merge_ref_prover` as its
-    *prove* (R8, R9) when the repo's `queue.trust_merge_ref` is on (R8e), with no *prove*
-    otherwise: the verdicts, the Needs, and the `queue_trusted` event of each new proof (R10),
-    at *now*."""
+    """`read_slots` of *record* with *rerun*, *timeout* and *waits*, and with
+    `merge_ref_prover` as its *prove* (R8, R9) when the repo's `queue.trust_merge_ref` is on
+    (R8e), with no *prove* otherwise: the verdicts, the Needs, and the `queue_trusted` event of
+    each new proof (R10), at *now*."""
     prove = merge_ref_prover(client, checkout, repo, record, required,
                              default_now=default_now, default_branch=default_branch,
                              pr_of=pr_of, report=report) if trust_merge_ref else None  # fmt: skip
     read, needs, proofs = read_slots(client, repo, record, required, now=now,
                                      wait_minutes=wait_minutes, prove=prove,
-                                     rerun=rerun, timeout=timeout)  # fmt: skip
+                                     rerun=rerun, timeout=timeout, waits=waits)  # fmt: skip
     return read, needs, trust_events(record, proofs, now)
 
 

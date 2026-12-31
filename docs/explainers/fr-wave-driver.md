@@ -470,8 +470,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     train ends with the release on hold and no release fault, and no release-only train
     forms again on the same base branch until `fr triage queue retry`. While the notes of a
     cancelled job cannot be read, the combination waits, and after
-    `queue.check_wait_minutes` **Needs you now** says why. A real test failure, beside a
-    timeout or not, and a job cancelled by hand keep the recovery above.
+    `queue.check_wait_minutes` **Needs you now** says why. Under `--yes` the queue's record
+    holds when that began, so a driver that runs one process per pass asks too; a read that
+    works again ends it, and a later failure counts from its own start. A real test failure,
+    beside a timeout or not, and a job cancelled by hand keep the recovery above.
 
     **How you see the queue.** Each pass prints one line for each repo it reads that has a batch or a pull request you
     added: the base, then each

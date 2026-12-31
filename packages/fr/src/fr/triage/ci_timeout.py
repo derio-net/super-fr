@@ -59,7 +59,8 @@ class TimedOutRun:
 @dataclass(frozen=True)
 class Timeout:
     """What `judge` read: `timed-out` with its *runs*, `not`, or `unread` with *why*. *since*
-    is when the driver first could not read it (in its memory), for an `unread` one."""
+    is when the queue's record says this unread spell began (`fr.triage.queue_facts.UNREAD`),
+    set by `fr.triage.queue_exec.read_slots` for an `unread` one."""
 
     kind: Literal["timed-out", "not", "unread"]
     runs: tuple[TimedOutRun, ...] = ()

@@ -529,6 +529,7 @@ class QueueMixin(DriverState):
         defaults: dict[str, str] = {}
         slots: dict[str, Any] = {}
         trusted: list[tuple[str, Any]] = []
+        owed: list[tuple[str, Any]] = []  # ci-reliability R17: timeout-unread clocks
         for repo in sorted(set(repos.values())):
             if repo in skipped and facts.release_refusal(repo) is None:
                 continue
@@ -560,6 +561,7 @@ class QueueMixin(DriverState):
                                   f"{repo}: required checks unread: {exc}")  # fmt: skip
                 self._queue_again.add(repo)
                 continue
+            waits: list[Any] = []
             read, needs, events = read_proven_slots(
                 client, checkout, repo, record, required, default_now=bases[repo],
                 default_branch=default, pr_of=partial(self._queue_pr, facts, repo=repo),
@@ -569,13 +571,17 @@ class QueueMixin(DriverState):
                     partial(self._unread_witness, repo)),
                 report=partial(self._unread_witness, repo),
                 rerun=partial(self._slot_rerun, client, repo, required),
-                timeout=partial(self._slot_timeout, client, repo, required))  # fmt: skip
+                timeout=partial(self._slot_timeout, client, repo, required),
+                waits=waits)  # fmt: skip
+            owed += [(repo, e) for e in waits]
             slots.update(read)
             self._queue_needs[repo] = needs
             trusted += [(repo, e) for e in events]
         sid, write = scope_id(self.scope), self.ports.queue_writer  # R10: after the read
         record_trusted(trusted, yes=self.yes, say=self.ports.say,
                        writer_of=lambda r: write(self.target, r, sid))  # fmt: skip
+        for repo, event in owed if self.yes else ():  # R17: the clock outlives the process
+            write(self.target, repo, sid)(event)
         conflicts: dict[str, Any] = {}  # R34: read from the records, never from a process
         trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # R6
         for repo in queues:
@@ -649,17 +655,13 @@ class QueueMixin(DriverState):
         checks: Sequence[Mapping[str, Any]],
     ) -> ci_timeout.Timeout:  # fmt: skip
         """ci-reliability R10, R17: whether combination *sha*'s red CI is a confirmed timeout,
-        over its push run's checks and its cancelled jobs' annotations. An unread one carries
-        when the driver first could not read it (in memory: a restarted driver counts again),
-        and the repo is read again next pass."""
+        over its push run's checks and its cancelled jobs' annotations. An unread one is read
+        again next pass; since when it is unread is the record's (`read_slots`' *waits*)."""
         judged = ci_timeout.judge(checks, required,
                                   lambda ident: client.check_annotations(repo, ident))  # fmt: skip
-        if judged.kind != "unread":
-            self._timeout_unread.pop((repo, sha), None)
-            return judged
-        self._queue_again.add(repo)
-        since = self._timeout_unread.setdefault((repo, sha), self.ports.now())
-        return replace(judged, since=since)
+        if judged.kind == "unread":
+            self._queue_again.add(repo)
+        return judged
 
     def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]:
         """Where each repo keeps fr's artifacts (`_placement_of`, read afresh each pass: the
