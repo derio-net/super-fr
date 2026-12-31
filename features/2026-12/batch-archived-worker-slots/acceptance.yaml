@@ -16,9 +16,17 @@ rows:
     origin:
     - spec:2026-12-batch-archived-worker-slots#R1
     - spec:2026-12-batch-archived-worker-slots#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_an_archived_closeout_is_final_over_passes_and_a_restart
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_closed_collected_closeout_not_yet_archived_is_adopted_once
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_closed_collected_closeout_with_no_archive_is_still_owed
+      - super-fr:tests/unit/test_triage_batch_drive.py#test_an_archived_closeout_naming_a_closed_collected_pr_is_final
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_archived_worker_slots
+    status: ci
+    notes: walked before merge by the archived-worker-slots scenario on the installed
+      candidate; passes and a restart in CI
     scenario: tests/scenarios/archived-worker-slots.sh
   - id: archived-batch-frees-slot
     capability: wave driver limits
