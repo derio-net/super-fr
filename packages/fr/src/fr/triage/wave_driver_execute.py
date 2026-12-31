@@ -61,6 +61,7 @@ from fr.triage.model import (
 )
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
+from fr.triage.recovery_tests import PolicyUnreadError, held_handback
 from fr.triage.render import plural
 from fr.triage.session_tabs import failure, show_pass
 from fr.triage.session_watch import publish_pass, summary_breakdown
@@ -723,7 +724,10 @@ class ExecuteMixin(DriverState):
             checks=tuple(owed.checks), paths=tuple(owed.paths), decision=owed.decision,
             batch=batch.id,
         )  # fmt: skip
-        line, did = self._queue_hand_back_did(queued, facts, repo)
+        try:
+            line, did = self._queue_hand_back_did(queued, facts, repo)
+        except PolicyUnreadError as exc:  # handback-test-policy R6: still owed, said once
+            line, did = f"{owed.detail}; {held_handback(exc)}", False
         if not line:
             return "", did  # nothing new this pass (the hand-back's line names the eject)
         # a retry that sent nothing says each cause once per owed head (l-errors-r2): the same

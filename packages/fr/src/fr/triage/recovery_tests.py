@@ -40,7 +40,7 @@ class PolicyUnreadError(TriageError):
         super().__init__(f"{repo}'s test policy cannot be read: {reason}")
 
 
-def held_line(exc: PolicyUnreadError | None = None) -> str:
+def held_handback(exc: PolicyUnreadError | None = None) -> str:
     """The held hand-back's words: with *exc*, its reason and the retry; without (an
     ejection's line, whose owed hand-back gives the reason), the hold alone."""
     if exc is None:

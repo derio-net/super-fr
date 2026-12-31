@@ -696,8 +696,14 @@ def checkout_fixture(
 ) -> DriveCheckout:
     fake = DriveCheckout(tmp_path / "clone", world)
     fake.path.mkdir()
-    # a repository: the driver reads a batch branch's record of landings in it (R14)
+    # a repository: the driver reads a batch branch's record of landings in it (R14), and the
+    # test policy of a hand-back at its HEAD, which an unborn HEAD would refuse (#2391)
     subprocess.run(["git", "init", "-q", str(fake.path)], check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q",
+         "--allow-empty", "-m", "seed"],
+        cwd=fake.path, check=True,
+    )  # fmt: skip
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: fake)
     _recording_queue(monkeypatch, world)
     return fake

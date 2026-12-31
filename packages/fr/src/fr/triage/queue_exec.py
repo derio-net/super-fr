@@ -93,6 +93,7 @@ from fr.triage.queue_release import (
     slot_facts,
 )
 from fr.triage.queue_trial import TrialFailed
+from fr.triage.recovery_tests import PolicyUnreadError, held_handback
 from fr.triage.regen import IRREGULAR, classify_conflicts, outside_generated
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_queue import (
@@ -2341,7 +2342,15 @@ class QueueExecutor:
                     lines.append(f"{line}: {said}")
                     self.quiet.add(lines[-1])
             elif action.kind in ("queue-reissue", "queue-carry"):  # wave-queue-gaps R2, R4
-                said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
+                try:
+                    said = self.ports.hand_back(action) if self.ports.hand_back else "no hand-back"
+                except PolicyUnreadError as exc:  # handback-test-policy R6: planned again
+                    held = (action.batch, f"policy\0{action.head}\0{exc.reason}")
+                    if held not in self.ports.warned:  # said once per head and reason
+                        self.ports.warned.add(held)
+                        lines.append(f"{line}: {held_handback(exc)}")
+                        self.quiet.add(lines[-1])  # nothing sent or recorded: no act
+                    continue
                 lines.append(f"{line}: {said}")
         return lines
 
@@ -2661,4 +2670,8 @@ class QueueExecutor:
                  base=action.base)  # fmt: skip
         if p.hand_back is None or reason == "operator":  # wave-queue-gaps R12: no hand-back
             return "ejected"
-        return f"ejected; {p.hand_back(action)}"
+        try:
+            said = p.hand_back(action)
+        except PolicyUnreadError:  # handback-test-policy R6: the owed retry gives the reason
+            return f"ejected; {held_handback()}"
+        return f"ejected; {said}"

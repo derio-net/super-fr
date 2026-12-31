@@ -233,9 +233,10 @@ def carry_hand_back(
         driver._append(judgements, facts, batch, driver._conflict_event(exc, batch, "held"))
         return (f"{action.detail}; held: no head the queue handed back is free of that "
                 "commit, it needs you")  # fmt: skip
+    tests = driver._suite_policy(repo)  # `PolicyUnreadError`: held by the queue (R6)
     last = last_dispatch(batch)
     branch = last.branch if last else batch_branch(batch)
-    brief = carry_brief(batch, tests=None, pr=live.number, head=action.head, reset=reset,
+    brief = carry_brief(batch, tests=tests, pr=live.number, head=action.head, reset=reset,
                         carried=action.carried, onto=onto, onto_ref=ref, branch=branch)  # fmt: skip
     merge = Action("warn", batch.id, action.detail, pr=live.number, head=action.head)
     line, _ = driver._hand_back(exc, action.detail, merge, facts, judgements, batch, repo,

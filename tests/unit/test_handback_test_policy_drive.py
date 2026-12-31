@@ -1,0 +1,400 @@
+"""The wave driver hands a PR back with the test policy of the PR's repo, and holds a
+hand-back whose policy it cannot read (spec 2026-12-batch-handback-test-policy R1, R6, R8).
+
+Over the fakes of test_triage_batch_drive_cmd.py: the fixture clone is a real git repository
+(one empty commit) under the `repo` placement, so the policy is `.fr/ci.yaml` at its HEAD, and
+`origin/main`, when the test names it, is its default ref. A conflict met by the queue reaches
+the driver as the queue's executor hands it back: `RecordingQueue` for the briefs, the real
+`QueueExecutor` for a hold, which is the executor's to report.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fr.commands import triage_batch_cmd
+from fr.settle.managed import MERGE_TARGET_CI_SENTENCE, MERGE_TARGET_SENTENCE
+from fr.triage.model import QueueBlock, QueueOpenEvent, load_judgements
+from fr.triage.wave_driver import WaveDriver
+
+from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
+    BATCH_ITEM_B1,
+    NEW_SHA,
+    REPO,
+    SLOT_SHA,
+    DriveCheckout,
+    MessengerRunner,
+    RecordingQueue,
+    World,
+    _at_14,
+    _conflict_error,
+    _dirty_draft,
+    _drive,
+    _drive_named,
+    _lines,
+    _one_conflicted,
+    _queue_action,
+    _queue_stub,
+    _red,
+    _sandbox,
+    _StopError,
+    checkout_fixture,
+    world_fixture,
+)
+from tests.unit.triage_driver_helpers import make_driver
+
+TIER = "pytest --fr-scope {base} -q"
+TIER_COMMAND = "pytest --fr-scope origin/main -q"
+CI_TIER = f"gate_checks: [test]\ntests: ci\nfast_tier: '{TIER}'\n"
+CI_ONLY = "gate_checks: [test]\ntests: ci\n"
+UNREAD = "gate_checks: [test]\ntests: nope\n"
+REFUSED = "declares tests: 'nope'"
+NO_BASE = "git cannot name it"
+T0 = "2026-10-01T10:00:00+00:00"
+
+
+@pytest.fixture
+def messenger(monkeypatch: pytest.MonkeyPatch) -> MessengerRunner:
+    fake = MessengerRunner()
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: fake)
+    return fake
+
+
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        cwd=root, check=True, capture_output=True,
+    )  # fmt: skip
+
+
+def _policy(root: Path, body: str | None, *, base: bool = True) -> None:
+    """`.fr/ci.yaml` at the clone's HEAD is *body* (None: no file); `origin/main` is its
+    default ref unless *base* is False."""
+    ci = root / ".fr" / "ci.yaml"
+    if body is None:
+        ci.unlink(missing_ok=True)
+    else:
+        ci.parent.mkdir(exist_ok=True)
+        ci.write_text(body)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "--allow-empty", "-m", "policy")
+    remotes = subprocess.run(
+        ["git", "remote"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.split()
+    if base and "origin" not in remotes:
+        _git(root, "remote", "add", "origin", str(root))
+    if base:
+        _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+        _git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    if not base and "origin" in remotes:
+        _git(root, "remote", "remove", "origin")
+
+
+# ------------------------------------------------- each path, set up to hand back once
+
+
+def _eject(world: World, tmp_path: Path, checkout: DriveCheckout, messenger: Any) -> None:
+    _one_conflicted(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "idle"
+    RecordingQueue.script[101] = _conflict_error()
+
+
+def _fresh(world: World, tmp_path: Path, checkout: DriveCheckout, messenger: Any) -> None:
+    _one_conflicted(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "absent"
+    RecordingQueue.script[101] = _conflict_error()
+
+
+def _reissue(world: World, tmp_path: Path, checkout: DriveCheckout, messenger: Any) -> None:
+    _one_conflicted(world, tmp_path, events=(
+        "      - {kind: conflict, at: '2026-10-01T11:00:00Z', head: sha-101, paths: [src/a.py], "
+        f"delivered: session, handle: h, onto: '{SLOT_SHA}'}}\n"))  # fmt: skip
+    _at_14(tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "idle"
+    RecordingQueue.script[101] = _queue_action("queue-reissue", base=NEW_SHA, slots=(1,),
+                                               decision="reissue")  # fmt: skip
+
+
+def _carry(world: World, tmp_path: Path, checkout: DriveCheckout, messenger: Any) -> None:
+    _one_conflicted(world, tmp_path, events=(
+        "      - {kind: conflict, at: '2026-10-01T11:00:00Z', head: sha-100, paths: [src/a.py], "
+        f"delivered: session, handle: h, onto: '{SLOT_SHA}'}}\n"))  # fmt: skip
+    _at_14(tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "idle"
+    RecordingQueue.script[101] = _queue_action("queue-carry", base=NEW_SHA, slots=(), paths=(),
+                                               carried=(SLOT_SHA,))  # fmt: skip
+
+
+def _probe(world: World, tmp_path: Path, checkout: DriveCheckout, messenger: Any) -> None:
+    _dirty_draft(world, tmp_path, checkout)
+    messenger.status[BATCH_ITEM_B1] = "idle"
+
+
+def _red_pr(world: World, tmp_path: Path, checkout: DriveCheckout, messenger: Any) -> None:
+    _red(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "idle"
+
+
+PATHS = {
+    "eject": _eject,
+    "fresh": _fresh,
+    "reissue": _reissue,
+    "carry": _carry,
+    "probe": _probe,
+    "red": _red_pr,
+}
+
+
+def _sent(messenger: MessengerRunner) -> list[str]:
+    """Every brief the pass sent: a message, or a fresh conflict session's brief."""
+    return [t for _, t in messenger.messages] + [i.payload["brief"] for i in messenger.dispatched]
+
+
+def _handbacks(tmp_path: Path) -> list[Any]:
+    batch = next(b for b in load_judgements(tmp_path / "judgements.yaml").batches if b.id == "b1")
+    return [e for e in batch.events if e.kind in ("conflict", "red_handback")]
+
+
+@pytest.mark.parametrize("path", PATHS)
+@pytest.mark.parametrize("policy", ["tier", "none"])
+def test_each_hand_back_carries_the_policy_of_its_repo(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    path: str, policy: str,
+) -> None:  # fmt: skip
+    _policy(checkout.path, CI_TIER if policy == "tier" else None)
+    PATHS[path](world, tmp_path, checkout, messenger)
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    (text,) = _sent(messenger)
+    assert len(_handbacks(tmp_path)) == (2 if path in ("reissue", "carry") else 1), out
+    if policy == "tier":
+        assert text.count(f"`{TIER_COMMAND}`") == 1 and MERGE_TARGET_CI_SENTENCE in text, text
+        assert "run the test suite" not in text.lower()
+    else:
+        assert "fast tier" not in text and MERGE_TARGET_SENTENCE in text, text
+        assert ("run the test suite" in text.lower()) == (path != "red")
+
+
+# ------------------------------------------------- R6: a policy it cannot read holds
+
+
+def _held_first(world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The queue held, so a pass's only work is the hand-back: `--once` exits 3 unless it
+    acted. The first pass records what a PR's first read records (its approval)."""
+    _drive(tmp_path, "--once", "--yes")
+    monkeypatch.setattr(WaveDriver, "_queue_block", staticmethod(lambda facts, repo: QueueBlock()))
+
+
+def _two_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Two passes of one driver; the output of both."""
+    naps: list[float] = []
+
+    def _nap(seconds: float) -> None:
+        naps.append(seconds)
+        if len(naps) == 2:
+            raise _StopError
+
+    monkeypatch.setattr(triage_batch_cmd, "_sleep", _nap)
+    result = _drive_named(tmp_path, "--yes", "--interval", "5")
+    assert isinstance(result.exception, _StopError), result.output
+    return str(result.output)
+
+
+CAUSES = [pytest.param(UNREAD, True, REFUSED, id="refused"),
+          pytest.param(CI_TIER, False, NO_BASE, id="no-base")]  # fmt: skip
+
+
+@pytest.mark.parametrize("path", ["probe", "red"])
+@pytest.mark.parametrize(("body", "base", "reason"), CAUSES)
+def test_an_unread_policy_holds_a_probe_or_red_hand_back_says_why_once_and_retries(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch, path: str, body: str,
+    base: bool, reason: str,
+) -> None:  # fmt: skip
+    _policy(checkout.path, body, base=base)
+    PATHS[path](world, tmp_path, checkout, messenger)
+    _held_first(world, tmp_path, monkeypatch)
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 3, out  # held: the pass did nothing
+    out = _two_passes(tmp_path, monkeypatch)
+
+    assert _sent(messenger) == [] and _handbacks(tmp_path) == [], out
+    assert sum(reason in line for line in out.splitlines()) == 1, out
+    assert "handed to the red recovery" not in out
+    _policy(checkout.path, CI_ONLY)
+    _drive(tmp_path, "--once", "--yes")
+    (text,) = _sent(messenger)
+    assert "names no fast tier" in text
+    (event,) = _handbacks(tmp_path)
+    assert event.delivered == "session"
+
+
+@pytest.mark.parametrize(("body", "base", "reason"), CAUSES)
+def test_an_unread_policy_holds_an_ejections_hand_back_which_stays_owed(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch, body: str, base: bool,
+    reason: str,
+) -> None:  # fmt: skip
+    """The real `QueueExecutor._eject`: the ejection is recorded and owes its hand-back, and
+    its line says the hand-back is held without the reason; the owed retry of the next
+    passes gives the reason once, and hands it back once the policy reads again."""
+    from fr.triage.queue_exec import QueueExecutor
+    from fr.triage.wave_queue import QueueAction
+
+    _policy(checkout.path, body, base=base)
+    _one_conflicted(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "idle"
+    _drive(tmp_path, "--once", "--yes")
+    ports = RecordingQueue.ports
+    ports.record(QueueOpenEvent(kind="queue_open", at=T0), base="m0" * 20)
+    (record,) = load_judgements(tmp_path / "judgements.yaml").queues
+    action = QueueAction(
+        "queue-eject", REPO, "eject b1: PR #101 (batch b1) conflicts in src/a.py",
+        entries=("b1",), reason="conflict", paths=("src/a.py",), batch="b1", head="sha-101",
+        decision="handback",
+    )  # fmt: skip
+
+    line = QueueExecutor(ports)._eject(action, record)
+
+    assert line == "ejected; its hand-back is held", line
+    batch = next(b for b in load_judgements(tmp_path / "judgements.yaml").batches if b.id == "b1")
+    assert [e.kind for e in batch.events].count("handback_owed") == 1
+    assert _sent(messenger) == [] and _handbacks(tmp_path) == []
+    monkeypatch.setattr(WaveDriver, "_queue_block", staticmethod(lambda facts, repo: QueueBlock()))
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 3, out
+    out = _two_passes(tmp_path, monkeypatch)
+    said = [x for x in out.splitlines() if reason in x]
+    assert len(said) == 1 and said[0].startswith("eject-handback "), out
+    assert _sent(messenger) == [] and _handbacks(tmp_path) == []
+    _policy(checkout.path, CI_ONLY)
+    _drive(tmp_path, "--once", "--yes")
+    (text,) = _sent(messenger)
+    assert "names no fast tier" in text
+    (event,) = _handbacks(tmp_path)
+    assert event.delivered == "session"
+
+
+@pytest.mark.parametrize("path", ["reissue", "carry"])
+@pytest.mark.parametrize(("body", "base", "reason"), CAUSES)
+def test_an_unread_policy_holds_a_reissue_or_carry_quietly_once_and_retries(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    path: str, body: str, base: bool, reason: str,
+) -> None:  # fmt: skip
+    """The real `QueueExecutor.execute`: one line with the reason, in `quiet` (the pass has
+    not acted), said once per head and reason; nothing sent or recorded, and no budget used
+    by the hold when it hands back after."""
+    from fr.triage.handback_rules import handbacks_since, spends_handback
+    from fr.triage.queue_exec import QueueExecutor
+    from fr.triage.wave_queue import QueuePlan
+
+    _policy(checkout.path, CI_ONLY)
+    PATHS[path](world, tmp_path, checkout, messenger)
+    action = RecordingQueue.script.pop(101)
+    _drive(tmp_path, "--once", "--yes")  # a pass with nothing to hand back: its ports
+    ports = RecordingQueue.ports
+    _policy(checkout.path, body, base=base)
+    plan = QueuePlan(REPO, (action,))
+    before = len(_handbacks(tmp_path))
+
+    first = QueueExecutor(ports)
+    lines = first.execute(plan, None)
+    again = QueueExecutor(ports)
+
+    (line,) = lines
+    assert reason in line and line in first.quiet, line
+    assert "handed to the red recovery" not in line
+    assert again.execute(plan, None) == []
+    assert _sent(messenger) == [] and len(_handbacks(tmp_path)) == before
+    _policy(checkout.path, CI_ONLY)
+    (line,) = QueueExecutor(ports).execute(plan, None)
+    (text,) = _sent(messenger)
+    assert "names no fast tier" in text and "handed back to its session" in line, line
+    assert len(_handbacks(tmp_path)) == before + 1
+    batch = next(b for b in load_judgements(tmp_path / "judgements.yaml").batches if b.id == "b1")
+    assert handbacks_since(batch.events, spends_handback) == 1  # a reissue or carry is free
+
+
+@pytest.mark.parametrize(("body", "base", "reason"), CAUSES)
+def test_an_unread_policy_starts_no_fresh_conflict_session(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    body: str, base: bool, reason: str,
+) -> None:  # fmt: skip
+    from fr.triage.queue_exec import QueueExecutor
+    from fr.triage.wave_queue import QueueAction
+
+    _policy(checkout.path, body, base=base)
+    _one_conflicted(world, tmp_path)
+    messenger.status[BATCH_ITEM_B1] = "absent"
+    _drive(tmp_path, "--once", "--yes")
+    ports = RecordingQueue.ports
+    ports.record(QueueOpenEvent(kind="queue_open", at=T0), base="m0" * 20)
+    (record,) = load_judgements(tmp_path / "judgements.yaml").queues
+    action = QueueAction(
+        "queue-eject", REPO, "eject b1: PR #101 (batch b1) conflicts in src/a.py",
+        entries=("b1",), reason="conflict", paths=("src/a.py",), batch="b1", head="sha-101",
+        decision="handback",
+    )  # fmt: skip
+
+    assert QueueExecutor(ports)._eject(action, record) == "ejected; its hand-back is held"
+    assert messenger.dispatched == [] and _handbacks(tmp_path) == []
+
+
+# ------------------------------------------------- per repo (R1, R6)
+
+
+def _driver_over(tmp_path: Path, roots: dict[str, Path]) -> Any:
+    """A driver whose clone of each repo is *roots*' (only its path is read here)."""
+    state = tmp_path / "state"
+    state.mkdir()
+    driver = make_driver(
+        triage_batch_cmd._scope(next(iter(roots)), None), state, named=None,
+        checkouts=dict(roots), max_inflight=1, yes=True,
+    )  # fmt: skip
+    driver._checkouts.update({repo: SimpleNamespace(path=root) for repo, root in roots.items()})
+    return driver
+
+
+def test_each_repo_of_one_driver_hands_back_with_its_own_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two repos of one pass, `tests: ci` with a tier and no `tests` key, get different text;
+    a third whose policy cannot be read is held alone."""
+    from fr.triage.batch_drive_types import Action
+    from fr.triage.model import Batch
+
+    roots = {}
+    for name, body in (("o/tier", CI_TIER), ("o/plain", None), ("o/unread", UNREAD)):
+        root = tmp_path / name.replace("/", "-")
+        root.mkdir()
+        _git(root, "init", "-q", "-b", "main")
+        _policy(root, body)
+        roots[name] = root
+    driver = _driver_over(tmp_path, roots)
+    sent: dict[str, str] = {}
+    events: list[Any] = []
+    monkeypatch.setattr(driver, "_append", lambda judgements, facts, b, event: events.append(event))
+    batch = Batch.model_validate({"id": "b1", "title": "t", "ids": ["x#1"]})
+    action = Action("warn", "b1", "PR #1 CI failing at h: test", pr=1, head="h", red=True,
+                    checks=("test",))  # fmt: skip
+    facts = World().facts()
+
+    lines = {}
+    for repo in roots:
+        runner = SimpleNamespace(message=lambda target, text, repo=repo: sent.update({repo: text}))
+        target = SimpleNamespace(id=f"{repo}/run/batch-b1")
+        lines[repo] = driver._red_hand_back(
+            action, facts, None, batch, repo, "fake", target, runner
+        )
+
+    assert f"`{TIER_COMMAND}`" in sent["o/tier"] and "fast tier" not in sent["o/plain"]
+    assert sent["o/tier"] != sent["o/plain"] and "o/unread" not in sent
+    line, acted = lines["o/unread"]
+    assert REFUSED in line and not acted
+    assert [lines[r][1] for r in ("o/tier", "o/plain")] == [True, True] and len(events) == 2

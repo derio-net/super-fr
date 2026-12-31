@@ -14,6 +14,7 @@ from typing import Any
 from rich.markup import escape
 
 from fr.artifacts.paths import REPO
+from fr.run.ci_evidence import CiEvidenceRefused, SuitePolicy, suite_policy
 from fr.triage.batch import (
     batch_branch,
     batch_item_id,
@@ -54,6 +55,7 @@ from fr.triage.model import (
     load_judgements,
 )
 from fr.triage.prerequisites import READ_ERRORS, clean_text, continuing
+from fr.triage.recovery_tests import PolicyUnreadError, held_handback
 from fr.triage.wave_driver_ports import DriverState, RestartCause
 from fr.triage.wave_driver_reach import _fresh_config
 from fr.triage.wave_driver_snapshot import _find
@@ -164,9 +166,15 @@ class RecoveryMixin(DriverState):
         if not self.adapter.carries(name):  # another driver's session
             return f"{said}; its session runs on {name}, which this driver lacks: left to that "\
                 "runner's driver", False  # fmt: skip
+        try:
+            tests = self._suite_policy(repo)
+        except PolicyUnreadError as exc:  # R6: nothing sent, nothing recorded, said once
+            return self._probe_said(
+                batch, action, f"policy\0{exc.reason}", f"{said}; {held_handback(exc)}"
+            ), False
         last = last_dispatch(batch)
         brief = conflict_brief(
-            batch, tests=None, pr=action.pr, head=action.head, paths=tuple(paths),
+            batch, tests=tests, pr=action.pr, head=action.head, paths=tuple(paths),
             branch=last.branch if last else batch_branch(batch), base=main,
             mirrors=facts.config_for(repo).mirrors,
         )  # fmt: skip
@@ -269,6 +277,15 @@ class RecoveryMixin(DriverState):
         error's text, which is no part of the key."""
         return self._once(f"red\0{batch.id}\0{action.head}\0{cause}", f"{action.detail}; {why}")
 
+    def _suite_policy(self, repo: str) -> SuitePolicy | None:
+        """*repo*'s test policy, read at its clone by the reader of the phase and `deliver`
+        briefs (spec 2026-12-batch-handback-test-policy R1). One fr refuses, or a fast tier
+        whose base git cannot name, is `PolicyUnreadError`: the hand-back is held (R6)."""
+        try:
+            return suite_policy(self.checkout(repo).path)
+        except CiEvidenceRefused as exc:
+            raise PolicyUnreadError(repo, str(exc)) from exc
+
     def _red_event(self, action: Action, batch: Batch, delivered: str) -> RedHandbackEvent:
         assert action.pr is not None
         return RedHandbackEvent(
@@ -287,9 +304,15 @@ class RecoveryMixin(DriverState):
         target: Any,
         runner: Any,
     ) -> tuple[str, bool]:
+        try:
+            tests = self._suite_policy(repo)
+        except PolicyUnreadError as exc:  # R6: nothing sent, nothing recorded, said once
+            return self._said_once(
+                batch, action, f"policy\0{exc.reason}", held_handback(exc)
+            ), False
         pr = batch_pr(batch, facts)
         brief = red_brief(
-            batch, tests=None, pr_url=pr.url if pr else f"PR #{action.pr}", head=action.head,
+            batch, tests=tests, pr_url=pr.url if pr else f"PR #{action.pr}", head=action.head,
             checks=action.checks,
         )  # fmt: skip
         try:
@@ -362,7 +385,9 @@ class RecoveryMixin(DriverState):
     ) -> tuple[str, bool]:
         """Deliver the brief (*brief*, else the conflict brief): to the target's session when
         it takes a message (idle or done, R3), else nothing while it is working or blocked,
-        else to a fresh conflict session (R20, R23)."""
+        else to a fresh conflict session (R20, R23). The conflict brief follows the repo's
+        test policy; one that cannot be read raises `PolicyUnreadError` before anything is
+        sent or recorded, for the caller to report (handback-test-policy R6)."""
         last = last_dispatch(batch)
         name, target, launch = self._hand_back_target(facts, batch, repo)
         branch = last.branch if last else batch_branch(batch)
@@ -370,8 +395,8 @@ class RecoveryMixin(DriverState):
         if ctx is None:  # R13
             return f"{stopped}; held: default branch unknown", False
         brief = brief or conflict_brief(
-            batch, tests=None, pr=action.pr, head=exc.head, paths=exc.paths, branch=branch,
-            base=ctx.main, mirrors=facts.config_for(repo).mirrors, onto=exc.onto,
+            batch, tests=self._suite_policy(repo), pr=action.pr, head=exc.head, paths=exc.paths,
+            branch=branch, base=ctx.main, mirrors=facts.config_for(repo).mirrors, onto=exc.onto,
             onto_ref=exc.onto_ref,
         )  # fmt: skip
         if not self.adapter.carries(name):  # p4-o2: another driver's session
