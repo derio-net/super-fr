@@ -315,7 +315,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-01T23:07:25+00:00'
           ticket:
@@ -366,7 +366,7 @@ steps:
             code_tree: d7f117f9215fbdbbc3d4b8b9129bddf5bb1d48804d08f2cee3c68dd7ca12b7f8
             changes: []
             predecessor: 5dd26d0ce9e9c3765274a0ea198dbca4398b55559fdafeef644c884d0c624a85
-            revision: 9bbb4ea185aa063c37372922a3c956fc8f5f65228805bf361cace79424a263d8
+            revision: 653add2f7aa508f479724e7f3aa08e79192174e4892ae626d9fc5bce153d4846
             transitions:
             - predecessor: 54d4769d94bba3852a01dad877207dbc8840a7c4f95efd116a445866dd80d3fd
               event: claim
@@ -465,10 +465,27 @@ steps:
                 findings: p1-r11,p1-r12,p1-r13
                 opened: '2027-01-01T23:37:09.968129+00:00'
                 session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+            - predecessor: 9bbb4ea185aa063c37372922a3c956fc8f5f65228805bf361cace79424a263d8
+              event: fix-checked
+              results:
+                round: '3'
+                checker: CheckPhase1Round3
+                answers: p1-r11=fixed,p1-r12=fixed,p1-r13=fixed
+            receipt: 35f50e1825f13e6b156ee5b5095a3db9ef94920efb88da44eb318c9c6afc5e03
+            results:
+              journal:plan: 1ff2a6a01de6449b219b2830705fe8c9a45e64cf20342ba5909dae1ee555cb49
             journaled: 7
           agent: ReviewPhase1
           harness: omp
           session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+          returned: '2027-01-01T23:39:34+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: ReviewPhase1
+          visual: none
+          findings: p1-f1,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13
+          fix_checks: 1:CheckPhase1:abcd414455f8..8fae4ce3d41e;2:CheckPhase1Round2:8fae4ce3d41e..7975474187f9;3:CheckPhase1Round3:7975474187f9..a803ca15d1de
   journal-check:
     state: pending
   lens-review:
