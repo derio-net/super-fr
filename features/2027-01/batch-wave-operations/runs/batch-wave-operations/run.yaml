@@ -186,8 +186,12 @@ steps:
           returned: '2027-01-01T21:38:15+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2027-01-01T21:38:27+00:00'
+    state: failed
+    at: '2027-01-01T21:41:04+00:00'
+    exit: 1
+    stdout: "[error] phase 2 (agentic) step P2.T1.S1 reads like a manual operation\
+      \ (matched \n'\\\\bclick\\\\b') — move it into a manual phase; agentic phases\
+      \ must be pure \nagentic.\n"
     units:
       step/plan-review:
         attempts:
@@ -232,6 +236,12 @@ steps:
             predecessor: f24cacbb3aea67d6497cb7a3f0ee39d0aa308e41a37f7c6a3981c63e7028b63e
             revision: 35c857851778f386332775e0055234ceaa2052968c047ded284b2a553abdf03c
             transitions: []
+            receipt: c8471acf8db33e4b2de09c4748c22352741c5cbca922500d5f243635b50f3bcb
+            results: {}
+            refusal: failed
+            reason: command exited 1
+          returned: '2027-01-01T21:41:04+00:00'
+          outcome: failed
   implement:
     state: pending
     members:
