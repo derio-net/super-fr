@@ -179,3 +179,22 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+amendments:
+  - row: triage-dedupe-board
+    op: reword
+    base: 0
+    acceptance: The triage board lists every judged duplicate in the Duplicates group
+      of the issue list, its row naming its original, and on its open original's row,
+      with the close command, and lists candidate duplicate groups in a Possible duplicates
+      section
+    why: 'R2 of 2027-01-batch-issue-filters: a duplicate is in its own group of the
+      issue list, no longer under Parked'
+  - row: triage-dedupe-board
+    op: reword
+    base: 1
+    acceptance: The triage board lists every judged duplicate in the Duplicates group
+      of the issue list, its row naming its original, and on its open original's row,
+      with the close command, and lists candidate duplicate groups in a Possible duplicates
+      section
+    why: 'R2 of 2027-01-batch-issue-filters: a duplicate is in its own group of the
+      issue list, no longer under Parked'
