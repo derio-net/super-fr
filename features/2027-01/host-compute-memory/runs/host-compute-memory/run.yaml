@@ -126,7 +126,59 @@ steps:
           reviewer: HostComputeReview2
           findings: linux-memory
   deliver:
-    state: pending
+    state: running
+    at: '2027-01-01T13:17:56+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2027-01-01T13:17:56+00:00'
+          ticket:
+            id: 903582bcc7796c4c91db2ed1d9e3677c5ff1a08e5204a8453aff925df93ac3fc
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-host-compute-memory
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2027-01-host-compute-memory--host-compute-memory
+              followup: followup:2027-01-host-compute-memory
+            effect: agent
+            inputs:
+              debug: a0e2bc4524a85a233699cd016ab0b4342a96906b5ff0fb5c6e0611e7715a76d7
+              followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
+            product_head: e0de00c7b1b3bb369c89c01afd72da4731158d23
+            code_tree: 0e48f22c0a5b568cdf1a6188598f24a393a023122676439bd4c0c12e21360149
+            changes: []
+            predecessor: d42ad5c964d77f56f750b8c69bd184460b0f737cf32a43dd3688a0b47eb89d4f
+            revision: 882d04ca7494901e99c3abbcd598b9efd8b036053ba989f3b7cb8a9758f4e872
+            transitions: []
+          harness: omp
+          session: 2fc0efee-5ca2-470e-b3a8-367620485a37
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
