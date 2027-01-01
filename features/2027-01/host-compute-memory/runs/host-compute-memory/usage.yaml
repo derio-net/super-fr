@@ -1,0 +1,88 @@
+schema_version: 3
+run: 2027-01-host-compute-memory
+captures:
+- host: h-cd6ef4cc
+  harness: omp
+  mode: devcontainer
+  captured_at: '2027-01-01T11:03:39+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 2fc0efee-5ca2-470e-b3a8-367620485a37
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 46251
+        cache_write: 603845
+        cache_read: 23010887
+        output: 86006
+        usd: 11.338061400000003
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 2.4826016118298044
+        turns: 26
+      other:
+        usd: 7.749449534882538
+        turns: 104
+      paperwork:
+        usd: 1.1060102532876543
+        turns: 16
+    steps:
+      (outside run):
+        usd: 10.611984817056914
+        turns: 106
+        input: 36747
+        cache_write: 594662
+        cache_read: 21060050
+        output: 79557
+      debug:
+        usd: 0.7260765829430811
+        turns: 13
+        input: 9504
+        cache_write: 9183
+        cache_read: 1950837
+        output: 6449
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 8.878064703510685
+          turns: 98
+          input: 36189
+          cache_write: 373165
+          cache_read: 20152652
+          output: 64529
+        debug:
+          usd: 0.7260765829430812
+          turns: 13
+          input: 9504
+          cache_write: 9183
+          cache_read: 1950837
+          output: 6449
+      subagent:
+        (outside run):
+          usd: 1.7339201135462337
+          turns: 8
+          input: 558
+          cache_write: 221497
+          cache_read: 907398
+          output: 15028
+    units:
+      step/debug:
+        orchestrator:
+          usd: 0.7166600159050566
+          turns: 11
+          input: 7168
+          cache_write: 9183
+          cache_read: 1947050
+          output: 6330
+      (unattributed):
+        subagent:
+          usd: 1.7339201135462337
+          turns: 8
+          input: 558
+          cache_write: 221497
+          cache_read: 907398
+          output: 15028
+    briefs:
+      MonthRolloverReview: 2109
