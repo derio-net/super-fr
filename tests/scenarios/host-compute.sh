@@ -252,18 +252,14 @@ helper wait-none container
 helper wait-holds 0
 
 # -- little memory holds a new command back while another holds CPUs (R7) --------------------
-if [ "$(uname -s)" = Darwin ]; then
-  fr hosts run -- "$PY" "$HELPER" hold mem 2>/dev/null & H=$!; bg+=("$H")
-  helper wait-live mem 1
-  out="$(STUB_MEMORY=5 fr hosts run --wait 0 -- true 2>&1)"; RC=$?
-  require_exit 75 "$out"
-  expect_grep '5% of memory is available, under 15%' "$out" "low memory holds a second command back"
-  release mem
-  ends "$H" 0 "the memory hold did not end well"
-  out="$(STUB_MEMORY=5 fr hosts run --wait 0 -- true 2>&1)"; RC=$?
-  require_exit 0 "$out"
-else
-  echo "low memory: the stub sysctl is macOS's; unit tests prove the rule on Linux"
-fi
+fr hosts run -- "$PY" "$HELPER" hold mem 2>/dev/null & H=$!; bg+=("$H")
+helper wait-live mem 1
+out="$(STUB_MEMORY=5 fr hosts run --wait 0 -- true 2>&1)"; RC=$?
+require_exit 75 "$out"
+expect_grep '5% of memory is available, under 15%' "$out" "low memory holds a second command back"
+release mem
+ends "$H" 0 "the memory hold did not end well"
+out="$(STUB_MEMORY=5 fr hosts run --wait 0 -- true 2>&1)"; RC=$?
+require_exit 0 "$out"
 
 echo 'ok: host-compute'
