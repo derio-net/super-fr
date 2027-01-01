@@ -18,9 +18,15 @@ rows:
     - spec:2026-12-batch-ci-reliability#R3
     - spec:2026-12-batch-ci-reliability#R4
     - spec:2026-12-batch-ci-reliability#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_shard_timings.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_ci_timings_handoff
+    status: ci
+    notes: the seal, acceptance, choice and fallback in unit tests; the scenario hands
+      a queue run's timings to a later plan on a disposable repository, and refuses
+      incomplete, foreign and older ones
     verify: candidate
     scenario: tests/scenarios/ci-timings-handoff.sh
     issues:
