@@ -3,7 +3,7 @@ run: 2027-01-batch-custom-compute-budget
 workflow: fr-goal@2
 branch: feat/batch-custom-compute-budget
 started: '2027-01-01T08:16:18+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -189,8 +189,12 @@ steps:
           returned: '2027-01-01T22:13:59+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2027-01-01T22:14:15+00:00'
+    state: done
+    at: '2027-01-01T22:17:47+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2027-01-batch-custom-compute-budget--custom-compute-budget'\
+      \ is 63 chars \n(>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug (rework\nsuffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -235,6 +239,10 @@ steps:
             predecessor: 345a85e98847d02a4736cda894724c2d5a2e5cc5cf0125e66159d7de07fdf96f
             revision: 17e3cf8eb31de1f1585460f6b41e030676c592dca2ebcd397081cbc11c3e7be0
             transitions: []
+            receipt: 0237a5a7af4a45b6cf512852ef2c878224bdcc91ca7a09f37efbfab753b55798
+            results: {}
+          returned: '2027-01-01T22:17:47+00:00'
+          outcome: done
   implement:
     state: pending
     members:
