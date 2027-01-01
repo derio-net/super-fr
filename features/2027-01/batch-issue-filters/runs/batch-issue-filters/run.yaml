@@ -247,7 +247,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2027-01-01T22:01:56+00:00'
+    at: '2027-01-01T23:13:43+00:00'
     members:
     - implement-phase
     - review-phase
@@ -316,6 +316,63 @@ steps:
           outcome: done
         evidence:
           visual: issue-filters-sides:12:60018419f18b,issue-filters-list:11:194e7336cbd6,issue-filters-not-done:4:2cb390ab4725,issue-filters-parked-debt-duplicates:9:8f01974dc256,issue-filters-counts:7:7cd3597756a7,issue-filters-links:8:5dbe21d6a181,issue-filters-offline:3:08734b62c3cc
+      phase/1/review-phase:
+        state: running
+        attempts:
+        - dispatched: '2027-01-01T23:13:43+00:00'
+          ticket:
+            id: 3258c93d62e1fc61ffb120adcc3a366ef74ba889f6ba255e1fc9793e9b311bc9
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-issue-filters
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-issue-filters
+              plan: plan:2027-01-batch-issue-filters--issue-filters
+              journal:plan: journal:plan:2027-01-batch-issue-filters--issue-filters
+            effect: agent
+            inputs:
+              spec: c17f0d3d7a7a4a28216538b91febd065b5286a6b015c78cd259557a7ae052be9
+              plan: fef55257644d9ee72f0278185d84ad94506f62bda7a996004eab5ce9f81215ef
+              journal:plan: d1b274772f99ff69be026b5aca13072eab584c0dd569faa0d0b6e70111eb5f1d
+            product_head: 6a872bb83c873a9cf3bec39a2288459e42039b79
+            code_tree: d0c0d7243d64216cf163a1f11974adc84fb320e00dd70c367ca5b33cc117e474
+            changes: []
+            predecessor: fd7bfe9427ff140cf3635eaf05a16e2589df41ddf5264209b4f3ff5d6d58f2fb
+            revision: 7ff93bc82a1821a2f00fb3c2bfd770e1121fb23f02384dfe7e671ba1a7994ff6
+            transitions: []
+            journaled: 8
+          harness: omp
+          session: b9436703-7b16-4fcc-8074-71a7612f8c0c
   journal-check:
     state: pending
   lens-review:
