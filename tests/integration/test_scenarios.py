@@ -584,6 +584,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "run-found-anywhere",
         "host-capacity",
         "host-compute",
+        "host-overuse",
         "isolation-requires",
         "prerequisite-landings",
         "queue-delivery-evidence",
@@ -1353,6 +1354,14 @@ def test_host_compute(installed: Path, tmp_path: Path) -> None:
     (spec 2026-12-batch-compute-admission R1-R12): the installed fr's `fr hosts run` with real
     processes, a real make and a stand-in pytest, a scratch ledger and a budget of 9."""
     _scenario("host-compute", installed, tmp_path)
+
+
+def test_host_overuse(installed: Path, tmp_path: Path) -> None:
+    """Row custom-work-declared (spec 2027-01-batch-custom-compute-budget R1, R2): the installed
+    fr's `fr hosts run` with a stand-in sweep that starts as many workers as it is told, elastic
+    and fixed side by side, undeclared, serial, nested and without `fr hosts run`, against a
+    scratch ledger and a budget of 9."""
+    _scenario("host-overuse", installed, tmp_path)
 
 
 def test_queue_delivery_evidence(installed: Path, tmp_path: Path) -> None:
