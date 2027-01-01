@@ -288,8 +288,8 @@ def test_an_epic_is_completed_only_on_evidence(case: dict[str, Any], progress: s
 
 
 def test_an_unread_child_list_shows_the_listed_sub_features_but_never_as_the_whole_list() -> None:
-    got = _epic(complete=False, rows=(("S1", 11), ("S2", None)))
-    assert not got.listed_in_full and [m.key for m in got.members] == ["product#11"]
+    got = _epic(complete=False, children={12: "closed"}, rows=(("S1", 11), ("S2", None)))
+    assert not got.listed_in_full and [m.key for m in got.members] == ["product#11", "product#12"]
     assert got.unissued == ("S2",)
 
 
@@ -436,3 +436,211 @@ def test_anchors_are_unique_in_order_of_rank_and_title() -> None:
     )
     found = initiatives(_facts(_issue(11), _issue(12)), judged, {})
     assert [(i.rank, i.anchor) for i in found] == [(1, "initiative-same"), (2, "initiative-same-2")]
+
+
+# ------------------------------------------------------------- review of phase 1 (p1-r*)
+
+
+def _listed_epic(
+    epic_state: str, native: dict[int, str], rows: tuple[Row, ...], *issues: Issue, **kw: Any
+) -> Initiative:
+    facts = _facts(
+        _issue(10, epic_state), *issues,
+        parents={10: _native(epic_state, native)}, epics={10: _index("demo", *rows)},
+    )  # fmt: skip
+    return _one(initiatives(facts, _judged({"epic": "product#10"}, **kw), _charts({})))
+
+
+def test_an_issue_the_index_lists_beside_the_native_children_is_a_member() -> None:
+    got = _listed_epic("closed", {11: "closed"}, (("S1", 11), ("S2", 12)),
+                       _issue(11, "closed"), _issue(12))  # fmt: skip
+    assert got.progress == "open"
+    assert [(m.key, m.state) for m in got.members] == [
+        ("product#11", "closed"),
+        ("product#12", "open"),
+    ]
+
+
+def test_an_open_epic_whose_index_lists_an_issue_does_not_await_design() -> None:
+    got = _listed_epic("open", {}, (("S2", 12),), _issue(12))
+    assert got.progress == "open" and [m.key for m in got.members] == ["product#12"]
+
+
+def test_a_listed_open_issue_that_is_not_parked_keeps_the_epic_unparked() -> None:
+    got = _listed_epic("open", {11: "open"}, (("S1", 11), ("S2", 12)), _issue(11), _issue(12),
+                       parked=(11,))  # fmt: skip
+    assert got.parking is None
+
+
+def test_a_listed_issue_nobody_collected_is_unknown_with_why() -> None:
+    got = _listed_epic("closed", {11: "closed"}, (("S1", 11), ("S2", 12)), _issue(11, "closed"))
+    assert got.progress == "unknown" and any("product#12" in u for u in got.unknown)
+
+
+def test_a_sub_feature_whose_issue_cell_names_no_issue_is_unknown_beside_an_epic() -> None:
+    facts = _facts(_issue(10, "closed"), _issue(11, "closed"),
+                   parents={10: _native("closed", {11: "closed"})},
+                   epics={10: _index("demo", ("S1", 11))})  # fmt: skip
+    charts = _charts({"demo": _chart(f"{REPO}#10", (("S1", 11), ("S2", "TBD")))})
+    got = _one(initiatives(facts, _judged({"epic": "product#10"}), charts))
+    assert got.progress == "unknown" and any("TBD" in u for u in got.unknown), got.unknown
+
+
+@pytest.mark.parametrize("issue", ["TBD", "team/product/10"])
+def test_a_chart_whose_issue_names_no_issue_is_unknown(issue: str) -> None:
+    facts = _facts(_issue(10), _issue(11, "closed"))
+    charts = _charts({"demo": _chart(issue, (("S1", 11),))}, frozenset({"demo"}))
+    got = _one(initiatives(facts, _judged({"chart": "product:demo"}), charts))
+    assert got.progress == "unknown" and any(issue in p for p in got.problems), got.problems
+
+
+def test_a_chart_whose_issue_is_a_bare_number_names_that_issue_as_fr_epic_child_reads_it() -> None:
+    facts = _facts(_issue(10), _issue(11, "closed"))
+    charts = _charts({"demo": _chart("10", (("S1", 11),))}, frozenset({"demo"}))
+    got = _one(initiatives(facts, _judged({"chart": "product:demo"}), charts))
+    assert got.issue == QualifiedIssue(REPO, 10) and got.progress != "completed"
+
+
+def _closed_published() -> Facts:
+    return _facts(_issue(10, "closed"), _issue(11, "closed"),
+                  parents={10: _native("closed", {11: "closed"})},
+                  epics={10: _index("demo", ("S1", 11))})  # fmt: skip
+
+
+def test_an_unparsable_chart_beside_its_index_is_unknown() -> None:
+    charts = _charts({"demo": "garbage"})
+    for judged in (_judged({"chart": "product:demo"}), _judged()):
+        got = _one(initiatives(_closed_published(), judged, charts))
+        assert got.progress == "unknown" and any("demo" in u for u in got.unknown), got.unknown
+
+
+def test_a_chart_that_is_not_there_beside_its_index_is_said_and_unknown_when_ranked_by_it() -> None:
+    ranked = _one(initiatives(_closed_published(), _judged({"chart": "product:demo"}), _charts({})))
+    assert ranked.progress == "unknown" and any("no chart demo" in u for u in ranked.unknown)
+    alone = _one(initiatives(_closed_published(), _judged(), _charts({})))
+    assert alone.progress == "completed" and any("no chart demo" in n for n in alone.notes)
+
+
+def test_a_whole_unread_chart_branch_beside_an_index_is_said_but_leaves_progress() -> None:
+    unread = {REPO: RepoCharts(unread="no clone of it here")}
+    got = _one(initiatives(_closed_published(), _judged({"chart": "product:demo"}), unread))
+    assert got.progress == "completed" and any("no clone" in n for n in got.notes)
+
+
+def test_a_sub_feature_issued_in_the_chart_but_not_in_the_index_is_issued() -> None:
+    facts = _facts(_issue(10), _issue(11), _issue(12),
+                   parents={10: _native("open", {11: "open", 12: "open"})},
+                   epics={10: _index("demo", ("S1", 11), ("S2", None))})  # fmt: skip
+    charts = _charts({"demo": _chart(f"{REPO}#10", (("S1", 11), ("S2", 12)))})
+    got = _one(initiatives(facts, _judged({"epic": "product#10"}, parked=(11, 12)), charts))
+    assert got.unissued == ()
+    assert got.parking is not None and got.parking.by == "issues"
+
+
+def test_anchors_stay_unique_when_a_suffix_is_another_title() -> None:
+    judged = _judged(
+        {"ids": ["product#11"], "title": "Same", "rank": 1},
+        {"ids": ["product#12"], "title": "Same", "rank": 2},
+        {"ids": ["product#13"], "title": "Same 2", "rank": 3},
+    )
+    found = initiatives(_facts(_issue(11), _issue(12), _issue(13)), judged, {})
+    anchors = [i.anchor for i in found]
+    assert len(set(anchors)) == 3, anchors
+
+
+def test_a_shared_issue_names_the_right_card_when_titles_collide() -> None:
+    judged = _judged(
+        {"ids": ["product#11", "product#12"], "title": "Same", "rank": 1},
+        {"ids": ["product#12"], "title": "Same", "rank": 2},
+        {"ids": ["product#13"], "title": "Same 2", "rank": 3},
+    )
+    found = initiatives(_facts(_issue(11), _issue(12), _issue(13)), judged, {})
+    first, second, third = found
+    assert [s.anchor for s in first.shares] == [second.anchor]
+    assert third.shares == ()
+
+
+def test_publishing_a_chart_keeps_its_anchor_beside_a_same_named_repo() -> None:
+    title = _chart(None, (), title="Plan")
+    other = {**_charts({"demo": title}, repo=TWIN)}
+    before = initiatives(
+        _facts(_issue(10), repos=(REPO, TWIN)), _judged(), {**_charts({"demo": title}), **other}
+    )
+    after = initiatives(
+        _facts(_issue(10), epics={10: _index("demo")}, repos=(REPO, TWIN)),
+        _judged(),
+        {**_charts({"demo": _chart(f"{REPO}#10", (), title="Plan")}), **other},
+    )
+
+    def anchors(found: list[Initiative]) -> dict[str, str]:
+        return {str(i.chart[0] if i.chart else ""): i.anchor for i in found}
+
+    assert anchors(before) == anchors(after)
+    assert len(set(anchors(after).values())) == 2
+
+
+def test_a_slug_two_indexes_carry_joins_nothing_even_when_the_chart_names_one() -> None:
+    facts = _facts(_issue(10), _issue(20), _issue(11),
+                   parents={10: _native("open", {11: "open"})},
+                   epics={10: _index("demo"), 20: _index("demo")})  # fmt: skip
+    charts = _charts({"demo": _chart(f"{REPO}#10")})
+    found = initiatives(facts, _judged({"chart": "product:demo"}), charts)
+    ranked = next(i for i in found if i.entries)
+    assert ranked.issue is None and ranked.members == () and ranked.progress == "unknown"
+
+
+def test_an_issue_another_chart_claims_does_not_join_through_its_index() -> None:
+    facts = _facts(_issue(10), epics={10: _index("demo")})
+    charts = _charts({"demo": _chart(None), "other": _chart(f"{REPO}#10")})
+    found = initiatives(facts, _judged({"chart": "product:demo"}), charts)
+    ranked = next(i for i in found if i.entries)
+    assert ranked.issue is None and ranked.problems
+
+
+def test_a_repeated_id_in_a_group_is_one_member() -> None:
+    got = _one(initiatives(_facts(_issue(11)), _judged({"ids": ["product#11", "product#11"]}), {}))
+    assert [m.key for m in got.members] == ["product#11"]
+
+
+def test_the_work_of_shares_and_part_of_grows_linearly(monkeypatch: pytest.MonkeyPatch) -> None:
+    def work(entries: int) -> int:
+        issues = [_issue(n) for n in range(1, entries * 10 + 1)]
+        parents = {e * 10 + 1: _native("open", {e * 10 + k: "open" for k in range(2, 11)})
+                   for e in range(entries)}  # fmt: skip
+        features = [{"ids": [f"product#{e * 10 + k}" for k in range(1, 11)], "title": f"G{e}"}
+                    for e in range(entries)]  # fmt: skip
+        facts, judged = _facts(*issues, parents=parents), _judged(*features)
+        count = 0
+        real_lt, real_parse = QualifiedIssue.__lt__, QualifiedIssue.parse.__func__
+
+        def lt(a: QualifiedIssue, b: QualifiedIssue) -> bool:
+            nonlocal count
+            count += 1
+            return real_lt(a, b)
+
+        def parse(cls: type, *a: Any, **kw: Any) -> QualifiedIssue:
+            nonlocal count
+            count += 1
+            return real_parse(cls, *a, **kw)
+
+        with monkeypatch.context() as m:
+            m.setattr(QualifiedIssue, "__lt__", lt)
+            m.setattr(QualifiedIssue, "parse", classmethod(parse))
+            initiatives(facts, judged, {})
+        return count
+
+    small, large = work(40), work(160)
+    assert large <= 5 * small, (small, large)
+
+
+def test_membership_counts_a_repeated_id_once_and_an_unreadable_row_as_unknown() -> None:
+    from fr.triage.epics import EpicRelationships
+    from fr.triage.model import Feature
+
+    facts = _facts(_issue(11))
+    twice = Feature(rank=1, title="G", ids=["product#11", "product#11"])
+    members = EpicRelationships(facts).members(twice)
+    assert members is not None and list(members.keys) == ["product#11"]
+    charts = _charts({"demo": _chart(None, (("S1", 11), ("S2", "TBD")))})
+    chart = Feature(rank=1, title="C", chart="product:demo")
+    assert EpicRelationships(facts, charts).members(chart) is None

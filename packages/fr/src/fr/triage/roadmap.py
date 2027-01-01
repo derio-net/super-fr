@@ -93,6 +93,9 @@ class Initiative:
     problems: tuple[str, ...] = ()
     """Why a name that fits more than one thing, or a chart and an index that disagree, joined
     nothing."""
+    notes: tuple[str, ...] = ()
+    """What the card says that leaves its progress as it is: the chart branch of a published
+    epic that was not read, or a chart its index names that is not there."""
 
     @property
     def rank(self) -> int | None:
@@ -103,6 +106,8 @@ class Initiative:
 class _Draft:
     issue: QualifiedIssue | None = None
     chart: ChartRef | None = None
+    first: int = -1
+    """The position in the ranking of its first entry; -1 with none."""
     entries: list[Feature] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     named: set[Source] = field(default_factory=set)
@@ -120,6 +125,7 @@ class _Built:
     epic_state: RelatedState | None
     unissued: tuple[str, ...]
     unknown: tuple[str, ...]
+    notes: tuple[str, ...]
 
 
 Key = tuple[str, object]
@@ -164,6 +170,7 @@ class _Builder:
                 key = ("entry", n)
             draft = at(key, r.issue)
             draft.add(r.chart, r.problems)
+            draft.first = n if draft.first < 0 else draft.first
             draft.entries.append(feature)
             if feature.source != "ids":
                 draft.named.add(feature.source)
@@ -183,7 +190,7 @@ class _Builder:
 
     def group(self, ids: list[str]) -> list[Member]:
         out = []
-        for key in ids:
+        for key in dict.fromkeys(ids):
             issue = self.rel.identity(key)
             if issue is None:
                 why = self.rel.repo(key.partition("#")[0])[1] or f"{key} is no issue"
@@ -192,22 +199,28 @@ class _Builder:
                 out.append(self.member(issue))
         return out
 
-    def listed(self, draft: _Draft) -> tuple[list[QualifiedIssue], list[str], list[str]]:
-        """The issues and the unissued sub-features its index and chart list, and why a row
-        names no issue or, for a chart with no issue, why its chart could not be read."""
+    def listed(self, draft: _Draft) -> tuple[list[QualifiedIssue], list[str], list[str], list[str]]:
+        """The issues and the unissued sub-features its index and chart list; what of them is
+        unknown (a row that names no issue, a chart that cannot be parsed, a chart with no
+        issue that is not there or whose branch was not read, a chart an entry names that is
+        not there); and the notes that leave progress as it is (the unread branch, or a chart
+        that is not there, beside a published index)."""
         issues, unissued, unknown = self.rel.listed(draft.issue, draft.chart)
-        if draft.issue is None and draft.chart is not None and self.rel.chart(draft.chart) is None:
+        notes: list[str] = []
+        if draft.chart is not None and self.rel.chart(draft.chart) is None:
             repo, slug = draft.chart
             read = self.rel.charts.get(repo)
-            if read is None:
-                unknown.append(f"the charts of {repo} were not read")
-            elif read.charts is None:
-                unknown.append(f"the charts of {repo} were not read: {read.unread}")
+            if read is None or read.charts is None:
+                why = f"the charts of {repo} were not read"
+                why += f": {read.unread}" if read is not None and read.unread else ""
+                (notes if draft.issue is not None else unknown).append(why)
             elif slug in read.charts.unread:
                 unknown.append(f"chart {slug} cannot be read: {read.charts.unread[slug]}")
             else:
-                unknown.append(f"there is no chart {slug} in {repo}")
-        return issues, unissued, unknown
+                why = f"there is no chart {slug} in {repo}"
+                named = draft.issue is None or "chart" in draft.named
+                (unknown if named else notes).append(why)
+        return issues, unissued, unknown, notes
 
     def build(self, draft: _Draft) -> _Built:
         rel = self.rel
@@ -215,7 +228,8 @@ class _Builder:
         members: list[Member] = []
         listed_in_full = False
         epic_state: RelatedState | None = None
-        issues, unissued, chart_unknown = self.listed(draft)
+        issues, unissued, listed_unknown, notes = self.listed(draft)
+        unknown += listed_unknown
         if draft.issue is not None:
             issue = draft.issue
             native = rel.parents.get(str(issue))
@@ -223,33 +237,29 @@ class _Builder:
             epic_state = native.state if native else found.state if found else "unknown"
             if epic_state == "unknown":
                 unknown.append(f"the state of {rel.key(issue)} was not collected")
-            children = list(native.children) if native else []
-            if (
+            children = {
+                QualifiedIssue.parse(c): s for c, s in (native.children if native else {}).items()
+            }
+            listed_in_full = (
                 native is not None
                 and native.complete
-                and all(QualifiedIssue.parse(c).repo in rel.visible for c in children)
-            ):
-                listed_in_full = True
-                members = [
-                    self.member(QualifiedIssue.parse(c), native.children[c])
-                    for c in sorted(children, key=QualifiedIssue.parse)
-                ]
-            else:
+                and all(c.repo in rel.visible for c in children)
+            )
+            if not listed_in_full:
                 read = "was not read" if native is None else "was not read in full"
                 unknown.append(f"the child list of {rel.key(issue)} {read}")
-                members = [self.member(i) for i in issues]
+            members = [self.member(c, children.get(c)) for c in sorted({*children, *issues})]
         elif draft.chart is not None:
-            if not draft.problems and not chart_unknown:
+            if not draft.problems and rel.chart(draft.chart) is not None:
                 listed_in_full = True
                 members = [self.member(i) for i in issues]
-            unknown += chart_unknown
         elif draft.entries and not draft.named:
             listed_in_full = True
             members = self.group(draft.entries[0].ids)
         unknown += [f"{m.key}: {m.why}" for m in members if m.state == "unknown"]
         return _Built(
             tuple(members), listed_in_full, epic_state, tuple(unissued),
-            tuple(dict.fromkeys(unknown)),
+            tuple(dict.fromkeys(unknown)), tuple(notes),
         )  # fmt: skip
 
 
@@ -291,16 +301,29 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-def _anchor_base(draft: _Draft, title: str) -> str:
-    if draft.chart is not None and not draft.problems:
-        repo, slug = draft.chart
-        return f"initiative-{_slug(repo.split('/', 1)[1])}-{slug}"
+def _anchor_base(draft: _Draft, title: str, rel: EpicRelationships) -> str:
+    """`initiative-<repo>-<slug>`, else `-<number>`, else the title's; `<repo>` is the repo's
+    name, or `<owner>-<name>` when two scope repos share the name."""
+
+    def repo_part(repo: str) -> str:
+        owner, _, name = repo.partition("/")
+        return _slug(name if len(rel.repos.get(name, ())) == 1 else f"{owner}-{name}")
+
+    if draft.chart is not None and (not draft.problems or draft.issue is None):
+        return f"initiative-{repo_part(draft.chart[0])}-{draft.chart[1]}"
     if draft.issue is not None:
-        return f"initiative-{_slug(draft.issue.repo.split('/', 1)[1])}-{draft.issue.number}"
-    if draft.chart is not None:
-        repo, slug = draft.chart
-        return f"initiative-{_slug(repo.split('/', 1)[1])}-{slug}"
+        return f"initiative-{repo_part(draft.issue.repo)}-{draft.issue.number}"
     return f"initiative-{_slug(title) or 'untitled'}"
+
+
+def _identity(draft: _Draft) -> str:
+    """What ends the order of two initiatives that tie on rank and title: a chart, before it
+    is published and after, then an issue, then the entry's place in the ranking."""
+    if draft.chart is not None:
+        return f"c {draft.chart[0]} {draft.chart[1]}"
+    if draft.issue is not None:
+        return f"i {draft.issue}"
+    return f"e {draft.first:09d}"
 
 
 def initiatives(
@@ -310,7 +333,7 @@ def initiatives(
     anchor made unique in that order. *charts* are `fr.triage.charts.read_charts`'."""
     builder = _Builder(facts, judgements, charts)
     rel = builder.rel
-    made: list[tuple[tuple[int, int, str, str], _Draft, _Built, dict[str, object]]] = []
+    made: list[tuple[tuple[int, int, str, str], str, _Draft, _Built, dict[str, object]]] = []
     for draft in builder.drafts().values():
         entries = tuple(sorted(draft.entries, key=lambda e: (e.rank, e.title)))
         chart = rel.chart(draft.chart) if draft.chart is not None else None
@@ -347,33 +370,45 @@ def initiatives(
             "unknown": built.unknown,
             "parking": _parking(entries, built),
             "problems": tuple(draft.problems),
+            "notes": built.notes,
         }
-        order = (0, entries[0].rank, title) if entries else (1, 0, title)
-        made.append(((*order, _anchor_base(draft, title)), draft, built, card))
+        order = (
+            (0, entries[0].rank, title, _identity(draft))
+            if entries
+            else (1, 0, title, _identity(draft))
+        )
+        made.append((order, _anchor_base(draft, title, rel), draft, built, card))
     made.sort(key=lambda m: m[0])
-    seen: dict[str, int] = defaultdict(int)
-    holders: dict[QualifiedIssue, list[str]] = defaultdict(list)
-    for (*_, base), draft, built, card in made:
-        seen[base] += 1
-        card["anchor"] = anchor = base if seen[base] == 1 else f"{base}-{seen[base]}"
+    used: set[str] = set()
+    holders: dict[QualifiedIssue, list[int]] = defaultdict(list)
+    for pos, (_, base, draft, built, card) in enumerate(made):
+        anchor, n = base, 1
+        while anchor in used:
+            n += 1
+            anchor = f"{base}-{n}"
+        used.add(anchor)
+        card["anchor"] = anchor
         own = {m.issue for m in built.members if m.issue is not None}
         for issue in own | ({draft.issue} if draft.issue else set()):
-            holders[issue].append(anchor)
+            holders[issue].append(pos)
+    shared: dict[int, dict[int, list[str]]] = defaultdict(lambda: defaultdict(list))
+    for issue in sorted(i for i, held in holders.items() if len(held) > 1):
+        for pos in holders[issue]:
+            for other in holders[issue]:
+                if other != pos:
+                    shared[pos][other].append(rel.key(issue))
+    parents_of: dict[str, list[str]] = defaultdict(list)
+    for parent, native in rel.parents.items():
+        for child in native.children:
+            parents_of[child].append(parent)
     out = []
-    for _, draft, _built, card in made:
-        shared: dict[str, list[str]] = defaultdict(list)
-        for issue, anchors in sorted(holders.items()):
-            if card["anchor"] in anchors:
-                for other in anchors:
-                    if other != card["anchor"]:
-                        shared[other].append(rel.key(issue))
-        card["shares"] = tuple(Shared(a, tuple(keys)) for a, keys in sorted(shared.items()))
+    for pos, (_, _, draft, _, card) in enumerate(made):
+        card["shares"] = tuple(
+            Shared(str(made[other][4]["anchor"]), tuple(keys))
+            for other, keys in sorted(shared[pos].items())
+        )
         card["part_of"] = tuple(
-            sorted(
-                QualifiedIssue.parse(p)
-                for p, native in rel.parents.items()
-                if draft.issue is not None and str(draft.issue) in native.children
-            )
+            sorted(map(QualifiedIssue.parse, parents_of[str(draft.issue)])) if draft.issue else ()
         )
         out.append(Initiative(**card))  # type: ignore[arg-type]
     return out

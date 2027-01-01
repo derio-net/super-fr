@@ -31,10 +31,13 @@ ChartRef = tuple[str, str]
 
 
 def issue_ref(ref: str, repo: str) -> QualifiedIssue | None:
-    """The issue a chart or an index names, `#<n>` in *repo* or `<owner>/<repo>#<n>`; None
-    when *ref* names none."""
+    """The issue a chart or an index names, read as `fr epic child` reads it: `<n>` or `#<n>`
+    in *repo*, or `<owner>/<repo>#<n>`; None when *ref* names none."""
+    owner, _, number = ref.strip().rpartition("#")
+    if not (number.isascii() and number.isdigit()):
+        return None
     try:
-        return QualifiedIssue.parse(ref, repo=repo if ref.startswith("#") else "")
+        return QualifiedIssue(owner or repo, int(number))
     except ValueError:
         return None
 
@@ -184,15 +187,20 @@ class EpicRelationships:
         return out
 
     @cached_property
-    def _named(self) -> tuple[dict[ChartRef, QualifiedIssue], dict[QualifiedIssue, list[ChartRef]]]:
-        """The issue each chart that was read names, and the charts that name each issue."""
-        issue_of: dict[ChartRef, QualifiedIssue] = {}
+    def _named(
+        self,
+    ) -> tuple[dict[ChartRef, QualifiedIssue | str], dict[QualifiedIssue, list[ChartRef]]]:
+        """The issue each chart that was read names (the raw text when it names no issue), and
+        the charts that name each issue."""
+        issue_of: dict[ChartRef, QualifiedIssue | str] = {}
         charts_of: dict[QualifiedIssue, list[ChartRef]] = defaultdict(list)
         for repo, read in sorted(self.charts.items()):
             for slug, chart in sorted((read.charts.charts if read.charts else {}).items()):
-                issue = issue_ref(chart.epic.issue, repo) if chart.epic.issue else None
+                if not chart.epic.issue:
+                    continue
+                issue = issue_ref(chart.epic.issue, repo)
+                issue_of[repo, slug] = issue if issue is not None else chart.epic.issue
                 if issue is not None:
-                    issue_of[repo, slug] = issue
                     charts_of[issue].append((repo, slug))
         return issue_of, charts_of
 
@@ -200,16 +208,24 @@ class EpicRelationships:
         """The issue of chart *ref*: the one its file names, else the one whose index carries
         its slug; None with why when a name fits more than one or the two disagree."""
         repo, slug = ref
-        problems: list[str] = []
         indexes = self._slugs.get(ref, [])
-        index = indexes[0] if len(indexes) == 1 else None
         if len(indexes) > 1:
             named = ", ".join(map(str, indexes))
-            problems.append(f"slug {slug} is carried by more than one published index: {named}")
+            return None, (f"slug {slug} is carried by more than one published index: {named}",)
+        index = indexes[0] if indexes else None
+        problems: list[str] = []
         issue_of, charts_of = self._named
         named_issue = issue_of.get(ref)
+        if isinstance(named_issue, str):
+            return None, (f"chart {slug} names {named_issue!r} as its issue, which is no issue",)
         if named_issue is None:
-            return index, tuple(problems)
+            claimed = [s for r, s in charts_of.get(index, []) if (r, s) != ref] if index else []
+            if index is not None and claimed:
+                return None, (
+                    f"the published index on {index} carries slug {slug}, but chart "
+                    f"{', '.join(claimed)} names {index}",
+                )
+            return index, ()
         own = self.facts.epics.get(str(named_issue))
         if len(charts_of[named_issue]) > 1:
             others = ", ".join(s for _, s in charts_of[named_issue])
@@ -274,23 +290,26 @@ class EpicRelationships:
     ) -> tuple[list[QualifiedIssue], list[str], list[str]]:
         """What epic *issue*'s published index and *chart*'s file list: the sub-features'
         issues, the sub-features with no issue, and why a row names no issue."""
-        rows: list[tuple[str, str | None, str]] = []
+        rows: dict[str, list[tuple[str | None, str]]] = defaultdict(list)
         if issue is not None and (index := self.facts.epics.get(str(issue))) is not None:
-            rows += [(r.id, r.issue, issue.repo) for r in index.sub_features]
+            for r in index.sub_features:
+                rows[r.id].append((r.issue, issue.repo))
         if chart is not None and (read := self.chart(chart)) is not None:
-            rows += [(s.id, s.issue, chart[0]) for s in read.epic.sub_features]
+            for s in read.epic.sub_features:
+                rows[s.id].append((s.issue, chart[0]))
         issues: list[QualifiedIssue] = []
-        unissued: set[str] = set()
+        unissued: list[str] = []
         bad: list[str] = []
-        for sid, ref, repo in rows:
-            found = issue_ref(ref, repo) if ref else None
-            if ref is None:
-                unissued.add(sid)
-            elif found is None:
-                bad.append(f"sub-feature {sid} names {ref}, which is no issue")
-            elif found not in issues:
-                issues.append(found)
-        return issues, sorted(unissued), bad
+        for sid, cells in rows.items():
+            if all(ref is None for ref, _ in cells):
+                unissued.append(sid)
+            for ref, repo in cells:
+                found = issue_ref(ref, repo) if ref else None
+                if ref is not None and found is None:
+                    bad.append(f"sub-feature {sid} names {ref}, which is no issue")
+                elif found is not None and found not in issues:
+                    issues.append(found)
+        return issues, unissued, bad
 
     def key(self, issue: QualifiedIssue) -> str:
         """*issue*'s judgement key, or its `owner/repo#n` when the key would name another."""
@@ -314,23 +333,22 @@ class EpicRelationships:
         parent = resolved.issue
         if parent is None:
             if feature.source == "ids":
-                return Members(feature.ids)
+                return Members(list(dict.fromkeys(feature.ids)))
             if resolved.chart is None or resolved.problems or self.chart(resolved.chart) is None:
                 return None
-            issues = self.listed(None, resolved.chart)[0]
-            return Members([self.key(i) for i in issues], charted=True)
+            issues, _, bad = self.listed(None, resolved.chart)
+            return None if bad else Members([self.key(i) for i in issues], charted=True)
         if parent.repo not in self.visible:
             return None
         native = self.parents.get(str(parent))
         if native is None or not native.complete or native.state == "unknown":
             return None
-        keys = []
-        for child in sorted(map(QualifiedIssue.parse, native.children)):
-            if child.repo not in self.visible:
-                return None  # never show a partial group as complete
-            keys.append(self.key(child))
-        index = self.facts.epics.get(str(parent))
-        return Members(keys, native, charted=index is not None and bool(index.sub_features))
+        children = sorted(map(QualifiedIssue.parse, native.children))
+        if any(child.repo not in self.visible for child in children):
+            return None  # never show a partial group as complete
+        listed, unissued, _ = self.listed(parent, resolved.chart)
+        keys = [self.key(i) for i in [*children, *(i for i in listed if i not in children)]]
+        return Members(keys, native, charted=bool(listed or unissued))
 
     def checks(self, judgements: Judgements) -> RelationshipChecks:
         ranked = {self.resolve(f).issue for f in judgements.features}

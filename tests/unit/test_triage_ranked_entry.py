@@ -129,3 +129,9 @@ def test_a_writer_stamps_23_and_keeps_the_keys(tmp_path: Path) -> None:
     again = save_batches(path, [], read=[])
     assert again.features[1].chart == NEW["chart"]
     assert load_judgements(path).features == again.features
+
+
+@pytest.mark.parametrize("value", [86400, 2026.5, True])
+def test_a_number_is_no_assessment_date(value: object) -> None:
+    with pytest.raises(ValidationError):
+        Judgements.model_validate(_doc(23, assessed_at=value))

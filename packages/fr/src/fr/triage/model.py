@@ -1355,9 +1355,8 @@ class Feature(_Strict):
     @field_validator("assessed_at", mode="before")
     @classmethod
     def _assessed_on_a_day(cls, v: object) -> object:
-        if isinstance(v, datetime) or (
-            isinstance(v, str) and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)
-        ):
+        day = isinstance(v, date) and not isinstance(v, datetime)
+        if not day and not (isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)):
             raise ValueError("feature assessed_at must be a date, YYYY-MM-DD, with no time")
         return v
 
