@@ -1,6 +1,6 @@
 schema_version: 2
 plan: 2027-01-batch-issue-filters--issue-filters
-spec: ../fr/features/2027-01/batch-issue-filters/spec.md
+spec: 2027-01-batch-issue-filters
 target_repo: derio-net/super-fr
 fr_version: '>=4.20.0,<12.0.0'
 created: '2027-01-01'

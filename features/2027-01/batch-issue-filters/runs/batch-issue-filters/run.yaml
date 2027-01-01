@@ -3,7 +3,7 @@ run: 2027-01-batch-issue-filters
 workflow: fr-goal-light@2
 branch: feat/batch-issue-filters
 started: '2027-01-01T18:05:44+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2027-01-01T21:24:58+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2027-01-01T21:25:38+00:00'
+    state: done
+    at: '2027-01-01T21:30:14+00:00'
+    emitted:
+      plan: plans/issue-filters
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: f2eb00864176b9a03dae8f79a5ecf27d0ac2df6462a819af1c536723e0ea04f0
+            receipt: 3fbd9607ec650fcb7b0d9b10616c98d681b05911ed27d9e9a77f4db7abbe3dcf
+            results:
+              spec: f2eb00864176b9a03dae8f79a5ecf27d0ac2df6462a819af1c536723e0ea04f0
           harness: omp
           session: b9436703-7b16-4fcc-8074-71a7612f8c0c
+          returned: '2027-01-01T21:30:14+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
