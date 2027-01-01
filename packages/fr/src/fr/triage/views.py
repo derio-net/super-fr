@@ -125,6 +125,17 @@ CX_RANK = {"XS": 0, "S": 1, "S-M": 2, "M": 3, "L": 4, "-": 5}
 UNWAVED = "none"
 """The key of the pane that holds batches with no `wave`."""
 
+WAVE_COUNTS = (
+    ("merged", ("merged",)),
+    ("merged with issues still open", ("partial",)),
+    ("in flight", ("dispatched", "pr-open")),
+    ("waiting", ("proposed",)),
+    ("ended without merging", ("cancelled", "abandoned", "obsolete", "left-scope")),
+)
+"""What a wave's summary counts (spec 2026-12-batch-triage-shell R13), on Overview and on
+Operations (spec 2027-01-batch-wave-operations R6): each derived batch stage in exactly one
+group, so the counts add up to the wave's batches."""
+
 
 def collected(facts: Facts) -> datetime:
     """The board's "now": when the facts were collected. Never a clock."""

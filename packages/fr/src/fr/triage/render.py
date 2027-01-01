@@ -83,6 +83,7 @@ from fr.triage.views import (
     NEED_LABELS,
     SEVERITY_RANK,
     UNWAVED,
+    WAVE_COUNTS,
     Need,
     batch_stages,
     batch_tier,
@@ -1002,17 +1003,6 @@ def _parked(facts: Facts, judgements: Judgements, linker: Linker) -> str:
         "parked", "Parked", len(parked), f"<ul>{items}</ul>", heading="h2",
         items=[i.key for i in parked],
     )  # fmt: skip
-
-
-WAVE_COUNTS = (
-    ("merged", ("merged",)),
-    ("merged with issues still open", ("partial",)),
-    ("in flight", ("dispatched", "pr-open")),
-    ("waiting", ("proposed",)),
-    ("ended without merging", ("cancelled", "abandoned", "obsolete", "left-scope")),
-)
-"""What a wave's summary counts (spec 2026-12-batch-triage-shell R13): each derived batch
-stage in exactly one group, so the counts add up to the wave's batches."""
 
 
 @dataclass(frozen=True)

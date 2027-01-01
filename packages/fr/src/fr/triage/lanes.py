@@ -151,7 +151,7 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
     devops command names neither flag and `fr gate pass` resolves the run itself. A gate whose
     pass label collect could not count (`PullRequest.gate_labels`) may have passed: the reason
     says that it was not read and names no command."""
-    doubt = _uncounted_doubt(pr)
+    doubt = uncounted_gates(pr)
     also = f"; {_doubt_note(doubt)}" if doubt else ""
     held = [GateInstance.parse(g) for g in held_gates(pr.labels or [])]
     if all(i.env is None for i in held):
@@ -182,7 +182,7 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
     return LaneVerdict(lane, f"merged, held by {owed}{malformed_note(pr)}{also}")
 
 
-def _uncounted_doubt(pr: PullRequest) -> list[str]:
+def uncounted_gates(pr: PullRequest) -> list[str]:
     """The gate instances on merged *pr* that hold only if their pass label, whose count was not
     read, does not count; none when the count was read."""
     if pr.labels is None or pr.gate_labels() is not None:

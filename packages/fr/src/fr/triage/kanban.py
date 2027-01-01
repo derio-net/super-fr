@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
+from fr.labels import held_gates
 from fr.triage.approval import unread_why
 from fr.triage.batch import (
     BatchStage,
@@ -36,6 +37,7 @@ from fr.triage.batch_drive import (
     ARCHIVE_PREFIXES,
     ARCHIVE_WAIT,
     AWAITING_LIVE_HOLD,
+    LANDED,
     IdleSession,
     Pass,
     Snapshot,
@@ -54,7 +56,14 @@ from fr.triage.components import stamp_text
 from fr.triage.drive_limits import Record, held_phrase
 from fr.triage.epics import EpicRelationships, UnmetNeed
 from fr.triage.handback_rules import conflict_at, held_archive_conflict
-from fr.triage.lanes import gated_pr_lane, lane_of, live_stops, unlisted_gated_prs
+from fr.triage.lanes import (
+    LaneVerdict,
+    gated_pr_lane,
+    lane_of,
+    live_stops,
+    uncounted_gates,
+    unlisted_gated_prs,
+)
 from fr.triage.merge_stops import MergeStop, archive_stop_key, live_stop
 from fr.triage.mergeability import CONFLICT_HANDED_BACK_HINT, CONFLICT_HINT, conflicting
 from fr.triage.model import (
@@ -65,6 +74,8 @@ from fr.triage.model import (
     Facts,
     Judgements,
     Launch,
+    PullRequest,
+    QueueBuiltEvent,
     QueueRecord,
     RedHandbackEvent,
 )
@@ -80,7 +91,14 @@ from fr.triage.views import (
     queue_unconfigured,
 )
 from fr.triage.waits import Wait, wait_of
-from fr.triage.wave_queue import queue_line
+from fr.triage.wave_queue import (
+    QueueView,
+    _ejected_head,
+    entry_key,
+    latest_record,
+    queue_line,
+    replay,
+)
 from fr.triage.wave_report import WaveReport, wave_report, without
 
 if TYPE_CHECKING:
@@ -277,6 +295,33 @@ class PrView:
     checks: dict[str, int] | None
     mergeable: str | None
     review: str | None
+    merged_at: str | None = None
+
+
+@dataclass(frozen=True)
+class QueueEntry:
+    """A batch PR's entry in its repo's merge queue (spec 2027-01-batch-wave-operations R9):
+    its state (`wave_queue.states`), whether the queue ejected it at the PR's head (the
+    replay's, never read from the state's words), and the combination that holds it (slot,
+    base, tip) with the time of the entry's last `QueueBuiltEvent`."""
+
+    state: str
+    ejected: bool = False
+    slot: int | None = None
+    base: str = ""
+    tip: str = ""
+    built_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class Gates:
+    """The post-merge gates that hold a landed batch's own PR, whatever its close-out state
+    (spec 2027-01-batch-wave-operations R13): `gated_pr_lane`'s verdict, the instances held by
+    the counted labels, and those whose pass label was not counted."""
+
+    lane: LaneVerdict
+    held: tuple[str, ...]
+    uncounted: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -363,6 +408,19 @@ class Card:
     wait: Wait | None = None
     repo: str | None = None  # the batch's repo: the lane owners a card names are its repo's
     epic_warnings: tuple[UnmetNeed, ...] = ()
+    # What Flow reads and the board already computes (spec 2027-01-batch-wave-operations):
+    # the lane's verdict, the post-merge gates that hold its PR, whether the run delivered and
+    # its step (the position collect stored for the open PR), its queue entry, a repo with no
+    # CI, the PR's live merge stop and the board's `awaiting`
+    lane: LaneVerdict | None = None
+    gates: Gates | None = None
+    dispatched: bool = False
+    delivered: bool = False
+    step: str | None = None
+    queue: QueueEntry | None = None
+    no_ci: bool = False
+    merge_stop: bool = False
+    awaiting: bool = False
 
     @property
     def front(self) -> Literal["batch", "closeout"]:
@@ -416,6 +474,7 @@ class GatedCard:
     title: str
     url: str
     reason: str
+    batch: str | None = None  # the batch whose PR it is (a closed-out one), if any
 
 
 @dataclass(frozen=True)
@@ -441,6 +500,8 @@ class Board:
     others: tuple[Readiness, ...] = ()  # the operator's entries, about no batch (R29)
     # the wave keys (`str(wave)`) every batch of which is terminal (history-page-ux R1)
     finished: frozenset[str] = frozenset()
+    # each queue repo's view beside its line, for the counts (2027-01-batch-wave-operations R14)
+    queue_views: tuple[QueueView, ...] = ()
 
     def column(self, key: Column) -> ColumnView:
         return next(c for c in self.columns if c.key == key)
@@ -741,8 +802,11 @@ def _card(
     snapshot: Snapshot | None = None,
     background: Collection[str] = frozenset(),
     only_held: Collection[str] = frozenset(),
+    entries: Mapping[str, QueueEntry] | None = None,
+    held_prs: Mapping[tuple[str, int], PullRequest] | None = None,
 ) -> Card:
     stop = stops.get(batch.id)
+    merge_stop = stop is not None
     approval = snapshot.approvals.get(batch.id) if snapshot is not None else None
     drivers = batch.id in ready or bool(unread_why(approval))  # the queue's next move
     reruns = driver_owns_rerun(snapshot.live.get(batch.id)) if snapshot is not None else False
@@ -846,6 +910,9 @@ def _card(
     else:
         hint = fallback_hint(batch, column, facts, batches, selected=batch.id in selected)
     pr = batch_pr(batch, facts)
+    cursor = (
+        pr.cursor if pr is not None and pr.state == "OPEN" and pr.cursor_read == "read" else None
+    )
     default = facts.config_for(repo or "").defaults.launch if repo else Launch()
     launch = batch.launch
     # The front session decides rows 8, 9 and 12 of the wait (`Card.front`'s own rule)
@@ -886,7 +953,16 @@ def _card(
         members=_members(batch, facts),
         pr=None
         if pr is None
-        else PrView(pr.number, pr.url, pr.state, pr.is_draft, pr.checks, pr.mergeable, pr.review),
+        else PrView(
+            pr.number,
+            pr.url,
+            pr.state,
+            pr.is_draft,
+            pr.checks,
+            pr.mergeable,
+            pr.review,
+            pr.merged_at,
+        ),  # fmt: skip
         wave=batch.wave,
         after=deps,
         branch=dispatch.branch if dispatch else None,
@@ -902,7 +978,68 @@ def _card(
         others=tuple(more),
         wait=who,
         repo=repo,
+        lane=lane,
+        gates=_landed_gates(stage, pr, held_prs or {}),
+        dispatched=dispatch is not None,
+        delivered=cursor is not None and cursor.kind == "deliver-done",
+        step=cursor.step if cursor is not None else None,
+        queue=(entries or {}).get(batch.id),
+        no_ci=(repo or "") in ci_none,
+        merge_stop=merge_stop,
+        awaiting=batch.id in awaiting,
     )
+
+
+def _landed_gates(
+    stage: BatchStage, pr: PullRequest | None, held: Mapping[tuple[str, int], PullRequest]
+) -> Gates | None:
+    """The post-merge gates that hold a landed batch's own PR, whatever its close-out state
+    (spec 2027-01-batch-wave-operations R13): `gated_pr_lane` over the PR with its counted
+    labels (`Facts.gated_counted`), which says too when a pass label was not counted."""
+    if stage not in LANDED or pr is None or pr.state != "MERGED":
+        return None
+    counted = held.get((pr.repo.lower(), pr.number))
+    if counted is None:
+        return None
+    verdict = gated_pr_lane(counted, in_batch=True)
+    if verdict is None:
+        return None
+    return Gates(
+        verdict, tuple(sorted(held_gates(counted.labels or []))), tuple(uncounted_gates(counted))
+    )
+
+
+def _queue_entries(
+    plan: Pass, snapshot: Snapshot, judgements: Judgements, batches: Sequence[Batch]
+) -> dict[str, QueueEntry]:
+    """Each queued PR's `QueueEntry`, from the plan's views and each repo's current record:
+    its state, whether the replay ejected it at the PR's live head, and the combination that
+    holds it with when its entry was last built."""
+    by_id = {b.id: b for b in batches}
+    out: dict[str, QueueEntry] = {}
+    for q in plan.queues:
+        if q.view is None:
+            continue
+        record = latest_record(judgements.queues, snapshot.scope_id or snapshot.me, q.repo)
+        rep = replay(record) if record is not None else None
+        built = {
+            entry_key(e.entry): e.at
+            for e in (record.events if record is not None else ())
+            if isinstance(e, QueueBuiltEvent)
+        }
+        for key, state in q.view.entries:
+            live = snapshot.live.get(key)
+            combo = next((c for c in rep.combos.values() if key in c.chain), None) if rep else None
+            head = _ejected_head(key, rep, by_id) if rep is not None else None
+            out[key] = QueueEntry(
+                state,
+                ejected=bool(head) and live is not None and head == live.head,
+                slot=combo.slot if combo else None,
+                base=combo.base if combo else "",
+                tip=combo.tip if combo else "",
+                built_at=built.get(key) if combo else None,
+            )
+    return out
 
 
 def _held_issues(facts: Facts, me: str, now: datetime) -> tuple[HeldIssue, ...]:
@@ -1024,6 +1161,8 @@ def build_board(
     only_held = _only_held(plan)
     selected = default_selection(batches)
     live = _board_stops(batches, facts, stops or {}, ci_none)
+    entries = _queue_entries(plan, snapshot, judgements, batches)
+    held_prs = {(p.repo.lower(), p.number): p for p in facts.gated_counted(unread=True)}
     cards = [
         _card(
             b,
@@ -1046,6 +1185,8 @@ def build_board(
             snapshot=snapshot,
             background=background,
             only_held=only_held,
+            entries=entries,
+            held_prs=held_prs,
         )
         for b in batches
     ]
@@ -1061,10 +1202,13 @@ def build_board(
         ]
     cards.sort(key=lambda c: (c.batch.wave is None, c.batch.wave or 0, c.batch.id))
     gated_cards: dict[str, list[GatedCard]] = {}
+    pr_of = {(c.pr.url, c.pr.number): c.batch.id for c in cards if c.pr is not None}
     for g in unlisted_gated_prs(batches, facts, live):
         if (placed := gated_pr_lane(g)) is not None:
             gated_cards.setdefault(placed.lane, []).append(
-                GatedCard(g.repo, g.number, g.title, g.url, placed.reason)
+                GatedCard(
+                    g.repo, g.number, g.title, g.url, placed.reason, pr_of.get((g.url, g.number))
+                )
             )
     columns = tuple(
         ColumnView(
@@ -1084,5 +1228,5 @@ def build_board(
         scope=facts.scope, collected_at=facts.collected_at, columns=columns, held=held,
         queue_lines=tuple(queue_line(q) for q in plan.queues),
         wave_reports=without(wave_report(mine, batches), done), others=others.get("", ()),
-        finished=finished,
+        finished=finished, queue_views=tuple(q.view for q in plan.queues if q.view is not None),
     )  # fmt: skip

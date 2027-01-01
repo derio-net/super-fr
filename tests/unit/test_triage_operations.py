@@ -1,0 +1,470 @@
+"""Flow's model (spec 2027-01-batch-wave-operations R5-R13, R19): the stage table and the party
+table row by row, each with its source of time and without it, then the waves.
+
+Pure: cards come from `build_board` over in-memory facts and are then given the one value a
+row reads; every test passes its own clock.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from fr.triage import activity as act
+from fr.triage.dwell import Entry as Kept
+from fr.triage.dwell import Ledger
+from fr.triage.kanban import Board, Card, Dep, Gates, QueueEntry, build_board
+from fr.triage.lanes import LaneVerdict
+from fr.triage.operations import (
+    NO_QUEUE,
+    PARTIES,
+    STAGES,
+    Owner,
+    Since,
+    build_flow,
+    gate_holds,
+    owner_of,
+    stage_of,
+)
+from fr.triage.readiness import Delivered, Readiness, ReadinessFacts
+from fr.triage.views import WAVE_COUNTS
+from fr.triage.waits import Wait
+
+from tests.unit.triage_board_fixtures import DELIVERED, batch, dispatch, facts, issue, j, judgements
+from tests.unit.triage_board_fixtures import pr as pr_
+
+NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
+
+
+def _at(minutes: float) -> datetime:
+    return NOW + timedelta(minutes=minutes)
+
+
+def _base(dispatched: bool = True, **pr_kw: Any) -> Card:
+    events = [dispatch("b")] if dispatched else []
+    prs = [pr_(7, "feat/batch-b", **pr_kw)] if pr_kw else []
+    f = facts([issue(1, prs=prs)])
+    jd = judgements({"widgets#1": j()}, [batch("b", [1], wave=3, events=events)])
+    return build_board(f, jd, {}).card("b")
+
+
+def _card(**changes: Any) -> Card:
+    """A dispatched batch with no PR, then *changes*."""
+    return replace(_base(), **changes)
+
+
+GREEN = {"pass": 3, "fail": 0, "pending": 0}
+
+
+def _pr_card(checks: dict[str, int] | None = GREEN, **changes: Any) -> Card:
+    """A dispatched batch whose PR is open with *checks* at its head (None: not read),
+    delivered, in no lane and not awaited, then *changes*."""
+    base = _base(checks=checks if checks is not None else GREEN)
+    assert base.pr is not None
+    plain = {"delivered": True, "lane": None, "awaiting": False, "wait": None, "readiness": None}
+    return replace(base, pr=replace(base.pr, checks=checks), **{**plain, **changes})
+
+
+def _approved() -> Readiness:
+    return Readiness(
+        "merges-next", "Merges next", "", ReadinessFacts(*[""] * 7), True,
+        Delivered("delivered"), approved=True,
+    )  # fmt: skip
+
+
+# ----------------------------------------------------------- the entry of a record
+
+
+def _entry(*, status: str | None = None, wait: bool = False, **forge: Any) -> act.Entry:
+    """An activity entry for batch `b`, read at NOW: its session's *status* (read 2 minutes
+    ago, holding for 40 minutes), an open wait for an answer 90 minutes old, and its *forge*."""
+    item = act.Item(id="o/r/run/batch-b")
+    sessions = {}
+    if status is not None:
+        seen = act.Seen(status=status, changed_at=_at(-40))  # type: ignore[arg-type]
+        sessions[item.id] = act.Session(
+            seen=seen, seen_at=_at(-2), since=_at(-40), exact=True, first_read_at=_at(-300)
+        )
+    waits: tuple[act.Wait, ...] = ()
+    if wait:
+        waits = (
+            act.Wait(
+                item=item.id, handle="t1", reason="question", changed_at=_at(-90),
+                start=_at(-90), exact=True, confirmed_at=_at(-2),
+            ),
+        )  # fmt: skip
+    flight = act.Flight(
+        batch="b", repo="o/r", forge=act.Forge(read_at=_at(-1), **forge), items=(item,)
+    )
+    first: dict[str, datetime | None] = {
+        f"ci:{forge.get('head')}": _at(-25), "approval": _at(-15), "queue:ready": _at(-5),
+        f"gone:{item.id}": _at(-8),
+    }  # fmt: skip
+    return act.Entry(
+        flight=flight, sessions=sessions, waits=waits, first_seen=first, forge_at=_at(-300)
+    )
+
+
+def _kept(**kw: Any) -> Kept:
+    return Kept(
+        column=kw.pop("column", "running"), column_since=kw.pop("column_since", _at(-60)),
+        column_first_seen=kw.pop("column_first_seen", False), wait=kw.pop("wait", None),
+        wait_since=kw.pop("wait_since", _at(-30)), wait_first_seen=kw.pop("wait_first_seen", True),
+    )  # fmt: skip
+
+
+# ------------------------------------------------------------- the stage table
+
+
+def test_the_stage_table_is_the_specs_rows_in_its_order() -> None:
+    assert [name for name, _ in STAGES] == [
+        "not started", "After merge", "not read", "Design", "Build", "Queue", "PR CI", "Queue",
+        "Approval",
+    ]  # fmt: skip
+
+
+def test_not_started_holds_first_whatever_else_holds() -> None:
+    card = replace(_base(dispatched=False), readiness=_approved(), delivered=True)
+    stage = stage_of(card, None)
+    assert (stage.name, stage.words) == ("not started", "not started")
+    assert set(stage.marks) == {"not reached"}
+
+
+def test_after_merge_when_the_pr_merged_before_any_step_is_asked() -> None:
+    stage = stage_of(_card(stage="merged"), None)
+    assert stage.name == "After merge" and stage.words == "After merge"
+    assert stage.marks == ("passed",) * 5 + ("current",)
+
+
+def test_a_step_not_read_marks_neither_design_nor_build_passed() -> None:
+    stage = stage_of(_card(), None)
+    assert (stage.name, stage.words) == ("not read", "step not read")
+    assert set(stage.marks) == {"not reached"}
+
+
+def test_design_names_the_records_step_before_the_stored_positions() -> None:
+    entry = _entry(step="brainstorm")
+    stage = stage_of(_card(step="plan"), entry)
+    assert (stage.name, stage.words) == ("Design", "Design: brainstorm")
+    assert stage.marks[:2] == ("current", "not reached")
+    assert stage_of(_card(step="spec-plan-review"), None).words == "Design: spec-plan-review"
+
+
+@pytest.mark.parametrize("step", ["implement-phase", "a-step-fr-does-not-know"])
+def test_build_is_every_other_step_named_as_it_is(step: str) -> None:
+    stage = stage_of(_card(step=step), None)
+    assert (stage.name, stage.words) == ("Build", f"Build: {step}")
+    assert stage.marks[:3] == ("passed", "current", "not reached")
+
+
+def test_the_record_saying_delivered_is_enough() -> None:
+    card = _pr_card(delivered=False, step="implement-phase")
+    assert stage_of(card, None).name == "Build"
+    assert stage_of(card, _entry(delivered=True)).name == "Approval"
+
+
+def test_a_train_is_queue_before_checks_that_still_run() -> None:
+    card = _pr_card({"pass": 1, "fail": 0, "pending": 2}, queue=QueueEntry("in train abc slot 1"))
+    stage = stage_of(card, None)
+    assert (stage.name, stage.words) == ("Queue", "Queue: in train abc slot 1")
+
+
+def test_pr_ci_while_checks_run_fail_or_were_not_read() -> None:
+    running = stage_of(_pr_card({"pass": 1, "fail": 0, "pending": 2}), None)
+    assert (running.name, running.words) == ("PR CI", "PR CI: 1 passed, 0 failed, 2 running")
+    assert running.marks[2] == "current"
+    red = stage_of(_pr_card({"pass": 1, "fail": 1, "pending": 0}), None)
+    assert red.name == "PR CI" and red.marks[2] == "failed"
+    unread = stage_of(_pr_card(None), None)
+    assert (unread.name, unread.words) == ("PR CI", "PR CI: checks not read")
+
+
+def test_queue_once_approved_names_the_queues_state_or_that_there_is_none() -> None:
+    queued = stage_of(_pr_card(readiness=_approved(), queue=QueueEntry("gated: ops-pre")), None)
+    assert (queued.name, queued.words) == ("Queue", "Queue: gated: ops-pre")
+    assert queued.marks == ("passed",) * 4 + ("current", "not reached")
+    bare = stage_of(_pr_card(readiness=_approved()), None)
+    assert bare.words == f"Queue: {NO_QUEUE}" == "Queue: approved; this repo has no merge queue"
+
+
+def test_approval_when_nothing_above_holds() -> None:
+    stage = stage_of(_pr_card(), None)
+    assert (stage.name, stage.words) == ("Approval", "Approval")
+    assert stage.marks == ("passed", "passed", "passed", "current", "not reached", "not reached")
+
+
+def test_failing_checks_mark_pr_ci_failed_whatever_the_stage() -> None:
+    card = _pr_card({"pass": 0, "fail": 2, "pending": 0}, delivered=False, step="implement-phase")
+    stage = stage_of(card, None)
+    assert stage.name == "Build" and stage.marks[2] == "failed"
+
+
+def test_an_ejected_entry_marks_queue_failed_and_a_prs_own_red_head_does_not() -> None:
+    ejected = QueueEntry("red at abc: lint", ejected=True)
+    own = QueueEntry("red at abc: lint", ejected=False)
+    assert stage_of(_pr_card(readiness=_approved(), queue=ejected), None).marks[4] == "failed"
+    assert stage_of(_pr_card(readiness=_approved(), queue=own), None).marks[4] != "failed"
+
+
+def test_a_repo_with_no_ci_passes_pr_ci_once_the_run_delivered() -> None:
+    card = _pr_card(None, no_ci=True)
+    stage = stage_of(card, None)
+    assert stage.name == "Approval" and stage.marks[2] == "passed"
+    assert stage_of(replace(card, delivered=False, step="deliver"), None).name == "Build"
+
+
+# ------------------------------------------------------------- the party table
+
+
+def test_the_party_table_has_the_specs_twelve_rows() -> None:
+    assert len(PARTIES) == 12
+
+
+def _owner(card: Card, entry: act.Entry | None = None, kept: Kept | None = None) -> Owner:
+    return owner_of(card, entry, kept, NOW)
+
+
+def test_an_open_wait_is_you_since_its_start_before_any_other_row() -> None:
+    card = _card(lane=LaneVerdict("needs-developer", "r"), wait=Wait("agent"))
+    owner = _owner(card, _entry(status="blocked", wait=True))
+    assert (owner.words, owner.since) == ("you", Since(_at(-90), False, None))
+    assert owner.yours
+
+
+def test_a_post_merge_gate_is_you_with_its_role_since_the_merge() -> None:
+    base = _base(state="MERGED", merged_at="2026-10-02T09:00:00Z")
+    gates = Gates(LaneVerdict("needs-tester", "merged, held"), ("tester",), ())
+    owner = _owner(replace(base, stage="merged", gates=gates))
+    assert owner.words == "you · tester"
+    assert owner.since == Since(datetime(2026, 10, 2, 9, 0, tzinfo=UTC))
+    devops = Gates(LaneVerdict("needs-devops", "merged, held"), ("ops-post@prod",), ())
+    assert base.pr is not None
+    unmerged = replace(base, stage="merged", gates=devops, pr=replace(base.pr, merged_at=None))
+    assert _owner(unmerged) == Owner("you", "devops", since=Since())
+
+
+def test_ci_then_the_reviewer_while_checks_run_and_it_does_not_count_as_yours() -> None:
+    card = _pr_card({"pass": 1, "fail": 0, "pending": 3}, lane=LaneVerdict("needs-reviewer", "r"))
+    owner = _owner(card, _entry(ci_running=True, head="sha-7"))
+    assert owner.words == "CI, then you · reviewer" and not owner.yours
+    assert owner.since == Since(_at(-25), False, None)
+    assert _owner(card).since == Since()
+    stopped = _owner(replace(card, merge_stop=True))
+    assert stopped.words == "you · reviewer", "a merge stop is the reviewer's at once"
+
+
+def test_the_reviewer_lane_or_the_boards_awaiting_is_you_since_the_approval_fact() -> None:
+    lane = _pr_card(lane=LaneVerdict("needs-reviewer", "r"))
+    owner = _owner(lane, _entry(awaiting_approval=True))
+    assert owner.words == "you · reviewer" and owner.since == Since(_at(-15), False, None)
+    assert _owner(_pr_card(awaiting=True), _entry(awaiting_approval=True)).words == (
+        "you · reviewer"
+    )
+    assert _owner(lane).since == Since()
+
+
+@pytest.mark.parametrize("lane", ["needs-developer", "needs-devops"])
+def test_the_other_lanes_are_you_since_the_column(lane: str) -> None:
+    card = _pr_card(lane=LaneVerdict(lane, "r"))  # type: ignore[arg-type]
+    owner = _owner(card, kept=_kept(column_first_seen=True))
+    assert owner.words == f"you · {lane.removeprefix('needs-')}"
+    assert owner.since == Since(_at(-60), True)
+    assert _owner(card).since == Since()
+
+
+def test_the_board_saying_you_for_another_reason_dates_from_blocked_or_stalled() -> None:
+    card = _card(wait=Wait("you"))
+    owner = _owner(card, _entry(status="blocked"))
+    assert owner.words == "you" and owner.since == Since(_at(-40), False, None)
+    assert _owner(card).since == Since()
+
+
+def test_other_batches_names_every_unfinished_dependency_since_the_wait() -> None:
+    card = _card(
+        wait=Wait("dependency"),
+        after=(Dep("x", "pending"), Dep("y", "satisfied"), Dep("z", "pending")),  # type: ignore[arg-type]
+    )
+    owner = _owner(card, kept=_kept())
+    assert owner.words == "other batches: x, z" and owner.names == ("x", "z")
+    assert owner.since == Since(_at(-30), True)
+    assert _owner(card).since == Since()
+
+
+@pytest.mark.parametrize(
+    ("party", "words"), [("agent", "the agent"), ("background", "background work")]
+)
+def test_the_agent_and_background_work_date_from_working(party: str, words: str) -> None:
+    card = _card(wait=Wait(party))  # type: ignore[arg-type]
+    owner = _owner(card, _entry(status="working"))
+    assert owner.words == words and owner.since == Since(_at(-40), False, None)
+    assert _owner(card).since == Since()
+
+
+def test_ci_dates_from_the_ci_fact() -> None:
+    card = _pr_card({"pass": 1, "fail": 0, "pending": 1}, wait=Wait("ci"))
+    owner = _owner(card, _entry(ci_running=True, head="sha-7"))
+    assert owner.words == "CI" and owner.since == Since(_at(-25), False, None)
+    assert _owner(card).since == Since()
+
+
+def test_the_merge_queue_only_while_it_holds_the_entry_as_ready_in_a_train_or_waiting() -> None:
+    for state in ("ready", "in train abc slot 1", "waiting: behind a"):
+        card = _pr_card(queue=QueueEntry(state), wait=Wait("queue"))
+        assert _owner(card).words == "the merge queue", state
+    owner = _owner(_pr_card(queue=QueueEntry("ready")), _entry(queue="ready"))
+    assert owner.since == Since(_at(-5), False, None)
+    for state in ("red at abc: lint", "conflicts: a.py", "gated: ops-pre", "unapproved"):
+        card = _pr_card(queue=QueueEntry(state), wait=Wait("queue"))
+        assert _owner(card).words == "the driver", state
+
+
+def test_an_unread_session_of_a_dispatched_batch_is_not_known() -> None:
+    card = _card(status="unknown", wait=Wait("queue"))
+    assert _owner(card) == Owner("not-known")
+    assert _owner(card).words == "not known"
+
+
+def test_the_driver_for_anything_else_since_the_gone_fact() -> None:
+    card = _card(status="absent", wait=Wait("queue"))
+    owner = _owner(card, _entry(status="absent"))
+    assert owner.words == "the driver"
+    assert owner.since == Since(_at(-8), False, None)
+    assert _owner(card).since == Since()
+
+
+# ------------------------------------------------------------------- gates (R13)
+
+
+def test_each_gate_is_named_with_who_passes_it_each_environment_apart() -> None:
+    pre = _pr_card(lane=LaneVerdict("needs-devops", "awaiting DevOps"), stage="pr-open")
+    assert [(g.gate, g.who) for g in gate_holds(pre)] == [("ops-pre", "you · devops")]
+    gates = Gates(
+        LaneVerdict("needs-devops", "merged"), ("ops-post@prod", "tester@prod"), ("ops-post@qa",)
+    )
+    landed = replace(_card(stage="merged"), gates=gates)
+    holds = gate_holds(landed)
+    assert [(g.gate, g.who, g.counted) for g in holds] == [
+        ("ops-post@prod", "you · devops", True),
+        ("tester@prod", "you · tester", True),
+        ("ops-post@qa", "you · devops", False),
+    ]
+
+
+# -------------------------------------------------------------------- the waves
+
+
+def _world() -> tuple[Board, act.Record]:
+    """Wave 5: a batch in flight and a finished one; wave 4: only a closed-out batch whose gate
+    is open; wave 3: finished; wave 2: nothing dispatched; no wave: one proposed batch."""
+    gated_pr = pr_(
+        20, "feat/batch-gated", state="MERGED", merged_at="2026-10-01T09:00:00Z",
+        labels=["gate:tester"], passes_counted=[],
+    )  # fmt: skip
+    closeout = {"kind": "closeout", "at": "2026-10-01T10:00:00Z", "runner": "hand", "handle": "h"}
+    f = facts(
+        [
+            issue(1, prs=[pr_(10, "feat/batch-live", **DELIVERED)]),
+            issue(2, state="closed", prs=[pr_(11, "feat/batch-done", state="MERGED")]),
+            issue(3, state="closed", prs=[gated_pr]),
+            issue(4, state="closed", prs=[pr_(12, "feat/batch-old", state="MERGED")]),
+            issue(5),
+            issue(6),
+        ],
+        gated_prs=[gated_pr, pr_(30, "feat/other", state="MERGED", labels=["gate:tester"],
+                                 passes_counted=[])],
+    )  # fmt: skip
+    archived = {**closeout, "at": "2026-10-01T11:00:00Z", "archived": 22}
+    jd = judgements(
+        {f"widgets#{n}": j() for n in range(1, 7)},
+        [
+            batch("live", [1], wave=5, events=[dispatch("live")]),
+            batch("done", [2], wave=5, events=[dispatch("done"), archived]),
+            batch("gated", [3], wave=4, events=[dispatch("gated"), closeout]),
+            batch("old", [4], wave=3, events=[dispatch("old"), archived]),
+            batch("next", [5], wave=2),
+            batch("loose", [6]),
+        ],
+    )
+    return build_board(f, jd, {}), act.Record()
+
+
+def test_waves_with_a_row_in_flight_first_then_the_others_then_no_wave() -> None:
+    board, record = _world()
+    flow = build_flow(board, record, None, NOW)
+    assert [w.wave for w in flow.waves] == [5, 4, 2, None]
+    assert [w.open for w in flow.waves] == [True, False, False, False]
+    assert flow.rowless == 1  # wave 3
+
+
+def test_a_closed_out_batch_whose_gate_is_open_stays_a_row_and_its_pr_is_not_loose() -> None:
+    board, record = _world()
+    flow = build_flow(board, record, None, NOW)
+    wave4 = next(w for w in flow.waves if w.wave == 4)
+    assert [r.card.batch.id for r in wave4.rows] == ["gated"]
+    row = wave4.rows[0]
+    assert row.owner.words == "you · tester" and row.stage.name == "After merge"
+    assert [g.gate for g in row.gates] == ["tester"]
+    assert [(g.number, g.batch) for g in flow.loose] == [(30, None)]
+    gated = [g for col in board.columns for g in col.gated]
+    assert {(g.number, g.batch) for g in gated} == {(20, "gated"), (30, None)}
+
+
+def test_the_finished_batches_of_a_wave_are_behind_its_rows() -> None:
+    board, record = _world()
+    wave5 = build_flow(board, record, None, NOW).waves[0]
+    assert [r.card.batch.id for r in wave5.rows] == ["live"]
+    assert [c.batch.id for c in wave5.others] == ["done"]
+    assert dict(wave5.counts) == {"merged": 1, "in flight": 1}
+
+
+def test_the_counts_add_up_to_the_waves_batches_for_every_stage() -> None:
+    every = [s for _, group in WAVE_COUNTS for s in group]
+    assert sorted(every) == sorted(
+        ["merged", "partial", "dispatched", "pr-open", "proposed", "cancelled", "abandoned",
+         "obsolete", "left-scope"]
+    )  # fmt: skip
+    board, record = _world()
+    for w in build_flow(board, record, None, NOW).waves:
+        assert sum(n for _, n in w.counts) == len(w.rows) + len(w.others)
+
+
+def _row_card(bid: str, **changes: Any) -> Card:
+    base = _card()
+    return replace(base, batch=base.batch.model_copy(update={"id": bid}), **changes)
+
+
+def test_rows_yours_first_longest_on_top_then_by_stage_then_by_name() -> None:
+    from fr.triage.operations import Row, row_order
+
+    def row(bid: str, owner: Owner, stage: str) -> Row:
+        card = _row_card(bid)
+        return Row(card, replace(stage_of(card, None), name=stage), owner, (), ())  # type: ignore[arg-type]
+
+    rows = [
+        row("z-unknown", Owner("you"), "Design"),
+        row("y-short", Owner("you", since=Since(_at(-5))), "Build"),
+        row("x-long", Owner("you", since=Since(_at(-500))), "Build"),
+        row("c-design", Owner("agent", since=Since(_at(-1))), "Design"),
+        row("b-after", Owner("driver"), "After merge"),
+        row("a-build", Owner("agent"), "Build"),
+        row("d-build", Owner("agent", since=Since(_at(-1))), "Build"),
+        row("e-unread", Owner("not-known"), "not read"),
+        row("f-unstarted", Owner("driver"), "not started"),
+    ]
+    ordered = [r.card.batch.id for r in sorted(rows, key=row_order)]
+    assert ordered == [
+        "x-long", "y-short", "z-unknown", "b-after", "d-build", "a-build", "c-design",
+        "e-unread", "f-unstarted",
+    ]  # fmt: skip
+    assert ordered == [r.card.batch.id for r in sorted(reversed(rows), key=row_order)]
+
+
+def test_the_kanbans_columns_pills_and_the_stored_ledger_do_not_change() -> None:
+    """Flow reads the board: building it changes no card, no column and no wait."""
+    board, record = _world()
+    before = [(c.batch.id, c.column, c.wait, c.hint) for col in board.columns for c in col.cards]
+    build_flow(board, record, Ledger(), NOW)
+    after = [(c.batch.id, c.column, c.wait, c.hint) for col in board.columns for c in col.cards]
+    assert before == after
