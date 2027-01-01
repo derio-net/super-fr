@@ -1,0 +1,485 @@
+schema_version: 16
+run: 2027-01-batch-roadmap-priority
+step: review-phase
+item: phase/1
+ticket: ebb4f9ba8efa12bcebb56f640a3df8a1890a9503eac242353834027600356a17
+outcome: done
+journal:
+- kind: finding
+  id: p1-r1
+  phase: 1
+  state: open
+  review_scope: in
+  title: 'Index- or chart-listed issues missing from a complete native list are ignored: open work reads
+    completed, awaiting-design or parked'
+  body: '**p1-r1 (P1): listed issues that are not native children are ignored.** `triage/roadmap.py:227-236`,
+    `:256-277`
+
+    - When the native list is complete, `build` drops the issues that the index and chart list.
+
+    - Closed epic #10, native `{11: closed}`, index `S1→#11, S2→#12`, #12 open: `completed`, and #12 is
+    not on the card.
+
+    - Open epic, native `{}`, index `S2→#12`: `awaiting-design`, although it has a sub-feature. `Members.awaiting_design`
+    has a `charted` check for this case.
+
+    - Native `{11: open, parked}`, index also lists #12, open and not parked: parked "by issues".
+
+    - **Fix:** add listed issues that are missing from the native list as members, with their facts state.
+    Use that union for progress, parking and awaiting-design.
+
+    - **Missing test:** the only empty-native case with a row uses an unissued one.
+
+    - **In scope:** the new progress rule is wrong.
+
+    '
+- kind: finding
+  id: p1-r2
+  phase: 1
+  state: open
+  review_scope: in
+  title: A chart sub-feature with an unreadable issue cell is dropped when the epic has an issue, so it
+    can read completed
+  body: '**p1-r2 (P1): a sub-feature with an unreadable issue cell disappears when the epic has an issue.**
+    `triage/roadmap.py:218-240`
+
+    - `chart_unknown` is only added in the chart-without-issue branch (line 245).
+
+    - Epic #10 closed, native `{11: closed}`, chart row `S2 | TBD`: `completed`, with `unissued=()` and
+    `unknown=()`.
+
+    - **Fix:** add `chart_unknown` to `unknown` in both branches.
+
+    - **In scope:** the new code computes the reason and then discards it.
+
+    '
+- kind: finding
+  id: p1-r3
+  phase: 1
+  state: open
+  review_scope: in
+  title: 'A chart with a malformed issue: reads as having no issue and can be completed while that issue
+    is open'
+  body: '**p1-r3 (P1): a chart whose `issue:` is malformed reads as having no issue.** `triage/epics.py:193-196`
+
+    - `issue_ref` returns None and nothing is recorded.
+
+    - Chart with `issue: ''10''` (also `TBD`, `team/product/10`), recorded closed, S1 closed, issue #10
+    open in the facts: `completed`, no problem shown.
+
+    - `fr epic child` reads `10` as #10 (`epic/intake.py:84-89`), so the two readers disagree.
+
+    - **Fix:** keep the bad reference as a problem from `chart_issue`, so the card is unknown and says
+    why.
+
+    - **In scope:** this is new parsing.
+
+    '
+- kind: finding
+  id: p1-r4
+  phase: 1
+  state: open
+  review_scope: in
+  title: An unparsable or missing chart is not reported once an index carries its slug, and the card can
+    read completed
+  body: '**p1-r4 (P1): an unparsable or missing chart is not reported once an index carries its slug.**
+    `triage/roadmap.py:199`
+
+    - The check runs only when `draft.issue is None`.
+
+    - Entry `chart: product:demo`, chart file `garbage`, index `demo` on closed #10 with #11 closed: `completed`,
+    `unknown=()`, `problems=()`. A repo that was read but has no `demo` file gives the same result.
+
+    - R18 wants both said with the reason. An unparsable chart may also list unissued sub-features.
+
+    - **Fix:** run the check whenever `draft.chart` is set. An unparsable chart should make progress unknown.
+    A missing one needs at least a reason on the initiative. The journal''s exception covers only a whole
+    unread branch.
+
+    - **In scope:** new code, R12 and R18.
+
+    '
+- kind: finding
+  id: p1-r5
+  phase: 1
+  state: open
+  review_scope: in
+  title: A sub-feature issued in the chart but null in a stale index counts as both issue and unissued,
+    and blocks parking
+  body: '**p1-r5 (P2): a sub-feature counts as both issued and unissued when index and chart differ in
+    age.** `triage/epics.py:285-293`
+
+    - Index `S2: null`, chart `S2→#12`, native `{11, 12}`: #12 is a member and `unissued=(''S2'',)`.
+
+    - R11 counts it twice. With #11 and #12 both judged parked, the epic is not parked.
+
+    - **Fix:** merge rows by sub-feature id. An id is unissued only if no source gives it an issue.
+
+    - **In scope:** `listed` is new.
+
+    '
+- kind: finding
+  id: p1-r6
+  phase: 1
+  state: open
+  review_scope: in
+  title: read_charts takes uncommitted closed.yaml from the shared worktree as landed, and the (clone,
+    tip) memo serves it stale
+  body: '**p1-r6 (P1): uncommitted `closed.yaml` files are read as landed, and the memo then serves them
+    stale.** `triage/charts.py:57-61`, through `epic/intake.py:162` and `epic/root.py:561-570`
+
+    - `landed()` calls `closed(root)`, which also reads the shared `fr` worktree. The memo key is only
+    (clone, tip).
+
+    - Quiet placement, chart `demo` landed, uncommitted `epics/demo/closed.yaml` in the worktree: a new
+    process reports `demo` closed.
+
+    - After the file is deleted, the same process still reports it closed. In the other order, a newly
+    written record is not seen.
+
+    - An uncommitted malformed `closed.yaml` makes every chart of the repo unread.
+
+    - **Fix:** take the closed slugs from the view alone (`view.epic_closed()` with `parse_closed`, plus
+    the archive under `repo`), for example through a landed-only option on `landed`. The (clone, tip)
+    key is then correct.
+
+    - **Missing test:** the quiet test runs with a clean worktree.
+
+    - **In scope:** `read_charts` promises landed content only.
+
+    '
+- kind: finding
+  id: p1-r7
+  phase: 1
+  state: open
+  review_scope: in
+  title: A non-UTF-8 closed.yaml in the worktree raises UnicodeDecodeError out of read_charts and hides
+    every repo
+  body: '**p1-r7 (P2): one undecodable file stops the read of every repo.** `triage/charts.py:62`
+
+    - A worktree `closed.yaml` holding byte `\xff` raises `UnicodeDecodeError` from `path.read_text()`.
+    `_read` does not catch it, so `read_charts` raises for the whole scope.
+
+    - **Fix:** p1-r6''s fix removes this path. Otherwise convert the error to `EpicError` in `closed()`.
+
+    - **In scope:** R18 wants each failure said per repo.
+
+    '
+- kind: finding
+  id: p1-r8
+  phase: 1
+  state: open
+  review_scope: in
+  title: A missing clone or unresolved default ref is reported as "no remote, or none fetched", not with
+    the real reason
+  body: '**p1-r8 (P3): the reason given for an unread repo can be false.** `triage/charts.py:54-55`
+
+    - A checkout path that does not exist, or is a plain directory, gives "no fetched branch holds its
+    charts (no remote, or none fetched)".
+
+    - `view_for` drops the reason `default_ref` returns. From reading, a git failure or two remotes with
+    no default take the same path.
+
+    - **Fix:** when `view.ref is None`, report `default_ref(clone)[1]`, and check that the clone exists.
+
+    - **In scope:** R18 asks for the reason.
+
+    '
+- kind: finding
+  id: p1-r9
+  phase: 1
+  state: open
+  review_scope: in
+  title: 'Anchors are not unique: titles Same, Same, Same 2 give initiative-same-2 twice, which also mixes
+    up shares'
+  body: '**p1-r9 (P1): two initiatives can get the same anchor.** `triage/roadmap.py:354-358`
+
+    - Titles `Same` (rank 1), `Same` (rank 2), `Same 2` (rank 3) give `initiative-same`, `initiative-same-2`,
+    `initiative-same-2`.
+
+    - Links go to the wrong card. `shares` is keyed by anchor, so it also mixes up the two.
+
+    - **Fix:** keep a set of used anchors and raise the suffix until one is free. Key `holders` by position,
+    not anchor.
+
+    - **Missing test:** only two equal titles are tested.
+
+    - **In scope:** new code.
+
+    '
+- kind: finding
+  id: p1-r10
+  phase: 1
+  state: open
+  review_scope: in
+  title: Publishing a chart swaps anchors between two same-named repos with equal slug and title
+  body: '**p1-r10 (P2): publishing a chart can swap anchors between two repos with one name.** `triage/roadmap.py:351-358`
+
+    - `team/product` and `other/product` each have an unranked chart `demo` with the same title. Before
+    publication, `other` holds `initiative-product-demo` and `team` holds `-2`. After `team`''s chart
+    gets its issue and index, they swap.
+
+    - The sort key ties, so draft insertion order decides, and that order puts issues first.
+
+    - **Fix:** end the sort key with a stable identity, the chart''s `(repo, slug)` before the issue.
+    Better, put the owner in the anchor when a repo name is shared.
+
+    - **In scope:** the design says an anchor does not change on publication.
+
+    '
+- kind: finding
+  id: p1-r11
+  phase: 1
+  state: open
+  review_scope: in
+  title: A slug in two indexes, or an issue claimed by two charts through an index, still joins, against
+    R2 and p1-join-rules
+  body: '**p1-r11 (P2): a slug carried by two indexes still joins when the chart names one of the issues.**
+    `triage/epics.py:206-228`
+
+    - Indexes `demo` on #10 and #20, chart `demo` names #10, entry `chart: product:demo`. The entry joins
+    #10 and shows its native members, with the ambiguity only noted as a problem.
+
+    - R2 and the journal''s `p1-join-rules` both say nothing joins, and the entry''s members are unknown.
+
+    - The mirror case also joins: chart `other` names #10, index `demo` is on #10, chart `demo` has no
+    issue. `demo` still joins #10 although two charts claim it.
+
+    - **Fix:** return None whenever `len(indexes) > 1`. In the index fallback, also refuse when another
+    chart names that issue.
+
+    - **In scope:** the new resolver breaks its own rule.
+
+    '
+- kind: finding
+  id: p1-r12
+  phase: 1
+  state: open
+  review_scope: in
+  title: One failed view of a closed chart-ranked epic drops its index, and collect never reads that epic
+    again
+  body: '**p1-r12 (P1): one failed forge read permanently loses a closed epic ranked by chart.** `triage/epics.py:124-137`,
+    with `triage/collect_epics.py:167-176`
+
+    - I ran four collects over a closed epic #10 ranked `chart: product:example`:
+
+
+    | Collect | Ranked epics passed on | `facts.epics` after |
+
+    |---|---|---|
+
+    | ok | `product#10` | #10 |
+
+    | `view_issue` fails once | `product#10` | empty |
+
+    | ok | none | empty |
+
+    | ok | none | empty |
+
+
+    - The slug resolves only through the previous facts, and the failed read removed the index from them.
+    An `epic:` entry is passed on every time, so it recovers.
+
+    - **Fix:** keep the previous index of a ranked epic whose view failed, while its state stays unknown.
+    Or also resolve through the charts that were read.
+
+    - **Missing test:** only a single successful collect is covered.
+
+    - **In scope:** R20 asks for the same reading as `epic`, also once closed.
+
+    '
+- kind: finding
+  id: p1-r13
+  phase: 1
+  state: open
+  review_scope: in
+  title: A group whose only id is a tracked epic no longer places that epic's issue, so check newly reports
+    it unplaced
+  body: '**p1-r13 (P2): an existing group whose only id is an epic now leaves that epic unplaced.** `triage/epics.py:250-257`,
+    `:312-333`, `triage/check.py:514-521`
+
+    - Entry `ids: [product#10]`, #10 open with an index and children #11 and #12. `check` now lists `product#10`
+    as unplaced. Resolved as a plain group, as before this change, #10 was placed.
+
+    - With an incomplete child list, `members` returns None, so #10, #11 and #12 are all unplaced.
+
+    - This changes the result for files with no new key.
+
+    - **Fix:** in `unplaced_issues`, always place a group''s own `ids` as well as the native children.
+
+    - **Missing test:** the new check test asserts only that #11 and #12 are placed.
+
+    - **In scope:** a regression from the new resolver.
+
+    '
+- kind: finding
+  id: p1-r14
+  phase: 1
+  state: open
+  review_scope: in
+  title: The privacy text scan catches secret#10 but not the chart form secret:plan in comments and prose
+  body: '**p1-r14 (P2): the privacy text scan does not recognise a chart reference.** `triage/privacy.py:380-396`
+
+    - With a public state repo and private `a/secret`, `guard_state` refuses `# epic: secret#10` in a
+    YAML comment and `see epic: secret#10` in a `why`.
+
+    - It passes `# chart: secret:plan` and `see chart: secret:plan`. The `chart` key itself is guarded
+    correctly.
+
+    - **Fix:** let `repo_patterns` also match `name:<slug>` with no space after the colon, under the same
+    public-name exception.
+
+    - **In scope:** R19 wants a chart''s repo checked as an epic''s is, and this change introduces the
+    form.
+
+    '
+- kind: finding
+  id: p1-r15
+  phase: 1
+  state: open
+  review_scope: in
+  title: Shared-issue and part-of computation rescans and re-sorts everything for each card, which is
+    quadratic
+  body: '**p1-r15 (P2): finding shared issues is quadratic.** `triage/roadmap.py:363-377`
+
+    - Every card sorts and scans all held issues again, and `part_of` scans every native parent for every
+    card.
+
+    - With 10 issues per entry: 70 entries 0.05 s, 140 entries 0.19 s, 280 entries 0.84 s.
+
+    - On the live scope (940 issues, 69 entries), sorting is about 0.08 s of a 0.10 s profiled run, repeated
+    on each render and pass.
+
+    - **Fix:** sort the holders once and visit only issues with two or more. Build one child-to-parents
+    map for `part_of`.
+
+    - **In scope:** new code, asymptotically worse than needed.
+
+    '
+- kind: finding
+  id: p1-r16
+  phase: 1
+  state: open
+  review_scope: in
+  title: assessed_at accepts an integer as a 1970 date, and a repeated id in a group is counted twice
+  body: '**p1-r16 (P3): two malformed entries are accepted.** `triage/model.py`, `Feature`; `triage/roadmap.py:184-193`
+
+    - `assessed_at: 86400` loads as 1970-01-02, because the validator checks only strings and datetimes.
+    **Fix:** refuse anything that is not a `date` or a `YYYY-MM-DD` string.
+
+    - `ids: [product#11, product#11]` gives two members, so R11 counts one issue twice. **Fix:** drop
+    duplicates in `group()`.
+
+    - **In scope:** a new validator and a new count.
+
+    '
+- kind: finding
+  id: p1-r17
+  phase: 1
+  state: open
+  review_scope: in
+  title: 'An open issue listed only in an epic''s index is now in Members.keys, so check counts it as
+    placed, while actionable and counts read only native children: Next up omits it and the Issues table
+    says 0 open'
+  body: '**p1-r17 (P2, confidence 0.9): an open issue listed only in the index now counts as placed, but
+    no caller offers it as work.** `packages/fr/src/fr/triage/epics.py:349-351`
+
+
+    `members` now adds listed issues that are not native children to `keys`. `Members.actionable` and
+    `Members.counts` still read only `native.children`. Existing entries without the new keys are affected.
+
+
+    Input: `epic: product#10`, #10 open, complete native list `{11: closed}`, index `S1→#11, S2→#12`,
+    #12 open and trusted.
+
+
+    | | Before the fix | After the fix |
+
+    |---|---|---|
+
+    | `check` unplaced | #10, #12 | #10 |
+
+    | Next up | no row | no row |
+
+    | Issues table | `product#11`, `0 open` | `product#11, product#12`, `0 open` |
+
+
+    - **Impact:** `check` was the only one of these three that showed #12 as open work, and it no longer
+    does. An empty native list with `S2→#12` behaves the same way. With `ids: [product#10]`, neither `check`
+    nor Next up shows anything.
+
+    - **Second effect:** a listed issue that is not a native child now sets the row''s tier and severity
+    in Next up. With #11 open (tier 3, low) and a closed, listed #12 (tier 1, high), the row goes from
+    `(3, low)` to `(1, high)`.
+
+    - **Fix:** either let `actionable` and `counts` use the facts'' state for listed issues that are not
+    native children, or keep `keys` to the native children. Roadmap builds its own union and does not
+    need the wider `keys`.
+
+    '
+- kind: review
+  id: p1-review
+  phase: 1
+  title: 'phase 1 review: 17 findings, all in scope, all fixed'
+  body: Phase1Reviewer reviewed 2eed1618cc..6f2629d462 and raised 16 findings. Phase1FixCheck confirmed
+    the 16 fixes and raised p1-r17, a defect of one fix. Phase1FixCheck2 confirmed that fix and raised
+    nothing.
+resolves:
+- id: p1-r1
+  state: fixed
+  body: Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it.
+- id: p1-r2
+  state: fixed
+  body: Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it.
+- id: p1-r3
+  state: fixed
+  body: Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it.
+- id: p1-r4
+  state: fixed
+  body: Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it.
+- id: p1-r5
+  state: fixed
+  body: Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it.
+- id: p1-r6
+  state: fixed
+  body: Fixed in 5f9928e99e with the failing input as a test; the fix check confirmed it.
+- id: p1-r7
+  state: fixed
+  body: Fixed in 5f9928e99e with the failing input as a test; the fix check confirmed it.
+- id: p1-r8
+  state: fixed
+  body: Fixed in 5f9928e99e with the failing input as a test; the fix check confirmed it.
+- id: p1-r9
+  state: fixed
+  body: Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it.
+- id: p1-r10
+  state: fixed
+  body: Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it.
+- id: p1-r11
+  state: fixed
+  body: Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it.
+- id: p1-r12
+  state: fixed
+  body: Fixed in d1d5ac6cdf with the failing input as a test; the fix check confirmed it.
+- id: p1-r13
+  state: fixed
+  body: Fixed in d1d5ac6cdf with the failing input as a test; the fix check confirmed it.
+- id: p1-r14
+  state: fixed
+  body: 'Fixed in ad7ec1dc96 with the failing input as a test; the fix check confirmed it. The scan matches
+    the chart form `chart: <name>:<slug>` only, not every `name:word`, so a private repo called `api`
+    does not block a push over ordinary prose.'
+- id: p1-r15
+  state: fixed
+  body: Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it.
+- id: p1-r16
+  state: fixed
+  body: Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it.
+- id: p1-r17
+  state: fixed
+  body: Fixed in c0f080ad0f with the failing input as a test; the fix check confirmed it. Membership stays
+    the native children; Roadmap keeps its own union.
+evidence:
+  review: p1-review
+  reviewer: Phase1Reviewer
+  model: anthropic/claude-opus-5-6
