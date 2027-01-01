@@ -232,13 +232,8 @@ fr hosts run: cpu-edd59b3af5497579: asked 6, least 1: granted 5 of 9 CPUs; lower
 ```
 
 **A fixed number.** When the command always starts the same number of workers, give that number:
-`fr hosts run --cpus 4 -- node sweep.cjs pages 4`. It waits until 4 CPUs are free. A number above
-the most one command gets can never be granted, so fr refuses it at once with exit 2:
-
-```console
-$ fr hosts run --cpus 6 -- node sweep.cjs pages 6
-fr hosts run: refused: it needs at least 6 CPUs, above the most one command gets, 5 (`per_command` in /home/me/.config/fr/compute.yaml; now `per_command` in /home/me/.config/fr/compute.yaml): it would never be granted
-```
+`fr hosts run --cpus 4 -- node sweep.cjs pages 4`. It waits until 4 CPUs are free. As above,
+`--cpus 6` is refused at once with exit 2, since one command gets at most 5.
 
 **A serial script** does one thing at a time and needs no `--cpus`.
 
