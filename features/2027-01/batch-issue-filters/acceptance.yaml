@@ -205,3 +205,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_render.py#test_a_duplicate_leaves_the_tier_sections_and_is_in_the_duplicates_group
     why: 'R2 of 2027-01-batch-issue-filters: a duplicate is in its own group of the
       issue list, no longer under Parked; the test that covers it now'
+  - row: triage-severity-and-duplicates
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_render.py#test_a_duplicate_leaves_the_tier_sections_and_is_listed_under_parked
+    why: 'R2 of 2027-01-batch-issue-filters: a duplicate is in its own group of the
+      issue list, no longer under Parked; the test was renamed'
