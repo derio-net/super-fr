@@ -65041,6 +65041,13 @@ batches:
     voided_at: 3d4b40432306af6183536382f3c8b3316d52cd99
     patch_id: bc7f4c92e1a17d0b9a1062da29528dd19a27fdb5
     fragment: c7ea8450c4eb2bba34e6690efc4260d2214a3d1665b9f5ac21ecdfa1a6209438
+  - kind: red_handback
+    at: '2027-01-01T15:41:00.865265Z'
+    pr: 2398
+    head: 3d4b40432306af6183536382f3c8b3316d52cd99
+    checks:
+    - ci-ok
+    delivered: session
 - id: custom-compute-budget
   title: 'S4-H: Declare custom concurrency and detect sustained CPU overuse'
   ids:
