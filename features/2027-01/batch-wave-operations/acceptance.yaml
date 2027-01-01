@@ -1,0 +1,195 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2027-01-batch-wave-operations
+repo: derio-net/super-fr
+rows:
+  - id: triage-operations-flow
+    capability: triage pages
+    acceptance: Operations opens on Flow, where every unfinished wave shows each of
+      its batches with its issues, how far it is and what happens to it now
+    origin:
+    - spec:2027-01-batch-wave-operations#R3
+    - spec:2027-01-batch-wave-operations#R5
+    - spec:2027-01-batch-wave-operations#R6
+    - spec:2027-01-batch-wave-operations#R7
+    - spec:2027-01-batch-wave-operations#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - flow
+      - flow-dark
+      - flow-phone
+      - flow-phone-dark
+      - flow-beside-inspector
+      - flow-scripts-off
+      - no-active-wave
+      - step-not-read
+      - failed-stage
+      interactions:
+      - switch-view
+      - view-remembered
+      - landed-line-opens
+      - wave-stays-closed-after-reload
+    scenario: tests/scenarios/triage-operations.sh
+  - id: triage-operations-owner
+    capability: triage pages
+    acceptance: For each batch the operator sees who must act next and since when, with
+      his own turn on top, and reads "not known" where fr cannot tell
+    origin:
+    - spec:2027-01-batch-wave-operations#R10
+    - spec:2027-01-batch-wave-operations#R11
+    - spec:2027-01-batch-wave-operations#R12
+    - spec:2027-01-batch-wave-operations#R19
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - waits-for-your-answer
+      - waits-for-agent
+      - waits-for-ci-then-you
+      - waits-for-batch
+      - not-known
+      - session-gone
+    scenario: tests/scenarios/triage-operations.sh
+  - id: triage-operations-ci
+    capability: triage pages
+    acceptance: The operator can tell a pull request's own CI from the merge queue's
+      CI, and follow each to its checks on the forge
+    origin:
+    - spec:2027-01-batch-wave-operations#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - pr-ci-running
+      - pr-ci-red
+      - in-train
+      - queue-waiting
+    scenario: tests/scenarios/triage-operations.sh
+  - id: triage-operations-gates
+    capability: triage pages
+    acceptance: A gate that holds a batch before or after its merge is named on its
+      row with who must pass it, and a gate fr could not read never looks passed
+    origin:
+    - spec:2027-01-batch-wave-operations#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - gate-before-merge
+      - gate-after-merge
+      - gate-not-counted
+      - held-prs-in-no-batch
+    scenario: tests/scenarios/triage-operations.sh
+  - id: triage-operations-summaries
+    capability: triage pages
+    acceptance: The merge queue, landed work and the driver's repeated log lines take
+      one line each until the operator opens them, and a stopped queue or a warning
+      is never folded away
+    origin:
+    - spec:2027-01-batch-wave-operations#R14
+    - spec:2027-01-batch-wave-operations#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - sections-closed
+      - queue-halted
+      - activity-open
+      interactions:
+      - open-queue-section
+      - open-activity
+    scenario: tests/scenarios/triage-operations.sh
+  - id: triage-operations-inspect-batch
+    capability: triage pages
+    acceptance: A batch opens in the same panel as an issue, with its summary, sessions,
+      CI and timeline, and a link brings back that batch and tab
+    origin:
+    - spec:2027-01-batch-wave-operations#R16
+    - spec:2027-01-batch-wave-operations#R17
+    - spec:2027-01-batch-wave-operations#R18
+    - spec:2027-01-batch-wave-operations#R21
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - batch-summary
+      - batch-session
+      - batch-ci
+      - batch-timeline
+      - batch-phone
+      - batch-dark
+      - batch-no-session
+      interactions:
+      - tabs-by-mouse
+      - tabs-by-arrow-keys
+      - tab-kept-on-next-batch
+      - issue-to-batch-and-back
+      - reload-keeps-batch-and-tab
+      - next-and-previous-through-flow
+      - browser-back-closes-batch
+    scenario: tests/scenarios/triage-operations.sh
+  - id: triage-operations-links
+    capability: triage pages
+    acceptance: Old links to the Batches page and its cards, and the old commands, still
+      lead to the same batch, and the Kanban works as before
+    origin:
+    - spec:2027-01-batch-wave-operations#R1
+    - spec:2027-01-batch-wave-operations#R2
+    - spec:2027-01-batch-wave-operations#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - kanban
+      - kanban-dark
+      - kanban-phone
+      - forwarding-page-scripts-off
+      interactions:
+      - old-card-link-opens-kanban-card
+      - card-link-opens-inspector
+      - link-does-not-change-remembered-view
+    scenario: tests/scenarios/triage-operations.sh
+  - id: triage-operations-published
+    capability: triage pages
+    acceptance: The published copy of Operations shows the work but nothing observed
+      from a session, and keeps the name it is published under
+    origin:
+    - spec:2027-01-batch-wave-operations#R20
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - published-copy
+    scenario: tests/scenarios/triage-operations.sh
+  - id: triage-operations-docs
+    capability: triage pages
+    acceptance: The docs and the fr-triage skill tell the operator how to read Operations,
+      link to it, and what a published copy leaves out
+    origin:
+    - spec:2027-01-batch-wave-operations#R26
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

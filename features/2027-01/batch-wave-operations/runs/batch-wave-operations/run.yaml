@@ -3,11 +3,14 @@ run: 2027-01-batch-wave-operations
 workflow: fr-goal@2
 branch: feat/batch-wave-operations
 started: '2027-01-01T18:04:42+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2027-01-01T18:05:07+00:00'
+    state: done
+    at: '2027-01-01T21:14:21+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: afef040a91908e44dc2bd11460144fe3980667479268df1e39eb1ce910f79338
             revision: 14b6926ebfcf7d65e52532173be5bb3189e9ead9ab9446289c68ea5e04285a57
             transitions: []
+            receipt: fd20210919b9ab2fa34731f8450e4bc96bbcf80957ca4d2d3c5df8dc11082700
+            results: {}
           harness: omp
           session: 81b76862-3534-4fc4-bf3e-d16dcf834401
+          returned: '2027-01-01T21:14:21+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:
