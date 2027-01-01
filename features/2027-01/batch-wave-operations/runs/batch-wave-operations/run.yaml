@@ -3,7 +3,7 @@ run: 2027-01-batch-wave-operations
 workflow: fr-goal@2
 branch: feat/batch-wave-operations
 started: '2027-01-01T18:04:42+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2027-01-01T21:14:21+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2027-01-01T21:14:59+00:00'
+    state: done
+    at: '2027-01-01T21:32:34+00:00'
     units:
       step/spec-review:
         attempts:
@@ -109,11 +109,22 @@ steps:
             predecessor: 52333d6797e7b7033d7362bc08c9df550555fc7c10f5a31a0c59f6a0e317ed65
             revision: 909f01e3139533f5536f7cc5cec604f88ec61e2373a66f2de3ac86c228f83f96
             transitions: []
+            receipt: 04e5ff9e04c57e9c03deacf5e31eecec14b7b00ba083f78c3d71c32e272c2bec
+            results:
+              spec: fddca2e77f7aec2d9e98485a6d14c03eb18f2d1702aa34bf3457bb3dbcbbd93f
+          agent: SpecReviewOperations
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 81b76862-3534-4fc4-bf3e-d16dcf834401
+          returned: '2027-01-01T21:32:07+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReviewOperations
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17,s18,s19
   plan:
     state: pending
   plan-review:

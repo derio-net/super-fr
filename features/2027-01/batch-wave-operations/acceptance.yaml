@@ -193,3 +193,37 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+  - id: triage-operations-everywhere
+    capability: triage pages
+    acceptance: Operations can be read whole on a phone, in light and dark, with scripts
+      off and with browser storage blocked
+    origin:
+    - spec:2027-01-batch-wave-operations#R22
+    - spec:2027-01-batch-wave-operations#R23
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - scripts-off
+      - scripts-off-phone
+      - storage-blocked
+      - phone
+      - phone-dark
+      interactions:
+      - scripts-off-batch-link-reaches-card
+      - no-sideways-scroll
+    scenario: tests/scenarios/triage-operations.sh
+  - id: triage-operations-safe
+    capability: triage pages
+    acceptance: Operations loads nothing from the network, shows forge and log text
+      as plain text, and rendering it changes nothing the driver decides or records
+    origin:
+    - spec:2027-01-batch-wave-operations#R24
+    - spec:2027-01-batch-wave-operations#R25
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/triage-operations.sh
