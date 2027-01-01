@@ -1,0 +1,3 @@
+fr_schema: 1
+branch: fix/host-compute-memory
+base: 32a71dcada3197c433ac13792fbdcfc63dd3914a
