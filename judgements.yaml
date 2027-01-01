@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2402":
+    tier: 3
+    theme: ci-reliability
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Queue-wide blocker: eight tests also fail on main after the month rolls over. Converted features date from fixture commits but assertions use today; the queue scenario also assumes December 2026."
+    note: "Emergency standalone fix ahead of all other landings. Make fixture and scenario identity deterministic across month/year boundaries and retain real delivery and queue checks."
   "super-fr#2395":
     tier: 3
     theme: host-capacity
@@ -65010,6 +65019,22 @@ batches:
     runner: herdr-core
     handle: t1sy
     branch: feat/batch-custom-compute-budget
+- id: ci-month-rollover
+  title: 'Priority: remove calendar assumptions from converted feature and queue scenario tests'
+  ids:
+  - super-fr#2402
+  rationale: 'Standalone priority repair for the single date-dependent fixture identity problem #2402,
+    including both the converted unit fixtures and the installed queue scenario. Verify ordinary and year
+    boundaries deterministically and cover the nine failures. Keep all existing delivery and queue checks,
+    separate from #2372, #2396 and #2398. Use the latest main and targeted local checks, CI for full-suite
+    evidence. Keep the PR draft, do not approve or merge.'
+  order: 0
+  wave: 40
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
