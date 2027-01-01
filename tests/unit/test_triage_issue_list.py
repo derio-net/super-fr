@@ -99,6 +99,9 @@ def test_an_open_issue_whose_pr_merged_is_not_done_while_a_sub_issue_is_unfinish
         (_j(kind="parked", note="Later <b>", detail="d"), "open", ("note", "Later <b>")),
         (_j(kind="parked", detail="Waits on X"), "open", ("detail", "Waits on X")),
         (_j(kind="parked"), "open", ("none", "")),
+        (_j(kind="parked", note=" \n", detail=" Waits on X\n"), "open", ("detail", "Waits on X")),
+        (_j(kind="parked", note=" Later ", detail="d"), "open", ("note", "Later")),
+        (_j(kind="parked", note=" ", detail="\t"), "open", ("none", "")),
         (_j(kind="parked", note="n"), "closed", None),
         (_j(note="n"), "open", None),
         (None, "open", None),
@@ -252,6 +255,47 @@ def test_a_parked_row_says_why_in_plain_text_of_the_rankings_words() -> None:
     assert 'data-search="widgets#4 #4 delta later core waits on' in note, "the search finds it"
 
 
+def test_a_row_whose_note_is_blank_shows_the_detail_and_is_filtered_as_with_a_reason() -> None:
+    from fr.triage.render import render_issues
+
+    f = facts([issue(1), issue(2)])
+    judged = {"widgets#1": j(2, kind="parked", note="  ", detail=" Blocked "),
+              "widgets#2": j(2, kind="parked", note=" \n ")}  # fmt: skip
+    rows = _rows(render_issues(f, judgements(judged)))
+    assert "Ranking's detail:</span> Blocked</span>" in rows["widgets#1"]
+    assert 'data-f-parked="reason"' in rows["widgets#1"]
+    assert '<span class="why none">No reason recorded</span>' in rows["widgets#2"]
+    assert 'data-f-parked="no-reason"' in rows["widgets#2"]
+
+
+def test_no_id_occurs_twice_on_the_issues_page_of_several_repos() -> None:
+    ids = re.findall(r'\sid="([^"]*)"', _render())
+    assert [i for i in set(ids) if ids.count(i) > 1] == []
+
+
+def test_a_list_with_no_issue_says_so() -> None:
+    from fr.triage.render import render_issues
+
+    page = render_issues(facts([], prs=[pr(20, "fix/a")]), judgements({}))
+    listed = page[page.index('<details id="backlog-by-tier"') : page.index('<details id="prs"')]
+    assert '<p class="empty">No issues.</p>' in listed
+    assert "No issues." not in _render(), "only where the list holds none"
+
+
+def _rule(css: str, selector: str) -> str:
+    """The declarations of *css*'s rule for exactly *selector*."""
+    m = re.search(r"(?:^|[}\n])\s*" + re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    assert m, selector
+    return m[1]
+
+
+def test_a_count_never_wraps_and_a_row_keeps_its_left_edge_in_every_grouping() -> None:
+    page = _render()
+    for selector in ("details.fold > summary .count", ".decide .wave > h3 .count"):
+        assert "white-space: nowrap" in _rule(page, selector), selector
+    assert "border-left: 4px solid var(--sev, var(--line))" in _rule(page, "details.row")
+
+
 def test_a_withheld_title_stays_withheld_in_its_row() -> None:
     row = _rows(_render())["widgets#10"]
     assert '<span class="title"><span class="quiet">title withheld</span></span>' in row
@@ -267,7 +311,9 @@ def test_the_debt_section_links_each_repos_owed_issues_and_report_in_the_list(
     debt = page[page.index('<details id="debt"') :]
     links = [unescape(h) for h in re.findall(r'<p class="debt-list"><a href="([^"]+)">', debt)]
     only = "&repo=example-org%2Fwidgets" if several else ""
-    assert links == [f"#backlog-by-tier&debt=owed,report{only}"], "gears has none: no link"
+    assert links == [f"#backlog-by-tier&debt=owed,report{only}&group=none"], (
+        "gears has none: no link; no grouping, so no closed group hides them"
+    )
     assert "Show the 3 owed issues and debt reports in the list" in debt
 
 

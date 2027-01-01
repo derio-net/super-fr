@@ -153,7 +153,8 @@ details.fold { margin-top: 20px; background: var(--surface); border: 1px solid v
   border-radius: 8px; padding: 0 14px; }
 details.fold > summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 1.05rem; }
 details.fold > summary .count { font: 500 .8rem var(--mono); color: var(--muted);
-  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px; }
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px;
+  white-space: nowrap; }
 details.fold[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 
 details.fold > summary > h2, details.fold > summary > h3 { display: inline; margin: 0;

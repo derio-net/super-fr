@@ -211,9 +211,10 @@ var frAddress = (function () {
         function (p) { return p[0] !== "inspect"; })) }
       : next;
     put({ fr: 1 }, false);
-    // Its own state, when it carries one, wins: the filter bar takes it too.
+    // Its own state, when it carries one, wins: the filter bar takes it too. `only`: the link
+    // named nothing but the inspected item.
     if (next.pairs.length || first(cur.pairs, "inspect") !== was) {
-      emit("fr:state", { how: "link" });
+      emit("fr:state", { how: "link", only: !!only });
     }
     if (cur.anchor) { emit("fr:anchor", { id: cur.anchor }); }
   }

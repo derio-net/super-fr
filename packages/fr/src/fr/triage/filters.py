@@ -200,11 +200,20 @@ def side_switch(sides: Sequence[tuple[str, str]]) -> str:
     return f'<div class="fsides" role="group" aria-label="Show" hidden>{buttons}</div>'
 
 
-def group_boxes(groups: Sequence[tuple[str, str]], dims: Sequence[Dimension], body: str) -> str:
+def group_boxes(
+    groups: Sequence[tuple[str, str]],
+    dims: Sequence[Dimension],
+    body: str,
+    side: str = "",
+    taken: Collection[str] = (),
+) -> str:
     """The hidden container of each grouping but the default one (spec 2027-01-batch-issue-filters
     R3), which `FILTER_SCRIPT` moves the items of *body* into: `none`, one list; any other, one
     closed fold per value an item holds, `group-<grouping>-<value>`, in the order of its
-    filter's values. Each list is empty: an item is never copied."""
+    filter's values. A grouping of *taken*, which the page's other side also has, carries
+    *side* in its ids, `group-<side>-<grouping>-<value>`, so no id is on the page twice; the
+    container names what its ids start with (`data-ids`). Each list is empty: an item is never
+    copied."""
     on_page = held(body)
     by_id = {d.id: d for d in dims}
     out = []
@@ -212,12 +221,13 @@ def group_boxes(groups: Sequence[tuple[str, str]], dims: Sequence[Dimension], bo
         if g == "none":
             out.append(f'<div data-group="none" hidden>{ROWS_BOX}</div>')
             continue
+        ids = f"group-{side}-{g}-" if g in taken else f"group-{g}-"
         folds = "".join(
-            fold(f"group-{g}-{v}", name, 0, ROWS_BOX, counts="items")
+            fold(f"{ids}{v}", name, 0, ROWS_BOX, counts="items")
             for v, name in _unique(by_id[g].values)
             if v in on_page.get(g, ())
         )
-        out.append(f'<div data-group="{esc(g)}" hidden>{folds}</div>')
+        out.append(f'<div data-group="{esc(g)}" data-ids="{esc(ids)}" hidden>{folds}</div>')
     return "".join(out)
 
 
@@ -495,9 +505,14 @@ FILTER_SCRIPT = """
       return out;
     }
     var boxes = within("[data-f-sort]"), leftLines = within("[data-f-left]");
+    // A container's folds, by id: looked up in it alone.
     var containers = within("[data-group]").map(function (n) {
+      var folds = null;
+      slice(n.children).forEach(function (f) {
+        if (f.matches("details")) { folds = folds || Object.create(null); folds[f.id] = f; }
+      });
       return { n: n, id: n.getAttribute("data-group"), home: n.hasAttribute("data-home"),
-        folds: !!n.querySelector("details") };
+        ids: n.getAttribute("data-ids") || "", folds: folds };
     });
     var containerOf = Object.create(null);
     containers.forEach(function (c) { containerOf[c.id] = c; });
@@ -588,14 +603,12 @@ FILTER_SCRIPT = """
     function needle() { return st.q.trim().toLowerCase(); }
 
     // Where an item goes in a grouping (R3): its own group in the default one (`data-home`),
-    // the one list of a grouping with no folds, else the fold of its value, "not set" for none.
+    // the one list of a grouping with no folds, else the fold of its value in the container,
+    // "not set" for none.
     function boxOf(it, c) {
       var at = c.n;
       if (c.home) { at = it.list ? document.getElementById(it.list) : null; }
-      else if (c.folds) {
-        at = document.getElementById("group-" + c.id + "-" + (it.f[c.id] || ["not-set"])[0]);
-        if (at && !c.n.contains(at)) { at = null; }
-      }
+      else if (c.folds) { at = c.folds[c.ids + (it.f[c.id] || ["not-set"])[0]] || null; }
       return at ? at.querySelector("div.rows") : null;
     }
     // What the counts and the groups count, taken again whenever the items move.
@@ -1168,8 +1181,15 @@ FILTER_SCRIPT = """
       }
       if (on) { fit(); }
     };
-    // The address shows this side as it is now.
-    api.address = function () { A.write(changes(), "replace"); };
+    // The address shows this side as it is now; *keepAnchor*: it keeps its anchor.
+    api.address = function (keepAnchor) { A.write(changes(), "replace", keepAnchor); };
+    // A grouping the address names alone: the rest of the state stays (R12).
+    api.regroup = function (g) {
+      if (grouping(g)) {
+        st.group = g;
+        if (grouper) { grouper.value = g; }
+      } else { say("Left out what this page does not have, from the address: group " + g + "."); }
+    };
     // An anchor into this side (R13, R19): the grouping that holds it shows, and the filters
     // and the search, when they hide it, are cleared and the bar says so; the address keeps the
     // anchor, and nothing is remembered. A search still to be written is the reader's: written
@@ -1189,6 +1209,8 @@ FILTER_SCRIPT = """
           arrange();
           moved = true;
         }
+        // What hides the target is judged in the grouping that now shows.
+        if (moved) { apply(); }
         var hid = false;
         for (var n = t; n; n = n.parentElement) { if (n.hidden) { hid = true; } }
         if (hid) {
@@ -1197,7 +1219,7 @@ FILTER_SCRIPT = """
           apply();
           say("The filters and the search were cleared to show the link's target.");
           moved = true;
-        } else if (moved) { apply(); }
+        }
       }
       if (moved) { A.write(changes(), "replace", true); }
       else if (pending) { write(true); }
@@ -1257,25 +1279,35 @@ FILTER_SCRIPT = """
     }
     return null;
   }
+  // The side that lists the issue or pull request *k*, if one does.
+  function lister(k) {
+    var found = null;
+    each(document.querySelectorAll("details.row[data-inspect]"), function (n) {
+      if (!found && n.getAttribute("data-inspect") === k) { found = nodeSide(n); }
+    });
+    return found;
+  }
   // The side an address opens (R12): the one `show` names, else the one its filters are all
-  // of, else the one that lists the issue it inspects, else the one its anchor is in.
+  // of; one that names only an inspected item, the side that lists it; else the one its
+  // anchor is in. A side's own address names nothing else, so it never derives the other.
   function addressed() {
     var named = side(A.value("show") || "");
     if (named) { return named; }
-    var filters = A.names().filter(function (n) { return OWN.indexOf(n) < 0; });
+    var names = A.names();
+    var filters = names.filter(function (n) { return OWN.indexOf(n) < 0; });
     if (filters.length) { return onlyOf(filters) || first; }
-    var k = A.value("inspect"), found = null;
-    if (k) {
-      each(document.querySelectorAll("details.row[data-inspect]"), function (n) {
-        if (!found && n.getAttribute("data-inspect") === k) { found = nodeSide(n); }
-      });
+    if (names.length && names.every(function (n) { return n === "inspect"; })) {
+      var found = lister(A.value("inspect"));
       if (found) { return found; }
     }
     var t = A.anchor() ? document.getElementById(A.anchor()) : null;
     return (t && nodeSide(t)) || first;
   }
+  // The address holds a state of the bar: a grouping alone is not one, it leaves the rest.
   function stated() {
-    return A.names().some(function (n) { return n !== "inspect" && n !== "show"; });
+    return A.names().some(function (n) {
+      return n !== "inspect" && n !== "show" && n !== "group";
+    });
   }
   // An address of before carried the sort of the issues' side: the side it now opens on reads
   // one it lacks as its own default, with no word (R12).
@@ -1323,11 +1355,24 @@ FILTER_SCRIPT = """
   });
   // An address followed or typed over that carries a state brings it; Back and Forward keep
   // the current one (R8).
+  // A link that names only an issue or a pull request turns to the side that lists it, which
+  // keeps its own state; one neither side lists turns nothing.
   document.addEventListener("fr:state", function (e) {
     if (e.detail.how !== "link") { return; }
+    if (e.detail.only) {
+      var to = lister(A.value("inspect"));
+      if (to && to !== showing) { showing.leave(); show(to); to.address(true); }
+      return;
+    }
     var s = addressed();
     if (s !== showing) { showing.leave(); show(s); }
     if (stated()) { s.follow(quiet(s)); }
+    else if (A.value("group")) {
+      s.regroup(A.value("group"));
+      s.arrange();
+      s.apply();
+      s.address(true);
+    }
   });
 
   // On load the address wins for the side it opens when it carries a state, and is not
@@ -1341,6 +1386,7 @@ FILTER_SCRIPT = """
     if (last && typeof last === "object") {
       s.take({ f: last.f, sort: last.sort, group: last.group }, "what this page remembered");
     } else if (s.startF) { s.take({ f: s.startF }, "its start"); }
+    if (s === at && A.value("group")) { s.regroup(A.value("group")); }
   });
   show(at);
   if (switcher) { switcher.hidden = false; }

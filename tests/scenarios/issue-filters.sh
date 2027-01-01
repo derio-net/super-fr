@@ -92,12 +92,15 @@ for id in backlog-by-tier backlog-tier-1 backlog-tier-2 backlog-tier-unranked pa
 done
 expect_grep '<details id="backlog-by-tier" class="fold" data-rev="[0-9a-f]+" open><summary><h2>Issues</h2> <span class="count" data-f-count="items">15</span>' "$issues" "the list is open, titled Issues, with its total"
 expect_grep '<div data-group="tier" data-home>' "$issues" "the tier list is the default grouping"
-for g in state stage theme severity size kind repo none; do
-  expect_grep "<div data-group=\"$g\" hidden>" "$issues" "the $g grouping waits hidden"
+for g in state stage theme severity size kind repo; do
+  expect_grep "<div data-group=\"$g\" data-ids=\"group-$g-\" hidden>" "$issues" "the $g grouping waits hidden"
 done
-for g in ci conflicts repo; do
-  expect_grep "<div data-group=\"$g\" hidden>" "$(sed -n '/<div data-side="prs">/,$p' <<< "$main")" "the pull requests' $g grouping"
+expect_grep '<div data-group="none" hidden>' "$issues" "the none grouping waits hidden"
+prs="$(sed -n '/<div data-side="prs">/,$p' <<< "$main")"
+for g in ci conflicts; do
+  expect_grep "<div data-group=\"$g\" data-ids=\"group-$g-\" hidden>" "$prs" "the pull requests' $g grouping"
 done
+expect_grep '<div data-group="repo" data-ids="group-prs-repo-" hidden>' "$prs" "the pull requests' repo folds have ids of their own"
 refuse_grep '<template data-record="' "$issues" "every issue has a row: no template"
 
 # issue-filters-not-done and -parked-debt-duplicates: the values each row carries
@@ -146,7 +149,7 @@ expect_grep '<select class="fbar-sort" aria-label="Sort"><option value="listed">
 
 # issue-filters-parked-debt-duplicates: each repo with owed issues or a report links them
 debt="$(sed -n '/<details id="debt"/,$p' <<< "$main")"
-expect_grep '<a href="#backlog-by-tier&amp;debt=owed,report&amp;repo=example-org%2Fwidgets">Show the 3 owed issues and debt reports in the list</a>' "$debt" "widgets' debt link"
+expect_grep '<a href="#backlog-by-tier&amp;debt=owed,report&amp;repo=example-org%2Fwidgets&amp;group=none">Show the 3 owed issues and debt reports in the list</a>' "$debt" "widgets' debt link"
 [ "$(grep -o 'class="debt-list"' <<< "$debt" | wc -l | tr -d ' ')" = 1 ] || fail "gears has no owed issue and no report, yet a link"
 
 # issue-filters-counts: every count the script rewrites carries its kind; with scripts off, the

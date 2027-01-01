@@ -66,10 +66,11 @@ def parking_reason(issue: Issue, judgement: Judgement | None) -> tuple[str, str]
     `("detail", text)`, else `("none", "")`; None for an issue that is not parked (R6)."""
     if judgement is None or not is_parked(issue, judgement):
         return None
-    if judgement.note:
-        return "note", judgement.note
-    if judgement.detail:
-        return "detail", judgement.detail
+    note, detail = judgement.note.strip(), judgement.detail.strip()
+    if note:
+        return "note", note
+    if detail:
+        return "detail", detail
     return "none", ""
 
 

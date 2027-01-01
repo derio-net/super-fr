@@ -1531,3 +1531,124 @@ p.click(p.bar.querySelector("button.fbar-add"));
 p.pick("Kind");
 same(counts()[0], ["feature", "1"], "the total alone while nothing filters");
 """)
+
+
+@needs_node
+def test_pull_requests_grouped_by_repo_are_in_the_fold_of_their_repo() -> None:
+    _sided("""
+const p = load({ hash: "#show=prs" });
+p.on("prs").groupBy("repo");
+const keysOf = (side) => p.document.body.querySelector(
+  'div[data-side="' + side + '"] div[data-group="repo"]').children.map((f) => [f.id,
+  f.querySelector("div.rows").children.map((n) => n.getAttribute("data-key"))]);
+same(keysOf("prs"), [["group-prs-repo-example-org/widgets", PULLS]], "each in its repo's fold");
+same(shownKeys(p), PULLS);
+showSide(p, "issues");
+p.on("issues").groupBy("repo");
+same(keysOf("issues").map((g) => g[0]),
+  ["group-repo-example-org/gears", "group-repo-example-org/widgets"], "the issues' own folds");
+same(shownKeys(p).slice().sort(), OPEN.slice().sort());
+""")
+
+
+@needs_node
+def test_a_link_to_a_group_while_grouped_otherwise_judges_what_the_filters_hide_by_tier() -> None:
+    _sided("""
+const hidden = (p, id) => {
+  for (let n = p.get(id); n; n = n.parentElement) { if (n.hidden) { return true; } }
+  return false;
+};
+let p = load();
+p.groupBy("theme");
+p.search("zeta");
+p.go("#parked");
+assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "tier");
+assert.ok(!hidden(p, "parked"), "the search hid Parked: it is cleared");
+same(p.chips(), []);
+assert.ok(p.note().indexOf("cleared to show the link's target") >= 0, p.note());
+p = load();
+p.search("zeta");
+p.groupBy("theme");
+p.search("core");
+p.go("#parked");
+assert.ok(!hidden(p, "parked"));
+same(p.chips(), ["State: not done, awaiting live"], "a search that no longer hides it stays");
+same(p.bar.querySelector("input.fbar-q").value, "core");
+same(p.note(), "");
+p = load({ hash: "#parked", storage: memory({ [ISSUES_KEY]: JSON.stringify(
+  { f: { state: ["done"] }, sort: "priority", group: "theme" }) }) });
+assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "tier", "on load too");
+assert.ok(!hidden(p, "parked"));
+same(p.chips(), []);
+""")
+
+
+@needs_node
+def test_a_copied_address_with_an_inspected_item_opens_the_side_it_was_copied_on() -> None:
+    _sided(
+        """
+const click = (p, key) => p.click(p.document.body.querySelectorAll("details.row")
+  .find((n) => n.getAttribute("data-key") === key).querySelector("summary"));
+let p = load({ after: [] });
+showSide(p, "prs");
+click(p, "widgets#21");
+showSide(p, "issues");
+p.on("issues").remove("State");
+let copy = load({ after: [], hash: p.location.hash });
+same(pressed(copy), ["issues"], p.location.hash);
+same(shownKeys(copy), EVERY);
+p = load({ after: [] });
+click(p, "widgets#1");
+showSide(p, "prs");
+p.on("prs").add("CI", ["failing"]);
+copy = load({ after: [], hash: p.location.hash });
+same(pressed(copy), ["prs"], p.location.hash);
+same(shownKeys(copy), ["widgets#21"]);
+""",
+        WITH_INSPECTOR,
+    )
+
+
+@needs_node
+def test_a_link_naming_only_an_item_turns_to_its_side_which_keeps_its_own_state() -> None:
+    _sided(
+        """
+const p = load({ after: [] });
+p.on("issues").search("alpha");
+p.go("#inspect=widgets%2321");
+same(pressed(p), ["prs"], "a pull request: its side");
+same(p.on("prs").bar.querySelector("input.fbar-q").value || "", "",
+  "the issues' search stays there");
+same(shownKeys(p), PULLS);
+assert.ok(pairs(p).indexOf("q=alpha") < 0 && pairs(p).indexOf("show=prs") >= 0,
+  pairs(p).join("&"));
+p.go("#inspect=widgets%231");
+same(pressed(p), ["issues"], "an issue: its side");
+same(p.on("issues").bar.querySelector("input.fbar-q").value, "alpha");
+same(shownKeys(p), ["widgets#1"]);
+p.on("issues").add("Stage", ["backlog"]);
+p.go("#inspect=widgets%2321");
+same(pressed(p), ["prs"], "with a filter on the side left, too");
+same(p.on("prs").chips(), []);
+p.go("#inspect=widgets%2399");
+same(pressed(p), ["prs"], "an item neither side lists turns nothing");
+""",
+        WITH_INSPECTOR,
+    )
+
+
+@needs_node
+def test_an_address_with_only_a_grouping_keeps_the_remembered_or_starting_filters() -> None:
+    _sided("""
+let p = load({ hash: "#group=theme" });
+same(p.chips(), ["State: not done, awaiting live"], "the starting filter");
+assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "theme");
+p = load({ hash: "#group=theme", storage: memory({ [ISSUES_KEY]: JSON.stringify(
+  { f: { stage: ["backlog"] }, sort: "number", group: "kind" }) }) });
+same(p.chips(), ["Stage: backlog"], "what is remembered");
+assert.strictEqual(p.bar.querySelector("select.fbar-sort").value, "number");
+assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "theme", "the address's");
+p.go("#group=size");
+same(p.chips(), ["Stage: backlog"], "a link too");
+assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "size");
+""")

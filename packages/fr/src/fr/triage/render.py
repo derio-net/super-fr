@@ -162,7 +162,7 @@ details.fold details.fold { margin-top: 10px; }
 .sev-3 { --sev: var(--sev-3); } .sev-4 { --sev: var(--sev-4); }
 .sev-u { --sev: var(--accent); }
 details.row { background: var(--surface); border: 1px solid var(--line);
-  border-left: 4px solid var(--sev); border-radius: 6px; margin: 6px 0; }
+  border-left: 4px solid var(--sev, var(--line)); border-radius: 6px; margin: 6px 0; }
 details.row[data-done="1"] { opacity: .62; }
 details.row > summary { list-style: none; cursor: pointer; padding: 8px 12px; display: flex;
   flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
@@ -240,7 +240,8 @@ details.batch > .detail { padding: 4px 12px 10px; }
 .decide .wave { margin: 14px 0 0; }
 .decide .wave > h3 { margin: 0 0 2px; color: var(--ink); }
 .decide .wave > h3 .count { font: 500 .8rem var(--mono); color: var(--muted);
-  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px; }
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px;
+  white-space: nowrap; }
 .decide .wave-sum { margin: 0 0 6px; color: var(--muted); font-size: .9rem; }
 """
     + GRID_CSS
@@ -596,7 +597,14 @@ def _prs_section(facts: Facts, judgements: Judgements, collected_at: str, linker
     ]  # fmt: skip
     body = (
         f'<div data-group="none" data-home>{_rows(rows)}</div>'
-        f"{group_boxes(pr_groups(facts.repos), pr_dims(facts.repos), ''.join(rows))}{LEFT_LINE}"
+        + group_boxes(
+            pr_groups(facts.repos),
+            pr_dims(facts.repos),
+            "".join(rows),
+            side="prs",
+            taken={g for g, _ in issue_groups(facts.repos)},
+        )
+        + LEFT_LINE
         if rows
         else '<p class="empty">No open pull requests.</p>'
     )
@@ -1178,9 +1186,9 @@ def _moved(name: str, now: int, before: dict[str, int] | None) -> str:
 def debt_href(repo: str, several: bool) -> str:
     """The address that shows a repo's owed issues and debt report in the issue list (spec
     2027-01-batch-issue-filters R8): the list, filtered by debt and, in a scope of *several*
-    repos, by the repo."""
+    repos, by the repo, with no grouping, so no closed group hides them."""
     only = f"&repo={urllib.parse.quote(repo_value(repo), safe='')}" if several else ""
-    return f"#{LIST}&debt=owed,report{only}"
+    return f"#{LIST}&debt=owed,report{only}&group=none"
 
 
 def _debt_list(facts: Facts, repo: str) -> str:
@@ -1418,9 +1426,10 @@ def _sections(
         others = group_boxes(
             issue_groups(facts.repos), issue_dims(judgements, facts.repos), "".join(rows)
         )
+        none = "" if keys else '<p class="empty">No issues.</p>'
         return fold(
             LIST, "Issues", len(keys),
-            f'<div data-group="tier" data-home>{"".join(folds)}</div>{others}{LEFT_LINE}',
+            f'<div data-group="tier" data-home>{"".join(folds)}</div>{others}{none}{LEFT_LINE}',
             open_=True, heading="h2", items=keys, counts="items",
         )  # fmt: skip
 

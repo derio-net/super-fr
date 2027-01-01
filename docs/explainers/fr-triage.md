@@ -213,13 +213,14 @@ cleared them. A filter or value the bar does not know is left out, and the bar s
 it knows that no item on the page holds selects nothing. The filters, grouping and sort you
 used last come back on your next visit, per scope, page and side; the search does not. An
 address that carries a filter, a search or a sort wins for that visit, without the starting
-filter, and is not remembered until you change something. Addresses, views and remembered
+filter, and is not remembered until you change something; one that carries only a grouping
+takes that grouping and keeps your last filters, or the starting one. Addresses, views and remembered
 filters from before the two sides still work: one whose filters are all pull request filters
 opens, or is listed, on the Pull requests side, and one with no grouping groups by tier. A link
 to a section, tier, group, wave, batch or card turns to the side and the grouping that hold
-it and, when the filters hide it, clears them first, and the bar says so; a link that opens an
-issue in the inspector keeps them, and one that opens a pull request the page lists turns to
-its side.
+it and, when the filters hide it, clears them first, and the bar says so. A link that names
+only an issue or pull request to open in the inspector turns to the side that lists it, which
+keeps its own filters, search and grouping.
 
 **Views** saves the current filters, search, sort and grouping under a name, and applies,
 replaces or deletes a saved view. Views are kept in your browser per scope, page and side. The
