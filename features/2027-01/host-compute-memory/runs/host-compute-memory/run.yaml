@@ -126,7 +126,59 @@ steps:
           reviewer: HostComputeReview
           findings: linux-memory
   deliver:
-    state: pending
+    state: running
+    at: '2027-01-01T11:06:26+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2027-01-01T11:06:26+00:00'
+          ticket:
+            id: 209700252294200c12246779b908ec93cef22189f344030402380f32c861b145
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-host-compute-memory
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2027-01-host-compute-memory--host-compute-memory
+              followup: followup:2027-01-host-compute-memory
+            effect: agent
+            inputs:
+              debug: f5e4caa13f45dceca31ac53302244c1bdeb9dcf1b7dd74d750194a6a26495f26
+              followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
+            product_head: bb06e10f33619433aaa5e49f772bfaaedd042b41
+            code_tree: 536e8a0be6ce638d94a85969e34155d6b42fb3f45c59205b3c9e04317c2b4a6c
+            changes: []
+            predecessor: a8076d9c0439b0d126202631b1e326ec47e08b998b95b4a20830579dfcf22c7b
+            revision: 305fe58ec3d3e551d1357a9fedc5ef30f54afaa453b13114bd11076140d68fb0
+            transitions: []
+          harness: omp
+          session: 2fc0efee-5ca2-470e-b3a8-367620485a37
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
