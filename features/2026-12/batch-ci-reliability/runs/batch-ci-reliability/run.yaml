@@ -903,8 +903,10 @@ steps:
           lenses: docs-accuracy=22:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5;errors=28:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4;security=33:l-security-r1;tests=55:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8
           fix_checks: 1:LensCheck:f258503f158a..4edc3a14c31f;2:LensCheckB:4edc3a14c31f..fce46e012882;3:LensCheckC:fce46e012882..3a5488ab5831
   deliver:
-    state: running
-    at: '2027-01-01T07:58:11+00:00'
+    state: done
+    at: '2027-01-01T08:15:11+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2396
     units:
       step/deliver:
         attempts:
@@ -1232,8 +1234,19 @@ steps:
             predecessor: 9dd47dbd62edf95d29db7f4551d64a4e51eac579ac35cf72f4b36a230f64d70f
             revision: 07ad3e3bbfb9b967ed6a01896a30b890f122c048f4b3bbb40bafd4481a57d22d
             transitions: []
+            receipt: 134d550f46a3eb746b6c1cc30c90abc27e10d10dff86ed7d92287e5063f458ca
+            results: {}
           harness: omp
           session: 1470e0cb-2fad-43e0-94ee-b437deba8488
+          returned: '2027-01-01T08:08:57+00:00'
+          outcome: done
+        evidence:
+          tests: ci:16f5a8fec314c5ee82db2dbfc642c9b1cae68513+f9cd5e287da9cea0b34ec49d4c26068010a607c4;landing=queue;proof=f81c61e9624b13f5245f6cc39946f5dba748a774.862a7e074cbdf36aeaeb16a5a7fda6c699eb32b9387e4d010b6f6a5bc97352f2;tree=25b651fa43c4f2b217eb2883e551865f846c20cfa7e58ead77c80999001177ff
+          walk: 20270101T080218Z.log@2dcb4955c877
+          proportionality: f9cd5e287da9cea0b34ec49d4c26068010a607c4:374d94038975b0153e283666919f7d823c53c7eb194b224971ae65d8bcd919ec
+          docs: f9cd5e287da9cea0b34ec49d4c26068010a607c4:26323ae2f9d2ee22e26fab5b1f678556878e70fdffad4115ae47663288b8a4e5
+          visual: none
+          settle: managed
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35

@@ -4,9 +4,12 @@ captures:
 - host: h-466bf5ab
   harness: omp
   mode: devcontainer
-  captured_at: '2026-12-31T07:39:03+00:00'
+  captured_at: '2027-01-01T08:15:13+00:00'
   at:
   - resolve:brainstorm
+  - deliver
   sessions:
   - session: 1470e0cb-2fad-43e0-94ee-b437deba8488
     unavailable: reader failed
+  - session: 1470e0cb-2fad-43e0-94ee-b437deba8488
+    unavailable: no transcript found for this session on this host
