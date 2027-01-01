@@ -28,7 +28,12 @@ SHA = "0123456789abcdef0123456789abcdef01234567"
 
 def _page(board: Board, **kw: object) -> str:
     return render_operations(
-        board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[], **kw  # type: ignore[arg-type]
+        board,
+        scope_args=SCOPE,
+        rendered_at=AT,
+        refresh=0,
+        notes=[],
+        **kw,  # type: ignore[arg-type]
     )
 
 
@@ -313,3 +318,92 @@ assert.strictEqual(bar.hidden, false);
 assert.strictEqual(jump.hidden, false);
 """
     run_node(DOM + harness % json.dumps(ADDRESS_SCRIPT + KANBAN_SCRIPT))
+
+
+# ---------------------------------------- the sections in one line each (R14, R15)
+
+
+def _fold(page: str, id_: str) -> tuple[str, str]:
+    """The opening tag of fold *id_* and its summary."""
+    m = re.search(rf'(<details id="{id_}" class="fold"[^>]*>)<summary>(.*?)</summary>', page, re.S)
+    assert m, id_
+    return m.group(1), m.group(2)
+
+
+def _queued_board(halted: str = "", hold: str = "") -> Board:
+    from fr.triage.wave_queue import QueueView
+
+    view = QueueView(
+        "example-org/widgets", "a" * 40,
+        (("b", "waiting: behind a"), ("c", "gated: ops-pre"), ("d", "unapproved"),
+         ("e", "waiting: CI running")),
+        ("x", "y"), halted=halted, hold=hold,
+    )  # fmt: skip
+    return replace(
+        _world(), queue_lines=("queue example-org/widgets: on aaaaaaaaaaaa · b waiting",),
+        queue_views=(view,),
+    )  # fmt: skip
+
+
+def test_the_queue_is_one_closed_line_of_its_counts_by_state_and_the_landed() -> None:
+    tag, summary = _fold(_page(_queued_board()), "queue")
+    assert " open" not in tag
+    assert "<h2>Merge queue</h2>" in summary
+    assert '<span class="fold-line">2 waiting, 1 gated, 1 unapproved · 2 landed</span>' in summary
+
+
+@pytest.mark.parametrize(
+    ("halted", "hold", "said"),
+    [
+        ("held", "", "halted (held)"),
+        ("", "the repo asks for review", "held: the repo asks for review"),
+    ],
+)
+def test_a_halted_or_held_queue_says_so_and_starts_open(halted: str, hold: str, said: str) -> None:
+    tag, summary = _fold(_page(_queued_board(halted, hold)), "queue")
+    assert tag.endswith(" open>") and said in summary
+
+
+def test_opened_the_queue_shows_what_the_page_showed_before() -> None:
+    page = _page(_queued_board())
+    body = page[page.index('<details id="queue"') :].split("</details>")[0]
+    assert (
+        '<li class="queue-line mono">queue example-org/widgets: on aaaaaaaaaaaa · b waiting</li>'
+        in body
+    )
+
+
+def test_time_per_wave_held_issues_and_activity_are_closed_lines() -> None:
+    from fr.triage.dwell import Ledger, observe
+
+    board = _world()
+    ledger = observe(Ledger(), board, AT)
+    log = [
+        "2026-10-05T21:00:00Z action collect: 1 issue viewed, 9 carried over",
+        "2026-10-05T21:05:00Z refusal the driver refused: <b>why</b>",
+        "2026-10-05T21:10:00Z action collect: 1 issue viewed, 9 carried over",
+    ]
+    page = _page(board, dwell=ledger, activity=log)
+    tag, summary = _fold(page, "wave-time")
+    assert " open" not in tag and "<h2>Time per wave</h2>" in summary
+    assert re.search(r'<span class="fold-line">\d+ waves?</span>', summary)
+    tag, summary = _fold(page, "activity")
+    assert " open" not in tag and "<h2>Activity</h2>" in summary
+    assert '<span class="fold-line">3 lines: 1 whole, 1 folded</span>' in summary
+    body = page[page.index('<details id="activity"') :].split("</details>")[0]
+    items = re.findall(r"<li[^>]*>(.*?)</li>", body)
+    assert items == [
+        "collect: 2 lines, 2026-10-05T21:00:00Z to 2026-10-05T21:10:00Z",
+        "2026-10-05T21:05:00Z refusal the driver refused: &lt;b&gt;why&lt;/b&gt;",
+    ]
+
+
+def test_the_held_issues_are_a_closed_line_with_their_count() -> None:
+    from tests.unit.test_triage_kanban_render import _claim_board
+
+    page = _claim_board(held=True)
+    tag, summary = _fold(page, "held")
+    assert " open" not in tag and "<h2>Held elsewhere</h2>" in summary
+    assert re.search(
+        r'<span class="fold-line">\d+ (issue|issues) other scopes hold</span>', summary
+    )

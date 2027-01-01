@@ -614,7 +614,8 @@ def test_the_held_elsewhere_group_names_issue_holder_batch_and_expiry() -> None:
     m = re.search(r'<section class="held".*?</section>', page, re.S)
     assert m
     group = m.group(0)
-    assert "Held elsewhere" in group and "s-bbbbbbbb" in group and "theirs" in group
+    assert '<summary><h2>Held elsewhere</h2> <span class="fold-line">1 issue other' in page
+    assert "s-bbbbbbbb" in group and "theirs" in group
     assert (
         "2026-10-07T12:00:00" in group
         and 'href="https://github.com/example-org/widgets/issues/2"' in group
@@ -886,7 +887,7 @@ def test_time_per_wave_has_a_block_per_wave_after_the_queue_and_marks_the_cutoff
     page = _dwell_page(cards, ledger)
     section = page[page.index('<section class="wave-time">') :]
     section = section[: section.index("</section>")]
-    assert "<h2>Time per wave</h2>" in section
+    assert '<summary><h2>Time per wave</h2> <span class="fold-line">2 waves</span>' in page
     blocks = re.findall(r"<details class=\"wave-time-block\"([^>]*)>(.*?)</details>", section, re.S)
     assert [b[0].strip() for b in blocks] == [
         'id="wave-time-1" data-remember data-wave="1" data-cutoff-hidden',

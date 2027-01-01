@@ -666,16 +666,13 @@ def lane_owner_notes(facts: Facts) -> list[str]:
     ]
 
 
-ACTIVITY_ENTRIES = 50
-
-
 def _activity_entries(target: Path) -> list[str]:
-    """The newest `drive.log` entries, newest first (batch-train-truth R23); a log that
-    cannot be read is no log: the board is a view."""
-    from fr.triage.drive_log import DriveLog
+    """The newest `drive.log` entries, oldest first (batch-train-truth R23), as many as the
+    page folds (`drive_log.SHOWN`); a log that cannot be read is no log: the page is a view."""
+    from fr.triage.drive_log import SHOWN, DriveLog
 
     try:
-        return DriveLog(target).tail(ACTIVITY_ENTRIES)[::-1]
+        return DriveLog(target).tail(SHOWN)
     except OSError:
         return []
 

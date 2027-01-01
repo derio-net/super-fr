@@ -256,7 +256,8 @@ def test_the_batches_page_shows_the_queue_line_and_the_wave_report() -> None:
     assert "landed a" in board.queue_lines[0]
     html = render_operations(board, scope_args=[], rendered_at=datetime(2026, 11, 20, tzinfo=UTC),
                         refresh=0, notes=[])  # fmt: skip
-    assert '<section class="queue"><h2>Merge queue</h2>' in html and "landed a" in html
+    assert '<summary><h2>Merge queue</h2> <span class="fold-line">1 landed</span>' in html
+    assert '<section class="queue">' in html and "landed a" in html
     assert "<th>CI cycles</th>" in html  # no drain asks for a release any more (R28)
 
 

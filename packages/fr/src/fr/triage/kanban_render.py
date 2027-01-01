@@ -16,6 +16,7 @@ The copied command is `shlex.join(["fr", "triage", "batch", "focus", id, *scope_
 from __future__ import annotations
 
 import shlex
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
@@ -26,9 +27,11 @@ from fr.triage.components import (
     WAVE_REPORT_CSS,
     Linker,
     board_column,
+    fold,
     stamp_text,
     when,
 )
+from fr.triage.drive_log import digest
 from fr.triage.dwell import (
     Ledger,
     TimeRow,
@@ -57,6 +60,7 @@ from fr.triage.records import esc, issue_title, safe_url
 from fr.triage.render import epic_order_warning, noun
 from fr.triage.views import UNWAVED
 from fr.triage.waits import Role, Wait
+from fr.triage.wave_queue import STATE_KINDS, QueueView, state_kind
 from fr.triage.wave_report import WaveReport, span
 
 if TYPE_CHECKING:
@@ -578,16 +582,21 @@ def _held_item(h: HeldIssue, linker: Linker) -> str:
 
 
 def held_section(held: Sequence[HeldIssue], linker: Linker) -> str:
-    """The "Held elsewhere" group (R13): absent when no other scope holds an issue."""
+    """The "Held elsewhere" group (R13), one closed line with its count (spec
+    2027-01-batch-wave-operations R14): absent when no other scope holds an issue."""
     if not held:
         return ""
     items = "".join(_held_item(h, linker) for h in held)
-    return (
-        f'<section class="held" data-held="{len(held)}">'
-        f'<h2>Held elsewhere <span class="count">{len(held)}</span></h2>'
+    n = len(held)
+    body = (
+        f'<section class="held" data-held="{n}">'
         f'<p class="meta">Claimed by other triage scopes; this scope leaves them alone.</p>'
         f"<ul>{items}</ul></section>"
     )
+    return fold(
+        "held", "Held elsewhere", None, body, heading="h2",
+        line=f"{n} {noun(n, 'issue')} other scopes hold", items=[h.key for h in held],
+    )  # fmt: skip
 
 
 def report_table(report: WaveReport, label: str = "") -> str:
@@ -628,20 +637,39 @@ def older_per_repo(reports: Sequence[WaveReport]) -> list[WaveReport]:
     return [r for r in reports if id(r) not in newest]
 
 
+def queue_summary(views: Sequence[QueueView]) -> tuple[str, bool]:
+    """The merge queue in one line (spec 2027-01-batch-wave-operations R14), from its views
+    only: its entries counted by state, the nearest to landing first, then the landed ones,
+    then a halt or a hold, which also opens the section."""
+    counts = Counter(state_kind(state) for v in views for _, state in v.entries)
+    parts = [", ".join(f"{counts[k]} {k}" for k in reversed(STATE_KINDS) if counts[k])]
+    if landed := sum(len(v.landed) for v in views):
+        parts.append(f"{landed} landed")
+    named = len(views) > 1
+    stops = [f"{v.repo} " * named + f"halted ({v.halted})" for v in views if v.halted]
+    stops += [f"{v.repo} " * named + f"held: {v.hold}" for v in views if v.hold]
+    return " · ".join(p for p in (*parts, *stops) if p), bool(stops)
+
+
 def queue_section(board: Board) -> str:
     """The merge queue's line per repo (R25) and the report of each unfinished wave its queue
-    ran (R28; history-page-ux R1)."""
+    ran (R28; history-page-ux R1), behind one line (`queue_summary`)."""
     reports_kept = newest_per_repo(board.wave_reports)  # a finished wave's PRs left out
     if not board.queue_lines and not reports_kept and not board.others:
         return ""
     lines = "".join(f'<li class="queue-line mono">{esc(line)}</li>' for line in board.queue_lines)
     reports = "".join(report_table(r) for r in reports_kept)
     others = "".join(_other_pr(r, board.collected_at) for r in board.others)
-    return (
-        '<section class="queue"><h2>Merge queue</h2>'
+    body = (
+        '<section class="queue">'
         f"{'<ul>' + lines + '</ul>' if lines else ''}"
         f"{'<ul class=others>' + others + '</ul>' if others else ''}{reports}</section>"
     )
+    line, open_ = queue_summary(board.queue_views)
+    return fold(
+        "queue", "Merge queue", None, body, open_=open_, heading="h2", line=line,
+        items=[f"{k} {state}" for v in board.queue_views for k, state in v.entries],
+    )  # fmt: skip
 
 
 def _time(seconds: float, at_least: bool) -> str:
@@ -702,12 +730,15 @@ def wave_time_section(
     blocks = "".join(
         wave_block(w, w.wave is not None and str(w.wave) in hidden_waves) for w in waves
     )
-    return (
-        '<section class="wave-time"><h2>Time per wave</h2>'
+    body = (
+        '<section class="wave-time">'
         '<p class="meta">Time each wave\'s batches spent per column and per wait, as the board '
         "saw it; ≥ marks time first seen already under way.</p>"
         f"{blocks}</section>"
     )
+    n = len(waves)
+    line = f"{n} {noun(n, 'wave')}"
+    return fold("wave-time", "Time per wave", None, body, heading="h2", line=line)
 
 
 def _gated_card(g: GatedCard, column: ColumnView) -> str:
@@ -748,14 +779,20 @@ def _column(
 
 
 def activity_section(entries: Sequence[str]) -> str:
-    """The Activity panel (R23): the driver's newest log entries, newest first, escaped."""
+    """The Activity panel (R23): the driver's newest log entries, *entries* oldest first, as
+    `drive_log.digest` folds them, newest first and escaped, behind one line that counts them
+    (spec 2027-01-batch-wave-operations R14, R15)."""
     if not entries:
-        return (
-            '<section class="activity"><h2>Activity</h2>'
-            '<p class="meta">no driver has run</p></section>'
-        )
-    items = "".join(f"<li>{esc(e)}</li>" for e in entries)
-    return f'<section class="activity"><h2>Activity</h2><ol>{items}</ol></section>'
+        body = '<section class="activity"><p class="meta">no driver has run</p></section>'
+        return fold("activity", "Activity", None, body, heading="h2", line="no driver has run")
+    lines = digest(entries)
+    folded = ' class="folded"'
+    items = "".join(f"<li{folded if d.folded else ''}>{esc(d.words)}</li>" for d in lines)
+    whole = sum(not d.folded for d in lines)
+    n = len(entries)
+    said = f"{n} {noun(n, 'line')}: {whole} whole, {len(lines) - whole} folded"
+    body = f'<section class="activity"><ol>{items}</ol></section>'
+    return fold("activity", "Activity", None, body, heading="h2", line=said)
 
 
 def card_lines(

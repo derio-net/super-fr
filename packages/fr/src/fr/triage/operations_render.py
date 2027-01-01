@@ -345,7 +345,8 @@ def render_operations(
     *dwell* the ledger `write_board` observed at *rendered_at*: Flow dates its rows from them,
     and without either a time it would date is `unknown`. *doing* is each batch's facts with
     their ages (`activity.card_lines`) for the Kanban's cards; *activity* the newest
-    `drive.log` entries, newest first; *budget* the drive's last forge budget (the footer says
+    `drive.log` entries, oldest first, which the page folds (`drive_log.digest`); *budget* the
+    drive's last forge budget (the footer says
     it). *scope_args* are the words the copied commands carry; *refresh* the reload interval
     in seconds, 0 for none. *linker* and *records* are `records.forge_records`': an issue key
     the linker marks opens in the inspector."""

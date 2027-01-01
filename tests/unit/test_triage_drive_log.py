@@ -158,3 +158,97 @@ def test_concurrent_appenders_across_the_limit_never_leave_a_near_empty_previous
     assert len(previous.splitlines()) > 20
     for line in previous.splitlines() + current.splitlines():
         assert line.endswith("p" * 60)  # no torn line
+
+
+# ------------------------------------------------ the folded log (spec 2027-01 R15)
+
+
+def _at(n: int) -> str:
+    return f"2027-01-01T10:{n:02d}:00Z"
+
+
+def test_a_routine_kind_becomes_one_line_with_its_number_and_first_and_last_time() -> None:
+    from fr.triage.drive_log import Digested, digest
+
+    lines = [
+        f"{_at(1)} action collect: 1 issue viewed, 9 carried over",
+        f"{_at(2)} action dispatch b-one: started",
+        f"{_at(3)} action collect: 2 issues viewed, 8 carried over",
+        f"{_at(4)} pass quiet: 5 probes unchanged",
+        f"{_at(5)} action collect: 1 issue viewed, 9 carried over",
+    ]
+    assert digest(lines) == [
+        Digested("collect", 3, _at(1), _at(5)),
+        Digested("quiet pass", 1, _at(4), _at(4)),
+        Digested(f"{_at(2)} action dispatch b-one: started"),
+    ]
+    assert digest(lines)[0].words == f"collect: 3 lines, {_at(1)} to {_at(5)}"
+    assert digest(lines)[2].words == f"{_at(2)} action dispatch b-one: started"
+
+
+def test_each_routine_kind_folds_and_a_queue_line_only_when_it_repeats_the_one_before() -> None:
+    from fr.triage.drive_log import digest
+
+    q1 = "action queue o/r: on abc · a ready"
+    q2 = "action queue o/r: on abc · a in train abc slot 1"
+    lines = [
+        f"{_at(1)} {q1}",
+        f"{_at(2)} action adopt a: archived on the default branch already",
+        f"{_at(3)} {q1}",
+        f"{_at(4)} action refresh o/r#1 (a): refreshed",
+        f"{_at(5)} {q2}",
+        f"{_at(6)} action adopt b: archived on the default branch already",
+        f"{_at(7)} {q2}",
+        f"{_at(8)} {q2}",
+    ]
+    out = digest(lines)
+    assert [(d.line, d.count) for d in out] == [
+        ("queue o/r, the same line again", 3),
+        ("adopt", 2),
+        (f"{_at(5)} {q2}", 1),
+        ("claim refresh", 1),
+        (f"{_at(1)} {q1}", 1),
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "refusal the driver refused: a reason",
+        "stop stopped: interrupted",
+        "transient forge read failed: 502",
+        "wait wait: b (o/r#2) waits for your answer (question) 0m",
+        "action warn b: CI failing",
+        "action dispatch b: started",
+        "action queue-land o/r: landed b",
+        "action something-new: fr lists no such kind",
+        "restart the driver restarted",
+        "pass in flight 4 (4 working)",
+    ],
+)
+def test_every_line_fr_does_not_list_as_routine_is_whole(line: str) -> None:
+    from fr.triage.drive_log import Digested, digest
+
+    lines = [f"{_at(i)} {line}" for i in range(3)]
+    assert digest(lines) == [Digested(f"{_at(i)} {line}") for i in (2, 1, 0)]
+
+
+def test_no_whole_line_is_capped_within_the_lines_it_is_given() -> None:
+    from fr.triage.drive_log import digest
+
+    lines = [f"2027-01-01T{i // 60:02d}:{i % 60:02d}:00Z action warn b{i}: red" for i in range(400)]
+    out = digest(lines)
+    assert len(out) == 400 and out[0].line == lines[-1] and out[-1].line == lines[0]
+
+
+def test_the_routine_verbs_are_the_ones_the_driver_writes() -> None:
+    from typing import get_args
+
+    from fr.triage.batch_drive_types import ActionKind
+    from fr.triage.drive_log import ROUTINE
+    from fr.triage.wave_queue import QueuePlan, queue_line
+
+    verbs = {prefix.split(" ", 1)[0].rstrip(":") for _, kind, prefix in ROUTINE if kind == "action"}
+    assert {"adopt", "refresh"} <= set(get_args(ActionKind))
+    assert verbs - {"adopt", "refresh"} == {"collect"}
+    assert queue_line(QueuePlan("o/r", ())).startswith("queue o/r: ")

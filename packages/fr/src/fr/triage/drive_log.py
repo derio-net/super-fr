@@ -13,8 +13,9 @@ import fcntl
 import os
 import time
 import traceback
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
@@ -151,6 +152,79 @@ class DriveLog:
         data = pending + chunk
         *whole, rest = data.split(b"\n")
         return [raw.decode("utf-8", errors="replace") for raw in whole], rest
+
+
+ROUTINE: tuple[tuple[str, str, str], ...] = (
+    ("collect", "action", "collect:"),
+    ("quiet pass", "pass", "quiet:"),
+    ("claim refresh", "action", "refresh "),
+    ("adopt", "action", "adopt "),
+)
+"""The closed table of routine lines (spec 2027-01-batch-wave-operations R15): a name, the
+entry's kind and how its line starts. A queue line that repeats the one before it for its repo
+is routine too (`digest`); every other line is shown whole."""
+
+SHOWN = 400
+"""The newest lines the Operations page folds and shows."""
+
+
+@dataclass(frozen=True)
+class Digested:
+    """One line of the folded log: a whole entry (*count* 1, no times), or the *count* lines of
+    one routine kind with the times of the first and the last."""
+
+    line: str
+    count: int = 1
+    first: str = ""
+    last: str = ""
+
+    @property
+    def folded(self) -> bool:
+        return bool(self.first)
+
+    @property
+    def words(self) -> str:
+        if not self.folded:
+            return self.line
+        lines = "line" if self.count == 1 else "lines"
+        return f"{self.line}: {self.count} {lines}, {self.first} to {self.last}"
+
+
+def _routine(entries: Sequence[str]) -> list[str | None]:
+    """Per entry, the name of its routine kind, or None for a line shown whole."""
+    out: list[str | None] = []
+    before: dict[str, str] = {}
+    for entry in entries:
+        parts = entry.split(" ", 2)
+        kind, text = (parts[1], parts[2]) if len(parts) == 3 else ("", entry)
+        name = next((n for n, k, start in ROUTINE if k == kind and text.startswith(start)), None)
+        if name is None and kind == "action" and text.startswith("queue ") and ":" in text:
+            repo = text.split(":", 1)[0].removeprefix("queue ")
+            if before.get(repo) == text:
+                name = f"queue {repo}, the same line again"
+            before[repo] = text
+        out.append(name)
+    return out
+
+
+def digest(entries: Sequence[str]) -> list[Digested]:
+    """*entries* (oldest first, as `DriveLog.tail` gives them) newest first, the lines of each
+    routine kind (`ROUTINE`, a repeated queue line) folded into one at the place of its newest,
+    with their number and the time of the first and the last, also when other lines are
+    between. Every other line is whole, however many there are (R15)."""
+    names = _routine(entries)
+    folds: dict[str, list[str]] = {}
+    for entry, name in zip(entries, names, strict=True):
+        if name is not None:
+            folds.setdefault(name, []).append(entry.split(" ", 1)[0])
+    out: list[Digested] = []
+    for entry, name in zip(reversed(entries), reversed(names), strict=True):
+        if name is None:
+            out.append(Digested(entry))
+        elif name in folds:
+            times = folds.pop(name)
+            out.append(Digested(name, len(times), times[0], times[-1]))
+    return out
 
 
 def append_traceback(state_dir: Path, cause: str, exc: BaseException, now: datetime) -> Path:
