@@ -71066,6 +71066,14 @@ queues:
       sha: 653703a8c4bb4809473dcfd8c440e030720f9b2f
       kind: rc
       version: 11.22.0-rc.1
+  - kind: queue_land
+    at: '2027-01-01T16:36:53.205051Z'
+    main: 653703a8c4bb4809473dcfd8c440e030720f9b2f
+    entries:
+    - batch: ci-reliability
+  - kind: train_end
+    at: '2027-01-01T16:36:59.571053Z'
+    detail: 'the train ends: landed ci-reliability'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
