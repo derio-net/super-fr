@@ -1299,3 +1299,8 @@ CheckLens1 confirmed the fix.
 ### l-tests-r12-resolved · finding [fixed] · resolves l-tests-r12: The shape file names a command file the diff does not touch, puts published_copy in the wrong module and says Back restores sections and position
 
 CheckLens1 confirmed the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved-2 created=2027-01-01T02:08:56+00:00 phase=3 state=open resolves=p3-r2 tracked_by=https://github.com/derio-net/super-fr/issues/2401 -->
+### p3-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2401] · resolves p3-r2: `collect --dir` on a directory of another scope keeps its judgements.yaml, so a same-named repo's issue shows the other owner's ranking (phase 3)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2401.
