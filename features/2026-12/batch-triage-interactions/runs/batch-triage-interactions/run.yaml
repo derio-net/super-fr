@@ -1083,7 +1083,7 @@ steps:
           fix_checks: 1:CheckLens1:14d4f2696cfd..bf2df3c58957
   deliver:
     state: running
-    at: '2027-01-01T15:18:31+00:00'
+    at: '2027-01-01T16:50:07+00:00'
     units:
       step/deliver:
         attempts:
@@ -1190,6 +1190,60 @@ steps:
             changes: []
             predecessor: d6bd793ee68e0dfc9128067887e9dc68eecbcbdad3893cce9638cc76fc3bb624
             revision: 22ec7c67c7f5be53db374424261cc0c6918eeb7a3fb43d2f6d59ab1e7824d1aa
+            transitions: []
+          harness: omp
+          session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
+          returned: '2027-01-01T16:50:07+00:00'
+          outcome: abandoned
+        - dispatched: '2027-01-01T16:50:07+00:00'
+          ticket:
+            id: f720c4f773f597343696c8ad26be80cafd33407c30ee2ac786f376f5f9cb3534
+            number: 3
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-interactions
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-triage-interactions
+              plan: plan:2026-12-batch-triage-interactions--triage-interactions
+            effect: agent
+            inputs:
+              spec: 99a79e51198642bc22332ed545a2ee3e43923e830a512e0548e6e417d8a305de
+              plan: d7dc5a422668269d322624d0fa2dbedfdcd59c9c2f7f33e0ddc2c10d464a816f
+            product_head: 691b2ceb513353357525202da4919715a4c52ea4
+            code_tree: e1c4577ca06667fc6bfa58ddf098a7fd9a82d14f38bda226642b2768867db640
+            changes: []
+            predecessor: 366487d9242008827bcc0e4e5889b049659476d477c44e24bd959a6ccade3283
+            revision: c45c2da5ab615b7145f2622eae1abe85304195b40ddb5b15df79df0db155b1d9
             transitions: []
           harness: omp
           session: d86f64cb-6f3e-42c2-a3ec-5bee96c057d0
