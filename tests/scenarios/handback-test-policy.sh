@@ -114,7 +114,9 @@ from datetime import UTC, datetime
 import yaml
 path = sys.argv[1]
 doc = yaml.safe_load(open(path))
-at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+# To the microsecond, as fr's own events are: one cut to the second would come before the
+# hand-back fr recorded earlier in that second, and fr refuses events out of order.
+at = datetime.now(UTC).isoformat()
 doc["batches"][0]["events"].append({"kind": "dispatch", "at": at, "runner": "herdr",
                                     "handle": "h", "branch": "feat/batch-archive-followups"})
 yaml.safe_dump(doc, open(path, "w"), sort_keys=False)

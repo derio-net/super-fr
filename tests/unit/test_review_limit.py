@@ -484,6 +484,7 @@ def test_one_more_round_answered_at_advance_is_kept_when_the_code_is_brought_bac
     flow.abandon()
     rid = flow.answer(_refused(flow, lambda: _advance(flow)), MORE)
     git(flow.repo, "revert", "--no-edit", second)
+    _next_second()
     out = _advance(flow)
     assert out.exit_code == 0, out.output
     assert flow.issue().extra_round == {"request": rid, "allowed": MORE}
