@@ -105,10 +105,11 @@ for b in batches:
     b["title"] = f"batch {b['id']}"
     b["wave"] = int(b["id"][1])
 train = f"{104:x}" * 8
+COMBO = "c0ffee" * 6 + "c0ff"
 record = {
     "repo": W, "scope": scope_id(ORG), "base": MAIN, "events": [
         {"kind": "queue_open", "at": AT},
-        {"kind": "queue_built", "at": "2026-12-30T13:30:00Z", "slot": 1, "sha": "c0ffee" * 6 + "c0ff",
+        {"kind": "queue_built", "at": "2026-12-30T13:30:00Z", "slot": 1, "sha": COMBO,
          "entry": {"batch": "w7-train"}, "head": train, "patch_id": "p", "base": MAIN,
          "parent": MAIN},
     ],

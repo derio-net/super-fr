@@ -63,7 +63,10 @@ def _pr_card(checks: dict[str, int] | None = GREEN, **changes: Any) -> Card:
     delivered, in no lane and not awaited, then *changes*."""
     base = _base(checks=checks if checks is not None else GREEN)
     assert base.pr is not None
-    plain = {"delivered": True, "lane": None, "awaiting": False, "wait": None, "readiness": None}
+    plain = {
+        "delivered": True, "lane": None, "awaiting": False, "wait": None, "readiness": None,
+        "needs_you": False,
+    }  # fmt: skip
     return replace(base, pr=replace(base.pr, checks=checks), **{**plain, **changes})
 
 
@@ -263,6 +266,16 @@ def test_the_reviewer_lane_or_the_boards_awaiting_is_you_since_the_approval_fact
         "you · reviewer"
     )
     assert _owner(lane).since == Since()
+
+
+def test_a_gate_before_the_merge_is_devops_even_while_the_pr_awaits_its_approval() -> None:
+    """The board's `awaiting` is the reviewer's only when the board itself says so: a PR in the
+    DevOps lane waits for DevOps first (its wait names devops), approved or not."""
+    card = _pr_card(
+        lane=LaneVerdict("needs-devops", "awaiting DevOps"), awaiting=True, needs_you=True,
+        wait=Wait("you", "devops"),
+    )  # fmt: skip
+    assert _owner(card, kept=_kept()).words == "you · devops"
 
 
 @pytest.mark.parametrize("lane", ["needs-developer", "needs-devops"])

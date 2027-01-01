@@ -293,6 +293,12 @@ def _reviewer(a: _Ask) -> bool:
     return a.card.lane is not None and a.card.lane.lane == "needs-reviewer"
 
 
+def _awaited(a: _Ask) -> bool:
+    """The board's `awaiting`: green and held for the operator's approval, and nothing before
+    it in the board's own wait (`waits.wait_of`, row 4), so a lane's person comes first."""
+    return a.card.awaiting and not a.card.needs_you
+
+
 def _ci_then_review(a: _Ask) -> bool:
     pr = _open_pr(a.card)
     running = pr is not None and (pr.checks or {}).get("pending", 0) > 0
@@ -376,7 +382,7 @@ PARTIES: tuple[
     (_waits, _who("you"), _wait_start),
     (_gated, _who("you", _gate_role), _merged_at),
     (_ci_then_review, _who("ci-then-you"), _fact("ci")),
-    (lambda a: _reviewer(a) or a.card.awaiting, _who("you", lambda a: "reviewer"),
+    (lambda a: _reviewer(a) or _awaited(a), _who("you", lambda a: "reviewer"),
      _fact("approval")),
     (_other_lane, _who("you", _lane_role), _column_since),
     (_board("you"), _who("you", _board_role), _fact("blocked", "stalled")),
