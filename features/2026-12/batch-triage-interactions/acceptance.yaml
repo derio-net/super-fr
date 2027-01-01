@@ -305,3 +305,11 @@ amendments:
     ref: super-fr:tests/unit/test_triage_origins.py#test_every_issue_is_a_plain_section_with_a_state_filter_and_a_closed_fold_per_group
     why: the test was split in two when the shared filter bar replaced the page's own
       state filter
+  - row: triage-origins-groups-prs
+    op: reword
+    base: 3
+    acceptance: Origins shows each origin group as a fold, the page's filter bar filters
+      its issues by state (open, closed), and each PR is shown with its title, merge
+      date and the issues naming it
+    why: the state filter moved from three toggles into the shared filter bar; no filter
+      means all
