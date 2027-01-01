@@ -7,6 +7,9 @@ A tool is recognised only as the command word behind the prefixes (`uv run`, `py
 number becomes it, and nothing else on the line changes. `{cpus}` in any argument is the grant.
 A spelling fr cannot read for sure (a cluster with an option that takes a value, a count that
 is no number) is left as it is. The option grammars are those of each tool's `--help`.
+
+Any other program runs on what it asked, and `undeclared` gives the line that tells how to
+declare its workers (spec 2027-01-batch-custom-compute-budget R1, R2).
 """
 
 from __future__ import annotations
@@ -355,6 +358,36 @@ def asked(argv: Sequence[str], env: Mapping[str, str], cpus: int | None) -> Aske
     count = every if value is None else value
     workers = 1 if wrapped else (None if value is None else value)
     return Asked(count, True, workers, tool.name, command)
+
+
+def undeclared(
+    argv: Sequence[str], said: Asked, cpus: tuple[int, int | None] | None, granted: int
+) -> str | None:
+    """The line for a program whose workers fr does not read, or None. *said* is what *argv*
+    asks for, *cpus* the most and the least of `--cpus` (the least None for `--cpus N`, all
+    None without the option), *granted* what it got. Without `--cpus` it tells how to declare
+    parallel work; with a range granted in part and no `{cpus}` on the line, that nothing on
+    the line follows the grant. A known tool, a fixed count, a whole grant and a command behind
+    another `fr hosts run`, which speaks for its own, get none. The line names the program,
+    never an argument or a directory."""
+    word = command_word(argv)
+    if said.tool is not None or (word is not None and word.wrapped):
+        return None
+    program = word.name if word is not None else said.command
+    if cpus is None:  # such a program asks for 1, and is granted it
+        return (
+            f"1 CPU is reserved for {program}. If it works in parallel, stop it and declare that: "
+            f"`fr hosts run --cpus MIN-MAX -- …`, with `{CPUS_WORD}` where it takes its worker "
+            "count"
+        )
+    most, least = cpus
+    if least is None or granted >= most or any(CPUS_WORD in a for a in argv):
+        return None
+    return (
+        f"{program} was granted {granted} of the {most} CPUs asked, and nothing on its command "
+        "line follows the grant: it must take its worker count from FR_COMPUTE_CPUS, or from "
+        f"`{CPUS_WORD}` in an argument"
+    )
 
 
 def _set(count: _Count, line: list[str], cpus: int) -> str:

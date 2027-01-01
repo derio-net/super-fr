@@ -39,7 +39,7 @@ from fr.capacity.host_compute import (
     working_directory,
 )
 from fr.capacity.model import CapacityError, ComputeAsk
-from fr.capacity.parallel import asked, fit
+from fr.capacity.parallel import Asked, asked, fit, undeclared
 
 NOT_FOUND = 127
 CANNOT_RUN = 126
@@ -90,9 +90,14 @@ def _found(argv: list[str], env: dict[str, str]) -> str:
     return path
 
 
-def _ask(argv: list[str], env: dict[str, str], cpus: str | None, container: bool) -> ComputeAsk:
-    said = asked(argv, env, os.cpu_count())
-    count, least = (said.count, None) if cpus is None else _cpus(cpus)
+def _ask(
+    argv: list[str],
+    env: dict[str, str],
+    said: Asked,
+    cpus: tuple[int, int | None] | None,
+    container: bool,
+) -> ComputeAsk:
+    count, least = (said.count, None) if cpus is None else cpus
     return ask_for(
         argv,
         env,
@@ -217,12 +222,17 @@ def _run(
     cap = host_compute()
     try:
         seconds = wait_seconds(wait, env)
-        ask = _ask(argv, env, cpus, container)
+        said = asked(argv, env, os.cpu_count())
+        limits = None if cpus is None else _cpus(cpus)
+        ask = _ask(argv, env, said, limits, container)
         path = _found(argv, env)
         grant, granted = take(cap, ask, seconds, _say)
         fitted = fit(argv, env, grant.hold.granted)
         lowered = f"; lowered: {', '.join(fitted.lowered)}" if fitted.lowered else ""
         _say(f"{granted}{lowered}")
+        note = undeclared(argv, said, limits, grant.hold.granted)
+        if note is not None:
+            _say(note)
         run_env = {**fitted.env, **grant.env}
         if not container:
             signals.become(path, fitted.argv, run_env)
