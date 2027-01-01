@@ -424,6 +424,29 @@ def test_a_closed_out_batch_whose_gate_is_open_stays_a_row_and_its_pr_is_not_loo
     assert {(g.number, g.batch) for g in gated} == {(20, "gated"), (30, None)}
 
 
+def test_a_landed_batchs_gates_come_from_its_own_pr_also_outside_the_gated_list() -> None:
+    """R13: `gated_pr_lane` over the batch's own PR, with its counted labels, whatever the
+    close-out; a pass label whose count was not read is named, never passed."""
+    held = pr_(20, "feat/batch-g", state="MERGED", merged_at="2026-10-01T09:00:00Z",
+               labels=["gate:tester"], passes_counted=[])  # fmt: skip
+    doubt = pr_(21, "feat/batch-u", state="MERGED", merged_at="2026-10-01T09:00:00Z",
+                labels=["gate:tester", "gate:tester-passed"])  # fmt: skip
+    closeout = {"kind": "closeout", "at": "2026-10-01T10:00:00Z", "runner": "hand", "handle": "h"}
+    f = facts([issue(1, state="closed", prs=[held]), issue(2, state="closed", prs=[doubt])])
+    jd = judgements(
+        {"widgets#1": j(), "widgets#2": j()},
+        [batch("g", [1], wave=1, events=[dispatch("g"), {**closeout, "archived": 9}]),
+         batch("u", [2], wave=1, events=[dispatch("u")])],
+    )  # fmt: skip
+    board = build_board(f, jd, {})
+    g, u = board.card("g").gates, board.card("u").gates
+    assert g is not None and g.held == ("tester",) and g.uncounted == ()
+    assert u is not None and u.held == () and u.uncounted == ("tester",)
+    rows = {r.card.batch.id: r for w in build_flow(board, None, None, NOW).waves for r in w.rows}
+    assert rows["g"].owner.words == "you · tester"
+    assert [(h.gate, h.counted) for h in rows["u"].gates] == [("tester", False)]
+
+
 def test_the_finished_batches_of_a_wave_are_behind_its_rows() -> None:
     board, record = _world()
     wave5 = build_flow(board, record, None, NOW).waves[0]

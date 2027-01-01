@@ -161,7 +161,8 @@ def run(state, command, *args):
 def render(state):
     run(state, "overview")
     run(state, "operations", "--refresh", "0")
-    return ((state / name).read_text() for name in ("issues.html", "overview.html", "operations.html"))
+    names = ("issues.html", "overview.html", "operations.html")
+    return ((state / name).read_text() for name in names)
 
 
 def main(root):
@@ -246,9 +247,8 @@ def main(root):
     (covered / "judgements.yaml").write_text(yaml.safe_dump(judgements))
     _, overview, batches = render(covered)
     assert "Epic order warning" not in overview and "Epic order warning" not in batches
-    print(
-        f"offline epic triage: {root / '1000' / 'issues.html'} and {root / '1000' / 'operations.html'}"
-    )
+    pages = root / "1000"
+    print(f"offline epic triage: {pages / 'issues.html'} and {pages / 'operations.html'}")
 
 
 if __name__ == "__main__":

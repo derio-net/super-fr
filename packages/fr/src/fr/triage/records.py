@@ -455,10 +455,20 @@ def forge_sources(
     return sources, [*sources, ("ranking", str(judgements.ranked_at))]
 
 
+_FLOW = re.compile(
+    r'<div class="views" id="views"[^>]*>.*?</div>\n?'
+    r'|<section class="view" id="flow">.*?</section>\n?',
+    re.S,
+)
+"""Operations' view control and Flow, fr's own markup (Flow holds no `section` and the control
+no `div`): what the published copy leaves out until it is rendered without the sessions (spec
+2027-01-batch-wave-operations R20), so it carries no party or age it did not carry before."""
+
+
 def published_copy(page_html: str) -> str:
     """*page_html* as `--publish` hands it out (R22, shell R10): without the nav block, whose
-    siblings are not published, and without inspector content: no template and no marker,
-    so every issue key is a link to the forge as before."""
-    stripped = NAV_BLOCK.sub("", page_html)
+    siblings are not published, without inspector content (no template and no marker, so
+    every issue key is a link to the forge as before), and without Operations' Flow."""
+    stripped = _FLOW.sub("", NAV_BLOCK.sub("", page_html))
     stripped = re.sub(r'\n?<template data-record="[^"]*">.*?</template>', "", stripped, flags=re.S)
     return MARKER.sub("", stripped)

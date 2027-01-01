@@ -407,3 +407,18 @@ def test_the_held_issues_are_a_closed_line_with_their_count() -> None:
     assert re.search(
         r'<span class="fold-line">\d+ (issue|issues) other scopes hold</span>', summary
     )
+
+
+# ------------------------------- the published copy until phase 2 (R20, no more leak)
+
+
+def test_the_published_copy_leaves_flow_and_the_view_control_out() -> None:
+    from fr.triage.records import published_copy
+
+    page = _page(_board_of(_queued_card()))
+    copy = published_copy(page)
+    assert 'id="flow"' in page and 'id="views"' in page
+    assert 'id="flow"' not in copy and 'id="views"' not in copy
+    assert 'class="party"' not in copy and 'class="stage-words"' not in copy
+    assert '<section class="view" id="kanban"><h2>Kanban</h2>' in copy
+    assert '<details class="card' in copy and "</html>" in copy
