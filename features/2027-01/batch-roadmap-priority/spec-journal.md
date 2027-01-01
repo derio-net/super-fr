@@ -357,3 +357,8 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2027-01-batch-roadmap-priority--roadmap-priority-p2 created=2027-01-01T21:49:18+00:00 -->
 ### phase-split-2027-01-batch-roadmap-priority--roadmap-priority-p2 · decision · review-size: the join of entries, epics and charts with its completion and parking rules is reviewed before the page that shows it
+
+<!-- fr:journal kind=decision scope=spec id=plan-review-interrupted created=2027-01-01T22:02:02+00:00 decided_by=operator -->
+### plan-review-interrupted · decision · The interrupted plan-review step was put back to pending by reverting its one commit
+
+The driver's own shell timeout killed fr during the chained plan-review step; fr holds such a run and has no command to release it. Inspected: the step runs fr plan self-review, which writes nothing, and the only change was commit 68dbcb605b (the step marked running in run.yaml). The operator chose: revert that commit and let fr run the step again. Reverted in 3e536a8445.
