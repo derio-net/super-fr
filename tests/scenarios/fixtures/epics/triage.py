@@ -161,7 +161,16 @@ def run(state, command, *args):
 def render(state):
     run(state, "overview")
     run(state, "batches", "--refresh", "0")
-    return ((state / name).read_text() for name in ("issues.html", "overview.html", "batches.html"))
+    names = ("issues.html", "overview.html", "batches.html", "roadmap.html")
+    return ((state / name).read_text() for name in names)
+
+
+def card(roadmap, title):
+    """The Roadmap card titled *title*, and its counts line."""
+    for found in re.findall(r"<article .*?</article>", roadmap, re.S):
+        if f"<h4>{title}</h4>" in found:
+            return found, re.search(r'<span class="counts">(.*?)</span>', found)[1]
+    raise AssertionError(f"no Roadmap card {title}")
 
 
 def main(root):
@@ -220,19 +229,16 @@ def main(root):
             "open epics without a feature",
         ):
             assert name in text, text
-        issues, overview, batches = render(state)
+        issues, overview, batches, roadmap = render(state)
         parent_row = re.search(r'<details class="row"[^>]*data-key="payments#1189"[^>]*>', issues)
         assert parent_row and 'data-f-stage="backlog"' in parent_row[0]
-        native_group = issues.split('data-feature="Payment children"', 1)[1].split("</tr>", 1)[0]
-        assert "payments#1193" in native_group and "3 open" in native_group
-        assert (
-            "epic not collected"
-            in issues.split('data-feature="Unavailable group"', 1)[1].split("</tr>", 1)[0]
-        )
-        empty = issues.split('data-feature="Known empty group"', 1)[1].split("</tr>", 1)[0]
-        assert "awaiting design" in empty  # an open epic with no children
-        unknown = issues.split('data-feature="Unknown state group"', 1)[1].split("</tr>", 1)[0]
-        assert "payments#1306" in unknown and "0 open, 1 unknown" in unknown
+        native_group, counts = card(roadmap, "Payment children")
+        assert "payments#1193" in native_group and counts == "1 closed, 3 open"
+        assert card(roadmap, "Unavailable group")[1] == "child list not collected"
+        # an open epic with no children
+        assert card(roadmap, "Known empty group")[1] == "awaiting design"
+        unknown, counts = card(roadmap, "Unknown state group")
+        assert "payments#1306" in unknown and counts == "1 unknown"
         for page in (overview, batches):
             assert page.count("Epic order warning") == 1
             assert f"{REPO}#1192 needs {REPO}#1191 still open" in page
@@ -244,7 +250,7 @@ def main(root):
     (covered / "facts.json").write_bytes((root / "1000" / "facts.json").read_bytes())
     judgements["batches"][1]["after"] = ["prerequisite"]
     (covered / "judgements.yaml").write_text(yaml.safe_dump(judgements))
-    _, overview, batches = render(covered)
+    _, overview, batches, _ = render(covered)
     assert "Epic order warning" not in overview and "Epic order warning" not in batches
     print(
         f"offline epic triage: {root / '1000' / 'issues.html'} and {root / '1000' / 'batches.html'}"

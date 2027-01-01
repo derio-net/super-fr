@@ -260,7 +260,7 @@ def test_overview_writes_overview_html_and_exits_0(
 
     stamp = re.compile(r'<span class="source">rendered <time [^<]*</time><span class="age">')
     never = '<span class="source">rendered never'
-    pages = ("overview", "issues")
+    pages = ("overview", "roadmap", "issues")
     # no driver ran here: Overview says so, and its Next up plans at the defaults
     notes = {"overview": limits_notes(None, None), "issues": []}
     for name, render_page in (("overview", render_overview), ("issues", render_issues)):

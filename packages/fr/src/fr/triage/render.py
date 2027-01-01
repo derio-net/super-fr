@@ -113,6 +113,7 @@ if TYPE_CHECKING:
         StaleInProgress,
     )
     from fr.triage.page_notes import Note
+    from fr.triage.roadmap import Initiative
     from fr.triage.snapshot import SnapshotDiff
 
 DASH = "—"
@@ -302,17 +303,28 @@ waves, Since last report, All batches. The masthead and nav sit outside the mani
 first. The filter bar stands before the first of `OVERVIEW_ACTS` the page shows."""
 
 ISSUES_GENERATED = (
-    "possible-duplicates", "backlog", "features", "parked", "awaiting-live",
-    "closed-in-progress", "patterns", "debt", "prs",
+    "possible-duplicates", "backlog", "parked", "awaiting-live", "closed-in-progress",
+    "patterns", "debt", "prs",
 )  # fmt: skip
 """The Issues page's generated sections, the lists, in default order (R4). The filter bar
 stands before the first of `ISSUES_ACTS` the page shows."""
 
-OVERVIEW_MOVED = dict.fromkeys(ISSUES_GENERATED, "issues")
-"""The sections an Overview manifest may name that the Issues page owns (page keys)."""
+ROADMAP_OWNS = {"features": "roadmap"}
+"""What a manifest of Overview or Issues may name that Roadmap now shows (roadmap-priority
+R17): the ranked features."""
 
-ISSUES_MOVED = dict.fromkeys(OVERVIEW_GENERATED, "overview")
-"""The sections an Issues manifest may name that Overview owns (page keys)."""
+OVERVIEW_MOVED = {**dict.fromkeys(ISSUES_GENERATED, "issues"), **ROADMAP_OWNS}
+"""The sections an Overview manifest may name that another page owns (page keys)."""
+
+ISSUES_MOVED = {**dict.fromkeys(OVERVIEW_GENERATED, "overview"), **ROADMAP_OWNS}
+"""The sections an Issues manifest may name that another page owns (page keys)."""
+
+RANKED_FEATURES = (
+    '<p id="ranked-features" class="quiet">The ranked features are on the '
+    f'<a href="{page("roadmap").file}">Roadmap</a> page.</p>'
+)
+"""The last line of Issues, outside the manifest: where the ranked features' old address,
+`#ranked-features`, lands (roadmap-priority R17)."""
 
 UNRANKED_TITLE = "Unranked — not yet triaged"
 UNRANKED_DESC = (
@@ -831,8 +843,9 @@ def _needs_section(rows: Sequence[Need], linker: Linker | None = None) -> str:
 def _next_section(
     facts: Facts, judgements: Judgements, linker: Linker | None = None, now: Moment | None = None,
     limits: Record | None = None, reads: BoardReads | None = None,
+    roadmap: Sequence[Initiative] | None = None,
 ) -> str:  # fmt: skip
-    rows = next_up(facts, judgements, limits=limits, now=now, reads=reads)
+    rows = next_up(facts, judgements, roadmap=roadmap, limits=limits, now=now, reads=reads)
 
     def section(body: str, count: int | None) -> str:
         return fold(
@@ -854,6 +867,8 @@ def _next_section(
         name = esc(r.ref if r.kind == "batch" else r.title)
         if r.kind == "batch":
             name = f'<a href="{batch_href(r.ref)}">{name}</a>'
+        elif r.anchor is not None:
+            name = f'<a href="{page("roadmap").file}#{esc(r.anchor)}">{name}</a>'
         wave = (
             f'<span class="tag wave"><a href="{wave_href(r.wave, False)}">'
             f"wave {esc(r.wave)}</a></span>"
@@ -944,39 +959,6 @@ def wave_table(
         f'<div class="tablewrap"><table class="grid stack"><thead><tr>{head}</tr></thead>'
         f"<tbody>{''.join(rows)}</tbody></table></div>"
     )
-
-
-def _features_table(judgements: Judgements, facts: Facts, linker: Linker | None = None) -> str:
-    if not judgements.features:
-        return ""
-    open_keys = {i.key for i in facts.issues if i.state == "open"}
-    relationships = EpicRelationships(facts)
-    rows = []
-    for f in sorted(judgements.features, key=lambda f: (f.rank, f.title)):
-        members = relationships.members(f)
-        keys = _keys(members.keys, linker) if members is not None else ""
-        state = "epic not collected"
-        if members is not None:
-            opened, unknown = members.counts(open_keys)
-            state = f"{opened} open"
-            if unknown:
-                state += f", {unknown} unknown"
-            if members.awaiting_design:
-                state = "awaiting design"
-        rows.append(
-            f'<tr data-feature="{esc(f.title)}"><td>{f.rank}</td><td>{esc(f.title)}</td>'
-            f'<td class="mono">{keys}</td><td>{inline(f.why, linker)}</td>'
-            f"<td>{inline(f.start, linker)}</td><td>{state}</td></tr>"
-        )
-    head = "".join(f"<th>{c}</th>" for c in ("Rank", "Feature", "Issues", "Why", "Start", "State"))
-    table = (
-        f'<div class="tablewrap"><table class="grid"><thead><tr>'
-        f"{head}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
-    )
-    return fold(
-        "ranked-features", "Ranked features", len(judgements.features), table, heading="h2",
-        items=[f.title for f in judgements.features],
-    )  # fmt: skip
 
 
 def _parked(facts: Facts, judgements: Judgements, linker: Linker) -> str:
@@ -1326,6 +1308,7 @@ def _sections(
     limits: Record | None = None,
     rendered_at: Moment | None = None,
     issues_link: bool = False,
+    roadmap: Sequence[Initiative] | None = None,
 ) -> _Sections:
     show_repo = facts.kind != "repo"
     result = classify(facts, judgements)  # the one classification, shared below
@@ -1405,14 +1388,13 @@ def _sections(
         "since": lambda: _since_table(since),
         "needs": lambda: _needs_section(needs(), linker),
         "next-up": lambda: _next_section(
-            facts, judgements, linker, page_now(facts, rendered_at), limits, reads
+            facts, judgements, linker, page_now(facts, rendered_at), limits, reads, roadmap
         ),
         "waves": lambda: _waves_section(facts, judgements, wave_groups(), linker),
         "other-waves": lambda: _other_waves_section(facts, judgements, wave_groups(), linker),
         "batches": lambda: _batches(judgements, facts, board=board, linker=linker),
         "possible-duplicates": lambda: _possible_duplicates(result.candidates, linker),
         "backlog": backlog,
-        "features": lambda: _features_table(judgements, facts, linker),
         "parked": lambda: _parked(facts, judgements, linker),
         "awaiting-live": lambda: _awaiting_live(result.awaiting_live, row, judgements),
         "closed-in-progress": lambda: _closed_in_progress(result.closed_in_progress, linker),
@@ -1451,6 +1433,8 @@ def _page(
         )
     )  # fmt: skip
     body = place(body, acted, bar)
+    if not overview:
+        body.append(RANKED_FEATURES)
     counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved_notes(resolved)])
     rowed = set(sections.rowed)
     # Issues opens every issue of the facts (R5): a row's record is in the row, without the
@@ -1503,6 +1487,7 @@ def render_overview(
     reads: BoardReads | None = None,
     waits: Sequence[WaitRow] = (),
     limits: Record | None = None,
+    roadmap: Sequence[Initiative] | None = None,
 ) -> str:
     """Overview, the decisions (triage-pages-ux R4, spec 2026-12-batch-triage-shell R11):
     same inputs, same bytes.
@@ -1525,13 +1510,16 @@ def render_overview(
     (review t8 leftovers B1, A2), and *reads* the driver's live answers Needs you now judges
     by (`views.needs_you`, triage-board-fixes R1-R3). *waits* are the activity record's open
     waits for an answer, each a row of Needs you now (wait-alerts R8). *limits* is the last
-    driver's record on this host: Next up plans with it (batch-worker-capacity R11).
+    driver's record on this host: Next up plans with it (batch-worker-capacity R11). *roadmap*
+    are the initiatives Roadmap shows (`roadmap.initiatives`): Next up offers the ranked ones
+    that are not parked and links each to its card (roadmap-priority R10, R17); None builds
+    them with no chart read.
     """
     sections = _sections(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
         stops=stops, driver=driver, sessions=sessions, final_envs=final_envs, gated=gated,
         reads=reads, waits=waits, limits=limits, rendered_at=rendered_at,
-        issues_link="issues" in present,
+        issues_link="issues" in present, roadmap=roadmap,
     )  # fmt: skip
     return _page(
         "overview", facts, judgements, sections,

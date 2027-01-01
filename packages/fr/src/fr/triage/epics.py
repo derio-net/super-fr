@@ -15,12 +15,10 @@ from fr.triage.model import (
     EpicIndex,
     Facts,
     Feature,
-    Issue,
     Judgements,
     NativeParent,
     issue_key,
 )
-from fr.triage.sets import is_set_apart
 
 if TYPE_CHECKING:
     from fr.epic.links import Chart
@@ -56,42 +54,6 @@ class Resolved:
 class Members:
     keys: Sequence[str]
     native: NativeParent | None = None
-    charted: bool = False
-    """The epic's collected index lists sub-features, whatever the native links say."""
-
-    @property
-    def awaiting_design(self) -> bool:
-        """An open epic with no child yet: `native` is only ever a complete read."""
-        native = self.native
-        return (
-            native is not None
-            and native.state == "open"
-            and not native.children
-            and not self.charted
-        )
-
-    def actionable(self, issue: Issue, facts: Facts) -> bool:
-        if self.native is None:
-            if issue.state != "open" or issue.key not in self.keys:
-                return False
-        else:
-            if self.native.children.get(f"{issue.repo.lower()}#{issue.number}") != "open":
-                return False
-            if issue.state != "open":
-                # A fresh native read can reopen a carried child. Apply the same
-                # intake and owed-work filters as for any other open issue.
-                issue = issue.model_copy(update={"state": "open"})
-        return not is_set_apart(issue, facts)
-
-    def counts(self, manual_open: set[str]) -> tuple[int, int]:
-        """Known open and unknown, with no inference from a missing manual issue."""
-        if self.native is None:
-            return sum(key in manual_open for key in self.keys), 0
-        opened = unknown = 0
-        for state in self.native.children.values():
-            opened += state == "open"
-            unknown += state == "unknown"
-        return opened, unknown
 
 
 @dataclass(frozen=True)
@@ -337,7 +299,7 @@ class EpicRelationships:
             if resolved.chart is None or resolved.problems or self.chart(resolved.chart) is None:
                 return None
             issues = self.listed(None, resolved.chart)[0]
-            return Members([self.key(i) for i in issues], charted=True)
+            return Members([self.key(i) for i in issues])
         if parent.repo not in self.visible:
             return None
         native = self.parents.get(str(parent))
@@ -346,8 +308,7 @@ class EpicRelationships:
         children = sorted(map(QualifiedIssue.parse, native.children))
         if any(child.repo not in self.visible for child in children):
             return None  # never show a partial group as complete
-        listed, unissued, _ = self.listed(parent, resolved.chart)
-        return Members([self.key(c) for c in children], native, charted=bool(listed or unissued))
+        return Members([self.key(c) for c in children], native)
 
     def checks(self, judgements: Judgements) -> RelationshipChecks:
         ranked = {self.resolve(f).issue for f in judgements.features}

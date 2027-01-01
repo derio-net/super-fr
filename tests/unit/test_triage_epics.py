@@ -1,6 +1,7 @@
 """Native relationship facts and the separate author-trusted epic projection."""
 
 import base64
+import html
 import json
 import re
 from pathlib import Path
@@ -31,6 +32,8 @@ from fr.triage.model import (
 )
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable, guard_state, state_keys
 from fr.triage.render import epic_order_warning, render_issues, render_overview
+from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_render import render_roadmap
 from fr.triage.views import drive_snapshot, next_up
 from pydantic import ValidationError
 
@@ -148,16 +151,16 @@ def _child(number: int, state: str = "open", repo: str = REPO) -> ChildState:
     return ChildState(QualifiedIssue(repo, number), IssueState(state))
 
 
-def _index(*rows: tuple[str, int | None, list[str]]) -> str:
+def _index(*rows: tuple[str, int | None, list[str]], slug: str = "example") -> str:
     payload = {
-        "slug": "example",
+        "slug": slug,
         "sub_features": [
             {"id": sid, "issue": f"#{number}" if number is not None else None, "needs": needs}
             for sid, number, needs in rows
         ],
     }
     encoded = base64.b64encode(json.dumps(payload).encode()).decode()
-    return f"\n<!-- fr-epic:example -->\n<!-- fr-epic-data: {encoded} -->\n<!-- /fr-epic -->\n"
+    return f"\n<!-- fr-epic:{slug} -->\n<!-- fr-epic-data: {encoded} -->\n<!-- /fr-epic -->\n"
 
 
 def _judged(*numbers: int, **extra: Any) -> Judgements:
@@ -812,6 +815,22 @@ def test_fresh_parent_read_displaces_a_carried_parent_of_the_same_child():
     assert _parent_calls(forge) == [(older, 10), (newer, 10)]
 
 
+def _counts(facts: Facts, judgements: Judgements) -> dict[str, str]:
+    """Each Roadmap card's counts line and its text, by the card's title."""
+    page = render_roadmap(facts, judgements, initiatives(facts, judgements, {}), {})
+    return {
+        html.unescape(title): card
+        for card in re.findall(r"<article .*?</article>", page, re.S)
+        for title in re.findall(r"<h4>(.*?)</h4>", card)
+    }
+
+
+def _count_line(card: str) -> str:
+    found = re.search(r'<span class="counts">(.*?)</span>', card)
+    assert found, card
+    return found[1]
+
+
 def test_private_child_and_unknown_state_do_not_prove_completion():
     forge = _forge(
         [_raw(10, body=_index(), nativeChildCount=2), _raw(20, nativeChildCount=1)],
@@ -827,8 +846,8 @@ def test_private_child_and_unknown_state_do_not_prove_completion():
     assert not classify(facts, _judged()).parents_with_all_children_closed
     assert "outside/private" not in json.dumps(facts.to_json())
     ranked = _judged(features=[{"rank": 1, "title": "Partial", "epic": "product#20"}])
-    row = render_issues(facts, ranked).split('data-feature="Partial"', 1)[1].split("</tr>", 1)[0]
-    assert "product#21" in row and "0 open, 1 unknown" in row
+    card = _counts(facts, ranked)["Partial"]
+    assert "product#21" in card and _count_line(card) == "1 unknown"
 
 
 def test_conflicting_fresh_state_keeps_positive_evidence_without_proving_closure():
@@ -896,8 +915,8 @@ def test_ranked_groups_share_membership_and_open_batch_warnings():
             _raw(13),
             _raw(15),
             _raw(16),
-            _raw(20, body=_index()),
-            _raw(22, body=_index()),
+            _raw(20, body=_index(slug="empty")),
+            _raw(22, body=_index(slug="unavailable")),
         ],
         sub_issues={
             (REPO, 10): tuple(_child(n, "closed" if n == 14 else "open") for n in range(11, 16)),
@@ -929,14 +948,11 @@ def test_ranked_groups_share_membership_and_open_batch_warnings():
         "Manual",
     ]
     overview = render_overview(facts, judgements)
-    issues = render_issues(facts, judgements)
-    native = issues.split('data-feature="Native &lt;epic&gt;"', 1)[1].split("</tr>", 1)[0]
-    assert "product#15" in native and "4 open" in native
-    assert (
-        "epic not collected"
-        in issues.split('data-feature="Unavailable"', 1)[1].split("</tr>", 1)[0]
-    )
-    assert "awaiting design" in issues.split('data-feature="Empty"', 1)[1].split("</tr>", 1)[0]
+    cards = _counts(facts, judgements)
+    assert "product#15" in cards["Native <epic>"]
+    assert _count_line(cards["Native <epic>"]) == "1 closed, 4 open"
+    assert _count_line(cards["Unavailable"]) == "child list not collected"
+    assert _count_line(cards["Empty"]) == "awaiting design"
     assert "team/product#12 needs team/product#11, team/product#13 still open" in overview
     board = build_board(facts, judgements, {})
     assert (
@@ -1072,7 +1088,11 @@ def test_the_order_warning_counts_an_open_prerequisite_in_another_chart():
 
 def test_a_parent_published_before_the_split_awaits_design():
     forge = _forge(
-        [_raw(30, body=_index()), _raw(31, body=_index()), _raw(32, body=_index(("S1", 33, ())))],
+        [
+            _raw(30, body=_index(slug="empty")),
+            _raw(31, body=_index(slug="unread")),
+            _raw(32, body=_index(("S1", 33, ()), slug="split")),
+        ],
         sub_issues={(REPO, 30): (), (REPO, 31): ForgeError("failed"), (REPO, 32): ()},
     )
     facts = collect_facts(forge, SCOPE, now=NOW)
@@ -1084,14 +1104,11 @@ def test_a_parent_published_before_the_split_awaits_design():
         {"rank": 2, "title": "Unread", "epic": "product#31"},
         {"rank": 3, "title": "Split", "epic": "product#32"},
     ]
-    issues = render_issues(facts, _judged(features=features))
-
-    def state(title: str) -> str:
-        return issues.split(f'data-feature="{title}"', 1)[1].split("</tr>", 1)[0]
-
-    assert "<td>0 open</td>" in state("Split")  # its index lists a child whose link is gone
-    assert "<td>awaiting design</td>" in state("Empty")
-    assert "epic not collected" in state("Unread")
+    cards = _counts(facts, _judged(features=features))
+    # its index lists a child whose link is gone and nobody collected: not awaiting design
+    assert _count_line(cards["Split"]) == "1 unknown"
+    assert _count_line(cards["Empty"]) == "awaiting design"
+    assert _count_line(cards["Unread"]) == "child list not collected"
 
 
 def test_a_prerequisite_in_another_chart_whose_state_is_unknown_cannot_be_judged():
@@ -1119,8 +1136,8 @@ def test_a_prerequisite_in_another_chart_whose_state_is_unknown_cannot_be_judged
 
 def test_a_closed_epic_with_no_child_does_not_await_design():
     forge = _forge(
-        [_raw(30, body=_index())],
-        closed={(REPO, 34): _raw(34, "CLOSED", body=_index())},
+        [_raw(30, body=_index(slug="open"))],
+        closed={(REPO, 34): _raw(34, "CLOSED", body=_index(slug="closed"))},
         sub_issues={(REPO, 30): (), (REPO, 34): ()},
     )
     facts = collect_facts(forge, SCOPE, now=NOW, ranked_epics=["product#34"])
@@ -1128,13 +1145,10 @@ def test_a_closed_epic_with_no_child_does_not_await_design():
         {"rank": 1, "title": "Open", "epic": "product#30"},
         {"rank": 2, "title": "Closed", "epic": "product#34"},
     ]
-    issues = render_issues(facts, _judged(features=features))
-
-    def state(title: str) -> str:
-        return issues.split(f'data-feature="{title}"', 1)[1].split("</tr>", 1)[0]
-
-    assert "<td>awaiting design</td>" in state("Open")
-    assert "<td>0 open</td>" in state("Closed")
+    cards = _counts(facts, _judged(features=features))
+    assert _count_line(cards["Open"]) == "awaiting design"
+    assert _count_line(cards["Closed"]) == "no issue and no sub-feature"
+    assert 'data-f-progress="completed"' in cards["Closed"]
 
 
 def test_the_order_warning_names_an_open_need_and_an_unjudged_one_of_one_child():

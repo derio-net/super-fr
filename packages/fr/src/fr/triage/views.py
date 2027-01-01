@@ -81,7 +81,6 @@ from fr.triage.batch_drive_types import Action, LivePr, RerunVerdict
 from fr.triage.check import batch_awaits_live, classify, stale_dispatches
 from fr.triage.drive_limits import Record
 from fr.triage.driver_record import DriverRecord, stopped, stopped_line
-from fr.triage.epics import EpicRelationships
 from fr.triage.errors import TriageError
 from fr.triage.handback_plan import CI_WAIT, run_owns_red
 from fr.triage.handback_rules import (
@@ -118,6 +117,7 @@ from fr.triage.readiness import (
     snapshot_readiness,
 )
 from fr.triage.scope_config import scope_id
+from fr.triage.sets import is_set_apart
 from fr.triage.timestamps import parse_aware
 
 CX_RANK = {"XS": 0, "S": 1, "S-M": 2, "M": 3, "L": 4, "-": 5}
@@ -198,6 +198,7 @@ if TYPE_CHECKING:
     from fr.triage.activity import WaitRow
     from fr.triage.board_reads import BoardReads
     from fr.triage.gated_merged import GatedInputs
+    from fr.triage.roadmap import Initiative, Member
 
 BOARD_ENVS_UNREAD = "this view reads the environments only of the clone it runs in"
 BOARD_SINCE_UNREAD = "this view reads it only from the clone it runs in"
@@ -852,6 +853,7 @@ class NextRow:
     waiting: bool = False  # a batch the driver would NOT start this pass
     severity: Severity | None = None  # the most severe member's (R11)
     wave: str | None = None  # a batch's wave key (`str(batch.wave)`); None for none (R12)
+    anchor: str | None = None  # a feature's card on Roadmap (roadmap-priority R17)
 
 
 def size_of(keys: Sequence[str], issues: Mapping[str, Judgement]) -> str:
@@ -879,13 +881,17 @@ def next_up(
     facts: Facts,
     judgements: Judgements,
     *,
+    roadmap: Sequence[Initiative] | None = None,
     limits: Record | None = None,
     now: datetime | None = None,
     reads: BoardReads | None = None,
 ) -> list[NextRow]:
     """What would start next, in the driver's order: the batches its plan dispatches,
     then the proposed batches it would hold (and why, in the plan's own words), then the
-    ranked features that still have open issues. *limits* and *now* as `drive_snapshot`'s.
+    ranked initiatives of *roadmap* (`roadmap.initiatives`; None builds them with no chart
+    read) that are not parked and still have an open issue to start, each with its card's
+    anchor and the tier, size and severity of those issues (roadmap-priority R10, R17).
+    *limits* and *now* as `drive_snapshot`'s.
     *reads* carry the landings' proofs (prerequisite-ancestry R12): without them a batch with
     prerequisites reads as not checked, never next."""
     snap = drive_snapshot(facts, judgements, limits=limits, now=now, reads=reads)
@@ -935,25 +941,40 @@ def next_up(
             reason = held.get(b.id, "not started this pass")
         rows.append(row(b, reason, True))
 
-    relationships = EpicRelationships(facts) if judgements.features else None
-    for feature in sorted(judgements.features, key=lambda f: (f.rank, f.title)):
-        members = relationships.members(feature) if relationships is not None else None
-        if members is None or not any(members.actionable(i, facts) for i in facts.issues):
+    if roadmap is None:
+        from fr.triage.roadmap import initiatives
+
+        roadmap = initiatives(facts, judgements, {})
+    held_issues = {(i.repo.lower(), i.number): i for i in facts.issues}
+
+    def startable(m: Member) -> bool:
+        """An open member the facts hold that no intake or owed work sets apart; the forge's
+        child list can reopen an issue the facts carry closed."""
+        found = held_issues.get((m.issue.repo.lower(), m.issue.number)) if m.issue else None
+        if m.state != "open" or found is None:
+            return False
+        return not is_set_apart(found.model_copy(update={"state": "open"}), facts)
+
+    for ini in roadmap:
+        keys = [m.key for m in ini.members if startable(m)]
+        if not ini.entries or ini.parking is not None or not keys:
             continue
-        why = (f": {feature.why}" if feature.why else "") + (
-            f" (start: {feature.start})" if feature.start else ""
+        entry = ini.entries[0]
+        why = (f": {entry.why}" if entry.why else "") + (
+            f" (start: {entry.start})" if entry.start else ""
         )
         rows.append(
             NextRow(
                 "feature",
-                feature.title,
-                feature.title,
-                batch_tier(members.keys, issues),
-                size_of(members.keys, issues),
+                ini.title,
+                ini.title,
+                batch_tier(keys, issues),
+                size_of(keys, issues),
                 (),
-                f"feature rank {feature.rank}{why}",
+                f"feature rank {entry.rank}{why}",
                 False,
-                max_severity(members.keys, issues),
+                max_severity(keys, issues),
+                anchor=ini.anchor,
             )  # fmt: skip
         )
     return rows

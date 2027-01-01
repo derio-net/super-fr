@@ -149,7 +149,7 @@ def test_rendering_the_board_updates_the_other_pages_navs(
     assert _cli(tmp_path, "overview")[0] == 0
     assert _cli(tmp_path, "history", "render")[0] == 0
     history = (tmp_path / "history.html").read_text(encoding="utf-8")
-    assert _links(history) == ["overview.html", "issues.html", "history.html"]
+    assert _links(history) == ["overview.html", "roadmap.html", "issues.html", "history.html"]
 
     assert _cli(tmp_path, "batches")[0] == 0
     history = (tmp_path / "history.html").read_text(encoding="utf-8")
@@ -157,7 +157,9 @@ def test_rendering_the_board_updates_the_other_pages_navs(
     issues = (tmp_path / "issues.html").read_text(encoding="utf-8")
     board = (tmp_path / "batches.html").read_text(encoding="utf-8")
     for page in (history, overview, issues, board):
-        assert _links(page) == ["overview.html", "issues.html", "batches.html", "history.html"]
+        assert _links(page) == [
+            "overview.html", "roadmap.html", "issues.html", "batches.html", "history.html",
+        ]  # fmt: skip
     assert re.search(r'<a href="history.html" aria-current="page">', history)
     assert re.search(r'<a href="overview.html" aria-current="page">', overview)
     for page in (history, overview, issues, board):
@@ -169,7 +171,7 @@ def test_rendering_a_page_adds_it_to_the_pages_already_there(tmp_path: Path) -> 
     assert _cli(tmp_path, "history", "render")[0] == 0
     assert _cli(tmp_path, "overview")[0] == 0
     history = (tmp_path / "history.html").read_text(encoding="utf-8")
-    assert _links(history) == ["overview.html", "issues.html", "history.html"]
+    assert _links(history) == ["overview.html", "roadmap.html", "issues.html", "history.html"]
 
 
 def _seed(tmp_path: Path, **pages: str) -> None:
@@ -251,7 +253,7 @@ def test_the_publish_command_gets_a_copy_without_the_nav_and_the_local_board_kee
     copy = sent.read_text(encoding="utf-8")
     assert '<nav class="pages"' not in copy and "<h1>Batches</h1>" in copy
     local = (tmp_path / "batches.html").read_text(encoding="utf-8")
-    assert _links(local) == ["overview.html", "issues.html", "batches.html"]
+    assert _links(local) == ["overview.html", "roadmap.html", "issues.html", "batches.html"]
     assert Path(cwd.read_text(encoding="utf-8")).resolve() == tmp_path.resolve()
 
 

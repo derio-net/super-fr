@@ -1466,10 +1466,13 @@ def write_overview(
     told: DriverVerdicts | None = None,
     scope_args: Sequence[str] | None = None,
 ) -> PageWritten:
-    """Render the Overview and Issues pages into the state directory *target* from the
-    facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
-    render time. Needs you now reads sessions through *loader* and *prefix*, and the repos
-    judged `ci none` from *ci_none* (the local clone's when None). *matrix* is the checkout
+    """Render the Overview, Roadmap and Issues pages into the state directory *target* from
+    the facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
+    render time. The scope's charts are read once, from the clones in *checkouts* or the one
+    it runs in, and the initiatives built once, for Roadmap and Next up (roadmap-priority
+    R1, R18); a clone that cannot be read is a Roadmap note. Needs you now reads sessions
+    through *loader* and *prefix*, and the repos judged `ci none` from *ci_none* (the local
+    clone's when None). *matrix* is the checkout
     whose acceptance rows the snapshot counts. Needs you now judges by the driver's live answers
     (triage-board-fixes R4), read through the clones in *checkouts* or the one it runs in
     and with what a driver knows (*rerun_memo*, *told*); what could not be read is a page
@@ -1484,8 +1487,10 @@ def write_overview(
         read_sessions,
         session_page_notes,
     )
-    from fr.triage import drive_limits, page_notes
+    from fr.triage import charts, drive_limits, page_notes
     from fr.triage.activity import wait_rows
+    from fr.triage.roadmap import initiatives
+    from fr.triage.roadmap_render import render_roadmap
     from fr.triage.session_watch import page_record
 
     _, facts, judgements = _load_state(scope, target, None, read_only=True)
@@ -1508,7 +1513,9 @@ def write_overview(
         if (repo := batch_repo(b, facts)) is not None
         and (status := session_reads.statuses.get(batch_item_id(repo, b.id))) is not None
     }  # fmt: skip
-    present = pages_present(target, "overview", "issues")
+    present = pages_present(target, "overview", "roadmap", "issues")
+    read = charts.read_charts(facts, checkouts)
+    found = initiatives(facts, judgements, read)
     out = target / page("overview").file
     if ci_none is None:
         ci_none, unread = local_ci_none(facts)
@@ -1532,13 +1539,15 @@ def write_overview(
                *page_notes.limits_notes(limits, unusable, unread_notes, session_reads.unread)],
         rendered_at=now,
         driver=view_inputs(target), sessions=sessions, final_envs=final_envs,
-        gated=gated, reads=reads, waits=wait_rows(record, now), limits=limits,
+        gated=gated, reads=reads, waits=wait_rows(record, now), limits=limits, roadmap=found,
     )  # fmt: skip
+    roadmap = render_roadmap(facts, judgements, found, read, present=present, rendered_at=now)
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,
         rendered_at=now,
     )  # fmt: skip
     write_text_atomic(out, overview)
+    write_text_atomic(target / page("roadmap").file, roadmap)
     write_text_atomic(target / page("issues").file, issues)
     for key in ("overview", "issues"):
         try:
@@ -1546,7 +1555,10 @@ def write_overview(
         except OSError as exc:
             warn(f"the {page(key).title} page's old file was not removed: {exc}")
     refresh_navs(target, "overview", warn=warn_nav)
-    detail = f"{out} and {page('issues').file} ({plural(len(facts.issues), 'issue')})"
+    detail = (
+        f"{out}, {page('roadmap').file} and {page('issues').file} "
+        f"({plural(len(facts.issues), 'issue')}, {plural(len(found), 'initiative')})"
+    )
     return PageWritten(out, detail, snap)
 
 
