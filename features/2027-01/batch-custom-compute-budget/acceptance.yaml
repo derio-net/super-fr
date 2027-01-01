@@ -15,9 +15,15 @@ rows:
     origin:
     - spec:2027-01-batch-custom-compute-budget#R1
     - spec:2027-01-batch-custom-compute-budget#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_compute_parallel.py
+      - super-fr:tests/unit/test_hosts_run_cmd.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_overuse
+    status: ci
+    notes: the rule and the lines, and the scenario with sweeps side by side, fixed,
+      undeclared, serial, nested and unmanaged
     verify: candidate
     scenario: tests/scenarios/host-overuse.sh
   - id: custom-work-briefed
