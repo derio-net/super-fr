@@ -1,0 +1,114 @@
+# Step record. Fill it as you work and commit it with your work; then
+#   fr run resolve 2027-01-batch-roadmap-priority --step implement-phase --item phase/1 --record /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2027-01/batch-roadmap-priority/runs/batch-roadmap-priority/records/implement-phase__phase-1.yaml
+# applies all of it in one commit (spec 2026-09-25 §5.C).
+schema_version: 16
+run: 2027-01-batch-roadmap-priority
+step: implement-phase
+item: phase/1
+ticket: 25ea89fec50a79e5568d3d4e4316ddd4f654e26f22d4fcbef7bfe58b85e57445
+outcome: done            # done | failed | blocked
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2]
+refactor:
+  P1.T4: "the change is one call in collect_into and one function beside the resolver it asks (ranked_epics); check.py only passes the ranking to EpicRelationships, so nothing was left to clean"
+journal:
+  - kind: decision
+    id: p1-skill-stamp
+    phase: 1
+    title: "Schema 23 restamps the fr-triage skill and the explainer's example in phase 1"
+    body: |
+      `test_fr_triage_skill_schema` and `test_fr_triage_skill_example` pin the skill's `schema: N` and
+      `**Schema N:**` to JUDGEMENTS_SCHEMA, so the bump to 23 changed `schema: 22` to 23 in the skill,
+      its `.opencode/` and `.hermes/` mirrors (kept byte-identical) and `docs/explainers/fr-triage.md`,
+      with one sentence naming the three keys. Describing Roadmap, the keys and when to set
+      `assessed_at` (R21) stays phase 2's.
+  - kind: decision
+    id: p1-one-resolver
+    phase: 1
+    title: "EpicRelationships.resolve is the one join; a group's only id joins a tracked epic"
+    body: |
+      `EpicRelationships(facts, charts=None, features=())` resolves every entry (`resolve`), a chart to
+      its issue (`chart_issue`), an issue to its chart (`issue_chart`) and what an index and a chart
+      list (`listed`). `members`, `checks`, `ranked_epics` (collect) and `roadmap.initiatives` all ask
+      it. A group whose only id is a tracked epic (a published index, an issue a chart names, or an
+      issue an entry names as `epic`) resolves to that epic, so `members()` gives the epic's native
+      children: `check` places them and Next up offers them (R2, R20). `check` now passes the ranking
+      (`features=`), so it joins as Roadmap does.
+  - kind: decision
+    id: p1-join-rules
+    phase: 1
+    title: "When a chart file and an index disagree, or a name fits more than one, nothing joins"
+    body: |
+      A chart's issue comes from its file, else from the one index carrying its slug. Nothing joins
+      through the chart when: two indexes in one repo carry its slug; two charts name one issue; the
+      file names I but the index with its slug is on J; or the file names I but I's index carries
+      another slug. A chart-named entry then has unknown members and the card carries the reason in
+      `problems`; an issue card with a problem is anchored by number
+      (`initiative-<repo>-<n>`), not by slug. A repo name two scope repos share joins nothing either.
+  - kind: decision
+    id: p1-progress-order
+    phase: 1
+    title: "Progress is unknown whenever anything is unknown, even beside open issues"
+    body: |
+      `progress`: `unknown` when `unknown` holds anything (a join problem, a child list not read in
+      full, a member not collected or of a state the forge did not give, the epic's own state, a chart
+      with no issue that cannot be read or is not there); else `completed` by the R12 rule; else
+      `awaiting-design` (an open epic with a complete empty list and no listed sub-feature, or an open
+      chart with no issue and no sub-feature); else `open`. An empty group is `open` with no members.
+      For an initiative with an epic issue, an unread chart branch does not make it unknown: the index
+      lists its sub-features; the repo's unread reason is on `RepoCharts.unread` for the page.
+  - kind: decision
+    id: p1-no-working-tree
+    phase: 1
+    title: "A clone with no fetched branch for its charts is unread, never read from its working tree"
+    body: |
+      `landed()` falls back to the checkout's files when the view has no ref (`repo` placement, no
+      remote branch). `read_charts` does not take that path: it answers "no fetched branch holds its
+      charts (no remote, or none fetched)", since R18 reads the last fetched commit and a working
+      tree may hold an unreviewed edit.
+  - kind: decision
+    id: p1-clone-here
+    phase: 1
+    title: "Checkout.here(repos) owns the clone-this-command-runs-in lookup"
+    body: |
+      `local_ci_none`, `board_final_envs`, `board_gated` and `read_charts` call
+      `fr.triage.gitseam.Checkout.here`, which treats "no such remote" as no clone and raises
+      `NotAClone`/`GitError` otherwise, each caller keeping its own answer to a failure.
+      `board_reads` keeps its own lookup: it takes the driver's checkouts first and reports a broken
+      clone per repo, a different contract.
+  - kind: discovery
+    id: p1-check-green-early
+    phase: 1
+    title: "Task 4's check half was green before its code: Task 3's resolver already served it"
+    body: |
+      `checks()` and `unplaced_issues` call `EpicRelationships.resolve`/`members`, which Task 3 made the
+      one resolver, so the R20 check tests (epic ranked by issue, chart or only id; its issues placed)
+      passed when written. Only the collect half was red (`ranked_epics` passed nothing for a chart
+      entry) and went green with `ranked_epics` in `collect_into`.
+  - kind: discovery
+    id: p1-yaml-hash-issue
+    phase: 1
+    title: "A chart's unquoted `issue: #10` is a YAML comment: the chart then has no issue"
+    body: |
+      In front matter `issue: #10` parses as an empty value. The roadmap fixtures quote it. A hand-written
+      chart with the bare form reads as unpublished, which Roadmap would show as a chart with no issue.
+  - kind: discovery
+    id: p1-live-sanity
+    phase: 1
+    title: "On a copy of the live scope: 75 initiatives, every one of the 69 entries on a card"
+    body: |
+      `initiatives()` over copied facts and judgements with the real charts (read from the feature
+      worktree's clone, nothing fetched): 75 initiatives; 69 ranked entries, each on one card; unranked:
+      the 4 open published epics with no entry (operational-observability, python-architecture,
+      python-performance, remote-operations), fr-operations (chart, no issue) and
+      metadata-off-product-branch (#1934). 32 completed, 40 open, 3 awaiting design, 0 unknown; 3
+      parked by their issues; 7 share issues; no join problem.
+  - kind: discovery
+    id: p1-phase2-callers
+    phase: 1
+    title: "Phase 2 still has to route Next up and the Issues table through the initiatives"
+    body: |
+      `views.next_up` and `render._features_table` still build `EpicRelationships(facts)` per render with
+      no charts and count with `Members.counts`. Phase 2 hands `next_up` the initiatives (design) and
+      removes `_features_table` (R17); `Members.counts` goes with it.
+resolves: []
+evidence: {}
