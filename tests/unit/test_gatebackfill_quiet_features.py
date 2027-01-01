@@ -31,8 +31,16 @@ from tests.unit.test_debt_quiet_features import KEY, SPEC, merged_feature
 __all__ = ["_home", "calendar", "quiet"]
 
 SLUG = SPEC.removesuffix(".md").removesuffix("-design")
-A, B = feature_id_of("a"), feature_id_of("b")
-PLAN = f"{B}--b"
+A = f"{SPEC[:7]}-a"  # converted from the old layout: named by its dated spec, not by today
+
+
+def _b() -> str:
+    """Feature `b` is started in the clean layout, by `_with_plan`."""
+    return feature_id_of("b")
+
+
+def _plan() -> str:
+    return f"{_b()}--b"
 
 
 def _world(product: Product) -> Path:
@@ -47,7 +55,7 @@ def _with_plan(product: Product) -> None:
     product.complete_plan("b")
     (run := product.at("b", "run")).parent.mkdir(parents=True)
     run.write_text(
-        f"run: {B}\nworkflow: fr-goal@1\nbranch: feat/b\nstarted: '2026-12-01T09:00:00Z'\n"
+        f"run: {_b()}\nworkflow: fr-goal@1\nbranch: feat/b\nstarted: '2026-12-01T09:00:00Z'\n"
         "cursor: plan\nsteps:\n  plan:\n    state: done\n"
         "    emitted: {plan: plans/b}\n"
     )
@@ -107,9 +115,9 @@ def test_every_cursor_reads_every_features_cursors(quiet: Product) -> None:
     got = every_cursor(quiet.root)
 
     # a run is named by its own id, not by the clean layout's `<month>-<folder>` (#2000)
-    assert [(f, r) for f, r, _ in got] == [(A, "r1"), (B, B)]
+    assert [(f, r) for f, r, _ in got] == [(A, "r1"), (_b(), _b())]
     assert all("workflow: fr-goal@1" in text for _, _, text in got)
-    assert trackers.runs_by_head(quiet.root) == {"feat/a": ["r1"], "feat/b": [B]}
+    assert trackers.runs_by_head(quiet.root) == {"feat/a": ["r1"], "feat/b": [_b()]}
     index = delivery.DeliveryCache().cursors(quiet.root)
     assert (frozenset({"p1"}), frozenset(), "feat/a") in index
 
@@ -131,7 +139,7 @@ def test_the_delivering_pr_of_a_plan_comes_through_the_features_owner_branch(
     forge = FakeForge()
     forge.add_pr(7)
     forge.by_head["feat/b"] = [7]
-    cand = Candidate(key=f"plan:{PLAN}#p1", source="plan", title="t", plans=(PLAN,))
+    cand = Candidate(key=f"plan:{_plan()}#p1", source="plan", title="t", plans=(_plan(),))
     chain = delivery._Chain(
         quiet.root, forge, Git(quiet.root), "origin/main", delivery.DeliveryCache()
     )
@@ -170,8 +178,8 @@ def test_first_add_reads_every_place_the_plan_had_on_the_fr_branch(quiet: Produc
     view = placement_view(quiet.root)
     fr_git = Git(view.repo)
 
-    sha = fr_git.first_add(view.ref or "", *view.first_places("plan", PLAN, feature=B))
-    other = Git(quiet.root).first_add("origin/main", f"{KIND_DIRS['plan']}/{PLAN}")
+    sha = fr_git.first_add(view.ref or "", *view.first_places("plan", _plan(), feature=_b()))
+    other = Git(quiet.root).first_add("origin/main", f"{KIND_DIRS['plan']}/{_plan()}")
 
     assert sha is not None
     assert other is None  # the product's own history holds no fr file under quiet
@@ -180,8 +188,10 @@ def test_first_add_reads_every_place_the_plan_had_on_the_fr_branch(quiet: Produc
 def test_the_age_and_ticks_of_another_features_plan_are_read(quiet: Product) -> None:
     _with_plan(quiet)
 
-    manual, ticked, archived = candidates._phase_facts(quiet.root, PLAN, 1)
-    age = candidates._age_days(Git(quiet.root), "origin/main", quiet.root, PLAN, datetime.now(UTC))
+    manual, ticked, archived = candidates._phase_facts(quiet.root, _plan(), 1)
+    age = candidates._age_days(
+        Git(quiet.root), "origin/main", quiet.root, _plan(), datetime.now(UTC)
+    )
 
     assert manual is not None and not archived  # the plan was read, not "unreadable"
     assert ticked != "" and age is not None and age >= 0
@@ -235,7 +245,7 @@ def test_p3_r6_a_printed_command_never_names_a_scratch_path(quiet: Product) -> N
 
     spec_cmd = trackers.discharge_command(f"spec:{SLUG}#step9", repo_root=quiet.root)
     journal_cmd = trackers._journal_resolve(quiet.root, KEY) or ""
-    plan_dir, plan_note = render.plan_ref(quiet.root, PLAN)
+    plan_dir, plan_note = render.plan_ref(quiet.root, _plan())
 
     for text in (spec_cmd, journal_cmd, plan_dir, plan_note):
         assert "fr-features-" not in text
@@ -243,7 +253,7 @@ def test_p3_r6_a_printed_command_never_names_a_scratch_path(quiet: Product) -> N
     assert "--spec '<spec>'" in spec_cmd
     assert f"feature {A}" in spec_cmd and "feat/a" in spec_cmd
     assert f"feature {A}" in journal_cmd  # another feature's journal: say whose it is
-    assert (plan_dir, B in plan_note) == ("<plan-dir>", True)
+    assert (plan_dir, _b() in plan_note) == ("<plan-dir>", True)
 
 
 def test_p3_r7_the_run_a_backfill_command_names_resolves_for_the_gate_pass(

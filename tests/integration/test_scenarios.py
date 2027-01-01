@@ -1391,9 +1391,12 @@ echo "run=$RID"
 # Only that month moves, so nothing else the scenario measures does.
 MONTH_SHIM = """
 import importlib.util, os
+def month():
+    import os
+    return os.environ["FAKE_MONTH"]
 if importlib.util.find_spec("fr") is not None:
     from fr.artifacts.clean_layout import month_of_today
-    month_of_today.__code__ = eval(f"lambda: {os.environ['FAKE_MONTH']!r}").__code__
+    month_of_today.__code__ = month.__code__
 """
 
 

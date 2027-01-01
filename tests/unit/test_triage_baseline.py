@@ -28,8 +28,15 @@ from fr.triage.baseline import (
 from fr.triage.gitseam import Checkout
 from fr.triage.model import BaselineRecord
 
-from tests.unit.placement_product import Product, _home, calendar, quiet, stealthy
-from tests.unit.settings_repo import feature_id_of, git, make_repo
+from tests.unit.placement_product import (
+    Product,
+    _home,
+    calendar,
+    converted_id_of,
+    quiet,
+    stealthy,
+)
+from tests.unit.settings_repo import git, make_repo
 from tests.unit.test_triage_ledger_quiet import BRANCH, _put, quiet_feature
 
 __all__ = ["_home", "calendar", "quiet", "stealthy"]
@@ -87,7 +94,7 @@ def test_under_quiet_the_baseline_is_the_fr_commit_before_the_merge(quiet: Produ
 
     assert isinstance(got, Baseline), got
     assert got.commit == landed
-    assert got.record.run == "r1" and got.feature == feature_id_of("a")
+    assert got.record.run == "r1" and got.feature == converted_id_of("a")
     assert got.record.placement == "quiet" and got.record.merged_at == merged
 
 
@@ -177,7 +184,7 @@ def test_a_missing_merge_time_reads_no_log_and_is_never_the_first_seen_time(
 def _kept(commit: str | None, **over: object) -> BaselineRecord:
     doc = {"repo": "t/t", "pr": 9, "head": HEAD, "merge_commit": MERGE,
            "merged_at": _stamp(5), "placement": "quiet", "commit": commit,
-           "feature": feature_id_of("a"), "run": "r1", **over}  # fmt: skip
+           "feature": converted_id_of("a"), "run": "r1", **over}  # fmt: skip
     return BaselineRecord.model_validate(doc)
 
 

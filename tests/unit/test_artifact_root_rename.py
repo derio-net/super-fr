@@ -13,8 +13,13 @@ from fr.artifacts import paths
 from fr.artifacts.view import view_for
 from fr.settings import SettingsError
 
-from tests.unit.placement_product import Product, calendar, quiet  # noqa: F401  (fixtures)
-from tests.unit.settings_repo import feature_id_of, git
+from tests.unit.placement_product import (  # noqa: F401  (fixtures)
+    Product,
+    calendar,
+    converted_id_of,
+    quiet,
+)
+from tests.unit.settings_repo import git
 
 # --- task 1: the constant, and a quiet feature root below it --------------------------
 
@@ -72,8 +77,8 @@ def test_a_quiet_feature_root_below_the_old_root_is_read_by_the_view(
     view = view_for(quiet.root)
     assert view.show("run", "r.yaml", branch="feat/a") == "run: old\n"
     (plan,) = view.files("plan", branch="feat/a").items()
-    assert plan == (f"{feature_id_of('a')}--p/_meta.yaml", "plan: p\n")
-    assert list(view.every("run")) == [feature_id_of("a")]
+    assert plan == (f"{converted_id_of('a')}--p/_meta.yaml", "plan: p\n")
+    assert list(view.every("run")) == [converted_id_of("a")]
 
 
 def test_a_feature_that_holds_one_file_below_both_roots_is_refused_by_the_view(

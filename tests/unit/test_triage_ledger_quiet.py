@@ -22,9 +22,8 @@ from fr.triage.gitseam import Checkout
 from fr.triage.model import PullRequest
 
 from tests.unit.acceptance_helpers import write_fragments
-from tests.unit.placement_product import Product, _home, calendar, quiet
+from tests.unit.placement_product import Product, _home, calendar, converted_id_of, quiet
 from tests.unit.requirements_support import row
-from tests.unit.settings_repo import feature_id_of
 from tests.unit.test_triage_exit_gates_drive import ISSUE
 
 __all__ = ["_home", "calendar", "quiet"]
@@ -181,7 +180,7 @@ def test_a_quiet_prs_anchor_is_its_spec_when_the_diff_names_none(quiet: Product)
 
     assert (got.anchor, got.anchor_path) == (
         "spec",
-        f"{ARTIFACT_ROOT}/specs/{feature_id_of('a')}.md",
+        f"{ARTIFACT_ROOT}/specs/{converted_id_of('a')}.md",
     )
     assert "## Verification" in (got.anchor_body or "")
     assert none.anchor_reason == "no clone of t/t: intent not read"  # asked, no clone: unread
