@@ -24,11 +24,11 @@ from typer.testing import CliRunner
 
 from tests.unit.clean_product import to_clean
 from tests.unit.gatebackfill_fixtures import FakeForge
-from tests.unit.placement_product import Product, _home, quiet
+from tests.unit.placement_product import Product, _home, calendar, quiet
 from tests.unit.settings_repo import feature_id_of, git
 from tests.unit.test_debt_quiet_features import KEY, SPEC, merged_feature
 
-__all__ = ["_home", "quiet"]
+__all__ = ["_home", "calendar", "quiet"]
 
 SLUG = SPEC.removesuffix(".md").removesuffix("-design")
 A, B = feature_id_of("a"), feature_id_of("b")
@@ -79,6 +79,7 @@ def test_status_lists_another_features_owed_artifacts_and_its_archive_command(
     assert flat.count("fr archive --branch feat/a") == 4
 
 
+@pytest.mark.usefixtures("calendar")
 def test_the_spec_of_another_feature_is_found(quiet: Product) -> None:
     _world(quiet)
 
@@ -98,6 +99,7 @@ def test_a_journal_key_of_another_feature_resolves(quiet: Product) -> None:
     assert f"--scope spec --slug {SLUG} --id s-step4 --state fixed" in command
 
 
+@pytest.mark.usefixtures("calendar")
 def test_every_cursor_reads_every_features_cursors(quiet: Product) -> None:
     _world(quiet)
     _with_plan(quiet)
@@ -141,6 +143,7 @@ def test_the_delivering_pr_of_a_plan_comes_through_the_features_owner_branch(
     assert ("prs_by_head", "feat/b") in forge.calls
 
 
+@pytest.mark.usefixtures("calendar")
 def test_the_delivering_pr_of_a_spec_comes_through_its_run_or_its_feature(quiet: Product) -> None:
     _world(quiet)
     _with_plan(quiet)
@@ -225,6 +228,7 @@ def test_p3_r3_a_journal_in_a_directory_that_is_no_scope_prints_no_command(
     assert "$(" not in (trackers._journal_resolve(quiet.root, KEY) or "")
 
 
+@pytest.mark.usefixtures("calendar")
 def test_p3_r6_a_printed_command_never_names_a_scratch_path(quiet: Product) -> None:
     _world(quiet)
     _with_plan(quiet)

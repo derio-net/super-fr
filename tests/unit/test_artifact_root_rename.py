@@ -13,7 +13,7 @@ from fr.artifacts import paths
 from fr.artifacts.view import view_for
 from fr.settings import SettingsError
 
-from tests.unit.placement_product import Product, quiet  # noqa: F401  (fixture)
+from tests.unit.placement_product import Product, calendar, quiet  # noqa: F401  (fixtures)
 from tests.unit.settings_repo import feature_id_of, git
 
 # --- task 1: the constant, and a quiet feature root below it --------------------------
@@ -59,6 +59,7 @@ def test_a_feature_root_below_docs_fr_is_read_by_the_view(quiet: Product) -> Non
 # --- task 2 (b): a frozen quiet root still below the old name ---------------------------
 
 
+@pytest.mark.usefixtures("calendar")
 def test_a_quiet_feature_root_below_the_old_root_is_read_by_the_view(
     quiet: Product,  # noqa: F811
 ) -> None:

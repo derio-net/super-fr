@@ -28,11 +28,11 @@ from fr.triage.baseline import (
 from fr.triage.gitseam import Checkout
 from fr.triage.model import BaselineRecord
 
-from tests.unit.placement_product import Product, _home, quiet, stealthy
+from tests.unit.placement_product import Product, _home, calendar, quiet, stealthy
 from tests.unit.settings_repo import feature_id_of, git, make_repo
 from tests.unit.test_triage_ledger_quiet import BRANCH, _put, quiet_feature
 
-__all__ = ["_home", "quiet", "stealthy"]
+__all__ = ["_home", "calendar", "quiet", "stealthy"]
 
 ZERO = "0" * 40
 HEAD = "h" * 40
@@ -73,6 +73,7 @@ def _never() -> PushLog:
     raise AssertionError("the push log was read")
 
 
+@pytest.mark.usefixtures("calendar")
 def test_under_quiet_the_baseline_is_the_fr_commit_before_the_merge(quiet: Product) -> None:
     checkout = quiet_feature(quiet)
     landed = _fr_commits(quiet.root)[-1]
@@ -180,6 +181,7 @@ def _kept(commit: str | None, **over: object) -> BaselineRecord:
     return BaselineRecord.model_validate(doc)
 
 
+@pytest.mark.usefixtures("calendar")
 def test_a_kept_record_is_used_with_no_forge_read(quiet: Product) -> None:
     checkout = quiet_feature(quiet)
     landed = _fr_commits(quiet.root)[-1]

@@ -11,6 +11,7 @@ import json
 import os
 import time
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,27 @@ def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     yield home
     stealth.reset_caches()
     clear_fold_cache()
+
+
+@pytest.fixture(params=["same month", "next month", "next year"])
+def calendar(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fixture's commits and today, in one month and on both sides of a month's and of a
+    year's end. Use it through `usefixtures`, which runs it before the product is built."""
+    from fr.artifacts import clean_layout
+
+    born, today = {
+        "same month": ("2026-12-05", "2026-12"),
+        "next month": ("2026-10-28", "2026-11"),
+        "next year": ("2026-12-28", "2027-01"),
+    }[request.param]
+    epoch = int(datetime.fromisoformat(born).replace(tzinfo=UTC).timestamp())
+    monkeypatch.setattr(f"{__name__}.EPOCH", epoch)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", f"{epoch} +0000")
+    monkeypatch.setenv("GIT_AUTHOR_DATE", f"{epoch} +0000")
+    # The function's code, not its name: `own.py` and a default argument hold the function
+    # itself. Only the month a new feature is named by moves, no other clock.
+    pinned = eval(f"lambda: {today!r}")  # noqa: S307
+    monkeypatch.setattr(clean_layout.month_of_today, "__code__", pinned.__code__)
 
 
 def _row(row_id: str, status: str = "not-implemented") -> dict[str, Any]:
