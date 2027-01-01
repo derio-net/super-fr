@@ -65063,6 +65063,13 @@ batches:
     checks:
     - ci-ok
     delivered: session
+  - kind: red_handback
+    at: '2027-01-01T11:40:15.018679Z'
+    pr: 2403
+    head: 2a61b4486eeeb0c52612730d9775ebe503e28d43
+    checks:
+    - ci-ok
+    delivered: session
 features:
 - rank: 1
   title: "Triage experience"
