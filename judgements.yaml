@@ -64831,6 +64831,13 @@ batches:
     checks:
     - ci-ok
     delivered: session
+  - kind: approval
+    at: '2027-01-01T16:02:20.672903Z'
+    pr: 2396
+    head: 16f5a8fec314c5ee82db2dbfc642c9b1cae68513
+    voided_at: caf138e6d384540747ed7e54d876a43f93f0f8dd
+    patch_id: 28c327498a8992fa2e6c4eba2c0db414ba8167d8
+    fragment: a4016b11dacf32a0b54afdf9db9e701a2b577c8a25f55fc27702682b09e9f677
 - id: compute-admission
   title: 'S4-G: Host-wide compute admission for tests and builds'
   ids:
