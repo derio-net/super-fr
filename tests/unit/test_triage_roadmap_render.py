@@ -468,3 +468,111 @@ def test_the_age_script_ages_a_card_s_dates_and_leaves_a_time_with_no_age_span_a
     assert ["2027-01-01T10:00:00Z", " (23 h ago)"] in aged
     assert ["2026-12-01", "kept"] in aged
     assert aged[1][0] == AT.replace("+00:00", "Z")
+
+
+# ----------------------------------------------------------------- the filter bar (R15)
+
+
+def _filterable() -> str:
+    charts = _charts({"demo": _chart(f"{REPO}#10", (("S1", 11),))})
+    facts = _facts(_issue(1), _issue(2), _issue(3, "closed"), _issue(10), _issue(11),
+                   parents={10: _native("open", {11: "open"})},
+                   epics={10: _index("demo", ("S1", 11))})  # fmt: skip
+    return _page(
+        facts,
+        _judged({"ids": ["product#1"], "title": "Alpha"},
+                {"ids": ["product#2"], "title": "Beta", "rank": 2, "parked": "later"},
+                {"ids": ["product#3"], "title": "Old", "rank": 3}),
+        charts,
+    )  # fmt: skip
+
+
+def _values(card: str) -> dict[str, str]:
+    return dict(re.findall(r'data-f-([a-z]+)="([^"]*)"', card.split(">", 1)[0]))
+
+
+def test_each_card_carries_its_progress_ranking_parking_and_sources() -> None:
+    page = _filterable()
+    assert _values(_card(page, "initiative-alpha")) == {
+        "progress": "open", "ranking": "ranked", "parking": "not-parked", "source": "group",
+    }  # fmt: skip
+    assert _values(_card(page, "initiative-beta"))["parking"] == "parked"
+    assert _values(_card(page, "initiative-old"))["progress"] == "completed"
+    joined = _values(_card(page, "initiative-product-demo"))
+    assert joined["source"] == "epic chart" and joined["ranking"] == "unranked"
+
+
+def test_the_bar_offers_the_values_the_page_holds_and_the_two_built_in_views() -> None:
+    page = _filterable()
+    bar = re.search(r'<div class="fbar".*?</ul></div>', page, re.S)
+    assert bar is not None
+    dims = {
+        d: re.findall(r'<li data-value="([a-z-]+)"( data-held)?>', body)
+        for d, body in re.findall(r'<li data-dim="([a-z]+)"[^>]*><ul>(.*?)</ul>', bar[0])
+    }
+    assert [v for v, h in dims["progress"] if h] == ["open", "completed"]
+    assert [v for v, h in dims["progress"] if not h] == ["awaiting-design", "unknown"]
+    assert [v for v, h in dims["source"] if h] == ["epic", "chart", "group"]
+    assert [v for v, h in dims["parking"] if h] == ["parked", "not-parked"]
+    views = re.findall(r"<li data-view ([^>]*)>([^<]*)</li>", bar[0])
+    assert views == [
+        ('data-f-parking="parked"', "Parked"), ('data-f-ranking="unranked"', "Unranked"),
+    ]  # fmt: skip
+    assert 'aria-label="Filter the initiatives"' in bar[0]
+
+
+FILTERED = """
+const page = %s;
+function load(hash) {
+  const main = new El("main", {}, fromHtml(page));
+  const body = new El("body", { "data-scope": "team-product", "data-page": "roadmap" }, [main]);
+  const store = { data: {}, getItem(k) { return k in this.data ? this.data[k] : null; },
+                  setItem(k, v) { this.data[k] = String(v); } };
+  const p = openPage(body, %s, { storage: store, hash: hash || "" });
+  p.settle();
+  p.body = body;
+  p.group = (rank) => body.querySelector('div.rank-group[data-rank="' + rank + '"]');
+  p.card = (id) => body.querySelector("article#" + id);
+  return p;
+}
+"""
+
+
+def _filtered(scenario: str) -> None:
+    from fr.triage.components import PAGE_SCRIPT
+    from fr.triage.filters import FILTER_SCRIPT
+    from fr.triage.inspector import ADDRESS_SCRIPT
+    from fr.triage.roadmap_render import SCRIPT
+
+    script = ADDRESS_SCRIPT + SCRIPT + FILTER_SCRIPT + PAGE_SCRIPT
+    main = _main(_filterable())
+    run_node(DOM + FILTERED % (json.dumps(main), json.dumps(script)) + scenario)
+
+
+@needs_node
+def test_a_rank_with_no_card_shown_is_hidden_and_comes_back() -> None:
+    _filtered("""
+const p = load("#parking=parked");
+assert.ok(p.card("initiative-alpha").hidden, "the filter hides Alpha");
+assert.ok(p.group(1).hidden, "and rank 1 with it");
+assert.ok(!p.group(2).hidden && !p.card("initiative-beta").hidden);
+p.click(p.body.querySelector("button.fbar-clear"));
+assert.ok(!p.group(1).hidden && !p.card("initiative-alpha").hidden, "back once cleared");
+""")
+
+
+@needs_node
+def test_a_link_to_a_card_a_filter_or_the_closed_section_hides_shows_it() -> None:
+    _filtered("""
+const p = load("#parking=parked");
+assert.ok(p.group(1).hidden);
+p.go("#initiative-alpha");
+p.settle();
+assert.ok(!p.card("initiative-alpha").hidden && !p.group(1).hidden, "the filter is cleared");
+const completed = p.body.querySelector("details#completed");
+assert.ok(!completed.open, "Completed starts closed");
+p.go("#initiative-old");
+p.settle();
+assert.ok(completed.open, "a link into it opens it");
+assert.ok(p.card("initiative-old").scrolled, "and scrolls to the card");
+""")
