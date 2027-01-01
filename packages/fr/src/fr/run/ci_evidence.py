@@ -455,25 +455,32 @@ def branch_changed_request_label(repo_root: Path, rev: str, label: str) -> bool:
 
 
 FAST_TIER_PLACEHOLDER = "base"
-"""The one placeholder a declared `fast_tier` may carry: the run's default ref."""
+"""The placeholder a declared `fast_tier` may carry anywhere: the run's default ref."""
+FAST_TIER_CPUS = "cpus"
+"""The placeholder a declared `fast_tier` may carry behind `fr hosts run --cpus`, which fills
+it in; the brief keeps it as it is (spec 2027-01-batch-custom-compute-budget R4)."""
 
 
 def declared_fast_tier(repo_root: Path) -> str | None:
     """The repo's own fast-tier command, `.fr/ci.yaml`'s `fast_tier` at HEAD, with
-    `{base}` unsubstituted; None when the file names none (spec
+    `{base}` and `{cpus}` unsubstituted; None when the file names none (spec
     2026-11-19-local-suite-cost R8, §3.F). fr ships no fast tier: the command is
     the repo's. A value that is not a non-empty string, that names a placeholder
-    other than `{base}`, or that sits in a file not declaring `tests: ci`, is
-    refused."""
+    other than `{base}` and `{cpus}` or either with a conversion or a format spec, that
+    holds a `{cpus}` no `fr hosts run` with `--cpus` fills in, or that sits in a file not
+    declaring `tests: ci`, is refused."""
     from string import Formatter
+
+    from fr.capacity.parallel import CPUS_WORD, cpus_filled
 
     data = _ci_yaml_at_head(repo_root)
     if data is None or "fast_tier" not in data:
         return None
     value = data["fast_tier"]
     shape = (
-        f"{CI_CONFIG} at HEAD: fast_tier must be a command string whose only "
-        f"placeholder is {{{FAST_TIER_PLACEHOLDER}}}"
+        f"{CI_CONFIG} at HEAD: fast_tier must be a command string whose placeholders are "
+        f"{{{FAST_TIER_PLACEHOLDER}}} and, behind `fr hosts run --cpus MIN-MAX --`, "
+        f"{{{FAST_TIER_CPUS}}}, with no conversion or format spec"
     )
     if not isinstance(value, str) or not value.strip():
         raise CiEvidenceRefused(f"{shape}; it is {value!r}")
@@ -481,9 +488,23 @@ def declared_fast_tier(repo_root: Path) -> str | None:
         fields = [(f, conv, spec) for _, f, spec, conv in Formatter().parse(value) if f is not None]
     except ValueError as e:
         raise CiEvidenceRefused(f"{shape}; {value!r} does not parse: {e}") from e
-    bad = [f for f, conv, spec in fields if f != FAST_TIER_PLACEHOLDER or conv or spec]
+    bad = [
+        f
+        for f, conv, spec in fields
+        if f not in (FAST_TIER_PLACEHOLDER, FAST_TIER_CPUS) or conv or spec
+    ]
     if bad:
-        raise CiEvidenceRefused(f"{shape}; {value!r} names {', '.join(repr(b) for b in bad)}")
+        raise CiEvidenceRefused(
+            f"{shape}; {value!r} names {', '.join(repr(b) for b in bad)}. Fix: remove it, or "
+            "double a brace that is meant as itself ({{ or }})"
+        )
+    command = value.format(base="", cpus=CPUS_WORD)
+    if CPUS_WORD in command and not cpus_filled(command):
+        raise CiEvidenceRefused(
+            f"{shape}; in {value!r} no `fr hosts run` with --cpus fills in {CPUS_WORD}. Fix: "
+            f"start the command that takes it as `fr hosts run --cpus MIN-MAX -- <command with "
+            f"'{CPUS_WORD}'>`"
+        )
     if declared_tests_mode(repo_root) != "ci":
         raise CiEvidenceRefused(
             f"{CI_CONFIG} at HEAD declares fast_tier without tests: ci; the fast tier "

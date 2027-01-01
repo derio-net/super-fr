@@ -115,6 +115,58 @@ def test_a_fast_tier_that_is_not_a_command_with_only_base_is_refused(
         declared_fast_tier(root)
 
 
+CPUS_TIER = "fr hosts run --cpus 1-6 -- npx playwright test --since {base} --workers='{cpus}'"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        CPUS_TIER,
+        "uv run fr hosts run --cpus=2 -- ./sweep.sh {cpus}",
+        "cd web && fr hosts run --wait 60 --cpus 2-6 -- sh -c 'node sweep.cjs {cpus}' | tee log",
+        # the nearest `fr hosts run` fills it in
+        "fr hosts run -- fr hosts run --cpus 1-4 -- ./sweep.sh {cpus}",
+    ],
+)
+def test_cpus_behind_fr_hosts_run_with_cpus_is_kept(tmp_path: Path, value: str) -> None:
+    """Spec 2027-01-batch-custom-compute-budget R4."""
+    root = _with_ci_yaml(tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {value!r}\n")
+    assert declared_fast_tier(root) == value
+
+
+@pytest.mark.parametrize(
+    ("value", "fix"),
+    [
+        ("./sweep.sh {cpus}", "fr hosts run --cpus MIN-MAX --"),
+        ("./sweep.sh {cpus} && fr hosts run --cpus 2 -- true", "fr hosts run --cpus MIN-MAX --"),
+        ("fr hosts run -- ./sweep.sh {cpus}", "fr hosts run --cpus MIN-MAX --"),
+        ("fr hosts run --cpus 2 -- true; ./sweep.sh {cpus}", "fr hosts run --cpus MIN-MAX --"),
+        ("fr hosts run --cpus {cpus} -- ./sweep.sh", "fr hosts run --cpus MIN-MAX --"),
+        ("fr hosts run --cpus 2 -- fr hosts run -- ./sweep.sh {cpus}", "--cpus MIN-MAX"),
+        ("fr hosts run --cpus 2 -- ./sweep.sh {cpus!r}", "conversion or format spec"),
+        ("fr hosts run --cpus 2 -- ./sweep.sh {cpus:>3}", "conversion or format spec"),
+        ("fr hosts run --cpus 2 -- ./sweep.sh {workers}", "remove it"),
+    ],
+)
+def test_cpus_anywhere_else_and_any_other_placeholder_are_refused_naming_the_fix(
+    tmp_path: Path, value: str, fix: str
+) -> None:
+    root = _with_ci_yaml(tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {value!r}\n")
+    with pytest.raises(CiEvidenceRefused, match="fast_tier") as e:
+        declared_fast_tier(root)
+    assert fix in str(e.value)
+
+
+def test_the_briefs_keep_cpus_and_fill_in_base(tmp_path: Path) -> None:
+    from fr.run.brief import tests_brief
+
+    root = _with_ci_yaml(tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {CPUS_TIER!r}\n")
+    want = CPUS_TIER.replace("{base}", "origin/main")
+    assert "'{cpus}'" in want
+    assert tests_brief(root, _executor_step()) == {"tests": {"mode": "ci", "fast_tier": want}}
+    assert tests_brief(root, _deliver_step()) == {"tests": {"mode": "ci", "fast_tier": want}}
+
+
 def test_a_fast_tier_without_tests_ci_is_refused(tmp_path: Path) -> None:
     root = _with_ci_yaml(tmp_path, "gate_checks: [ci-ok]\n" + FAST_TIER_DECL)
     with pytest.raises(CiEvidenceRefused, match="tests: ci"):

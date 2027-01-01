@@ -804,11 +804,13 @@ def tests_brief(repo_root: Path, step: Step) -> dict[str, Any]:
     `.fr/ci.yaml` at HEAD declares `tests: ci` (spec 2026-11-19-local-suite-cost
     R8, §3.F) — else nothing, so every other brief is unchanged. `fast_tier` is
     the repo's own command (`.fr/ci.yaml`'s `fast_tier`, `{base}` made the run's
-    default ref), present only when the repo names one: fr ships none. A value
+    default ref and `{cpus}` kept for the `fr hosts run` it stands behind), present only
+    when the repo names one: fr ships none. A value
     fr refuses refuses the brief (exit 2), never read as "not declared", and so
     does a `fast_tier` whose default ref git cannot name: never a blank base. Under quiet
     and stealth both keys come from the configuration branch only when the forge protects
     it (`ci_evidence._at_tip`, review p3-r1): unprotected, this brief carries neither."""
+    from fr.capacity.parallel import CPUS_WORD
     from fr.git import GitRefusal, remote_default_ref
     from fr.run.ci_evidence import CiEvidenceRefused, declared_fast_tier, declared_tests_mode
 
@@ -841,7 +843,7 @@ def tests_brief(repo_root: Path, step: Step) -> dict[str, Any]:
                     ),
                 )
             )
-        command = template.format(base=base)
+        command = template.format(base=base, cpus=CPUS_WORD)
         tests["fast_tier"] = " ".join(command.split())
     return {"tests": tests}
 

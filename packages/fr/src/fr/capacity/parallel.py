@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
@@ -40,6 +41,7 @@ TOOL_VARIABLES = (
 """What a granted command gets the grant in: fr's own, then those that stop pytest-xdist,
 cargo, uv and Go from taking every CPU."""
 _JOBSERVER = ("--jobserver-auth", "--jobserver-fds")
+_SEPARATORS = frozenset({";", ";;", "&", "&&", "|", "||", "|&", "(", ")"})
 
 
 @dataclass(frozen=True)
@@ -388,6 +390,37 @@ def undeclared(
         "line follows the grant: it must take its worker count from FR_COMPUTE_CPUS, or from "
         f"`{CPUS_WORD}` in an argument"
     )
+
+
+def cpus_filled(command: str) -> bool:
+    """Whether `fr hosts run` fills in every `{cpus}` of the shell line *command*: each stands
+    behind the nearest `fr hosts run` of its own simple command, after that one's options, and
+    that one has `--cpus` (spec 2027-01-batch-custom-compute-budget R4). A line that cannot be
+    split fills in none."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return False
+    declared = False  # whether the nearest `fr hosts run` of this simple command has `--cpus`
+    i = 0
+    while i < len(words):
+        word = words[i]
+        if word in _SEPARATORS:
+            declared = False
+        elif os.path.basename(word) == "fr" and words[i + 1 : i + 3] == ["hosts", "run"]:
+            end = skip_options(words, i + 3, HOSTS_RUN_VALUED)
+            options = words[i + 3 : end]
+            if any(CPUS_WORD in w for w in options):
+                return False
+            declared = any(w == "--cpus" or w.startswith("--cpus=") for w in options)
+            i = end
+            continue
+        elif CPUS_WORD in word and not declared:
+            return False
+        i += 1
+    return True
 
 
 def _set(count: _Count, line: list[str], cpus: int) -> str:

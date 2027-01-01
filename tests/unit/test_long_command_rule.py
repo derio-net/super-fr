@@ -79,6 +79,17 @@ def test_every_rule_reserves_cpus_and_leaves_the_walk_bare(harness: str | None) 
     assert "the same command again within 10 minutes" in walk
 
 
+@pytest.mark.parametrize("harness", [*sorted(LOAD_BEARING), None])
+def test_every_rule_tells_how_to_declare_custom_parallel_work(harness: str | None) -> None:
+    """Spec 2027-01-batch-custom-compute-budget R3."""
+    rule = long_command_rule(harness)
+    custom = rule.split("a browser sweep, a script with its own worker pool", 1)[1]
+    assert "a custom build or test tool" in custom[:80]
+    assert "`fr hosts run --cpus MIN-MAX -- <command with '{cpus}'>`" in custom
+    assert "a fixed count" in custom and "`--cpus N`" in custom
+    assert "A serial script needs neither" in custom
+
+
 def test_fr_goal_reserves_cpus_for_the_full_local_suite() -> None:
     (line,) = [ln for ln in FR_GOAL.read_text().splitlines() if "run the full suite YOURSELF" in ln]
     after = line.split("run the full suite YOURSELF", 1)[1]
