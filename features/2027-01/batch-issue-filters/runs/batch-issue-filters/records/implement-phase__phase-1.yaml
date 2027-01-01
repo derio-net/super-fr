@@ -114,8 +114,8 @@ visual:
     shots:
       - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/s4/shots-exec/sides-01-issues-side-first-visit.png, shows: [first-visit]}
       - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/s4/shots-exec/notdone-01-state-menu.png, shows: [state-menu]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/s4/shots-exec/notdone-02-done-only.png, shows: [done-only, clear-start-filter]}
-      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/s4/shots-exec/notdone-03-cleared-stays-after-reload.png, shows: [cleared-stays-after-reload]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/s4/shots-exec/notdone-02-done-only.png, shows: [done-only]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/s4/shots-exec/notdone-03-cleared-stays-after-reload.png, shows: [clear-start-filter, cleared-stays-after-reload]}
   - row: issue-filters-parked-debt-duplicates
     script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/s4/shots-exec/capture.js
     shots:
