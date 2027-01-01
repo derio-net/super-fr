@@ -99,6 +99,7 @@ section.queue, section.wave-time { margin-top: 16px; }
   margin: 0 0 8px; overflow-wrap: anywhere; }
 .card.needs-you { border-color: var(--sev-1); box-shadow: inset 4px 0 0 var(--sev-1); }
 .card > summary { cursor: pointer; padding: 8px 10px; list-style: none; display: block; }
+.card[data-gated-pr] { padding: 8px 10px; }
 .card > summary::-webkit-details-marker { display: none; }
 .card > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .card .title { display: block; font-weight: 600; margin: 2px 0; }

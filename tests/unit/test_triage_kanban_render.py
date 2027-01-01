@@ -1023,3 +1023,10 @@ def test_the_report_table_scrolls_inside_its_own_box() -> None:
     html_ = report_table(_report("a/one", "a-key"))
     assert re.search(r'<div class="wave-scroll"><table>.*?</table></div>', html_, re.S)
     assert html_.count("<table") == 1
+
+
+def test_a_gated_pr_card_pads_its_own_content() -> None:
+    """A merged PR's card has no summary to pad it: its own rule keeps its text inside the
+    card's border and bar (seen in the browser evidence of spec 2027-01-batch-wave-operations)."""
+    m = re.search(r"\.card\[data-gated-pr\] \{([^}]*)\}", CSS)
+    assert m and re.search(r"padding: \d+px \d+px", m.group(1))
