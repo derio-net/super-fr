@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Rows triage-operations-flow, -owner, -ci, -gates, -summaries, -everywhere and -safe (spec
-# 2027-01-batch-wave-operations R1-R15, R19, R22-R25): the installed fr writes Operations from
-# the fixture state of fixtures/triage-operations.py (two repositories; wave 7 live with a
-# question open, CI running while the queue entry waits, a red PR, an entry in a train, a gate
-# before the merge, a batch with two issues a session works on, a session gone and one that
-# cannot be read; wave 6 with only gates left, a closed-out batch whose gate is open and a pass
-# label not counted; wave 5 finished; a merged PR a gate holds that is no batch's; a log of
-# repeated lines). Checked: each row's stage, party and time, the order and the counts, PR CI
-# apart from queue CI, the gates, the folded sections, the forwarding page, both old commands,
-# nothing loaded from the network, the same bytes from a second render and a published copy
-# without Flow. How the scripts behave in a browser is unit-tested under node and seen in the
+# 2027-01-batch-wave-operations R1-R15, R19, R22-R25): the installed fr writes Operations from the
+# fixture state of fixtures/triage-operations.py (two repositories; wave 7 live with a question
+# open, CI running while the queue entry waits, a red PR, an entry in a train, a gate before the
+# merge, a batch with two issues a session works on, a session gone and one that cannot be read, a
+# draft the queue holds and a batch after another; wave 6 with only gates left, a closed-out batch
+# whose gate is open and a pass label not counted; wave 5 finished; a merged PR a gate holds that is
+# no batch's; a log of repeated lines). Checked: each row's stage, party and time, the order and the
+# counts, PR CI apart from queue CI, the gates, the folded sections, the forwarding page, both old
+# commands, nothing loaded from the network, the same bytes from a second render and a published
+# copy without Flow. How the scripts behave in a browser is unit-tested under node and seen in the
 # browser evidence. A stub `gh` answers nothing, so no read reaches a forge.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
@@ -61,7 +61,7 @@ waves="$(printf '%s' "$page" | grep -o '<details id="flow-wave-[^"]*" class="fol
 expect_grep '^<details id="flow-wave-7" class="fold" data-rev="[0-9a-f]+" open> <details id="flow-wave-6" class="fold" data-rev="[0-9a-f]+"> $' \
   "$waves" "the live wave first and open, the wave with only gates left after it and closed"
 expect_grep '1 finished wave: <a href="history\.html">History</a>' "$page" "the finished wave is one line"
-expect_grep '8 in flight · 4 wait for you' "$(fold flow-wave-7 | text)" "wave 7 counts its batches"
+expect_grep '9 in flight, 1 waiting · 4 wait for you' "$(fold flow-wave-7 | text)" "wave 7 counts its batches"
 expect_grep '3 merged · 3 wait for you' "$(fold flow-wave-6 | text)" "wave 6 counts its batches"
 
 # --- rows: stage, party, time (R7, R8, R10-R12, R19) ---------------------------------------------
@@ -95,6 +95,10 @@ expect_grep '<li class="queue-ci">queue CI: waiting: CI running</li>' "$r" "queu
 expect_grep 'CI, then you · reviewer' "$(printf '%s' "$r" | text)" "CI runs before the reviewer's turn"
 r="$(row w7-train)"
 expect_grep 'Queue: in train 999999999999 slot 1' "$(printf '%s' "$r" | text)" "an entry in a train is at Queue"
+# no forge answers here, so whether its approved-fr label counts was not read: the reviewer's
+expect_grep ' you · reviewer unknown $' "$(printf '%s' "$r" | text)" "an unread approval is the reviewer's"
+expect_grep ' the merge queue unknown $' "$(row w7-queued | text)" "a draft the queue holds as waiting is the queue's"
+expect_grep 'other batches: w7-ci ≥0m $' "$(row w7-after | text)" "a batch after an unfinished one waits for it, by name"
 expect_grep 'href="https://github\.com/example-org/widgets/commit/(c0ffee){6}c0ff/checks"' "$r" \
   "queue CI links the combination's checks"
 expect_grep 'the results of a queue build are not on this page' "$r" "and says its results are elsewhere"

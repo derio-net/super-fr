@@ -34,7 +34,7 @@ GREEN = {"pass": 5, "fail": 0, "pending": 0}
 def pr(repo, n, bid, **kw):
     return {
         "repo": repo, "number": n, "title": f"pull {n}", "state": kw.pop("state", "OPEN"),
-        "is_draft": False, "url": f"https://github.com/{repo}/pull/{n}",
+        "is_draft": kw.pop("is_draft", False), "url": f"https://github.com/{repo}/pull/{n}",
         "head_ref": f"feat/batch-{bid}", "head_oid": f"{n:x}" * 8,
         "created_at": "2026-12-30T10:30:00Z", "checks": kw.pop("checks", GREEN),
         "author": "operator", "cross_repo": False, **kw,
@@ -73,6 +73,8 @@ issues = [
     issue(W, 7, "second of two"),
     issue(W, 8, "its session is gone"),
     issue(W, 9, "its session cannot be read"),
+    issue(W, 10, "the queue holds it", prs=[pr(W, 110, "w7-queued", is_draft=True)]),
+    issue(W, 15, "after another batch"),
     issue(G, 11, "tester after the merge", state="closed", prs=[
         pr(G, 201, "w6-tester", labels=["gate:tester"], passes_counted=[], **merged)]),
     issue(G, 12, "closed out, gate open", state="closed", prs=[
@@ -98,6 +100,8 @@ batches = [
     {"id": "w7-two", "ids": ["widgets#6", "widgets#7"], "events": [dispatch("w7-two")]},
     {"id": "w7-gone", "ids": ["widgets#8"], "events": [dispatch("w7-gone")]},
     {"id": "w7-unread", "ids": ["widgets#9"], "events": [dispatch("w7-unread", "nowhere")]},
+    {"id": "w7-queued", "ids": ["widgets#10"], "events": [dispatch("w7-queued")]},
+    {"id": "w7-after", "ids": ["widgets#15"], "after": ["w7-ci"]},
     {"id": "w6-tester", "ids": ["gadgets#11"], "events": [dispatch("w6-tester"), CLOSEOUT]},
     {"id": "w6-closed", "ids": ["gadgets#12"], "events": [dispatch("w6-closed"), ARCHIVED]},
     {"id": "w6-uncounted", "ids": ["gadgets#13"], "events": [dispatch("w6-uncounted")]},
