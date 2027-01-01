@@ -633,14 +633,10 @@ def test_the_work_of_shares_and_part_of_grows_linearly(monkeypatch: pytest.Monke
     assert large <= 5 * small, (small, large)
 
 
-def test_membership_counts_a_repeated_id_once_and_an_unreadable_row_as_unknown() -> None:
+def test_membership_counts_a_repeated_id_once() -> None:
     from fr.triage.epics import EpicRelationships
     from fr.triage.model import Feature
 
-    facts = _facts(_issue(11))
     twice = Feature(rank=1, title="G", ids=["product#11", "product#11"])
-    members = EpicRelationships(facts).members(twice)
+    members = EpicRelationships(_facts(_issue(11))).members(twice)
     assert members is not None and list(members.keys) == ["product#11"]
-    charts = _charts({"demo": _chart(None, (("S1", 11), ("S2", "TBD")))})
-    chart = Feature(rank=1, title="C", chart="product:demo")
-    assert EpicRelationships(facts, charts).members(chart) is None

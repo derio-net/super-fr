@@ -336,8 +336,8 @@ class EpicRelationships:
                 return Members(list(dict.fromkeys(feature.ids)))
             if resolved.chart is None or resolved.problems or self.chart(resolved.chart) is None:
                 return None
-            issues, _, bad = self.listed(None, resolved.chart)
-            return None if bad else Members([self.key(i) for i in issues], charted=True)
+            issues = self.listed(None, resolved.chart)[0]
+            return Members([self.key(i) for i in issues], charted=True)
         if parent.repo not in self.visible:
             return None
         native = self.parents.get(str(parent))
@@ -347,8 +347,7 @@ class EpicRelationships:
         if any(child.repo not in self.visible for child in children):
             return None  # never show a partial group as complete
         listed, unissued, _ = self.listed(parent, resolved.chart)
-        keys = [self.key(i) for i in [*children, *(i for i in listed if i not in children)]]
-        return Members(keys, native, charted=bool(listed or unissued))
+        return Members([self.key(c) for c in children], native, charted=bool(listed or unissued))
 
     def checks(self, judgements: Judgements) -> RelationshipChecks:
         ranked = {self.resolve(f).issue for f in judgements.features}

@@ -1264,3 +1264,35 @@ def test_a_group_always_places_its_own_ids(read: bool):
     assert 10 not in unplaced
     if read:
         assert not {11, 12} & unplaced
+
+
+def _listed_beside(child: str, listed: str) -> Facts:
+    """Epic #10 whose complete native list is #11 (*child*), and whose index lists #12
+    (*listed*) beside it."""
+    states = ((11, child), (12, listed))
+    forge = _forge(
+        [_raw(10, nativeChildCount=1, body=_index(("S1", 11, []), ("S2", 12, []))),
+         *(_raw(n) for n, s in states if s == "open")],
+        closed={(REPO, n): _raw(n, "CLOSED") for n, s in states if s != "open"},
+        sub_issues={(REPO, 10): (_child(11, child),)},
+    )  # fmt: skip
+    return collect_facts(forge, SCOPE, now=NOW, judged=["product#11", "product#12"])
+
+
+def test_an_issue_the_index_lists_but_the_forge_does_not_stays_unplaced():
+    facts = _listed_beside("closed", "open")
+    result = classify(facts, _judged(features=[{"rank": 1, "title": "E", "epic": "product#10"}]))
+    assert 12 in {i.number for i in result.unplaced}
+
+
+def test_next_up_takes_tier_and_severity_from_the_native_children_only():
+    facts = _listed_beside("open", "closed")
+    judgements = Judgements.model_validate({
+        "schema": JUDGEMENTS_SCHEMA,
+        "tiers": [{"n": 1, "title": "First"}, {"n": 3, "title": "Third"}],
+        "issues": {"product#11": {"tier": 3, "cx": "S", "severity": "low"},
+                   "product#12": {"tier": 1, "cx": "S", "severity": "high"}},
+        "features": [{"rank": 1, "title": "E", "epic": "product#10"}],
+    })  # fmt: skip
+    [row] = [r for r in next_up(facts, judgements) if r.kind == "feature"]
+    assert (row.tier, row.severity) == (3, "low")
