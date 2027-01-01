@@ -70850,6 +70850,21 @@ queues:
   - kind: train_end
     at: '2027-01-01T10:48:45.055959Z'
     detail: 'the train ends: landed nothing, handed back ci-month-rollover'
+  - kind: train_open
+    at: '2027-01-01T11:58:03.713549Z'
+    base: 32a71dcada3197c433ac13792fbdcfc63dd3914a
+    members:
+    - batch: ci-month-rollover
+  - kind: queue_built
+    at: '2027-01-01T11:58:55.539089Z'
+    slot: 1
+    sha: 93d25c6f3d99d1371a40ce6d41bb0f05fd50aa56
+    entry:
+      batch: ci-month-rollover
+    head: 2a61b4486eeeb0c52612730d9775ebe503e28d43
+    patch_id: 864c44a2e5e4e4ffd3cd8834f67f436d01fa34ce
+    base: 32a71dcada3197c433ac13792fbdcfc63dd3914a
+    parent: 32a71dcada3197c433ac13792fbdcfc63dd3914a
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
