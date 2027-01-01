@@ -65070,6 +65070,15 @@ batches:
     checks:
     - ci-ok
     delivered: session
+  - kind: closeout
+    at: '2027-01-01T12:49:55.593586Z'
+    runner: hand
+    handle: fr closeout feature 2027-01-batch-ci-month-rollover
+    archived: 0
+  - kind: claims_released
+    at: '2027-01-01T12:50:02.119344Z'
+    keys:
+    - super-fr#2402
 features:
 - rank: 1
   title: "Triage experience"
@@ -70883,6 +70892,9 @@ queues:
   - kind: train_end
     at: '2027-01-01T12:42:24.078522Z'
     detail: 'the train ends: landed ci-month-rollover'
+  - kind: queue_merged
+    at: '2027-01-01T12:48:24.660127Z'
+    main: 1315580966f0b2b3605c3db71185943cdd33a9bc
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
