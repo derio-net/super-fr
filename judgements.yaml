@@ -65129,6 +65129,15 @@ batches:
     head: a71b38e36ea096a285c24f71addeb9acd57f75f7
     patch_id: 36d568475929e6ec9ab6afd55ef82e7a17788274
     fragment: c7ea8450c4eb2bba34e6690efc4260d2214a3d1665b9f5ac21ecdfa1a6209438
+  - kind: closeout
+    at: '2027-01-01T18:45:01.383426Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-omp-command-visibility
+    archived: 0
+  - kind: claims_released
+    at: '2027-01-01T18:45:08.017403Z'
+    keys:
+    - super-fr#2390
 - id: custom-compute-budget
   title: 'S4-H: Declare custom concurrency and detect sustained CPU overuse'
   ids:
@@ -71202,6 +71211,9 @@ queues:
   - kind: train_end
     at: '2027-01-01T18:37:23.306455Z'
     detail: 'the train ends: landed omp-command-visibility'
+  - kind: queue_merged
+    at: '2027-01-01T18:43:12.729917Z'
+    main: 7ac4f7d476531c5a6968a3852100051dd4934fe2
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
