@@ -490,17 +490,14 @@ def local_ci_none(facts: Facts) -> tuple[frozenset[str], list[str]]:
     p1-r2), and a note when that answer, or whose clone this is, could not be read
     (super-fr#2254). With no clone, no `origin`, or another repo's clone nothing is owed."""
     try:
-        checkout = Checkout.at(None)
-        origin = (checkout.origin_repo() or "").lower()
+        here = Checkout.here(facts.repos)
     except NotAClone:
         return frozenset(), []
     except Exception as exc:  # noqa: BLE001 — the board is a view; it never fails on this
-        if "no such remote" in str(exc).lower():
-            return frozenset(), []
         return frozenset(), [f"whether this clone's repo declares `ci none`: {one_line(exc)}"]
-    repo = next((r for r in facts.repos if r.lower() == origin), None)
-    if repo is None:
+    if here is None:
         return frozenset(), []
+    repo, checkout = here
     try:
         return frozenset({repo} if ci_none_at(checkout) else ()), []
     except Exception as exc:  # noqa: BLE001 — the board is a view; it never fails on this
@@ -515,11 +512,10 @@ def board_final_envs(facts: Facts) -> dict[str, Mapping[str, bool] | None]:
     from fr.triage.final_envs import read_final_envs
 
     try:
-        checkout = Checkout.at(None)
-        origin = (checkout.origin_repo() or "").lower()
-        repo = next((r for r in facts.repos if r.lower() == origin), None)
-        if repo is None:
+        here = Checkout.here(facts.repos)
+        if here is None:
             return {}
+        repo, checkout = here
         envs, why = read_final_envs(checkout.path)
     except Exception:  # noqa: BLE001 — the board is a view; it never fails on this
         return {}
@@ -544,13 +540,12 @@ def board_gated(facts: Facts) -> GatedInputs:
     from fr.triage import ops_pre_pass, release_facts
 
     try:
-        checkout = Checkout.at(None)
-        origin = (checkout.origin_repo() or "").lower()
-        repo = next((r for r in facts.repos if r.lower() == origin), None)
+        here = Checkout.here(facts.repos)
     except Exception:  # noqa: BLE001 — the board is a view; it never fails on this
         return GatedInputs()
-    if repo is None:
+    if here is None:
         return GatedInputs()
+    repo, checkout = here
     host = _host_of(facts, repo)
     clients: dict[str, Any] = {}
 

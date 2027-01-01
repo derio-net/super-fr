@@ -1,0 +1,89 @@
+"""The scope's charts as they landed (spec 2027-01-batch-roadmap-priority R18).
+
+Each scope repo's charts are read from the clone the command or the driver already uses, at the
+last fetched commit of the branch that holds them (the placement branch, or the default branch
+under `repo`, where an archived chart is a closed one), with the readers `fr epic child` uses:
+`fr.epic.intake.landed_view(fetch=False)`, `landed` and `Landed.charts`. Nothing is fetched and
+nothing is written. A repo with no clone here, a branch that cannot be read and a chart that
+cannot be parsed each carry their reason, so no reader takes them for "no chart".
+
+A read is kept per (clone, tip) for the life of the process: a driver's pass whose branch did
+not move reads no chart again.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from fr.epic.intake import landed, landed_view
+from fr.epic.links import Charts
+from fr.epic.model import EpicError
+from fr.git import GitUnavailableError
+from fr.settings import SettingsError
+from fr.triage.gitseam import Checkout, GitError, NotAClone, git
+from fr.triage.model import Facts
+
+NO_CLONE = "no clone of it here"
+NO_BRANCH = "no fetched branch holds its charts (no remote, or none fetched)"
+
+
+@dataclass(frozen=True)
+class RepoCharts:
+    """One repo's charts, or why they were not read."""
+
+    charts: Charts | None = None
+    committed_at: str | None = None
+    """The commit date of the tip they were read at, ISO 8601."""
+    unread: str | None = None
+    """Why the repo's charts were not read; None when they were."""
+
+
+_READ: dict[tuple[Path, str], RepoCharts] = {}
+
+
+def forget() -> None:
+    """Drop every kept read."""
+    _READ.clear()
+
+
+def _read(clone: Path) -> RepoCharts:
+    try:
+        view = landed_view(clone, fetch=False)
+        if view.ref is None:
+            return RepoCharts(unread=NO_BRANCH)
+        tip = view.tip()
+        key = (clone.resolve(), tip)
+        if key not in _READ:
+            at = git(["show", "-s", "--format=%cI", tip], view.repo).strip()
+            _READ[key] = RepoCharts(landed(clone, view).charts([]), at)
+        return _READ[key]
+    except (EpicError, SettingsError, GitError, GitUnavailableError, OSError) as e:
+        return RepoCharts(unread=f"its charts cannot be read: {e}")
+
+
+def read_charts(facts: Facts, checkouts: Mapping[str, Path | None] | None) -> dict[str, RepoCharts]:
+    """Every scope repo's charts, by OWNER/REPO. *checkouts* names the clones a driver uses (by
+    repo, as `board_reads` takes them); a hand-run command (None) reads the clone it runs in
+    when its origin is a repo of the scope."""
+    clones: dict[str, Path] = {}
+    none = NO_CLONE
+    if checkouts is None:
+        try:
+            found = Checkout.here(facts.repos)
+        except NotAClone:
+            found = None
+        except GitError as e:
+            found, none = None, f"{NO_CLONE} (the clone this command runs in cannot be read: {e})"
+        if found is not None:
+            clones[found[0]] = found[1].path
+    else:
+        for repo in facts.repos:
+            path = checkouts.get(repo.lower()) or checkouts.get(repo)
+            if path is not None:
+                clones[repo] = path
+    return {
+        repo: _read(clones[repo]) if repo in clones else RepoCharts(unread=none)
+        for repo in facts.repos
+    }
