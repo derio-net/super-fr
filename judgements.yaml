@@ -65123,6 +65123,12 @@ batches:
     voided_at: a71b38e36ea096a285c24f71addeb9acd57f75f7
     patch_id: 36d568475929e6ec9ab6afd55ef82e7a17788274
     fragment: c7ea8450c4eb2bba34e6690efc4260d2214a3d1665b9f5ac21ecdfa1a6209438
+  - kind: approval
+    at: '2027-01-01T18:15:19.983275Z'
+    pr: 2398
+    head: a71b38e36ea096a285c24f71addeb9acd57f75f7
+    patch_id: 36d568475929e6ec9ab6afd55ef82e7a17788274
+    fragment: c7ea8450c4eb2bba34e6690efc4260d2214a3d1665b9f5ac21ecdfa1a6209438
 - id: custom-compute-budget
   title: 'S4-H: Declare custom concurrency and detect sustained CPU overuse'
   ids:
@@ -71169,6 +71175,25 @@ queues:
   - kind: queue_merged
     at: '2027-01-01T18:00:13.488209Z'
     main: 2eed1618ccf56b0a9e31675da8b9f72e0e6b8acf
+  - kind: train_open
+    at: '2027-01-01T18:16:50.388759Z'
+    base: 2eed1618ccf56b0a9e31675da8b9f72e0e6b8acf
+    members:
+    - batch: omp-command-visibility
+  - kind: queue_built
+    at: '2027-01-01T18:17:54.634932Z'
+    slot: 1
+    sha: 3b7de24b78c21633e49e3832d13228a56b277139
+    entry:
+      batch: omp-command-visibility
+    head: a71b38e36ea096a285c24f71addeb9acd57f75f7
+    patch_id: 36d568475929e6ec9ab6afd55ef82e7a17788274
+    base: 2eed1618ccf56b0a9e31675da8b9f72e0e6b8acf
+    parent: 2eed1618ccf56b0a9e31675da8b9f72e0e6b8acf
+    release:
+      sha: 7ac4f7d476531c5a6968a3852100051dd4934fe2
+      kind: rc
+      version: 11.22.0-rc.3
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'

@@ -188,11 +188,11 @@
       "truncated": false
     },
     "omp-command-visibility": {
-      "column": "needs-reviewer",
-      "column_since": "2027-01-01T18:04:11.109173Z",
+      "column": "pr-open",
+      "column_since": "2027-01-01T18:18:15.904175Z",
       "column_first_seen": false,
-      "wait": "you",
-      "wait_since": "2027-01-01T18:04:11.109173Z",
+      "wait": "queue",
+      "wait_since": "2027-01-01T18:18:15.904175Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -263,6 +263,13 @@
           "wait": "agent",
           "start": "2027-01-01T17:54:14.227286Z",
           "end": "2027-01-01T18:04:11.109173Z",
+          "first_seen": false
+        },
+        {
+          "column": "needs-reviewer",
+          "wait": "you",
+          "start": "2027-01-01T18:04:11.109173Z",
+          "end": "2027-01-01T18:18:15.904175Z",
           "first_seen": false
         }
       ],
