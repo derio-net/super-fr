@@ -366,11 +366,21 @@ steps:
             code_tree: d7f117f9215fbdbbc3d4b8b9129bddf5bb1d48804d08f2cee3c68dd7ca12b7f8
             changes: []
             predecessor: 5dd26d0ce9e9c3765274a0ea198dbca4398b55559fdafeef644c884d0c624a85
-            revision: b3f727482acc3c77c0658d2f6e0811f78a10d29a21dee4691b610e1c20c3a3d9
+            revision: 530106f89a1e5e0bbd73d99db860876568eeacbe56411df6d79f637add4d1118
             transitions:
             - predecessor: 54d4769d94bba3852a01dad877207dbc8840a7c4f95efd116a445866dd80d3fd
               event: claim
               results: {}
+            - predecessor: b3f727482acc3c77c0658d2f6e0811f78a10d29a21dee4691b610e1c20c3a3d9
+              event: fix-check
+              results:
+                round: '1'
+                from: abcd414455f8ac44a26936c3552f18dffe0cd34d
+                to: 9f437eb4ffb4b1fac9ed24687e7ef129887a98da
+                tree: d374ec08ff1e00f585c508e4ba9563186befc5316b302c8aa6a4d6144659270e
+                findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7
+                opened: '2027-01-01T23:20:59.356968+00:00'
+                session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
             journaled: 7
           agent: ReviewPhase1
           harness: omp
