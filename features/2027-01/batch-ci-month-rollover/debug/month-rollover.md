@@ -5,3 +5,8 @@
 ### repro · repro · Eight unit tests and the queue scenario fail from 2027-01-01 00:00 UTC
 
 On main 32a71dcada, `pytest` over test_artifact_root_rename, test_gatebackfill_quiet_features, test_triage_baseline and test_triage_ledger_quiet: 8 failed, 96 passed. Each compares a converted id `2026-12-a` with `2027-01-a`. `test_queue_delivery_evidence`: `no run 2026-12-batch-b1` in all three worlds.
+
+<!-- fr:journal kind=ruled-out scope=debug id=commit-month-only created=2027-01-01T09:13:13+00:00 -->
+### commit-month-only · ruled-out · Ruled out: renaming the expected ids to the commits' month is enough
+
+Under a pinned January to February calendar the four gatebackfill tests still failed: the converter takes a dated spec name first (`2026-12-01-widget`), then a journal's date, then the first commit (`join.py` `_month`). A sweep of every module using the fixture also showed 16 tests green today that would go red as the fixture's clock moved: 11 in test_converted_references (its merge is fixed at 2026-12-24) from about 3 January, and 5 with a literal `2026-12` in test_unconverted_read, test_ledger_gate_claims and test_straggler from 11 January.
