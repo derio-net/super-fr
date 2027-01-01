@@ -64517,6 +64517,12 @@ batches:
     - tests/integration/test_scenarios.py
     delivered: session
     handle: derio-net/super-fr/run/batch-triage-interactions
+  - kind: approval
+    at: '2027-01-01T17:31:51.373998Z'
+    pr: 2372
+    head: 691b2ceb513353357525202da4919715a4c52ea4
+    patch_id: 00b3e740ea4a3a871931849c7ebcaee2f5c3273e
+    fragment: dbe5370731f470d5be16aa5e0878f49dd965c4007a2081ec2aa842ba1fce8270
 - id: wave-operations
   title: 'Triage experience S3: Follow live waves in Operations'
   ids:
@@ -71084,6 +71090,25 @@ queues:
   - kind: queue_merged
     at: '2027-01-01T16:43:05.553435Z'
     main: 653703a8c4bb4809473dcfd8c440e030720f9b2f
+  - kind: train_open
+    at: '2027-01-01T17:33:18.578683Z'
+    base: 653703a8c4bb4809473dcfd8c440e030720f9b2f
+    members:
+    - batch: triage-interactions
+  - kind: queue_built
+    at: '2027-01-01T17:34:19.258657Z'
+    slot: 1
+    sha: 3cb55cf39c9fe7a6c34113901ba8c22d92b381c5
+    entry:
+      batch: triage-interactions
+    head: 691b2ceb513353357525202da4919715a4c52ea4
+    patch_id: 00b3e740ea4a3a871931849c7ebcaee2f5c3273e
+    base: 653703a8c4bb4809473dcfd8c440e030720f9b2f
+    parent: 653703a8c4bb4809473dcfd8c440e030720f9b2f
+    release:
+      sha: 2eed1618ccf56b0a9e31675da8b9f72e0e6b8acf
+      kind: rc
+      version: 11.22.0-rc.2
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
