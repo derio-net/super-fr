@@ -1,0 +1,147 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The Operations page with Flow by wave, the Kanban beside it and folded summaries
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - triage-operations-flow
+  - triage-operations-owner
+  - triage-operations-ci
+  - triage-operations-gates
+  - triage-operations-summaries
+  - triage-operations-everywhere
+  - triage-operations-safe
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  estimate_lines: 3600
+tasks:
+- number: 1
+  title: The page's new name and the forwarding page (R1, R2)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red (this is also the smoke: the first commit is pushed and its fast tier is green): the registry's page key is `operations` with `operations.html`, same place in the page links; a render writes `operations.html` and a `batches.html` that forwards with the part after `#` kept, holds a plain link and is in no page's links; `board.html` is deleted; an older fr's `batches.html` is left alone until that render; `fr triage batches` and `fr triage board` say the new name and do the same as `fr triage operations`. The tests that use the old names move to the new ones and keep what they check.
+  - id: P1.T1.S2
+    text: |-
+      Green: `PAGES`, `Legacy.forward` and the forwarding page in components.py; the command and its old names in triage_kanban_cmd.py; every use of `page("batches")` and the help texts and messages that name the page.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: no module but the registry spells either file name.
+- number: 2
+  title: The model of Flow (R5, R6, R7, R8, R10, R11, R12, R13, R19, R25)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: tests/unit/test_triage_operations.py. One test per row of the spec's stage table and of its party table, each with its source of time and the case where that source is absent (`unknown`), and the first-match order where two rows hold. Then: a red PR, a conflict, a gated and an unapproved entry are never "the merge queue"; an unread session of a dispatched batch is `not known`; several unfinished dependencies are all named; an ejected entry marks Queue failed and a PR's own red head does not; a repo with no queue, one with no CI, checks that were not read, a step fr does not know. Waves: which have a row, their order, which start closed, a closed-out batch whose gate is open stays a row of its wave and its PR is not among the gated PRs of no batch, each environment's gate apart, a label that was not counted. The counts add up to the wave's batches for every `BatchStage`. The order of rows with known, unknown and equal times. The Kanban's columns, pills and the stored ledger are the same as before.
+  - id: P1.T2.S2
+    text: |-
+      Green: operations.py with `build_flow`, the stage and `owner_of`; the fields `Card`, `GatedCard` and `Board` gain in kanban.py from the plan the board already builds; `WAVE_COUNTS` in views.py for both pages.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: each table of the spec is one table in the code, in the same order, and no renderer decides a stage, a party or a time.
+- number: 3
+  title: Flow, the view control and the Kanban as a view (R3, R4, R7, R8, R9, R21,
+    R22, R23, R24)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: the page holds Flow, then the Kanban, each with its heading; a row holds R7's parts, its batch name links to `#card-<id>`; the strip's text names the stage without colour; PR CI and queue CI are two entries with the links the Design allows, and the short sha as text elsewhere; text from the facts, the record and the log is escaped and reaches no script; equal bytes from equal inputs. Under node: the view from the address, then what is remembered, then Flow; choosing one remembers it, a link to a card, a column or `view=` does not; a link to a card shows the Kanban before the fold script scrolls; the cutoff, the jump buttons and the view control are shown by the script only; storage that throws changes nothing.
+  - id: P1.T3.S2
+    text: |-
+      Green: operations_render.py and its script; kanban_render.py gives up the document and keeps the columns, the cards and their script.
+  - id: P1.T3.S3
+    text: |-
+      Refactor: the card's body and Flow's row take a value's words from the same functions.
+- number: 4
+  title: The queue, time per wave, held issues and the log in one line each (R14,
+    R15)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Red: each section is closed with a summary that holds its counts; the queue's counts its entries by state and the landed ones, names a halt or a hold and then starts open; opened, each shows what the page showed before. `digest`: a run of one routine kind becomes one line with its number and first and last time, also when other lines are between; a refusal, a stop, a transient failure, a wait, a `warn` action, a dispatch, a landing and a kind it does not know are whole, newest first, with no cap within the 400 lines it is given.
+  - id: P1.T4.S2
+    text: |-
+      Green: `digest` in drive_log.py with its closed table of routine kinds, checked against the verbs the driver writes; the four sections.
+  - id: P1.T4.S3
+    text: |-
+      Refactor: the sections use `fold`, and the queue's words come from `QueueView` only.
+- number: 5
+  title: The scenario, and seen in a browser
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      Write tests/scenarios/triage-operations.sh over the fixture state the spec's Verification lists, register it in tests/integration/test_scenarios.py and run it for this phase's rows. Scenarios that read the old file or section keep what they check.
+  - id: P1.T5.S2
+    text: |-
+      Render Operations from a realistic scope (the live scope's state copied to a scratch directory, never written to) and from the scenario's fixture. Drive it in a real browser at 1440px and 390px wide, light and dark, with a mouse, with the keyboard alone, with scripts off and with storage blocked: every state and interaction this phase's rows name, old links to cards and columns over `file://`, and a reload. Record the page's size before and after. Open every screenshot; redact what is kept. Add a test for each defect a test can catch.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

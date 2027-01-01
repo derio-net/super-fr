@@ -272,3 +272,9 @@ Scenarios and unit tests that use the old names move to the new ones; what they 
 ## Test Plan
 
 Nothing to walk: the pages are files a command writes, and the candidate walk and the browser evidence exercise them before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2027-01-batch-wave-operations--operations | `derio-net/super-fr` | `2027-01-batch-wave-operations--operations` | — |
