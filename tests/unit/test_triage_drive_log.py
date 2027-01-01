@@ -241,6 +241,69 @@ def test_no_whole_line_is_capped_within_the_lines_it_is_given() -> None:
     assert len(out) == 400 and out[0].line == lines[-1] and out[-1].line == lines[0]
 
 
+def _driver_lines() -> tuple[list[str], list[str]]:
+    """The lines the driver writes for each routine verb, as its own code words them: the
+    success forms, and every other form of the same verbs (failures, holds, other events)."""
+    from fr.triage.batch_drive import action_line
+    from fr.triage.batch_drive_types import Action
+    from fr.triage.wave_queue import QueuePlan, queue_line
+
+    def refresh(outcome: str) -> str:
+        return action_line(Action("refresh", "b1", "heartbeat due", key="o/r#1"), outcome)
+
+    routine = [
+        "action " + refresh("refreshed"),
+        "action " + action_line(Action("adopt", "b1", "archived on the default branch already")),
+        "action collect: 1 issue viewed, 11 carried over",
+        "action collect: 2 issues viewed, 0 carried over",
+        "pass quiet: 3 probes unchanged",
+        "pass quiet: 1 probe unchanged; in flight 4 (4 working)",
+    ]
+    whole = [
+        "action " + refresh("failed: Post https://api.github.com/graphql: unexpected EOF"),
+        "action " + refresh("s-bbbbbbbb holds o/r#1 for batch theirs until 12:00"),
+        "action " + refresh(""),
+        "action " + action_line(Action("adopt", "b1", "close-out PR #7 merged")),
+        "action " + action_line(Action("adopt", "b1", "archive PR #8 merged")),
+        "action collect failed: rate limited",
+        "pass quiet pass interrupted",
+        "action queue comment on o/r#3 not written: HTTP 502",
+        "action " + queue_line(QueuePlan("o/r", ())).replace("queue o/r: on", "queue o/r: off"),
+    ]
+    return [f"{_at(1)} {x}" for x in routine], [f"{_at(1)} {x}" for x in whole]
+
+
+def test_only_the_drivers_success_form_of_a_routine_verb_is_folded() -> None:
+    """p1-r2: a failed claim refresh, a held one and every other form of a routine verb is
+    whole; each success form the driver writes folds."""
+    from fr.triage.drive_log import digest
+
+    routine, whole = _driver_lines()
+    for line in routine:
+        assert digest([line, line])[0].folded, line
+    for line in whole:
+        assert [d.line for d in digest([line, line])] == [line, line], line
+
+
+def test_a_failed_refresh_between_two_successes_stays_whole() -> None:
+    from fr.triage.drive_log import digest
+
+    ok = f"{_at(1)} action refresh o/r#1 (b1): refreshed"
+    bad = f"{_at(2)} action refresh o/r#1 (b1): failed: unexpected EOF"
+    out = digest([ok, bad, ok.replace(_at(1), _at(3))])
+    assert [(d.line, d.count) for d in out] == [("claim refresh", 2), (bad, 1)]
+
+
+def test_a_repeated_queue_line_is_one_the_driver_writes_for_its_queue() -> None:
+    from fr.triage.drive_log import digest
+    from fr.triage.wave_queue import QueuePlan, queue_line
+
+    line = f"{_at(1)} action {queue_line(QueuePlan('o/r', ()))}"
+    assert digest([line, line])[0].line == "queue o/r, the same line again"
+    comment = f"{_at(1)} action queue comment on o/r#3 not written: HTTP 502"
+    assert [d.line for d in digest([comment, comment])] == [comment, comment]
+
+
 def test_the_routine_verbs_are_the_ones_the_driver_writes() -> None:
     from typing import get_args
 
@@ -248,7 +311,9 @@ def test_the_routine_verbs_are_the_ones_the_driver_writes() -> None:
     from fr.triage.drive_log import ROUTINE
     from fr.triage.wave_queue import QueuePlan, queue_line
 
-    verbs = {prefix.split(" ", 1)[0].rstrip(":") for _, kind, prefix in ROUTINE if kind == "action"}
+    verbs = {
+        form.pattern.split(" ", 1)[0].rstrip(":") for _, kind, form in ROUTINE if kind == "action"
+    }
     assert {"adopt", "refresh"} <= set(get_args(ActionKind))
     assert verbs - {"adopt", "refresh"} == {"collect"}
     assert queue_line(QueuePlan("o/r", ())).startswith("queue o/r: ")

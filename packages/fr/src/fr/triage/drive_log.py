@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import fcntl
 import os
+import re
 import time
 import traceback
 from collections.abc import Callable, Iterator, Sequence
@@ -154,15 +155,18 @@ class DriveLog:
         return [raw.decode("utf-8", errors="replace") for raw in whole], rest
 
 
-ROUTINE: tuple[tuple[str, str, str], ...] = (
-    ("collect", "action", "collect:"),
-    ("quiet pass", "pass", "quiet:"),
-    ("claim refresh", "action", "refresh "),
-    ("adopt", "action", "adopt "),
+ROUTINE: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("collect", "action", re.compile(r"collect: \d+ issues? viewed, \d+ carried over")),
+    ("quiet pass", "pass", re.compile(r"quiet: \d+ probes? unchanged(; in flight .*)?")),
+    ("claim refresh", "action", re.compile(r"refresh \S+( \([^)]*\))?: refreshed")),
+    ("adopt", "action", re.compile(r"adopt \S+: archived on the default branch already")),
 )
 """The closed table of routine lines (spec 2027-01-batch-wave-operations R15): a name, the
-entry's kind and how its line starts. A queue line that repeats the one before it for its repo
-is routine too (`digest`); every other line is shown whole."""
+entry's kind and the whole of the line the driver writes when the verb succeeds. A queue line
+(`wave_queue.queue_line`) that repeats the one before it for its repo is routine too
+(`digest`); every other line, a failure or another form of the same verb, is shown whole."""
+
+_QUEUE_LINE = re.compile(r"queue (\S+/\S+): on .*")
 
 SHOWN = 400
 """The newest lines the Operations page folds and shows."""
@@ -197,9 +201,10 @@ def _routine(entries: Sequence[str]) -> list[str | None]:
     for entry in entries:
         parts = entry.split(" ", 2)
         kind, text = (parts[1], parts[2]) if len(parts) == 3 else ("", entry)
-        name = next((n for n, k, start in ROUTINE if k == kind and text.startswith(start)), None)
-        if name is None and kind == "action" and text.startswith("queue ") and ":" in text:
-            repo = text.split(":", 1)[0].removeprefix("queue ")
+        name = next((n for n, k, form in ROUTINE if k == kind and form.fullmatch(text)), None)
+        queue = _QUEUE_LINE.fullmatch(text) if kind == "action" else None
+        if name is None and queue is not None:
+            repo = queue.group(1)
             if before.get(repo) == text:
                 name = f"queue {repo}, the same line again"
             before[repo] = text
