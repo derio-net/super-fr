@@ -357,3 +357,8 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-ci-reliability--ci-reliability-p3 created=2026-12-31T08:07:43+00:00 -->
 ### tier-2026-12-batch-ci-reliability--ci-reliability-p3 · decision · It changes what the merge queue retries, holds and lands, with crash windows every pass relies on
+
+<!-- fr:journal kind=decision scope=spec id=operator-real-copy-target created=2027-01-01T07:53:01+00:00 decided_by=operator -->
+### operator-real-copy-target · decision · The operator accepts 49% less for the real-copy test, 6 s over the 256 s target of R7
+
+R7 sends a missed target to the operator. Three green attempts of CI run 53022663958 (commit 16f5a8fec3) gave the real-copy test 263, 191 and 364 s: median 263 against 256. The other three met theirs: stealth 129 (182), quiet 121 (144), cutover 79 (106). Asked with these figures, offered four more runs or more savings, the operator chose to accept the result.
