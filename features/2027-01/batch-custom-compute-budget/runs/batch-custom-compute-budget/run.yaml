@@ -366,7 +366,7 @@ steps:
             code_tree: d7f117f9215fbdbbc3d4b8b9129bddf5bb1d48804d08f2cee3c68dd7ca12b7f8
             changes: []
             predecessor: 5dd26d0ce9e9c3765274a0ea198dbca4398b55559fdafeef644c884d0c624a85
-            revision: f183ca015283704a8fb796691a8ab7774d2389886984bb524e3fdaeb40cb0f77
+            revision: 9f50a3acbfd6b9b48e29d60d9249b3759d7a6ea019ac9574e0936c856800a1df
             transitions:
             - predecessor: 54d4769d94bba3852a01dad877207dbc8840a7c4f95efd116a445866dd80d3fd
               event: claim
@@ -410,6 +410,16 @@ steps:
                 tree: f5bcc0dc205ccdb42dfb10629085baba47372da090959edfd6459ce7a5001af4
                 findings: p1-r9
                 opened: '2027-01-01T23:25:32.530987+00:00'
+                session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+            - predecessor: f183ca015283704a8fb796691a8ab7774d2389886984bb524e3fdaeb40cb0f77
+              event: fix-check
+              results:
+                round: '1'
+                from: abcd414455f8ac44a26936c3552f18dffe0cd34d
+                to: 8fae4ce3d41e5bdc3a960d96b840249c384f2c33
+                tree: f5bcc0dc205ccdb42dfb10629085baba47372da090959edfd6459ce7a5001af4
+                findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r9
+                opened: '2027-01-01T23:25:57.797367+00:00'
                 session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
             journaled: 7
           agent: ReviewPhase1
