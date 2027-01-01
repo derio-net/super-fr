@@ -64510,6 +64510,13 @@ batches:
     runner: herdr-core
     handle: t1s6
     branch: feat/batch-triage-interactions
+  - kind: conflict
+    at: '2027-01-01T16:44:14.507689Z'
+    head: de6b4cbf67659b46681ee4e5e313471703b04c7f
+    paths:
+    - tests/integration/test_scenarios.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-triage-interactions
 - id: wave-operations
   title: 'Triage experience S3: Follow live waves in Operations'
   ids:
@@ -71074,6 +71081,9 @@ queues:
   - kind: train_end
     at: '2027-01-01T16:36:59.571053Z'
     detail: 'the train ends: landed ci-reliability'
+  - kind: queue_merged
+    at: '2027-01-01T16:43:05.553435Z'
+    main: 653703a8c4bb4809473dcfd8c440e030720f9b2f
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
@@ -71455,3 +71465,13 @@ queue_requests:
   scope: s-f7ea4061
   pr: 2406
   by: YiannisDermitzakis
+baselines:
+- repo: derio-net/super-fr
+  pr: 2396
+  head: caf138e6d384540747ed7e54d876a43f93f0f8dd
+  merge_commit: ad9f31a08f71e8ff090c9ec8fb579b50a9e15f09
+  merged_at: '2027-01-01T16:36:53Z'
+  placement: quiet
+  commit: 8dfd86df1aa9153c774259fa2ba910fb36717f26
+  feature: 2026-12-batch-ci-reliability
+  run: 2026-12-batch-ci-reliability
