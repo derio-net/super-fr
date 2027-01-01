@@ -351,7 +351,9 @@ def test_the_driver_for_anything_else_since_the_gone_fact() -> None:
 
 
 def test_each_gate_is_named_with_who_passes_it_each_environment_apart() -> None:
-    pre = _pr_card(lane=LaneVerdict("needs-devops", "awaiting DevOps"), stage="pr-open")
+    pre = _pr_card(
+        lane=LaneVerdict("needs-devops", "awaiting DevOps"), ops_pre=True, stage="pr-open"
+    )
     assert [(g.gate, g.who) for g in gate_holds(pre)] == [("ops-pre", "you · devops")]
     gates = Gates(
         LaneVerdict("needs-devops", "merged"), ("ops-post@prod", "tester@prod"), ("ops-post@qa",)
@@ -497,10 +499,136 @@ def test_rows_yours_first_longest_on_top_then_by_stage_then_by_name() -> None:
     assert ordered == [r.card.batch.id for r in sorted(reversed(rows), key=row_order)]
 
 
-def test_the_kanbans_columns_pills_and_the_stored_ledger_do_not_change() -> None:
-    """Flow reads the board: building it changes no card, no column and no wait."""
-    board, record = _world()
-    before = [(c.batch.id, c.column, c.wait, c.hint) for col in board.columns for c in col.cards]
-    build_flow(board, record, Ledger(), NOW)
-    after = [(c.batch.id, c.column, c.wait, c.hint) for col in board.columns for c in col.cards]
-    assert before == after
+def test_the_kanban_and_the_stored_ledger_read_nothing_flow_adds() -> None:
+    """p1-r14: the Kanban's columns, pills and cards, and the ledger observed from the board,
+    are the same bytes with every field Flow reads reset: none of them depends on it."""
+    from fr.triage.dwell import observe
+    from fr.triage.kanban_render import kanban_view
+
+    board, _ = _world()
+    bare = replace(
+        board,
+        columns=tuple(
+            replace(col, cards=tuple(
+                replace(c, lane=None, gates=None, dispatched=False, delivered=False, step=None,
+                        queue=None, no_ci=False, merge_stop=False, awaiting=False)
+                for c in col.cards
+            ))
+            for col in board.columns
+        ),
+    )  # fmt: skip
+    changed = [c.batch.id for col in board.columns for c in col.cards if c.dispatched or c.gates]
+    assert changed, "the world sets what Flow reads"
+    view = {"scope_args": ["--repo", "o/r"], "rendered_at": NOW}
+    assert kanban_view(board, **view) == kanban_view(bare, **view)  # type: ignore[arg-type]
+    assert observe(Ledger(), board, NOW) == observe(Ledger(), bare, NOW)
+
+
+# ------------------------------------------------------------- review findings
+
+
+def test_checks_not_reported_yet_are_pending_never_passed() -> None:
+    """p1-r5: the driver's `checks_verdict`: no check reported at all is pending."""
+    card = _pr_card({"pass": 0, "fail": 0, "pending": 0})
+    stage = stage_of(card, None)
+    assert stage.name == "PR CI" and stage.marks[2] == "current"
+    review = replace(card, lane=LaneVerdict("needs-reviewer", "r"))
+    assert _owner(review).words == "CI, then you · reviewer"
+    assert stage_of(replace(card, no_ci=True), None).name == "Approval"
+    assert stage_of(_pr_card({}), None).name == "PR CI"
+
+
+def test_a_queue_build_of_another_head_is_not_the_prs_combination() -> None:
+    """p1-r6: a combination counts only when it was built from the PR's current head."""
+    from fr.triage.scope_config import scope_id
+
+    delivered = pr_(7, "feat/batch-b", labels=["approved-fr"], **DELIVERED)
+    f = facts([issue(1, prs=[delivered])], schema=12,
+              config={"example-org/widgets": {"queue": {"ci": "push"}}})  # fmt: skip
+    main = "m" * 40
+    built = {"kind": "queue_built", "at": "2026-10-02T10:00:00Z", "slot": 1, "sha": "c" * 40,
+             "entry": {"batch": "b"}, "head": "an-older-head", "patch_id": "p", "base": main,
+             "parent": main}  # fmt: skip
+    record = {"repo": "example-org/widgets", "scope": scope_id(f.scope), "base": main,
+              "events": [{"kind": "queue_open", "at": "2026-10-02T09:00:00Z"}, built]}  # fmt: skip
+    jd = judgements({"widgets#1": j()}, [batch("b", [1], wave=3, events=[dispatch("b")])],
+                    queues=[record], schema=21)  # fmt: skip
+    entry = build_board(f, jd, {}).card("b").queue
+    assert entry is not None and entry.slot is None and entry.tip == ""
+    at_head = {**built, "head": "sha-7"}
+    record["events"] = [record["events"][0], at_head]  # type: ignore[index]
+    jd = judgements({"widgets#1": j()}, [batch("b", [1], wave=3, events=[dispatch("b")])],
+                    queues=[record], schema=21)  # fmt: skip
+    entry = build_board(f, jd, {}).card("b").queue
+    assert entry is not None and entry.slot == 1 and entry.tip == "c" * 40
+
+
+def test_a_malformed_hold_is_named_as_the_label_to_fix() -> None:
+    """p1-r7: `gate:tester@` holds the merged PR; the row names that label."""
+    archived = {"kind": "closeout", "at": "2026-10-02T10:00:00Z", "runner": "hand", "handle": "h",
+                "archived": 9}  # fmt: skip
+    merged = pr_(7, "feat/batch-b", state="MERGED", merged_at="2026-10-02T09:00:00Z",
+                 labels=["gate:tester@"])  # fmt: skip
+    f = facts([issue(1, state="closed", prs=[merged])])
+    jd = judgements({"widgets#1": j()}, [batch("b", [1], wave=3, events=[dispatch("b"), archived])])
+    board = build_board(f, jd, {})
+    (row,) = [r for w in build_flow(board, None, None, NOW).waves for r in w.rows]
+    assert [(g.gate, g.who, g.malformed) for g in row.gates] == [
+        ("gate:tester@", "you · tester", True)
+    ]
+
+
+def test_a_gate_on_a_cancelled_batchs_merged_pr_is_a_row_of_its_wave() -> None:
+    """p1-r8: whatever the batch's stage, a gate that holds its merged PR keeps it a row."""
+    gated = pr_(7, "feat/batch-b", state="MERGED", merged_at="2026-10-02T09:00:00Z",
+                labels=["gate:tester"], passes_counted=[])  # fmt: skip
+    cancel = {"kind": "cancel", "at": "2026-10-02T10:00:00Z", "reason": "done by hand"}
+    f = facts([issue(1, state="closed", prs=[gated]), issue(2)], gated_prs=[gated])
+    jd = judgements(
+        {"widgets#1": j(), "widgets#2": j()},
+        [batch("b", [1], wave=3, events=[dispatch("b"), cancel]), batch("c", [2], wave=3)],
+    )
+    board = build_board(f, jd, {})
+    assert board.card("b").stage == "cancelled"
+    flow = build_flow(board, None, None, NOW)
+    (wave,) = flow.waves
+    rows = {r.card.batch.id: r for r in wave.rows}
+    assert rows["b"].owner.words == "you · tester" and [g.gate for g in rows["b"].gates] == [
+        "tester"
+    ]
+    assert sum(n for _, n in wave.counts) == len(wave.rows) + len(wave.others) == 2
+    assert flow.loose == ()
+
+
+def test_gate_ops_pre_is_named_whatever_lane_comes_first() -> None:
+    """p1-r11: a run blocked on a step gate puts the PR in the Developer lane; its
+    `gate:ops-pre` still holds the merge and is named, with no queue in the repo."""
+    cursor = {"run": "r", "step": "implement-phase", "kind": "gate", "unit": None,
+              "pre_ops": False}  # fmt: skip
+    card = _base(labels=["gate:ops-pre"], cursor=cursor, cursor_read="read")
+    assert card.lane is not None and card.lane.lane == "needs-developer" and card.queue is None
+    assert [(g.gate, g.who) for g in gate_holds(card)] == [("ops-pre", "you · devops")]
+
+
+def test_the_oldest_of_several_waits_dates_the_row() -> None:
+    """p1-r13: waits of 5 minutes and 10 hours wait 10 hours."""
+    entry = _entry(status="blocked", wait=True)
+    young = entry.waits[0].model_copy(update={"start": _at(-5), "changed_at": _at(-5)})
+    old = entry.waits[0].model_copy(update={"start": _at(-600), "changed_at": _at(-600)})
+    entry = entry.model_copy(update={"waits": (young, old)})
+    assert _owner(_card(), entry).since.at == _at(-600)
+
+
+def test_the_oldest_of_several_facts_of_a_kind_dates_the_row() -> None:
+    """The same for the other facts (p1-r13's neighbours): two sessions at work since 10 and
+    40 minutes have kept the agent busy 40."""
+    entry = _entry(status="working")
+    first = act.Item(id="o/r/run/closeout-b", role="closeout")
+    seen = act.Seen(status="working", changed_at=_at(-10))
+    flight = entry.flight.model_copy(update={"items": (first, *entry.flight.items)})
+    session = act.Session(
+        seen=seen, seen_at=_at(-2), since=_at(-10), exact=True, first_read_at=_at(-300)
+    )
+    sessions = {**entry.sessions, first.id: session}
+    entry = entry.model_copy(update={"flight": flight, "sessions": sessions})
+    assert _owner(_card(wait=Wait("agent")), entry).since.at == _at(-40)

@@ -641,7 +641,7 @@ def older_per_repo(reports: Sequence[WaveReport]) -> list[WaveReport]:
 def queue_summary(views: Sequence[QueueView]) -> tuple[str, bool]:
     """The merge queue in one line (spec 2027-01-batch-wave-operations R14), from its views
     only: its entries counted by state, the nearest to landing first, then the landed ones,
-    then a halt or a hold, which also opens the section."""
+    then a halt, a hold or a release on hold, which also opens the section."""
     counts = Counter(state_kind(state) for v in views for _, state in v.entries)
     parts = [", ".join(f"{counts[k]} {k}" for k in reversed(STATE_KINDS) if counts[k])]
     if landed := sum(len(v.landed) for v in views):
@@ -649,6 +649,7 @@ def queue_summary(views: Sequence[QueueView]) -> tuple[str, bool]:
     named = len(views) > 1
     stops = [f"{v.repo} " * named + f"halted ({v.halted})" for v in views if v.halted]
     stops += [f"{v.repo} " * named + f"held: {v.hold}" for v in views if v.hold]
+    stops += [f"{v.repo} " * named + v.release_hold for v in views if v.release_hold]
     return " · ".join(p for p in (*parts, *stops) if p), bool(stops)
 
 

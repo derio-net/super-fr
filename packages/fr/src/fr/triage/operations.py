@@ -26,6 +26,7 @@ from fr.triage.activity import (
     wait_fact,
 )
 from fr.triage.batch import closeout_state
+from fr.triage.batch_drive import checks_verdict
 from fr.triage.dwell import Entry as Kept
 from fr.triage.dwell import Ledger, span
 from fr.triage.kanban import Board, Card, GatedCard, PrView
@@ -122,15 +123,21 @@ def failing(card: Card) -> bool:
     return pr is not None and (pr.checks or {}).get("fail", 0) > 0
 
 
+def _checks_pending(pr: PrView) -> bool:
+    """The driver's own rule (`batch_drive.checks_verdict`): checks run, or none reported yet,
+    which is pending, never passed."""
+    return pr.checks is not None and checks_verdict((), pr.checks, ci_none=False)[0] == "pending"
+
+
 def _ci_owed(card: Card, done: bool) -> bool:
-    """Checks run or fail at the PR's head, or were not read. A repo with no CI owes none
-    once the run delivered."""
+    """Checks run, fail or have not reported at the PR's head, or were not read. A repo with
+    no CI owes none once the run delivered."""
     if card.no_ci and done:
         return False
     pr = _open_pr(card)
     if pr is None or pr.checks is None:
         return True
-    return pr.checks.get("pending", 0) > 0 or pr.checks.get("fail", 0) > 0
+    return checks_verdict((), pr.checks, ci_none=False)[0] != "green"
 
 
 def _seen(card: Card, entry: Entry | None) -> _Seen:
@@ -286,7 +293,7 @@ def _waits(a: _Ask) -> bool:
 
 
 def _gated(a: _Ask) -> bool:
-    return a.card.gates is not None and a.card.stage in LANDED
+    return a.card.gates is not None
 
 
 def _reviewer(a: _Ask) -> bool:
@@ -301,8 +308,7 @@ def _awaited(a: _Ask) -> bool:
 
 def _ci_then_review(a: _Ask) -> bool:
     pr = _open_pr(a.card)
-    running = pr is not None and (pr.checks or {}).get("pending", 0) > 0
-    return _reviewer(a) and not a.card.merge_stop and running
+    return _reviewer(a) and not a.card.merge_stop and pr is not None and _checks_pending(pr)
 
 
 def _other_lane(a: _Ask) -> bool:
@@ -321,8 +327,8 @@ def _unread(a: _Ask) -> bool:
 def _wait_start(a: _Ask) -> Since:
     if a.entry is None:
         return Since()
-    fact = wait_fact(a.entry, open_waits(a.entry)[0], a.now)
-    return Since(fact.since, fact.at_least, fact.last_seen)
+    facts = [wait_fact(a.entry, w, a.now) for w in open_waits(a.entry)]
+    return _oldest(facts)
 
 
 def _merged_at(a: _Ask) -> Since:
@@ -330,10 +336,19 @@ def _merged_at(a: _Ask) -> Since:
     return Since(parse_aware(merged) if merged else None)
 
 
+def _oldest(facts: Sequence[Fact]) -> Since:
+    """The oldest of *facts* that has a time, so a row waits as long as its longest wait
+    (R11, R12); `unknown` when none has one."""
+    dated = [f for f in facts if f.since is not None]
+    if not dated:
+        return Since(last_seen=facts[0].last_seen) if facts else Since()
+    f = min(dated, key=lambda f: f.since or datetime.max)
+    return Since(f.since, f.at_least, f.last_seen)
+
+
 def _fact(*kinds: str) -> Callable[[_Ask], Since]:
     def since(a: _Ask) -> Since:
-        f = next((f for f in a.facts if f.kind in kinds), None)
-        return Since() if f is None else Since(f.since, f.at_least, f.last_seen)
+        return _oldest([f for f in a.facts if f.kind in kinds])
 
     return since
 
@@ -417,11 +432,13 @@ def _owner(ask: _Ask) -> Owner:
 @dataclass(frozen=True)
 class GateHold:
     """A gate that holds a batch, with who must pass it (R13); *counted* False when whether its
-    pass label counts was not read, so it is never shown as passed."""
+    pass label counts was not read, so it is never shown as passed; *malformed* when *gate* is
+    a label that names a gate but does not parse, which holds until it is relabelled."""
 
     gate: str
     who: str
     counted: bool = True
+    malformed: bool = False
 
 
 def _gate_who(instance: str) -> str:
@@ -429,16 +446,17 @@ def _gate_who(instance: str) -> str:
 
 
 def gate_holds(card: Card) -> tuple[GateHold, ...]:
-    """`gate:ops-pre` before the merge, `gate:tester` and `gate:ops-post` after it, each
-    environment apart, whether or not the close-out started."""
+    """`gate:ops-pre` before the merge, whatever lane comes first (`lanes.ops_pre_holds`, or
+    the queue's `gated`), `gate:tester` and `gate:ops-post` after it, each environment apart,
+    whether or not the close-out started, and each malformed hold as the label to fix."""
     out: list[GateHold] = []
-    pre_lane = card.lane is not None and card.lane.lane == "needs-devops" and card.pr is not None
     queue_gated = card.queue is not None and state_kind(card.queue.state) == "gated"
-    if card.stage == "pr-open" and (pre_lane or queue_gated):
+    if card.stage == "pr-open" and (card.ops_pre or queue_gated):
         out.append(GateHold("ops-pre", "you · devops"))
     if card.gates is not None:
         out += [GateHold(g, _gate_who(g)) for g in card.gates.held]
         out += [GateHold(g, _gate_who(g), counted=False) for g in card.gates.uncounted]
+    out += [GateHold(label, _gate_who(gate), malformed=True) for label, gate in card.bad_holds]
     return tuple(out)
 
 
@@ -483,12 +501,11 @@ class Flow:
 
 def owes(card: Card) -> bool:
     """A batch is a row while something is owed (R7): waiting, in flight or waiting for
-    `batch cancel`, or landed while a gate holds it or its close-out is not archived."""
-    if card.stage in OWED:
+    `batch cancel`, a gate holds its merged PR (whatever its stage: R13), or it landed and its
+    close-out is not archived."""
+    if card.stage in OWED or card.gates is not None:
         return True
-    if card.stage in LANDED:
-        return card.gates is not None or closeout_state(card.batch) != "archived"
-    return False
+    return card.stage in LANDED and closeout_state(card.batch) != "archived"
 
 
 def row_order(row: Row) -> tuple[int, int, bool, float, str]:

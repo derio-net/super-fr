@@ -34,6 +34,7 @@ from fr.triage.kanban_render import (
 from fr.triage.operations import (
     STRIP,
     Flow,
+    GateHold,
     Row,
     WaveFlow,
     build_flow,
@@ -43,6 +44,7 @@ from fr.triage.operations import (
 from fr.triage.records import esc, issue_title, safe_url
 from fr.triage.render import noun
 from fr.triage.shell import Source, page_shell
+from fr.triage.wave_queue import state_kind
 
 if TYPE_CHECKING:
     from fr.triage.activity import Record
@@ -65,10 +67,9 @@ table.grid.flow { min-width: 0; table-layout: auto; }
 table.grid.flow td { overflow-wrap: anywhere; }
 table.grid.flow td.batch a.name { font-family: var(--mono); font-weight: 600; }
 table.grid.flow td.batch .title { display: block; color: var(--muted); font-size: .82rem; }
-table.grid.flow td.for { white-space: nowrap; }
 ul.members, ul.now { margin: 2px 0 0; padding: 0; list-style: none; }
 ul.members li, ul.now li { margin: 1px 0; font-size: .85rem; }
-ul.now li.gate-unread { color: var(--sev-2); }
+ul.now li.gate-unread, ul.now li.gate-malformed { color: var(--sev-2); }
 ol.strip { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
 ol.strip li { width: 1.5em; height: 1.5em; line-height: 1.5em; text-align: center;
   border: 1px solid var(--line); border-radius: 3px; font-size: .8rem; color: var(--muted); }
@@ -204,9 +205,12 @@ def _pr_ci(card: Card) -> str:
 
 def _queue_ci(card: Card) -> str:
     """Queue CI (R9), apart from PR CI: the entry's state, its slot and the base it was built
-    on, since when, and a link to that commit's checks; the results are not on the page."""
+    on, since when, and a link to that commit's checks; the results are not on the page. A
+    `red` state the queue did not eject is the PR's own red head, which PR CI says."""
     entry = card.queue
     if entry is None or card.pr is None or card.pr.state != "OPEN":
+        return ""
+    if state_kind(entry.state) == "red" and not entry.ejected:
         return ""
     parts = [f"queue CI: {esc(entry.state)}"]
     if entry.slot is not None:
@@ -221,16 +225,26 @@ def _queue_ci(card: Card) -> str:
     return f'<li class="queue-ci">{", ".join(parts)}</li>'
 
 
+def _gate(g: GateHold) -> str:
+    """A gate that holds the batch (R13), with who passes it; a pass label not counted and a
+    malformed label say so, and the malformed one names its fix."""
+    if g.malformed:
+        return (
+            f'<li class="gate gate-malformed">label {esc(g.gate)} · {esc(g.who)} · malformed: '
+            "relabel it gate:&lt;gate&gt; or gate:&lt;gate&gt;@&lt;env&gt;</li>"
+        )
+    return (
+        f'<li class="gate{"" if g.counted else " gate-unread"}">gate:{esc(g.gate)} · '
+        f"{esc(g.who)}{'' if g.counted else ' · its pass label was not counted'}</li>"
+    )
+
+
 def _now(row: Row, now: datetime) -> str:
     """What holds for the batch (R9): its activity facts in their own words, PR CI, queue CI
     and the gates that hold it; the card's hint when none of them does."""
     items = [f"<li>{esc(fact_line(f, now))}</li>" for f in row.facts]
     items += [_pr_ci(row.card), _queue_ci(row.card)]
-    items += [
-        f'<li class="gate{"" if g.counted else " gate-unread"}">gate:{esc(g.gate)} · '
-        f"{esc(g.who)}{'' if g.counted else ' · its pass label was not counted'}</li>"
-        for g in row.gates
-    ]
+    items += [_gate(g) for g in row.gates]
     said = "".join(i for i in items if i)
     if not said and row.card.hint:
         said = f"<li>{esc(row.card.hint)}</li>"

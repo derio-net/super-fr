@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
-from fr.labels import held_gates
+from fr.labels import held_gates, malformed_holds
 from fr.triage.approval import unread_why
 from fr.triage.batch import (
     BatchStage,
@@ -37,7 +37,6 @@ from fr.triage.batch_drive import (
     ARCHIVE_PREFIXES,
     ARCHIVE_WAIT,
     AWAITING_LIVE_HOLD,
-    LANDED,
     IdleSession,
     Pass,
     Snapshot,
@@ -61,6 +60,7 @@ from fr.triage.lanes import (
     gated_pr_lane,
     lane_of,
     live_stops,
+    ops_pre_holds,
     uncounted_gates,
     unlisted_gated_prs,
 )
@@ -411,8 +411,11 @@ class Card:
     # What Flow reads and the board already computes (spec 2027-01-batch-wave-operations):
     # the lane's verdict, the post-merge gates that hold its PR, whether the run delivered and
     # its step (the position collect stored for the open PR), its queue entry, a repo with no
-    # CI, the PR's live merge stop and the board's `awaiting`
+    # CI, the PR's live merge stop and the board's `awaiting`; whether `gate:ops-pre` holds the
+    # open PR (`lanes.ops_pre_holds`) and each malformed hold on the PR with the gate it names
     lane: LaneVerdict | None = None
+    ops_pre: bool = False
+    bad_holds: tuple[tuple[str, str], ...] = ()
     gates: Gates | None = None
     dispatched: bool = False
     delivered: bool = False
@@ -979,7 +982,9 @@ def _card(
         wait=who,
         repo=repo,
         lane=lane,
-        gates=_landed_gates(stage, pr, held_prs or {}),
+        ops_pre=pr is not None and pr.state == "OPEN" and any(ops_pre_holds(pr)),
+        bad_holds=tuple(malformed_holds(pr.labels).items()) if pr is not None else (),
+        gates=_landed_gates(pr, held_prs or {}),
         dispatched=dispatch is not None,
         delivered=cursor is not None and cursor.kind == "deliver-done",
         step=cursor.step if cursor is not None else None,
@@ -991,13 +996,13 @@ def _card(
 
 
 def _landed_gates(
-    stage: BatchStage, pr: PullRequest | None, held: Mapping[tuple[str, int], PullRequest]
+    pr: PullRequest | None, held: Mapping[tuple[str, int], PullRequest]
 ) -> Gates | None:
-    """The post-merge gates that hold a landed batch's own PR, whatever its close-out state
-    (spec 2027-01-batch-wave-operations R13): `gated_pr_lane` over the PR with its counted
-    labels, the collected gate-labelled copy (`Facts.gated_counted`) first, else its own,
-    which says too when a pass label was not counted."""
-    if stage not in LANDED or pr is None or pr.state != "MERGED":
+    """The post-merge gates that hold a batch's own merged PR, whatever the batch's stage and
+    its close-out state (spec 2027-01-batch-wave-operations R13): `gated_pr_lane` over the PR
+    with its counted labels, the collected gate-labelled copy (`Facts.gated_counted`) first,
+    else its own, which says too when a pass label was not counted."""
+    if pr is None or pr.state != "MERGED":
         return None
     source = held.get((pr.repo.lower(), pr.number))
     if source is None:
@@ -1015,8 +1020,8 @@ def _queue_entries(
     plan: Pass, snapshot: Snapshot, judgements: Judgements, batches: Sequence[Batch]
 ) -> dict[str, QueueEntry]:
     """Each queued PR's `QueueEntry`, from the plan's views and each repo's current record:
-    its state, whether the replay ejected it at the PR's live head, and the combination that
-    holds it with when its entry was last built."""
+    its state, whether the replay ejected it at the PR's live head, and the combination built
+    from that head that holds it, with when its entry was last built."""
     by_id = {b.id: b for b in batches}
     out: dict[str, QueueEntry] = {}
     for q in plan.queues:
@@ -1031,7 +1036,12 @@ def _queue_entries(
         }
         for key, state in q.view.entries:
             live = snapshot.live.get(key)
-            combo = next((c for c in rep.combos.values() if key in c.chain), None) if rep else None
+            combo = next(
+                (c for c in (rep.combos.values() if rep is not None else ())
+                 if key in c.chain and live is not None
+                 and c.heads[c.chain.index(key)] == live.head),
+                None,
+            )  # fmt: skip
             head = _ejected_head(key, rep, by_id) if rep is not None else None
             out[key] = QueueEntry(
                 state,

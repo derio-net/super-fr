@@ -438,3 +438,42 @@ def test_the_published_copy_leaves_the_activity_section_out() -> None:
     copy = published_copy(page)
     assert "planted-tab" not in copy and "t-planted" not in copy
     assert 'id="activity"' not in copy and "</html>" in copy
+
+
+def test_a_prs_own_red_head_is_never_worded_as_queue_ci() -> None:
+    """p1-r6: `red at <head>` is a PR's own red unless the replay ejected the entry."""
+    own = replace(_queued_card(), queue=QueueEntry("red at 2222: 1 failing check(s)"))
+    assert '<li class="queue-ci">' not in _row(_page(_board_of(own)), "b")
+    ejected = replace(own, queue=QueueEntry("red at 2222: 1 failing check(s)", ejected=True))
+    assert '<li class="queue-ci">queue CI: red at 2222' in _row(_page(_board_of(ejected)), "b")
+
+
+def test_a_malformed_hold_is_named_on_the_row_with_its_fix() -> None:
+    """p1-r7."""
+    card = replace(_queued_card(), queue=None, bad_holds=(("gate:tester@", "tester"),))
+    now = _row(_page(_board_of(card)), "b")
+    assert (
+        '<li class="gate gate-malformed">label gate:tester@ · you · tester · malformed: '
+        "relabel it gate:&lt;gate&gt; or gate:&lt;gate&gt;@&lt;env&gt;</li>"
+    ) in now
+
+
+def test_no_flow_cell_refuses_to_wrap() -> None:
+    """p1-r9: a long value wraps inside its card at phone width; nothing in Flow's rows is
+    kept on one line."""
+    from fr.triage.operations_render import FLOW_CSS
+
+    rules = re.findall(r"([^{}]+)\{([^}]*)\}", FLOW_CSS)
+    held = [sel.strip() for sel, body in rules if "nowrap" in body and "flow" in sel]
+    assert held == []
+    assert re.search(r"table\.grid\.flow td \{[^}]*overflow-wrap: anywhere", FLOW_CSS)
+
+
+def test_a_release_on_hold_is_on_the_closed_queue_line_and_opens_it() -> None:
+    """p1-r12."""
+    from fr.triage.kanban_render import queue_summary
+    from fr.triage.wave_queue import QueueView
+
+    view = QueueView("o/r", "a" * 40, (("b", "ready"),), release_hold="release 1.2 held: retry")
+    line, open_ = queue_summary([view])
+    assert line == "1 ready · release 1.2 held: retry" and open_
