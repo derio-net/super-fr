@@ -107,10 +107,15 @@ steps:
             code_tree: 63b339c701391233657e8b73f14d58ab4d583395b194450024e405f3b0795c02
             changes: []
             predecessor: 347ee8987bc66224bd7a34780390e6fa479664e21eaa90816dd3bbd149423478
-            revision: 54692c8c4029aa9cd661ce98618db957a94e6961f39365869a0b8e9110af6012
-            transitions: []
+            revision: 066ceae8fba3061b2f0761668b0510d919e2d52e63285c4a22139d8fbc1ebb17
+            transitions:
+            - predecessor: 54692c8c4029aa9cd661ce98618db957a94e6961f39365869a0b8e9110af6012
+              event: claim
+              results: {}
+          agent: SpecReviewS4H
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
