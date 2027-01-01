@@ -65041,6 +65041,12 @@ batches:
     runner: herdr-core
     handle: t1t0
     branch: fix/batch-ci-month-rollover
+  - kind: approval
+    at: '2027-01-01T10:01:14.006982Z'
+    pr: 2403
+    head: 3d2b2bec2319573f1612406cc2f72e72e6c13a50
+    patch_id: 864c44a2e5e4e4ffd3cd8834f67f436d01fa34ce
+    fragment: none
 features:
 - rank: 1
   title: "Triage experience"
@@ -70784,6 +70790,21 @@ queues:
   - kind: queue_merged
     at: '2026-12-31T22:30:56.951504Z'
     main: 32a71dcada3197c433ac13792fbdcfc63dd3914a
+  - kind: train_open
+    at: '2027-01-01T10:02:41.225489Z'
+    base: 32a71dcada3197c433ac13792fbdcfc63dd3914a
+    members:
+    - batch: ci-month-rollover
+  - kind: queue_built
+    at: '2027-01-01T10:03:36.217587Z'
+    slot: 1
+    sha: 97a7faf031c071e1e03cff3a1ed52baa8492d333
+    entry:
+      batch: ci-month-rollover
+    head: 3d2b2bec2319573f1612406cc2f72e72e6c13a50
+    patch_id: 864c44a2e5e4e4ffd3cd8834f67f436d01fa34ce
+    base: 32a71dcada3197c433ac13792fbdcfc63dd3914a
+    parent: 32a71dcada3197c433ac13792fbdcfc63dd3914a
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
