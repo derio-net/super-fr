@@ -3,7 +3,7 @@ run: 2027-01-host-compute-memory
 workflow: fr-debugging@2
 branch: fix/host-compute-memory
 started: '2027-01-01T10:53:35+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
   review:
-    state: running
-    at: '2027-01-01T11:03:57+00:00'
+    state: done
+    at: '2027-01-01T11:06:11+00:00'
     units:
       step/review:
         attempts:
@@ -113,9 +113,18 @@ steps:
             predecessor: a3e0e7de176f16168f020176e398f6455141ff0f68b7876a023d43f32a8a8959
             revision: 676dcda2e2ceeafada95936f358ce765464acfcb1e3c1d8eadb5353b8c366179
             transitions: []
+            receipt: 7a2c5401556f99e491ff623605230e72c846034ac80fd4f392902cef9ec0b551
+            results:
+              debug: f5e4caa13f45dceca31ac53302244c1bdeb9dcf1b7dd74d750194a6a26495f26
             journaled: 3
           harness: omp
           session: 2fc0efee-5ca2-470e-b3a8-367620485a37
+          returned: '2027-01-01T11:06:11+00:00'
+          outcome: done
+        evidence:
+          review: review-1
+          reviewer: HostComputeReview
+          findings: linux-memory
   deliver:
     state: pending
 execution:

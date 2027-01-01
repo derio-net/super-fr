@@ -15,3 +15,8 @@ host-compute.sh puts a stub `sysctl` on PATH under Darwin. On Linux fr reads /pr
 ### linux-memory · finding [fixed] · The scenario's memory reading is fixed on Linux too
 
 A sitecustomize on PYTHONPATH answers /proc/meminfo with $STUB_MEMORY percent, 60 unless set, and leaves every other read alone. The low-memory step, skipped on Linux until now, runs there and proves the stand-in is in force: red in 60f4c32284 (exit 0, expected 75). Green on Linux, on Linux with the outer reading at 14%, and on macOS. No product change.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2027-01-01T11:06:06+00:00 -->
+### review-1 · review · Independent review of 32a71dcada..bb06e10f33 - no findings
+
+Read-only review by HostComputeReview: the stand-in's reach through nested fr, make and sh -c, the other reads of /proc, the other host readings, shell quoting and cleanup, and the follow-up declaration. Raised nothing.
