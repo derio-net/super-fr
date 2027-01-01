@@ -71194,6 +71194,14 @@ queues:
       sha: 7ac4f7d476531c5a6968a3852100051dd4934fe2
       kind: rc
       version: 11.22.0-rc.3
+  - kind: queue_land
+    at: '2027-01-01T18:37:17.022967Z'
+    main: 7ac4f7d476531c5a6968a3852100051dd4934fe2
+    entries:
+    - batch: omp-command-visibility
+  - kind: train_end
+    at: '2027-01-01T18:37:23.306455Z'
+    detail: 'the train ends: landed omp-command-visibility'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
