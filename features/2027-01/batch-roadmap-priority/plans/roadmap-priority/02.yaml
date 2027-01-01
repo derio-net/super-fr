@@ -1,0 +1,131 @@
+schema_version: 2
+phase:
+  number: 2
+  title: The Roadmap page, its links and the docs
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - triage-roadmap-one-card
+  - triage-roadmap-rank
+  - triage-roadmap-assessment-age
+  - triage-roadmap-parked
+  - triage-roadmap-completed-unknown
+  - triage-roadmap-filter-links
+  - triage-ranking-names-chart
+  - triage-roadmap-docs
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - docs/**
+  - AGENTS.md
+  - .docs-reviews/*
+  estimate_lines: 1800
+tasks:
+- number: 1
+  title: The page (R1, R5, R6, R7, R8, R9, R10, R11, R13, R14, R16, R18)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      Red: tests/unit/test_triage_roadmap_render.py. Three sections in order, completed closed; rank groups with the tie sentence, completed ones not counted; why, start, "no reason recorded" and "nobody has ranked it yet"; the assessed line and the evidence lines are separate, with an entry without a date and a ranking without one; parked by reason and by issues with their detail; the counts and their words, never "done" or "verified"; what is unknown and why; "ranked more than once"; shared issues and "part of" with links; the open issues before the closed ones with "show all" above 5; unread repos and charts as page notes with their reason; an empty Roadmap; hostile text from a chart, the ranking and the facts stays text; two renders give equal bytes; every marked issue key has one record. `AGE_SCRIPT` under node ages a card's date and leaves a `<time>` with no age span alone.
+  - id: P2.T1.S2
+    text: |-
+      Green: roadmap_render.py on the shared shell, folds, Linker, records and "show all"; the Roadmap entry of PAGES after Overview; the wider selector of AGE_SCRIPT.
+  - id: P2.T1.S3
+    text: |-
+      Refactor: the card's parts reuse the styles and helpers the other pages have; no second copy of either.
+- number: 2
+  title: Written with the others, and linked (R1, R4, R10, R17)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      Red: `fr triage overview` and the driver's page write produce roadmap.html, and every page's links name it, pages of an older fr included; the charts are read and the initiatives built once per write; Next up leaves out a parked initiative and links each ranked row to an anchor that roadmap.html holds; a chart nobody ranked or published is in no other page, no snapshot, no state-branch or export file and not in the published Batches copy; `issues.html#ranked-features` lands on a line that links to Roadmap; a manifest naming `features` gives the note on both pages; a charts failure never fails the page write.
+  - id: P2.T2.S2
+    text: |-
+      Green: `write_overview`, `render_overview`, `_next_section` and `next_up`; remove `_features_table` and the `features` section, and name `roadmap` in the two MOVED maps. Tests and scenarios that read the old table move to Roadmap and keep what they check.
+  - id: P2.T2.S3
+    text: |-
+      Refactor: no caller of the old section, its builder name or its CSS is left.
+- number: 3
+  title: The filter bar (R15)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      Red: each card carries its progress, ranking, parking and source values (both `epic` and `chart` for a joined one); the bar offers the values the page holds and the two built-in views; under node a rank heading with no matching card is hidden and comes back, and a link to a card a filter or the closed section hides shows it.
+  - id: P2.T3.S2
+    text: |-
+      Green: the page's dimensions and views on `filter_bar`, and a listener of `fr:filtered` for the rank headings.
+- number: 4
+  title: The installed build and a browser
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      Write tests/scenarios/triage-roadmap.sh as the spec's Verification says, register it in tests/integration/test_scenarios.py, show that it fails on a planted defect, and run it. Name it as the scenario evidence of the linked rows.
+  - id: P2.T4.S2
+    text: |-
+      Render the pages from a realistic scope (the live scope's state copied to a scratch directory, never written to) and from the scenario's fixture, and drive Roadmap in a real browser at 1440px and 390px wide, light and dark, with a mouse, with the keyboard alone and with scripts off: every state and interaction the linked rows name. Check that the initiative counts add up against the source data by an independent count. Record each page's size before and after. Open every screenshot; redact what is kept. Add a test for each defect a test can catch.
+- number: 5
+  title: The docs (R21)
+  steps:
+  - id: P2.T5.S1
+    text: |-
+      The fr-triage skill (its page list, schema 23 and the three keys, when to set `assessed_at` and `parked`, and how to rank a chart; at most 120 lines) and its mirrors through both sync scripts; docs/explainers/fr-triage.md; the ranking section of docs/epics.md; AGENTS.md where it names the pages and the schema. Stamp the other pages `fr docs check` names, when still true, in one file of this branch. Write the minor change fragment in the feature's change.yaml on the fr branch. Run the docs check and the mirror and README tripwires.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

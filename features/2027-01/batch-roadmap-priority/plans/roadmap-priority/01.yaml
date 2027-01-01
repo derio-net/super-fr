@@ -1,0 +1,112 @@
+schema_version: 2
+phase:
+  number: 1
+  title: One initiative per epic, chart or group, and a ranking that can name a chart
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - triage-ranking-names-chart
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage_cmd.py
+  - tests/unit/*.py
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: The three new keys of a ranked entry (R3, R19)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red (also the smoke: the first commit is pushed and the fast tier is green): in the unit tests of the ranking model, an entry with `chart: "<repo-name>:<slug>"`, `assessed_at` and `parked` loads at schema 23 and round-trips; each key alone is refused at 22; `chart` with `epic` or with `ids` (an empty list included), a malformed chart, an empty `parked` and a time in `assessed_at` are refused; schema 1 to 22 files load as before and an entry without the keys is written as before. In the privacy tests: a `chart` of a private or unreadable repo is refused for a public state repo like an `epic` of it, also with no issue judged there and with a repo name two repos share.
+  - id: P1.T1.S2
+    text: |-
+      Green: `Feature` and JUDGEMENTS_SCHEMA 23 in model.py with the stamp rule beside `_epic_features_need_schema_18`; the repos of ranked charts in privacy.py's `guard_state`. Update the tests and fixtures that pin 22 as the newest stamp, keeping what they check.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: one place says which of `ids`, `epic` and `chart` an entry names, and every reader of an entry uses it.
+- number: 2
+  title: The scope's charts (R18)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: tests/unit/test_triage_charts.py over real git fixtures of the quiet and the `repo` placement: live, closed or archived, unparsable and non-UTF-8 charts are told apart; the branch's commit date is given; a repo with no clone, a missing ref and a git failure each give their reason and never an empty list; nothing is fetched or written (no ref, worktree or file changes); a second read at the same tip starts no chart read, and a moved tip reads again; a hand-run command uses the clone it runs in only when its origin is a repo of the scope.
+  - id: P1.T2.S2
+    text: |-
+      Green: charts.py on `fr.epic.intake.landed_view(path, fetch=False)`, `landed` and `Landed.charts`, kept per (clone, tip), with no chart type of its own.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: the "clone this command runs in" lookup has one owner, which `local_ci_none`, `board_final_envs`, `board_gated` and the chart reader share.
+- number: 3
+  title: Initiatives (R2, R4, R5, R10, R11, R12, R14)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: tests/unit/test_triage_roadmap.py, table-driven over `initiatives()`. Joins: every pair of R2, one chart before and after it gets its issue and its index (same card, same anchor), one initiative ranked twice, two repos with one name, one slug in two indexes, one issue in two charts, a chart file and an index that disagree. Progress: each branch of the R12 rule with its near misses (a child of unknown state, a list not read in full, an unissued sub-feature in the index or the chart, a chart recorded closed with an open issue, all children closed under an open parent, an empty group, an id not collected). Parking: by reason, by issues, both, one of two entries, an unknown issue, an unissued sub-feature, an epic whose own issue is judged parked. Shared issues and "part of", from the forge's links only. Hostile and withheld titles pass through as data.
+  - id: P1.T3.S2
+    text: |-
+      Green: roadmap.py, and the one resolver in epics.py that `EpicRelationships.members` and `checks` use too.
+  - id: P1.T3.S3
+    text: |-
+      Refactor: no second function decides what an entry, a slug or an issue belongs to, or counts an initiative's issues.
+- number: 4
+  title: Check and collect know a chart-ranked entry (R20)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Red: `check` counts an epic ranked by issue, by chart or as a group's only id as ranked, and the issues of a chart-ranked entry as placed; `collect_into` passes the issue of a chart-ranked entry on as a ranked epic, resolved through the previous facts' indexes, and still reads it once the epic is closed; an unknown or ambiguous chart passes nothing on and fails nothing.
+  - id: P1.T4.S2
+    text: |-
+      Green: epics.py, check.py and `collect_into` in triage_cmd.py.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
