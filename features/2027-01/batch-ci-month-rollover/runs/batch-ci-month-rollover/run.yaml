@@ -126,7 +126,59 @@ steps:
           reviewer: MonthRolloverReview
           findings: calendar-drift,d-r1
   deliver:
-    state: pending
+    state: running
+    at: '2027-01-01T09:18:05+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2027-01-01T09:18:05+00:00'
+          ticket:
+            id: 71a923e0750fc37cedbd54a8b5e6d556f63a16f2c08be2122de9da73beca3bce
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-ci-month-rollover
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2027-01-batch-ci-month-rollover--month-rollover
+              followup: followup:2027-01-batch-ci-month-rollover
+            effect: agent
+            inputs:
+              debug: c5238fb223de8f953843ef752d427f9117a2f5ed237e0edcfc111f3a752c9296
+              followup: a5fea56b851f91e821d5bf1de0fe0dc272eeb8795670abe4a82e060ac4c5fd7f
+            product_head: 3d2b2bec2319573f1612406cc2f72e72e6c13a50
+            code_tree: 5a6923d7d6baa36fc529e0b225d80e0782b70400e433fda4165be0665e1aa0e5
+            changes: []
+            predecessor: e9e7b5ace507b4527683eba2f9436bdb89b1e01d86a335200f32aaa7d8454f9b
+            revision: 713c8a8d1a583329315042ec66d67c71ea11e19992b155c16509751581b49f36
+            transitions: []
+          harness: omp
+          session: 2fc0efee-5ca2-470e-b3a8-367620485a37
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
