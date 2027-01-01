@@ -126,8 +126,10 @@ steps:
           reviewer: MonthRolloverReview
           findings: calendar-drift,d-r1
   deliver:
-    state: running
-    at: '2027-01-01T09:18:05+00:00'
+    state: done
+    at: '2027-01-01T09:59:24+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2403
     units:
       step/deliver:
         attempts:
@@ -185,8 +187,18 @@ steps:
               event: journal
               results:
                 debug: 4d2ea4be75d1e4b0980cba70eaee913209598ab26e8698a5bd5cbd62d7f69d6b
+            receipt: 3a669c13c52db0469e7631b8f0f0cd29f72ab62538165d37e2314d7d2ec196fc
+            results:
+              debug: 4d2ea4be75d1e4b0980cba70eaee913209598ab26e8698a5bd5cbd62d7f69d6b
           harness: omp
           session: 2fc0efee-5ca2-470e-b3a8-367620485a37
+          returned: '2027-01-01T09:56:52+00:00'
+          outcome: done
+        evidence:
+          tests: ci:3d2b2bec2319573f1612406cc2f72e72e6c13a50+32a71dcada3197c433ac13792fbdcfc63dd3914a;landing=queue;proof=0bcbf2552f2649370b4f61ae3baec497c0e1c2c9.60b907a31734d960e7c9ef1cbdfd8ba0c599021101db15898e9d297c92ca5816;tree=5a6923d7d6baa36fc529e0b225d80e0782b70400e433fda4165be0665e1aa0e5
+          docs: 32a71dcada3197c433ac13792fbdcfc63dd3914a:7fdab0c03f65a96ba313423785f4f27d66fe7d0f0df485f9c61ad52d9f7fdf2e
+          tester-pre: none:a5fea56b851f91e821d5bf1de0fe0dc272eeb8795670abe4a82e060ac4c5fd7f
+          settle: managed
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
