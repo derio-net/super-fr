@@ -312,7 +312,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-01T22:48:42+00:00'
           ticket:
@@ -363,7 +363,7 @@ steps:
             code_tree: c89c459109ae5f1f6d815af6e2bc0d53f067b40ce8b2310f6a45a2b645877104
             changes: []
             predecessor: a853e6c43f76bad5548cf4fe19d9d65d7200e948a26b8180316dd90824e3c7f4
-            revision: dfd392db41bd9849b492bb64ab0ccfeeff95c8121099822588ebe37e50f5efe9
+            revision: fa503d5567bfb0ddee2705682e18ff677c74cb8bdb9d4a3de67eaf23870b914d
             transitions:
             - predecessor: e4b1713b017667b4c13c4c37c1315b60b9b29676064e15997bc519be79565200
               event: fix-check
@@ -392,9 +392,27 @@ steps:
                 findings: p1-r17
                 opened: '2027-01-01T23:22:43.096371+00:00'
                 session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
+            - predecessor: dfd392db41bd9849b492bb64ab0ccfeeff95c8121099822588ebe37e50f5efe9
+              event: fix-checked
+              results:
+                round: '2'
+                checker: Phase1FixCheck2
+                answers: p1-r17=fixed
+            receipt: 65c4bae70567fab1c6dbbbcda69f8fac53fc1e1948775e5e5b49fa33f21fc75f
+            results:
+              journal:plan: 0eea55e988eff58c67129de77b5b3dbd601121cc264b5718fde913294170adb2
             journaled: 11
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
+          returned: '2027-01-01T23:24:55+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: Phase1Reviewer
+          visual: none
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17
+          fix_checks: 1:Phase1FixCheck:6f2629d4622c..ad7ec1dc9623;2:Phase1FixCheck2:ad7ec1dc9623..c0f080ad0ff3
   journal-check:
     state: pending
   lens-review:
