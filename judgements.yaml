@@ -65035,6 +65035,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2027-01-01T08:02:48.443297Z'
+    runner: herdr-core
+    handle: t1t0
+    branch: fix/batch-ci-month-rollover
 features:
 - rank: 1
   title: "Triage experience"
