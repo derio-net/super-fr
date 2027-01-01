@@ -1,0 +1,470 @@
+"""The Roadmap page (spec 2027-01-batch-roadmap-priority R1, R5-R11, R13, R14, R16, R18):
+`render_roadmap` over the initiatives, and `AGE_SCRIPT` on a card's dates."""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from fr.triage.charts import RepoCharts
+from fr.triage.model import Facts, Judgements
+from fr.triage.records import marked
+from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_render import render_roadmap
+from fr.triage.shell import AGE_SCRIPT
+
+from tests.unit.node_dom import DOM, needs_node, run_node
+from tests.unit.test_triage_roadmap import (
+    AT,
+    REPO,
+    _chart,
+    _charts,
+    _facts,
+    _index,
+    _issue,
+    _native,
+)
+
+NOW = datetime(2027, 1, 2, 9, 30, tzinfo=UTC)
+
+
+def _judged(
+    *features: dict[str, Any],
+    parked: dict[int, str] | None = None,
+    ranked_at: str | None = "2026-12-30",
+) -> Judgements:
+    data: dict[str, Any] = {
+        "schema": 23,
+        "tiers": [{"n": 1, "title": "Now"}],
+        "issues": {f"product#{n}": {"tier": 1, "kind": "parked", "detail": d}
+                   for n, d in (parked or {}).items()},
+        "features": [{"rank": 1, "title": "Entry", **f} for f in features],
+    }  # fmt: skip
+    if ranked_at is not None:
+        data["ranked_at"] = ranked_at
+    return Judgements.model_validate(data)
+
+
+def _page(
+    facts: Facts,
+    judged: Judgements,
+    charts: dict[str, RepoCharts] | None = None,
+    present: tuple[str, ...] = ("overview", "roadmap", "issues"),
+) -> str:
+    charts = {} if charts is None else charts
+    return render_roadmap(
+        facts, judged, initiatives(facts, judged, charts), charts, present=present,
+        rendered_at=NOW,
+    )  # fmt: skip
+
+
+def _main(page: str) -> str:
+    return page.split("<main>", 1)[1].split("</main>", 1)[0]
+
+
+def _text(fragment: str) -> str:
+    """What a reader sees of *fragment*: no tags, entities read, spaces collapsed."""
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", fragment)).split())
+
+
+def _card(page: str, anchor: str) -> str:
+    found = re.search(rf'<article [^>]*id="{re.escape(anchor)}"[^>]*>.*?</article>', page, re.S)
+    assert found, f"no card {anchor}"
+    return found[0]
+
+
+def _counts(card: str) -> str:
+    found = re.search(r'<span class="counts">(.*?)</span>', card)
+    assert found, "no counts"
+    return _text(found[1])
+
+
+def _section(page: str, id_: str) -> str:
+    found = re.search(rf'<details id="{id_}" class="fold".*?</details>\s*(?=<details id|<footer)',
+                      page, re.S)  # fmt: skip
+    assert found, f"no section {id_}"
+    return found[0]
+
+
+def _groups(*features: dict[str, Any], closed: tuple[int, ...] = ()) -> tuple[Facts, list[int]]:
+    numbers = sorted({int(k.partition("#")[2]) for f in features for k in f.get("ids", [])})
+    issues = [_issue(n, "closed" if n in closed else "open") for n in numbers]
+    return _facts(*issues), numbers
+
+
+# -------------------------------------------------------------------- sections (R6, R13)
+
+
+def test_three_sections_in_order_and_only_completed_starts_closed() -> None:
+    facts = _facts(_issue(11), _issue(12, "closed"))
+    charts = _charts({"draft": _chart(None, (("S1", None),), title="Draft chart")})
+    page = _page(
+        facts,
+        _judged({"ids": ["product#11"], "title": "Open work"},
+                {"ids": ["product#12"], "title": "Closed work", "rank": 2}),
+        charts,
+    )  # fmt: skip
+    opens = re.findall(r'<details id="(ranked|unranked|completed)" class="fold"[^>]*>', page)
+    assert opens == ["ranked", "unranked", "completed"]
+    tags = {m[1]: m[0] for m in re.finditer(r'<details id="(\w+)" class="fold"[^>]*>', page)}
+    assert " open" in tags["ranked"] and " open" in tags["unranked"]
+    assert " open" not in tags["completed"]
+    assert "initiative-closed-work" in _section(page, "completed")
+    assert "initiative-product-draft" in _section(page, "unranked")
+    assert "initiative-open-work" in _section(page, "ranked")
+    assert "Rank is importance" in _text(_section(page, "ranked"))
+    assert _text(page).count("Rank is importance") == 1
+
+
+def test_a_tie_says_it_is_equally_important_and_listed_by_title_and_completed_do_not_count() -> (
+    None
+):
+    facts, _ = _groups({"ids": ["product#1", "product#2", "product#3", "product#4"]}, closed=(3,))
+    page = _page(
+        facts,
+        _judged({"ids": ["product#1"], "title": "Beta"}, {"ids": ["product#2"], "title": "Alpha"},
+                {"ids": ["product#3"], "title": "Done before"},
+                {"ids": ["product#4"], "title": "Alone", "rank": 2}),
+    )  # fmt: skip
+    ranked = _section(page, "ranked")
+    heads = [_text(h) for h in re.findall(r'<h3 class="rank-head">.*?</h3>', ranked, re.S)]
+    assert heads == ["Rank 1 · 2 tied: equally important, listed by title", "Rank 2"]
+    assert ranked.index("initiative-alpha") < ranked.index("initiative-beta")
+    assert "initiative-done-before" not in ranked
+
+
+# ------------------------------------------------------------------ why and start (R7)
+
+
+def test_why_and_start_show_and_their_absence_is_said() -> None:
+    facts, _ = _groups({"ids": ["product#1", "product#2"]})
+    charts = _charts({"draft": _chart(None, (("S1", None),))})
+    page = _page(
+        facts,
+        _judged({"ids": ["product#1"], "title": "Reasoned", "why": "money **first**",
+                 "start": "`/fr-goal pay`"},
+                {"ids": ["product#2"], "title": "Bare"}),
+        charts,
+    )  # fmt: skip
+    reasoned = _card(page, "initiative-reasoned")
+    assert "<strong>first</strong>" in reasoned and "<code>/fr-goal pay</code>" in reasoned
+    assert "Why" in _text(reasoned) and "Start" in _text(reasoned)
+    assert "No reason recorded." in _text(_card(page, "initiative-bare"))
+    assert "Start" not in _text(_card(page, "initiative-bare"))
+    assert "Nobody has ranked it yet." in _text(_card(page, "initiative-product-draft"))
+
+
+# ------------------------------------------------------------ assessment and evidence (R8, R9)
+
+
+def test_the_assessment_and_the_evidence_are_separate_lines() -> None:
+    charts = _charts({"demo": _chart(None, (("S1", 11),))})
+    facts = _facts(_issue(11))
+    page = _page(facts, _judged({"chart": "product:demo", "assessed_at": "2026-12-20"}), charts)
+    card = _card(page, "initiative-product-demo")
+    lines = re.findall(r'<p class="when">.*?</p>', card, re.S)
+    assert len(lines) == 2, lines
+    assessed, evidence = lines
+    assert '<time datetime="2026-12-20">2026-12-20</time><span class="age"></span>' in assessed
+    assert "Assessed" in _text(assessed) and "collected" not in _text(assessed)
+    assert "Issue states collected" in _text(evidence) and "chart branch" in _text(evidence)
+    assert '<time datetime="2027-01-01T10:00:00Z">' in evidence
+    assert '<time datetime="2026-12-30T09:00:00Z">' in evidence
+
+
+@pytest.mark.parametrize(
+    ("ranked_at", "said"),
+    [
+        ("2026-12-30", "No assessment date of its own; the ranking is dated 2026-12-30"),
+        (None, "No assessment date of its own, and the ranking has none."),
+    ],
+)
+def test_an_entry_without_a_date_names_the_ranking_s_or_says_there_is_none(
+    ranked_at: str | None, said: str
+) -> None:
+    facts, _ = _groups({"ids": ["product#1"]})
+    page = _page(facts, _judged({"ids": ["product#1"], "title": "Undated"}, ranked_at=ranked_at))
+    card = _text(_card(page, "initiative-undated"))
+    assert said in card
+    assert "out of date" not in card and "stale" not in card
+
+
+def test_the_masthead_names_each_source_and_one_chart_branch_per_read_repo() -> None:
+    other = "team/other"
+    facts = _facts(_issue(1), repos=(REPO, other))
+    charts = {**_charts({}), other: RepoCharts(unread="no clone of it here")}
+    page = _page(facts, _judged({"ids": ["product#1"]}), charts)
+    sources = _text(re.search(r'<p class="sources">.*?</p>', page, re.S)[0])  # type: ignore[index]
+    assert sources.startswith("forge facts")
+    assert "chart branch (product) 2026-12-30 09:00 UTC" in sources
+    assert "chart branch (other)" not in sources
+    assert "ranking 2026-12-30" in sources and "rendered 2027-01-02 09:30 UTC" in sources
+    single = _page(_facts(_issue(1)), _judged({"ids": ["product#1"]}), _charts({}))
+    assert "chart branch 2026-12-30 09:00 UTC" in _text(single)
+
+
+# ------------------------------------------------------------------------ parking (R10)
+
+
+def test_parked_by_reason_and_by_issues_say_which_with_the_reason_or_the_detail() -> None:
+    facts, _ = _groups({"ids": ["product#1", "product#2", "product#3"]})
+    page = _page(
+        facts,
+        _judged({"ids": ["product#1"], "title": "Reason", "parked": "waits for <Q3> budget"},
+                {"ids": ["product#2", "product#3"], "title": "Issues", "rank": 2},
+                parked={2: "blocked upstream", 3: "tracking only"}),
+    )  # fmt: skip
+    reason = _card(page, "initiative-reason")
+    assert 'data-f-parking="parked"' in reason
+    assert "Parked by its ranking: waits for <Q3> budget" in _text(reason)
+    assert "&lt;Q3&gt;" in reason
+    issues = _card(page, "initiative-issues")
+    assert "Parked: every open issue is judged parked" in _text(issues)
+    assert "product#2 blocked upstream" in _text(issues)
+    assert "product#3 tracking only" in _text(issues)
+    assert 'data-f-parking="not-parked"' not in issues
+    assert "initiative-issues" in _section(page, "ranked"), "parking hides no card"
+
+
+# ------------------------------------------------------------------------- counts (R11)
+
+
+def test_counts_say_closed_open_unknown_and_unissued_and_leave_out_zero() -> None:
+    charts = _charts({"demo": _chart(None, (("S1", 11), ("S2", 12), ("S3", None)))})
+    facts = _facts(_issue(11), _issue(12, "closed"))
+    page = _page(facts, _judged({"chart": "product:demo"}), charts)
+    counts = _counts(_card(page, "initiative-product-demo"))
+    assert counts == "1 closed, 1 open, 1 sub-feature with no issue yet"
+    group = _page(_facts(_issue(1)), _judged({"ids": ["product#1", "product#9"], "title": "G"}))
+    assert _counts(_card(group, "initiative-g")) == "1 open, 1 unknown"
+
+
+def test_no_page_says_done_or_verified() -> None:
+    facts = _facts(_issue(1, "closed"), _issue(2))
+    page = _page(facts, _judged({"ids": ["product#1"], "title": "C"},
+                                {"ids": ["product#2"], "title": "O"}))  # fmt: skip
+    words = set(_text(_main(page)).lower().split())
+    assert not words & {"done", "verified"}
+
+
+def test_an_epic_with_nothing_yet_awaits_design_and_an_empty_group_says_so() -> None:
+    facts = _facts(_issue(10), parents={10: _native("open", {})}, epics={10: _index("demo")})
+    page = _page(facts, _judged({"epic": "product#10", "title": "Empty epic"},
+                                {"title": "Nothing"}))  # fmt: skip
+    epic = _card(page, "initiative-product-demo")
+    assert 'data-f-progress="awaiting-design"' in epic and "awaiting design" in _text(epic)
+    assert "no issue and no sub-feature" in _text(_card(page, "initiative-nothing"))
+
+
+def test_a_child_list_not_read_in_full_is_not_collected_never_a_number() -> None:
+    facts = _facts(_issue(10), _issue(11), parents={10: _native("open", {11: "open"}, False)},
+                   epics={10: _index("demo", ("S1", 11))})  # fmt: skip
+    card = _card(_page(facts, _judged({"epic": "product#10"})), "initiative-product-demo")
+    counts = _counts(card)
+    assert counts.startswith("child list not collected")
+    assert "listed: 1 open" in counts
+
+
+def test_an_epic_whose_children_are_all_closed_but_whose_issue_is_open_says_why_not_completed() -> (
+    None
+):
+    facts = _facts(_issue(10), _issue(11, "closed"),
+                   parents={10: _native("open", {11: "closed"})},
+                   epics={10: _index("demo", ("S1", 11))})  # fmt: skip
+    page = _page(facts, _judged({"epic": "product#10"}))
+    card = _card(page, "initiative-product-demo")
+    assert 'data-f-progress="open"' in card and "initiative-product-demo" in _section(
+        page, "ranked"
+    )
+    assert "Not completed: its epic issue product#10 is still open." in _text(card)
+
+
+# ------------------------------------------------------------------------ unknown (R13)
+
+
+def test_unknown_progress_stays_open_and_says_what_is_unknown_and_why() -> None:
+    facts = _facts(_issue(10), parents={10: _native("open", {11: "unknown"})},
+                   epics={10: _index("demo", ("S1", 11))})  # fmt: skip
+    page = _page(facts, _judged({"epic": "product#10"}))
+    card = _card(page, "initiative-product-demo")
+    assert "initiative-product-demo" in _section(page, "ranked")
+    assert 'data-f-progress="unknown"' in card
+    assert "Unknown product#11: the forge did not give its state" in _text(card)
+
+
+def test_a_name_that_joins_nothing_says_why_on_the_card() -> None:
+    twin = "other/product"
+    facts = _facts(_issue(10), _issue(10, repo=twin), repos=(REPO, twin))
+    page = _page(facts, _judged({"epic": "product#10", "title": "Ambiguous"}))
+    card = _text(_card(page, "initiative-ambiguous"))
+    assert "Unknown `product` names more than one repo: other/product, team/product" in card
+
+
+def test_a_note_that_leaves_progress_reaches_the_card() -> None:
+    facts = _facts(_issue(10), _issue(11), parents={10: _native("open", {11: "open"})},
+                   epics={10: _index("demo", ("S1", 11))})  # fmt: skip
+    charts = {REPO: RepoCharts(unread="no clone of it here")}
+    card = _card(_page(facts, _judged({"epic": "product#10"}), charts), "initiative-product-demo")
+    assert "the charts of team/product were not read: no clone of it here" in _text(card)
+
+
+# ----------------------------------------------------------------- ranked twice (R5)
+
+
+def test_an_initiative_ranked_twice_shows_every_entry_and_says_so() -> None:
+    facts = _facts(_issue(10), epics={10: _index("demo")})
+    page = _page(
+        facts,
+        _judged({"epic": "product#10", "rank": 4, "title": "Later", "why": "second reason"},
+                {"chart": "product:demo", "rank": 2, "title": "Sooner", "why": "first reason",
+                 "parked": "only this one"}),
+    )  # fmt: skip
+    card = _card(page, "initiative-product-demo")
+    text = _text(card)
+    assert "The ranking names it more than once." in text
+    assert text.index("first reason") < text.index("second reason")
+    assert "Rank 2" in text and "Rank 4" in text
+    heads = re.findall(r'<h3 class="rank-head">.*?</h3>', page, re.S)
+    assert [_text(h) for h in heads] == ["Rank 2"]
+    assert "only this one" in text
+
+
+# ------------------------------------------------------ shared issues and part of (R14)
+
+
+def test_shared_issues_and_part_of_link_to_the_other_card() -> None:
+    facts = _facts(
+        _issue(1), _issue(10), _issue(11), _issue(12),
+        parents={1: _native("open", {10: "open"}), 10: _native("open", {11: "open"})},
+        epics={1: _index("outer"), 10: _index("demo", ("S1", 11))},
+    )  # fmt: skip
+    judged = _judged(
+        {"epic": "product#10", "title": "Epic"},
+        {"ids": ["product#11", "product#12"], "title": "Group"},
+    )
+    page = _page(facts, judged)
+    epic = _card(page, "initiative-product-demo")
+    group = _card(page, "initiative-group")
+    assert re.search(r'Shares .*product#11.* with <a href="#initiative-group">Group</a>', epic)
+    assert re.search(r'with <a href="#initiative-product-demo">Epic</a>', group)
+    assert 'Part of <a href="#initiative-product-outer">' in epic
+
+
+# ------------------------------------------------------------- issues on a card (R16)
+
+
+def test_open_issues_come_first_behind_show_all_above_five_and_closed_behind_another() -> None:
+    ids = [f"product#{n}" for n in range(1, 10)]
+    facts, _ = _groups({"ids": ids}, closed=(8, 9))
+    card = _card(_page(facts, _judged({"ids": ids, "title": "Big"})), "initiative-big")
+    opened = card.index('id="initiative-big-open"')
+    closed = card.index('id="initiative-big-closed"')
+    assert opened < closed
+    assert "Show all 7" in card
+    assert card.index("product#1<") < opened < card.index("product#7<") < closed
+    assert card.index("product#8<") > closed
+    assert "Closed issues: 2" in _text(card)
+    small = _card(_page(*_groups_page(5)), "initiative-small")
+    assert "Show all" not in small
+
+
+def _groups_page(n: int) -> tuple[Facts, Judgements]:
+    ids = [f"product#{i}" for i in range(1, n + 1)]
+    facts, _ = _groups({"ids": ids})
+    return facts, _judged({"ids": ids, "title": "Small"})
+
+
+def test_issue_keys_open_in_the_inspector_and_every_marked_key_has_one_record() -> None:
+    facts, _ = _groups({"ids": ["product#1", "product#2"]})
+    page = _page(facts, _judged({"ids": ["product#1", "product#2"]},
+                                {"ids": ["product#1"], "title": "Again", "rank": 2}))  # fmt: skip
+    keys = marked(_main(page))
+    assert keys == ["product#1", "product#2"]
+    for key in keys:
+        assert page.count(f'<template data-record="{key}">') == 1
+
+
+# -------------------------------------------------------------- page notes (R18), empty (R1)
+
+
+def test_unread_repos_and_charts_are_page_notes_with_their_reason() -> None:
+    other = "team/other"
+    bad = _charts({"broken": "---\nnot: [valid\n"})
+    facts = _facts(_issue(1), repos=(REPO, other))
+    charts = {**bad, other: RepoCharts(unread="no clone of it here")}
+    page = _page(facts, _judged({"ids": ["product#1"]}), charts)
+    notes = _text(re.search(r'<ul class="notes">.*?</ul>\s*</header>', page, re.S)[0])  # type: ignore[index]
+    assert "The charts of team/other were not read: no clone of it here" in notes
+    assert "broken" in notes and "team/product" in notes
+
+
+def test_an_empty_roadmap_says_so_and_how_an_initiative_is_made() -> None:
+    page = _page(_facts(), _judged())
+    text = _text(_main(page))
+    assert "No initiative yet" in text and "features:" in text and "chart" in text
+    assert 'class="fold"' not in page and "data-item" not in page
+
+
+# ------------------------------------------------------------- safety and determinism
+
+
+HOSTILE = '<img src=x onerror="alert(1)">'
+
+
+def test_hostile_text_from_a_chart_the_ranking_and_the_facts_stays_text() -> None:
+    charts = _charts({"draft": _chart(None, (("S1", 11),), title=f"Chart {HOSTILE}")})
+    facts = _facts(_issue(11, title=f"Issue {HOSTILE}"), _issue(12))
+    page = _page(
+        facts,
+        _judged({"ids": ["product#12"], "title": f"Entry {HOSTILE}", "why": HOSTILE,
+                 "start": HOSTILE, "parked": HOSTILE}),
+        charts,
+    )  # fmt: skip
+    body = _main(page)
+    assert "<img" not in body and "onerror=" not in body.replace("onerror=&quot;", "")
+    assert body.count("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;") >= 4
+    assert "<img" not in page.split("</main>", 1)[1]
+
+
+def test_two_renders_give_the_same_bytes() -> None:
+    charts = _charts({"demo": _chart(None, (("S1", 11),))})
+    facts = _facts(_issue(11))
+    judged = _judged({"chart": "product:demo", "assessed_at": "2026-12-20"})
+    assert _page(facts, judged, charts) == _page(facts, judged, charts)
+
+
+# --------------------------------------------------------------------- AGE_SCRIPT (R8)
+
+AGE_ON_PAGE = """
+const main = new El("main", {}, fromHtml(%s));
+const now = Date.parse("2027-01-02T09:30:00Z");
+vm.runInNewContext(%s, {
+  Date: { parse: Date.parse, now: () => now }, Math: Math, isNaN: isNaN, Array: Array,
+  document: { querySelectorAll: (s) => main.querySelectorAll(s) },
+  setInterval: () => 0,
+});
+console.log(JSON.stringify(main.querySelectorAll("time").map((t) => {
+  const next = t.nextElementSibling;
+  return [t.getAttribute("datetime"), next ? next.textContent : null];
+})));
+"""
+
+
+@needs_node
+def test_the_age_script_ages_a_card_s_dates_and_leaves_a_time_with_no_age_span_alone() -> None:
+    charts = _charts({"demo": _chart(None, (("S1", 11),))})
+    judged = _judged({"chart": "product:demo", "assessed_at": "2026-12-20"})
+    page = _page(_facts(_issue(11)), judged, charts)
+    card = _card(page, "initiative-product-demo")
+    bare = '<p><time datetime="2026-12-01">2026-12-01</time><span class="other">kept</span></p>'
+    aged = json.loads(
+        run_node(DOM + AGE_ON_PAGE % (json.dumps(card + bare), json.dumps(AGE_SCRIPT)))
+    )
+    assert ["2026-12-20", " (13 days ago)"] in aged
+    assert ["2027-01-01T10:00:00Z", " (23 h ago)"] in aged
+    assert ["2026-12-01", "kept"] in aged
+    assert aged[1][0] == AT.replace("+00:00", "Z")

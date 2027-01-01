@@ -59,6 +59,7 @@ def test_the_registry_names_every_page_once_in_nav_order() -> None:
 
     assert [(p.key, p.file, p.title) for p in PAGES] == [
         ("overview", "overview.html", "Overview"),
+        ("roadmap", "roadmap.html", "Roadmap"),
         ("issues", "issues.html", "Issues"),
         ("batches", "batches.html", "Batches"),
         ("origins", "origins.html", "Origins"),
@@ -67,6 +68,7 @@ def test_the_registry_names_every_page_once_in_nav_order() -> None:
     ]
     assert [p.dir for p in PAGES] == [
         "overview",
+        None,
         "issues",
         None,
         "origins",

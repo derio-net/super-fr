@@ -87,6 +87,7 @@ PAGES = (
         "overview",
         Legacy(("backlog.html", "triage.html"), ("backlog", "board")),
     ),
+    Page("roadmap", "roadmap.html", "Roadmap", "What matters most, and why?"),
     Page(
         "issues",
         "issues.html",
@@ -119,7 +120,7 @@ PAGES = (
     ),
     Page("history", "history.html", "History", "How did we get here?", "history"),
 )
-"""The six pages the triage engine writes, in nav order: one goal each (spec §A). This is
+"""The seven pages the triage engine writes, in nav order: one goal each (spec §A). This is
 the registry (board-truth R9): a page is shown in a nav only when it is present, and every
 file, directory and title a page is known by is read from here (triage-pages-ux R1)."""
 
@@ -219,6 +220,12 @@ phone width (a 390px page never scrolls as a whole) instead of wrapping letter b
 `.narrow` is for a table of short columns that fits. `.stack` goes further for a table
 whose rows read as records (the wave table, gh#1001): under 480px each row is a card and
 each cell is labelled from its `data-label`, so nothing scrolls at all."""
+
+TAG_CSS = """
+.tag { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px;
+  padding: 0 6px; }
+"""
+"""A small bordered label: an issue row's facts on Issues, a card's rank on Roadmap."""
 
 PILL_CSS = """
 .pill { font-size: .75rem; border-radius: 999px; padding: 1px 9px; color: var(--surface);

@@ -33,6 +33,7 @@ from fr.triage.check import CLEARING_RULE, CheckResult, classify
 from fr.triage.components import (
     GRID_CSS,
     PILL_CSS,
+    TAG_CSS,
     Linker,
     batch_href,
     fold,
@@ -120,7 +121,8 @@ UNTOUCHED = frozenset({"backlog", "blocked"})
 SEVERITIES = 4  # tiers past the fourth share the last severity colour
 
 CSS = (
-    """
+    TAG_CSS
+    + """
 code, .mono { font-family: var(--mono); font-size: .92em; }
 code { background: var(--ground); border: 1px solid var(--line); border-radius: 4px;
   padding: 0 4px; overflow-wrap: anywhere; }
@@ -145,8 +147,6 @@ details.row > summary::-webkit-details-marker { display: none; }
   overflow-wrap: anywhere; }
 .title { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.tag { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px;
-  padding: 0 6px; }
 .tag.ok { color: var(--accent); border-color: var(--accent); }
 .cx { font-family: var(--mono); font-size: .75rem; border: 1px solid var(--ink);
   border-radius: 4px; padding: 0 6px; }
