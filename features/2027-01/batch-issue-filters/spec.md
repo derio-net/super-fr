@@ -196,3 +196,9 @@ other rows, so what they check stays.
 ## Test Plan
 
 Nothing to walk: the pages are files a command writes, and the candidate walk and the browser evidence exercise them before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2027-01-batch-issue-filters--issue-filters | `derio-net/super-fr` | `2027-01-batch-issue-filters--issue-filters` | — |

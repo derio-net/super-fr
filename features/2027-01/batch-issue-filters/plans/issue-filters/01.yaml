@@ -1,0 +1,158 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Two sides, one grouped issue list, states, reasons, debt and explicit counts
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - issue-filters-sides
+  - issue-filters-list
+  - issue-filters-not-done
+  - issue-filters-parked-debt-duplicates
+  - issue-filters-counts
+  - issue-filters-links
+  - issue-filters-offline
+  - issue-filters-docs
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - docs/**
+  - README.md
+  - .docs-reviews/*
+  estimate_lines: 2600
+tasks:
+- number: 1
+  title: Every issue once, in its group (R2, R5, R6, R7, R8, R13)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Red: new tests/unit/test_triage_issue_list.py for `issue_group` and `issue_state`: each step of R2's order with an issue that meets two of them (awaiting live and owed, owed and parked, duplicate and parked, closed and parked, unranked and not admitted, closed and unranked), and an open issue whose PR merged. In the render tests: every key of the facts is in exactly one `details.row`; the kept ids (`backlog-by-tier`, `backlog-tier-<n>`, `backlog-tier-unranked`, `parked`, `awaiting-live`, `prs`); the values a row carries for each new filter; a parked row with a note, only a detail, neither, markup in the note, and no link inside a summary; the debt link per repo, in a scope of one and of several; a manifest that names `parked` and `awaiting-live` renders and says where they went; a withheld title stays withheld in its row.
+  - id: P1.T1.S2
+    text: |-
+      Green: fr/triage/issue_list.py (groups, states, reason, and the filters, groupings, sorts and views of both sides); the `backlog` builder; `merged` in `resolve_manifest`; delete `_parked`, `_awaiting_live` and what `render.py` no longer needs, the issue templates of the Issues page included.
+  - id: P1.T1.S3
+    text: |-
+      Refactor: one predicate per set, read from `sets.py` and the page's one classification; no second list of filters stays in render.py.
+- number: 2
+  title: Two sides, each with its own bar (R1, R4, R5, R12, R13, R14)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: tests/unit/test_triage_filters.py under node, over a page with both sides: a search, filter, sort or grouping on one side leaves the other as it was, in the page, the memory and the address; which side opens for `show=prs`, `ci=fail`, `conflicts=yes&sort=priority`, `stage=...`, `filter=none`, an inspected listed PR, an inspected issue, and an anchor into each side; the start filter with empty memory, not with a memory, an address state or after Clear and a reload, and never stored by itself; remembered entries and saved views of before this change, all-PR ones moved once, mixed ones left and named, no grouping read as tier; storage that throws; `/` finds the field that shows; the inspector stays open over a switch.
+  - id: P1.T2.S2
+    text: |-
+      Green: `filter_bar(side=, groups=, start=)`, the switch, one function per bar in `FILTER_SCRIPT` with one owner for the side, the address and the anchors; the sections wrapped by side; the inspector's `/`.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: Overview and Origins run the same code as a side; nothing in the script names a page.
+- number: 3
+  title: Grouping and sorting (R3, R4, R11, R16)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red: each grouping puts every row in exactly one group, in the values' order with "not set" last, and back to tier restores every row to its own fold; the six issue sorts and three pull request sorts inside each group; typing a search moves no row; a group with no match is left out and counted, and nothing matching says so; an anchor to a tier, Parked or Awaiting live while grouped by theme turns back to tier; one to a left-out group clears the filters; `j` and `k` follow the shown order; a fold in a hidden grouping is remembered and is not taken as read; a grouping in a view, in the address and after a reload.
+  - id: P1.T3.S2
+    text: |-
+      Green: the hidden containers, the moves, the "Group by" control and its place in Views on a narrow bar, `newest` and `severity` sorts, the `FOLD_SCRIPT` change.
+  - id: P1.T3.S3
+    text: |-
+      Refactor: one place maps a row to its box for every grouping, the tier list included.
+- number: 4
+  title: Counts that say total and matching (R9, R10)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Red: headings of the switch, the lists, every group, the waves, both wave sections, All batches and Origins' groups, with no filter, with one and with a search; an item shown twice counts once per heading; a wave counts when one of its batches matches; a heading names its numbers for a screen reader; a menu's value shows its total and how many pass the search and the other filters, and choosing it then shows that many.
+  - id: P1.T4.S2
+    text: |-
+      Green: the count kinds of `fold`, the counts in the script and the menus; `GROUP_COUNT_SCRIPT` goes.
+  - id: P1.T4.S3
+    text: |-
+      Refactor: one function formats every count.
+- number: 5
+  title: The scenario, the browser and the docs (R15, R16, R17)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      tests/scenarios/issue-filters.sh with its test in tests/integration/test_scenarios.py, over the fixture of the spec's Verification; the scenarios and tests that looked for the old sections, counts or templates move to the new ones, checking what they checked. Rows of earlier features whose cited test was renamed or whose words changed get an amendment.
+  - id: P1.T5.S2
+    text: |-
+      Drive Issues, Overview and Origins rendered from a copy of a realistic scope in a real browser at 1440px and 390px wide, light and dark, by mouse, by keyboard alone and with scripts off: every state and interaction the phase's rows name, with the longest theme names and the longest parking note. Open every screenshot; redact what is kept. Measure the size of issues.html before and after and the time one search key takes on the live copy.
+  - id: P1.T5.S3
+    text: |-
+      Update plugins/super-fr/skills/fr-triage/SKILL.md and docs/explainers/fr-triage.md; run scripts/sync-opencode.py, scripts/sync-hermes.py and scripts/sync-readme.py; add the change fragment (minor); edit or stamp every page `uv run fr docs check --base origin/main` names. `fr docs check` and the mirror tripwires pass.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
