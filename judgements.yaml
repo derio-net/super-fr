@@ -70805,6 +70805,16 @@ queues:
     patch_id: 864c44a2e5e4e4ffd3cd8834f67f436d01fa34ce
     base: 32a71dcada3197c433ac13792fbdcfc63dd3914a
     parent: 32a71dcada3197c433ac13792fbdcfc63dd3914a
+  - kind: queue_built
+    at: '2027-01-01T10:28:06.321997Z'
+    slot: 1
+    sha: 1cefe48d801b07cf434b932e26c8f62f281709ad
+    entry:
+      batch: ci-month-rollover
+    head: 3d2b2bec2319573f1612406cc2f72e72e6c13a50
+    patch_id: 864c44a2e5e4e4ffd3cd8834f67f436d01fa34ce
+    base: 32a71dcada3197c433ac13792fbdcfc63dd3914a
+    parent: 32a71dcada3197c433ac13792fbdcfc63dd3914a
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
