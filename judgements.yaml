@@ -64523,6 +64523,15 @@ batches:
     head: 691b2ceb513353357525202da4919715a4c52ea4
     patch_id: 00b3e740ea4a3a871931849c7ebcaee2f5c3273e
     fragment: dbe5370731f470d5be16aa5e0878f49dd965c4007a2081ec2aa842ba1fce8270
+  - kind: closeout
+    at: '2027-01-01T18:01:52.773749Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-triage-interactions
+    archived: 0
+  - kind: claims_released
+    at: '2027-01-01T18:03:56.357181Z'
+    keys:
+    - super-fr#2311
 - id: wave-operations
   title: 'Triage experience S3: Follow live waves in Operations'
   ids:
@@ -64541,6 +64550,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2027-01-01T18:02:04.226593Z'
+    runner: herdr-core
+    handle: t1t3
+    branch: feat/batch-wave-operations
 - id: issue-filters
   title: 'Triage experience S4: Separate issue and PR searches with explicit counts'
   ids:
@@ -64558,6 +64573,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2027-01-01T18:02:41.324941Z'
+    runner: herdr-core
+    handle: t1t4
+    branch: feat/batch-issue-filters
 - id: follow-delivery
   title: 'Triage experience S5: Follow issues through delivery and rebatching'
   ids:
@@ -64594,6 +64615,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2027-01-01T18:03:20.944296Z'
+    runner: herdr-core
+    handle: t1t5
+    branch: feat/batch-roadmap-priority
 - id: roadmap-lifecycle
   title: 'Roadmap: lifecycle, dependencies and downstream impact'
   ids:
@@ -65087,6 +65114,13 @@ batches:
     at: '2027-01-01T17:50:56.023933Z'
     pr: 2398
     head: e7865f87a2d89ac256624e0c9d87cf8697c871dc
+    patch_id: 36d568475929e6ec9ab6afd55ef82e7a17788274
+    fragment: c7ea8450c4eb2bba34e6690efc4260d2214a3d1665b9f5ac21ecdfa1a6209438
+  - kind: approval
+    at: '2027-01-01T17:58:41.302371Z'
+    pr: 2398
+    head: e7865f87a2d89ac256624e0c9d87cf8697c871dc
+    voided_at: a71b38e36ea096a285c24f71addeb9acd57f75f7
     patch_id: 36d568475929e6ec9ab6afd55ef82e7a17788274
     fragment: c7ea8450c4eb2bba34e6690efc4260d2214a3d1665b9f5ac21ecdfa1a6209438
 - id: custom-compute-budget
@@ -71132,6 +71166,9 @@ queues:
   - kind: train_end
     at: '2027-01-01T17:53:55.042509Z'
     detail: 'the train ends: landed triage-interactions'
+  - kind: queue_merged
+    at: '2027-01-01T18:00:13.488209Z'
+    main: 2eed1618ccf56b0a9e31675da8b9f72e0e6b8acf
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
