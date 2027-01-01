@@ -1,0 +1,5 @@
+{
+    "tests/integration/test_scenarios.py::test_fr_branch_convert_real_copy": 430.20029348599996,
+    "tests/integration/test_bootstrap_sh.py::test_clones_and_delegates_with_forwarded_args": 0.07472899799995503,
+    "tests/integration/test_bridge_no_issue_create.py::test_tick_fully_dispatched_plan_no_creates_no_warnings": 0.030258627999955934
+}

@@ -1,0 +1,5 @@
+{
+    "tests/integration/test_scenarios.py::test_cutover_rehearsal": 125.18827517,
+    "tests/integration/test_bridge_e2e.py::test_cross_repo_phase_dispatches_to_correct_repo": 0.025364906000049814,
+    "tests/integration/test_bridge_resilience.py::test_concurrent_apply_and_tick_are_idempotent": 0.006704851999984385
+}

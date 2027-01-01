@@ -2,10 +2,11 @@
 # One CPU budget per host (spec 2026-12-batch-compute-admission R1-R12; candidate scenario):
 # the installed fr's `fr hosts run` with real processes against a scratch ledger, a budget of 9
 # and a share of 5. A stand-in `pytest` starts as many workers as its `-n` says, a real `make`
-# runs real jobs, a stub `docker` stands in for a container command and a stub `sysctl` for
-# little memory (macOS). HOME, XDG_CONFIG_HOME and FR_HOST_CACHE_DIR are scratch, and nothing
-# of a reservation this scenario may run under is inherited. Every wait is on a condition with
-# a bound, and every process it starts is ended before it exits.
+# runs real jobs, a stub `docker` stands in for a container command, and a stub `sysctl` (macOS)
+# or a stand-in `/proc/meminfo` (Linux) for the host's memory. HOME, XDG_CONFIG_HOME and
+# FR_HOST_CACHE_DIR are scratch, and nothing of a reservation this scenario may run under is
+# inherited. Every wait is on a condition with a bound, and every process it starts is ended
+# before it exits.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
@@ -38,8 +39,31 @@ stub "$work/bin/pytest" stub-pytest
 stub "$work/bin/docker" stub-docker
 stub "$work/sysctl/sysctl" stub-sysctl
 export PATH="$work/bin:$PATH"
-# macOS: memory is read through sysctl, so the host's own never makes a step wait (R7 below)
-[ "$(uname -s)" = Darwin ] && export PATH="$work/sysctl:$PATH"
+# The host's own memory never makes a step wait: $STUB_MEMORY percent of it is free, 60 unless
+# set (R7 below). macOS reads it through sysctl; Linux from /proc/meminfo, which every python
+# started here is given this way.
+if [ "$(uname -s)" = Darwin ]; then
+  export PATH="$work/sysctl:$PATH"
+else
+  mkdir "$work/python"
+  cat > "$work/python/sitecustomize.py" <<'PY'
+import os
+import pathlib
+
+_read_text = pathlib.Path.read_text
+
+
+def read_text(self, *args, **kwargs):
+    if str(self) == "/proc/meminfo":
+        free = os.environ.get("STUB_MEMORY", "60")
+        return f"MemTotal: 100 kB\nMemAvailable: {free} kB\n"
+    return _read_text(self, *args, **kwargs)
+
+
+pathlib.Path.read_text = read_text
+PY
+  export PYTHONPATH="$work/python${PYTHONPATH:+:$PYTHONPATH}"
+fi
 helper() { "$PY" "$HELPER" "$@" || fail "helper $* exited $?"; }
 FIXTURE_DIR="$(pwd)"
 # start <dir> <stderr> <command...>: the command in the background from <dir>, its pid in PID.
@@ -252,18 +276,14 @@ helper wait-none container
 helper wait-holds 0
 
 # -- little memory holds a new command back while another holds CPUs (R7) --------------------
-if [ "$(uname -s)" = Darwin ]; then
-  fr hosts run -- "$PY" "$HELPER" hold mem 2>/dev/null & H=$!; bg+=("$H")
-  helper wait-live mem 1
-  out="$(STUB_MEMORY=5 fr hosts run --wait 0 -- true 2>&1)"; RC=$?
-  require_exit 75 "$out"
-  expect_grep '5% of memory is available, under 15%' "$out" "low memory holds a second command back"
-  release mem
-  ends "$H" 0 "the memory hold did not end well"
-  out="$(STUB_MEMORY=5 fr hosts run --wait 0 -- true 2>&1)"; RC=$?
-  require_exit 0 "$out"
-else
-  echo "low memory: the stub sysctl is macOS's; unit tests prove the rule on Linux"
-fi
+fr hosts run -- "$PY" "$HELPER" hold mem 2>/dev/null & H=$!; bg+=("$H")
+helper wait-live mem 1
+out="$(STUB_MEMORY=5 fr hosts run --wait 0 -- true 2>&1)"; RC=$?
+require_exit 75 "$out"
+expect_grep '5% of memory is available, under 15%' "$out" "low memory holds a second command back"
+release mem
+ends "$H" 0 "the memory hold did not end well"
+out="$(STUB_MEMORY=5 fr hosts run --wait 0 -- true 2>&1)"; RC=$?
+require_exit 0 "$out"
 
 echo 'ok: host-compute'

@@ -589,6 +589,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "queue-delivery-evidence",
         "triage-shell",
         "triage-interactions",
+        "ci-timings-handoff",
+        "queue-ci-timeouts",
         "triage-origins-freshness",
         "triage-architecture-coverage",
         "handback-test-policy",
@@ -1434,6 +1436,26 @@ def test_triage_interactions(installed: Path, tmp_path: Path) -> None:
     record from the facts and the ranking, keep their anchors, load nothing, and publish a
     Batches copy with no inspector content, the same bytes from a second render."""
     _scenario("triage-interactions", installed, tmp_path)
+
+
+def test_ci_timings_handoff(installed: Path, tmp_path: Path) -> None:
+    """Row ci-timings-handoff (spec 2026-12-batch-ci-reliability R1-R5): ci.yml's own
+    commands, on a real queue run's shard files, seal its timings, store them on the
+    landing with no test run and split a later plan by them; a cut-off shard, an incomplete
+    set, another run's file, an older one and a corrupt one leave them as they were, and
+    with nothing stored the plan takes the committed `.test_durations` and says so."""
+    _scenario("ci-timings-handoff", installed, tmp_path)
+
+
+def test_queue_ci_timeouts(installed: Path, tmp_path: Path) -> None:
+    """Row queue-ci-timeout-hold (spec 2026-12-batch-ci-reliability R10-R19): on a disposable
+    origin and a fake forge fed the captured shapes of two timed-out queue runs, the installed
+    build retries a confirmed timeout twice on the same commit and then sets the PR aside;
+    a real failure, a mixed one, a manual cancel and a replaced run keep today's recovery; two
+    slots timing out together retry the front one; a new head, a restart between the record
+    and the request and the operator's `fr triage queue retry` each go on as they should, and
+    `main` is checked after every step."""
+    _scenario("queue-ci-timeouts", installed, tmp_path)
 
 
 def test_triage_origins_freshness(installed: Path, tmp_path: Path) -> None:

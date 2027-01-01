@@ -47,7 +47,7 @@ def _one_state(qs: QueueSnapshot, key: str) -> str:
 
 def test_the_closed_set_is_exactly_these_kinds() -> None:
     assert STATE_KINDS == ("unapproved", "ready", "red", "conflicts", "gated", "waiting",
-                           "in train", "landed", "legacy")  # fmt: skip
+                           "in train", "landed", "legacy", "infrastructure hold")  # fmt: skip
 
 
 def test_an_approved_green_batch_is_ready_and_an_unapproved_one_unapproved() -> None:

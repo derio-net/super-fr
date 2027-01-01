@@ -25,13 +25,10 @@ for ref in fr fr-config main; do
   git -C "$FRB_REPO" rev-parse -q --verify "refs/remotes/origin/$ref" >/dev/null \
     || fail "this checkout has no origin/$ref: git fetch origin $ref (the copy is made of it)"
 done
-found=""
-while read -r sha; do
-  names="$(git -C "$FRB_REPO" ls-tree --name-only "$sha" features/)"
-  if grep -q '__' <<< "$names" && ! grep -Eq '^features/[0-9]{4}-[0-9]{2}$' <<< "$names"; then
-    found="$sha"; break
-  fi
-done < <(git -C "$FRB_REPO" rev-list --first-parent refs/remotes/origin/fr)
+# The newest commit whose features/ names an old-layout directory (a name with `__`) and no month
+# directory, in a few git processes however long origin/fr has grown since (#2354).
+found="$("$CANDIDATE" -P "$here/_fr_branch_says.py" newest-old "$FRB_REPO" refs/remotes/origin/fr)" \
+  || fail "the search for the newest commit of origin/fr in the old layout"
 [ -n "$found" ] || fail "origin/fr has no commit in the old layout (a shallow checkout? git fetch --unshallow)"
 when="$(git -C "$FRB_REPO" show -s --format=%cI "$found")"
 main="$(git -C "$FRB_REPO" rev-list -1 --first-parent --before="$when" refs/remotes/origin/main)"
@@ -58,13 +55,25 @@ git -C "$ORIGIN" update-ref -d refs/heads/all-of-fr
 git -C "$ORIGIN" update-ref -d refs/heads/all-of-main
 [ -z "$(git -C "$ORIGIN" remote)" ] || fail "the copy has a remote"
 released_fr
-git clone -q "$ORIGIN" "$WORK" && mkdir -p "$FRB_TOP/old" && git clone -q "$ORIGIN" "$FRB_TOP/old/copy" \
-  || fail "clones of the copy"
+# The released fr reads beside the conversion (#2354), from a bare origin of its own, copied
+# before the conversion starts: the conversion pushes to $ORIGIN, and what the released fr
+# says is of the branch as it was.
+BEFORE_ORIGIN="$FRB_TOP/before.git"
+git clone -q --mirror "$ORIGIN" "$BEFORE_ORIGIN" && git -C "$BEFORE_ORIGIN" config gc.auto 0 \
+  && git -C "$BEFORE_ORIGIN" config maintenance.auto false || fail "the released fr's own origin"
+git clone -q "$ORIGIN" "$WORK" && mkdir -p "$FRB_TOP/old" \
+  && git clone -q "$BEFORE_ORIGIN" "$FRB_TOP/old/copy" || fail "clones of the copy"
 only_ours "$WORK" "$FRB_TOP/old/copy"
-says "$RELEASED" "$FRB_TOP/old/copy" "$FRB_TOP/before.json"
+says "$RELEASED" "$FRB_TOP/old/copy" "$FRB_TOP/before.json" &
+before_read=$!
+beside "$before_read"
 
 cd "$WORK" || fail "cd $WORK"
 run_fr out placement convert --yes
+wait "$before_read" || fail "the released fr's read of the branch before the conversion"
+alone
+[ "$(git -C "$BEFORE_ORIGIN" rev-parse refs/heads/fr)" = "$found" ] \
+  || fail "the released fr's origin moved while it read: its fr is not the old tip $found"
 require_exit 0 "$out"
 printf '%s\n' "$out"
 expect_grep 'is converted' "$out" "the conversion says it is done"

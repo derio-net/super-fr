@@ -67,6 +67,7 @@ from fr.placement.old_layout import (
     old_id_of,
 )
 from fr.settings import SettingsError
+from fr.settings.load import read_once
 from fr.yamlio import load_foreign, safe_load
 
 if TYPE_CHECKING:
@@ -207,7 +208,8 @@ def check(
         tuple(made.joined.never_started),
         now,
     )
-    with git_cache.scope(), one_reading():  # thousands of questions, of what nothing changes
+    # thousands of questions, of what nothing changes: the settings included
+    with git_cache.scope(), one_reading(), read_once():
         return work.run()
 
 

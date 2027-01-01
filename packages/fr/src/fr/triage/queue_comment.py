@@ -149,7 +149,7 @@ def _held_text(state: str) -> str:
         return f"{state}: {EJECT_ADVICE['red']}"
     if kind == "conflicts":
         return f"{state}: {EJECT_ADVICE['conflict']}"
-    if kind == "landed":
+    if kind in ("landed", "infrastructure hold"):  # a hold's state names what to do
         return state
     if kind == "gated":
         return f"{state}: it enters the queue once the gate is passed"

@@ -155,6 +155,8 @@ QUEUE_EVIDENCE_SCHEMA: Final[int] = 29
 _PR_GROUPS: Final = frozenset({"prs", "batch_prs", "judged_prs", "gated_prs", "passed_prs"})
 """The `Facts` lists of collected PRs (an issue's own `prs` beside them)."""
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
+# 22 adds the queue's `queue_timeout` event, a confirmed CI timeout's retry or hold
+# (2026-12-batch-ci-reliability R11-R13, R19).
 # 21 adds a batch's `waivers`: each a prerequisite of its `after` the operator let it start
 # without, at the stage it was waived at (2026-12-batch-prerequisite-ancestry R9).
 # 20 adds an approval's `fragment`, the digest of the PR's change fragment on `fr` when it was
@@ -183,7 +185,7 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[21] = 21
+JUDGEMENTS_SCHEMA: Literal[22] = 22
 JUDGEMENTS_READS: tuple[int, ...] = tuple(range(1, JUDGEMENTS_SCHEMA + 1))
 
 ScopeKind = Literal["repo", "org", "group"]
@@ -1944,9 +1946,10 @@ class QueueWaitEvent(_Strict):
     """The landing push of *sha* first waited, at `at`, on a check the default branch
     requires and that has not reported on it yet (gh#1905); after `queue.check_wait_minutes`
     the queue is held. Durable since 2026-12-09-gates-and-queue R34. A landing or a halt ends
-    every wait. A *sha* behind a prefix of `fr.triage.queue_facts` (`PROOF`, `PROVEN`, `RERUN`)
-    is another wait on that commit. Behind `PUSHED` it is no wait: `resume` pushed that slot
-    commit at `at`, which a landing or a halt does not undo. Needs judgements schema 17.
+    every wait. A *sha* behind a prefix of `fr.triage.queue_facts` (`PROOF`, `PROVEN`, `RERUN`,
+    `UNREAD`, `READ`) is another wait on that commit. Behind `PUSHED` it is no wait: `resume`
+    pushed that slot commit at `at`, which a landing or a halt does not undo. Needs judgements
+    schema 17.
     Written by the engine only."""
 
     kind: Literal["queue_wait"]
@@ -2028,6 +2031,65 @@ class QueueReleaseRetryEvent(_Strict):
     cancel: bool = False
 
 
+class QueueTimeoutRun(_Strict):
+    """One run of a confirmed CI timeout (spec 2026-12-batch-ci-reliability R10): its id, its
+    attempt and the jobs that ran out of time."""
+
+    run: int = Field(ge=1)
+    attempt: int = Field(ge=1)
+    jobs: list[str] = Field(min_length=1)
+
+
+class QueueTimeoutEvent(_Strict):
+    """A confirmed CI timeout of the candidate at *sha* (spec 2026-12-batch-ci-reliability R11,
+    R12, R13, R19): *entry* at *head*, or for a release-only train the release at *version* on
+    *base*; *runs* each with its attempt and its timed-out jobs. A plain one is one retry,
+    written before the forge is asked to re-run those runs' failed jobs. *asked* is the first
+    request the forge answered for that retry, written once it answered (*refused*: its cleaned
+    refusal, "" when the re-run started or was running already); the wait for the re-run to
+    show runs from it. *held* is the infrastructure hold, for its *cause*: the retries are
+    `spent`, or a re-run asked for was `unstarted` within `queue.check_wait_minutes` (*refused*
+    as the forge answered); it stands until the operator's `fr triage queue retry` or (for an
+    entry) a new head. *excused* are the failed checks the timeout excused as the cut-off jobs'
+    gates, as the forge named them (l-security-r2): a late ordinary job reads the same, so the
+    hold names them. `fr.triage.wave_queue.replay` folds them. Needs judgements schema 22.
+    Written by the engine only."""
+
+    kind: Literal["queue_timeout"]
+    at: AwareDatetime
+    sha: str = Field(min_length=1)
+    entry: QueueEntryRef | None = None
+    head: str | None = None
+    base: str | None = None
+    version: str | None = None
+    runs: list[QueueTimeoutRun] = Field(min_length=1)
+    held: bool = False
+    asked: bool = False
+    cause: Literal["spent", "unstarted"] | None = None
+    refused: str = ""
+    excused: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _one_thing_said_whole(self) -> QueueTimeoutEvent:
+        if self.held and self.asked:
+            raise ValueError("a queue timeout is a retry, its ask or its hold, not two")
+        if self.held != (self.cause is not None):
+            raise ValueError("a queue timeout's hold, and only its hold, names its cause")
+        if self.refused and not (self.asked or self.cause == "unstarted"):
+            raise ValueError("only an ask, or a hold of a re-run never started, was refused")
+        return self
+
+    @model_validator(mode="after")
+    def _an_entry_at_its_head_or_a_release_on_its_base(self) -> QueueTimeoutEvent:
+        entry = (self.entry is not None, bool(self.head), self.version is None, self.base is None)
+        release = (self.entry is None, self.head is None, bool(self.version), bool(self.base))
+        if not (all(entry) or all(release)):
+            raise ValueError(
+                "a queue timeout names an entry and its head, or a release's version and base"
+            )
+        return self
+
+
 class QueueReleaseRefusedEvent(_Strict):
     """The release program refused the release the operator asked for (review p10-r1): the ask
     is dropped so PR trains go on, and one Need names *reason* until the operator asks again or
@@ -2062,7 +2124,8 @@ QueueEvent = Annotated[
     | QueueReleaseTrainEvent
     | QueueReleaseBlockedEvent
     | QueueReleaseRetryEvent
-    | QueueReleaseRefusedEvent,
+    | QueueReleaseRefusedEvent
+    | QueueTimeoutEvent,
     Field(discriminator="kind"),
 ]
 
@@ -2203,6 +2266,10 @@ a release's block and retry (R53) and an asked release's refusal (review p10-r1)
 `refused` (R35d), a slot's `release` and retest (R35a, R53), a train end's `release_fault` and a
 landing with no entry (R52)."""
 
+SCHEMA_22_EVENTS: frozenset[str] = frozenset({"queue_timeout"})
+"""The event kinds only a schema 22 `judgements.yaml` may carry (2026-12-batch-ci-reliability
+R11): a confirmed CI timeout's retry or hold."""
+
 SCHEMA_3_EVENTS = frozenset({"closeout", "post_merge"})
 """The event kinds only a schema 3 `judgements.yaml` may carry (wave-driver §A)."""
 SCHEMA_5_EVENTS = frozenset({"conflict"})
@@ -2233,6 +2300,7 @@ _EVENT_SCHEMAS: tuple[tuple[int, frozenset[str]], ...] = (
     (15, SCHEMA_15_EVENTS),
     (16, SCHEMA_16_EVENTS),
     (17, SCHEMA_17_EVENTS),
+    (22, SCHEMA_22_EVENTS),
 )
 
 
@@ -2390,9 +2458,9 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] = (
-        Field(1, alias="schema")
-    )
+    schema_: Literal[
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
+    ] = Field(1, alias="schema")
     ranked_at: date | None = None
     tiers: list[Tier] = []
     issues: dict[str, Judgement] = {}
