@@ -1,0 +1,87 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Custom parallel work declares its CPUs (R1-R4)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - custom-work-declared
+  - custom-work-briefed
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/capacity/parallel.py
+  - packages/fr/src/fr/commands/hosts_run_cmd.py
+  - packages/fr/src/fr/harness/long_commands.py
+  - packages/fr/src/fr/run/ci_evidence.py
+  - packages/fr/src/fr/run/brief.py
+  - tests/unit/**
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/**
+  - docs/**
+  - .docs-reviews/**
+  - AGENTS.md
+  estimate_lines: 700
+tasks:
+- number: 1
+  title: A program fr does not know is told how to declare its workers (R1, R2)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Smoke: on the branch as it is, the existing tests/unit/test_compute_parallel.py, test_hosts_run_cmd.py and test_long_command_rule.py are green, and `tests/scenarios/host-compute.sh` passes through its test in tests/integration/test_scenarios.py. Note the time each takes.
+  - id: P1.T1.S2
+    text: |-
+      RED: tests/unit/test_compute_parallel.py for a new pure `undeclared(argv, said, cpus, granted)` in fr/capacity/parallel.py: an unknown program without `--cpus` gives the R1 line, also with digits on its line (`node sweep.cjs pages 6`), behind `uv run` and `fr isolation exec --`, and with `{cpus}` but no `--cpus`; an unknown program with `--cpus MIN-MAX`, a grant below MAX and no `{cpus}` gives the R2 line; none for pytest, make, ninja and cargo, for `--cpus N`, for a range granted whole, for a range with `{cpus}`, and for a line whose command is behind another `fr hosts run`. The line names the program only: a test puts a secret and a directory on the command line and finds neither. tests/unit/test_hosts_run_cmd.py: the line follows the grant line on stderr, stdout is untouched, the exit status and the argv of the command are unchanged. FAIL.
+  - id: P1.T1.S3
+    text: |-
+      GREEN: write `undeclared` and print it in hosts_run_cmd after the grant line, with the wording of the spec's example. Cover with budget from a synthetic 12-CPU host (budget 9, 5 per command): two `--cpus 1-6 -- node sweep.cjs pages '{cpus}'` side by side get 5 and 4 in their real argv, a third `--cpus 4` waits, `--cpus 6` is refused at once with exit 2, and one nested in a grant gets what is free there. Green. Commit.
+- number: 2
+  title: Briefs, the fast tier and the page say it (R3, R4, R14)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED then GREEN: tests/unit/test_long_command_rule.py: every harness's rule and the neutral one tell to start a browser sweep, a script with its own worker pool or a custom build or test tool as `fr hosts run --cpus MIN-MAX -- <command with '{cpus}'>`, one with a fixed count as `--cpus N`, and that a serial script needs neither; RESERVE in fr/harness/long_commands.py gains it in two or three sentences. The tests of `declared_fast_tier` and of the tests brief: `{cpus}` behind a `fr hosts run` with `--cpus` is accepted and reaches the brief as `{cpus}` with `{base}` filled in; without `fr hosts run`, before it, without `--cpus`, with a conversion or format spec, and any other placeholder are refused with a message that names the fix. Commit.
+  - id: P1.T2.S2
+    text: |-
+      tests/scenarios/host-overuse.sh with fixtures/host-overuse.py, registered in tests/integration/test_scenarios.py, in the manner of host-compute.sh (scratch HOME and ledger, budget 9 and 5, every wait on a condition with a bound, every process ended). A stand-in sweep starts as many workers as its last argument says and records them. Prove with the installed fr: two elastic sweeps side by side start 5 and 4 workers; a fixed one waits until CPUs are free; a fixed one above the limit is refused; an undeclared one starts its own 6 workers on a grant of 1 and prints the line once; a serial one runs; one nested in a grant gets a share of it; one started without `fr hosts run` runs and is in no holder's line. Green through its test. Commit.
+  - id: P1.T2.S3
+    text: |-
+      docs/host-capacity.md: how to declare custom parallel work (range, fixed, side by side, nested), the line of R1 and R2 with real output, `{cpus}` in `fast_tier` (the sentence that it cannot stand there goes), and what fr does not see when `fr hosts run` is not used. Simple English, no em dashes, no claim the code does not keep. AGENTS.md's `fr/capacity` paragraph. Other pages that `uv run fr docs check --base origin/main` names are edited or stamped. The feature's `change.yaml` (bump minor). Set both rows. Commit.
+  - id: P1.T2.S4
+    text: |-
+      REFACTOR and checks: `uv run ruff format`, `uv run ruff check`, `uv run mypy packages/fr/src`, both mirror syncs and scripts/sync-readme.py with --check, `uv run fr docs check --base origin/main`; remove what is said twice. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

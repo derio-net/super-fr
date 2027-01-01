@@ -1,0 +1,106 @@
+schema_version: 2
+phase:
+  number: 2
+  title: A command that stays above its grant is measured and told (R5-R14)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - overuse-measured
+  - overuse-unknown
+  - overuse-warned
+  - overuse-shown
+  tier: standard
+  files:
+  - packages/fr/src/fr/capacity/**
+  - packages/fr/src/fr/commands/hosts_run_cmd.py
+  - packages/fr/src/fr/commands/hosts_compute_cmd.py
+  - packages/fr/src/fr/commands/hosts_capacity_cmd.py
+  - tests/conftest.py
+  - tests/unit/**
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/**
+  - docs/**
+  - .docs-reviews/**
+  - AGENTS.md
+  estimate_lines: 2000
+tasks:
+- number: 1
+  title: The pure measure, who belongs and when it is over (R6-R10)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: tests/unit/test_compute_use.py with made-up readings and times for fr/capacity/use.py. `Tree`: descendants at any depth, a carrier of the id without a known parent, a process whose environment cannot be read (by its parent), one whose parent ended, a reused id (other start time) that starts from zero and one that is not below the command, a process that carries only another reservation and its children (also after it belonged), nested ids counted once, one seen late (that reading is its base line) against one started since the last reading (counts whole), collected children's time less what was last seen of those gone, never below 0. `Usage`: grant 1 and limit 1.5, grant 8 and limit 10; over only with the 60 s average above the limit and three quarters of the time above it; a 10 s and a 20 s burst at 12 CPUs, and 40 idle processes, are not over; over ends after 60 s without a break at or under the limit and a single reading above it starts that again; a failed reading and a gap of more than six intervals give `unknown` until 60 s are full, and use that was over on both sides is one overuse; under 60 s is `measuring`; the lines: one at the start, one at the end, none for a second overuse within 10 minutes of the last warning nor for its end, one after that. A container client in the tree gives `unknown` unless use is over. FAIL.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: fr/capacity/use.py, pure, no clock and no process read. The line and the remedy are one text there, at most 512 bytes in UTF-8, with the id, the program and tool, CPUs granted and used, how long, and `--cpus 1-<the most one command gets>` with `{cpus}`; the program's name is made safe to print (no control character) and cut. Commit.
+- number: 2
+  title: Readings, the file and the helper (R5, R7, R9, R11, R13)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED then GREEN: tests/unit/test_cpu_time.py and fr/capacity/cpu_time.py. Parsers on captured text: macOS `ps -Eww -axo pid=,ppid=,lstart=,time=,command=` in the C locale and UTC (times over an hour and a day, a command with spaces, hidden environments, an entry cut short), Linux `/proc` as a directory of files (a program name with spaces and brackets in `stat`, an unreadable `environ`, entries of another user, a process that is gone between two files, collected children's time). A real reading of this machine finds a child of the test with its parent, start and CPU time. A failure, a timeout and an empty list are `Unread` with the reason; nothing of a command line or an environment is in a reason. The program behind fr's guards for S4-G, fr/capacity/alive.py, keeps its readers. Commit.
+  - id: P2.T2.S2
+    text: |-
+      RED then GREEN: tests/unit/test_use_file.py and fr/capacity/use_file.py: a closed-world model with version 1, an atomic private write, and a strict read that gives `unknown` with a reason for a missing, broken or newer file, for one that is older than six of its own intervals, and at once when the helper's own lock `<id>.use.lock` is free. host_compute: each hold's use is in `ComputeSnapshot`, a hold measured in an outer one names it, a `--container` one and one with such a hold nested are as R9 says, and the sweep removes the files of a hold that is gone and never those of a live one, also when the sweep is the one of today (`*.lock`). `compute.json` is byte for byte what it was. Commit.
+  - id: P2.T2.S3
+    text: |-
+      RED then GREEN: tests/unit/test_compute_watch.py and fr/capacity/watch.py. The start: `hosts_run_cmd` starts the helper after the grant and before the `exec`, not with `--container` and not when a reservation in the chain has a live helper; the handshake with a byte, its limit of 5 s, a helper that cannot register and one that finds the pipe closed; the command has no extra child (`wait` in a shell finds none) and no open descriptor of fr's but the lock; an `exec` that fails ends the helper and frees the CPUs as before. The environment of the helper has no `FR_COMPUTE_*`, its arguments no `FR_COMPUTE_HOLD=`, and it never opens the hold's lock file (S4-G's freeing tests stay green with a helper running). stderr: flags unchanged, one write of at most 512 bytes after poll under a timer; a full pipe drops the line within a second, a closed one harms nobody, a file gets it at its end; let go at once when the pid ends, so `fr hosts run -- <short command> 2>&1 | cat` ends with the command while a process it left behind, its own input and output closed, lives on. The end: two readings with nothing left, the hold gone, a missing lock file, an unreadable compute.json. Overhead: with a made-up clock and slow readings, never more than one twentieth of the time. `FR_COMPUTE_OVERUSE_SECONDS` from 6 to 60, any other ignored, dropped by the autouse fixture in tests/conftest.py. Each test ends every process it starts. Commit.
+- number: 3
+  title: What is shown, the scenario and the page (R10-R12, R14)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED then GREEN: tests/unit/test_hosts_capacity_cmd.py and hosts_compute_cmd: one line per holder for `measuring`, `within`, `over` (since when, and the remedy) and `unknown` (the reason), a nested holder names the one it is measured in, `--json` has `use` in each hold and every key from before unchanged. Commit.
+  - id: P2.T3.S2
+    text: |-
+      tests/scenarios/host-overuse.sh grows by the spec's rows overuse-measured, overuse-unknown, overuse-warned and overuse-shown, with `FR_COMPUTE_OVERUSE_SECONDS=6`, one busy job at a time with 3 busy grandchildren, each of which reports its own CPU time; the use shown is compared with that, not with a fixed number. At the end no helper is left. It passes on macOS here and on Linux in CI, and takes under 90 seconds. Commit.
+  - id: P2.T3.S3
+    text: |-
+      docs/host-capacity.md: a section on what a command really uses, with real output of the warning and of `fr hosts capacity`, the limit and the times, what to do, and everything R14 says fr cannot see or does not do. AGENTS.md's `fr/capacity` paragraph names the new modules. Pages that `uv run fr docs check --base origin/main` names are edited or stamped. Measure the memory and the start time of a helper and correct the spec's and the page's figures if they differ. The feature's `change.yaml` covers both phases. Set the four rows. Commit.
+  - id: P2.T3.S4
+    text: |-
+      REFACTOR and checks: `uv run ruff format`, `uv run ruff check`, `uv run mypy packages/fr/src`, tests/unit/test_capacity_layering.py, both mirror syncs and scripts/sync-readme.py with --check, `uv run fr docs check --base origin/main`; remove what is said or done twice, and every rule of the helper that no requirement asks for. Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

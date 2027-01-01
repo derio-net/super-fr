@@ -201,3 +201,9 @@ R14 has no row: `fr docs check` and the docs-accuracy review hold the page.
 ## Test Plan
 
 Nothing to walk: every requirement is proven by CI and the candidate walk before the merge; none needs a released build.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2027-01-batch-custom-compute-budget--custom-compute-budget | `derio-net/super-fr` | `2027-01-batch-custom-compute-budget--custom-compute-budget` | — |
