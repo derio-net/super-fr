@@ -348,3 +348,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_batch_board.py#test_the_bar_clears_what_hides_an_anchor_and_leaves_opening_to_the_fold_script
     why: the shared filter bar (triage-interactions R12-R14) replaced the page's own
       filter; the test that covers it now
+  - row: triage-board-batch-filter
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_board.py#test_the_stage_filter_is_hidden_with_one_checked_box_per_stage_present
+    why: the checkbox stage filter is gone; the shared bar's stage filter is covered
+      by the tests added
