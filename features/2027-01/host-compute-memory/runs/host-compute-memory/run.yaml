@@ -6,7 +6,52 @@ started: '2027-01-01T10:53:35+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2027-01-01T10:53:49+00:00'
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2027-01-01T10:53:49+00:00'
+          ticket:
+            id: 1e5919e4830831de8f73ffbdf9b625bb84904da240db3026b127a364db1ce63e
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-host-compute-memory
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: 32a71dcada3197c433ac13792fbdcfc63dd3914a
+            code_tree: 90483edf8a08326e0bcfd562b3c2a75acdee4dcf992cf8970e24130e21ca6ce4
+            changes: []
+            predecessor: ab1a209f9b128ea473f2f7c57b748dc6f23abd48d7284d419e411f9897914bd8
+            revision: d563dcf8b384ddd21854e9cc33b270d6051f2fd8355448661628508fb495ed43
+            transitions: []
+          harness: omp
+          session: 2fc0efee-5ca2-470e-b3a8-367620485a37
   review:
     state: pending
   deliver:
