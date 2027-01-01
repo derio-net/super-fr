@@ -67,6 +67,7 @@ table.grid.flow { min-width: 0; table-layout: auto; }
 table.grid.flow td { overflow-wrap: anywhere; }
 table.grid.flow td.batch a.name { font-family: var(--mono); font-weight: 600; }
 table.grid.flow td.batch .title { display: block; color: var(--muted); font-size: .82rem; }
+table.grid.flow td.for { overflow-wrap: break-word; min-width: 6.5em; }
 ul.members, ul.now { margin: 2px 0 0; padding: 0; list-style: none; }
 ul.members li, ul.now li { margin: 1px 0; font-size: .85rem; }
 ul.now li.gate-unread, ul.now li.gate-malformed { color: var(--sev-2); }

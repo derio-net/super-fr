@@ -468,6 +468,8 @@ def test_no_flow_cell_refuses_to_wrap() -> None:
     held = [sel.strip() for sel, body in rules if "nowrap" in body and "flow" in sel]
     assert held == []
     assert re.search(r"table\.grid\.flow td \{[^}]*overflow-wrap: anywhere", FLOW_CSS)
+    # the time wraps at its spaces, never inside `unknown` or `1h` (seen at 1440px)
+    assert re.search(r"table\.grid\.flow td\.for \{[^}]*overflow-wrap: break-word", FLOW_CSS)
 
 
 def test_a_release_on_hold_is_on_the_closed_queue_line_and_opens_it() -> None:
