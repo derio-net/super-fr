@@ -126,8 +126,10 @@ steps:
           reviewer: HostComputeReview2
           findings: linux-memory
   deliver:
-    state: running
-    at: '2027-01-01T13:17:56+00:00'
+    state: done
+    at: '2027-01-01T13:22:44+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2406
     units:
       step/deliver:
         attempts:
@@ -177,8 +179,17 @@ steps:
             predecessor: d42ad5c964d77f56f750b8c69bd184460b0f737cf32a43dd3688a0b47eb89d4f
             revision: 882d04ca7494901e99c3abbcd598b9efd8b036053ba989f3b7cb8a9758f4e872
             transitions: []
+            receipt: 94963001d136004478ff457b3044a653f82081fb23577f32cc9cd8067b6b41d7
+            results: {}
           harness: omp
           session: 2fc0efee-5ca2-470e-b3a8-367620485a37
+          returned: '2027-01-01T13:20:11+00:00'
+          outcome: done
+        evidence:
+          tests: ci:e0de00c7b1b3bb369c89c01afd72da4731158d23+1315580966f0b2b3605c3db71185943cdd33a9bc;proof=cafde1789f3ea830428ba33e5704849fb8e44802.4f35fd79ea98a37568715ed2d5d228950e55cf06e2ca8ab6c4a893a39891b395;tree=0e48f22c0a5b568cdf1a6188598f24a393a023122676439bd4c0c12e21360149
+          docs: 1315580966f0b2b3605c3db71185943cdd33a9bc:7fdab0c03f65a96ba313423785f4f27d66fe7d0f0df485f9c61ad52d9f7fdf2e
+          tester-pre: none:5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
+          settle: fix/fix:clean/green@e0de00c7b1b3bb369c89c01afd72da4731158d23
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
