@@ -1,0 +1,181 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2027-01-batch-issue-filters
+repo: derio-net/super-fr
+rows:
+  - id: issue-filters-sides
+    capability: triage pages
+    acceptance: Issues and pull requests are searched, filtered, sorted and grouped
+      apart, and nothing set for one hides the other
+    origin:
+    - spec:2027-01-batch-issue-filters#R1
+    - spec:2027-01-batch-issue-filters#R4
+    - spec:2027-01-batch-issue-filters#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - issues-side
+      - prs-side
+      - prs-side-empty-search
+      - issues-views-menu
+      - prs-views-menu
+      - issues-side-dark
+      - issues-side-phone
+      - prs-side-phone
+      interactions:
+      - switch-side
+      - search-one-side-other-unchanged
+      - sides-remembered-apart
+      - switch-by-keyboard
+      - switch-keeps-inspector
+    scenario: tests/scenarios/issue-filters.sh
+  - id: issue-filters-list
+    capability: triage pages
+    acceptance: Every issue is in the issue list exactly once, and the list can be grouped
+      by tier, state, stage, theme, severity, size, kind or repo, or not at all
+    origin:
+    - spec:2027-01-batch-issue-filters#R2
+    - spec:2027-01-batch-issue-filters#R3
+    - spec:2027-01-batch-issue-filters#R11
+    - spec:2027-01-batch-issue-filters#R16
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - grouped-by-tier
+      - grouped-by-theme
+      - grouped-by-none
+      - groups-without-match-line
+      - nothing-matches
+      - group-menu-phone
+      interactions:
+      - change-grouping
+      - back-to-tier
+      - sort-inside-groups
+      - keys-follow-shown-order
+      - group-by-keyboard
+    scenario: tests/scenarios/issue-filters.sh
+  - id: issue-filters-not-done
+    capability: triage pages
+    acceptance: The operator first sees the work that is not done and what still awaits
+      its live walk, and can show finished work or any one state
+    origin:
+    - spec:2027-01-batch-issue-filters#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - first-visit
+      - state-menu
+      - done-only
+      interactions:
+      - clear-start-filter
+      - cleared-stays-after-reload
+    scenario: tests/scenarios/issue-filters.sh
+  - id: issue-filters-parked-debt-duplicates
+    capability: triage pages
+    acceptance: Parked issues say why in the ranking's words or that no reason was recorded,
+      and parked, duplicate and owed issues can each be found with a filter
+    origin:
+    - spec:2027-01-batch-issue-filters#R6
+    - spec:2027-01-batch-issue-filters#R7
+    - spec:2027-01-batch-issue-filters#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - parked-with-note
+      - parked-with-detail
+      - parked-no-reason
+      - parked-long-reason
+      - parked-phone
+      - duplicates-filter
+      - debt-filter
+      - debt-section
+      interactions:
+      - search-in-reason
+      - debt-link-opens-list
+    scenario: tests/scenarios/issue-filters.sh
+  - id: issue-filters-counts
+    capability: triage pages
+    acceptance: Each section, group and filter value on Issues, Overview and Origins
+      shows how many items it has and how many match the filters in use
+    origin:
+    - spec:2027-01-batch-issue-filters#R9
+    - spec:2027-01-batch-issue-filters#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - counts-no-filter
+      - counts-filtered
+      - menu-counts-with-other-filter
+      - overview-counts
+      - origins-counts
+      - counts-phone
+      interactions:
+      - menu-count-predicts-result
+    scenario: tests/scenarios/issue-filters.sh
+  - id: issue-filters-links
+    capability: triage pages
+    acceptance: Links, saved views and remembered filters made before this change still
+      open what they named, and a copied address shows the same list
+    origin:
+    - spec:2027-01-batch-issue-filters#R12
+    - spec:2027-01-batch-issue-filters#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - old-ci-address
+      - old-manifest-note
+      interactions:
+      - link-to-parked-while-grouped
+      - link-to-prs
+      - link-to-hidden-group
+      - old-saved-view
+      - copied-address
+      - inspect-address-of-pr
+    scenario: tests/scenarios/issue-filters.sh
+  - id: issue-filters-offline
+    capability: triage pages
+    acceptance: With scripts off the page shows all issues and pull requests complete,
+      and hostile or withheld text stays inert
+    origin:
+    - spec:2027-01-batch-issue-filters#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - scripts-off
+      - withheld-title-row
+    scenario: tests/scenarios/issue-filters.sh
+  - id: issue-filters-docs
+    capability: triage pages
+    acceptance: The triage skill and docs explain the two sides, the states, the groups,
+      the parking reason, the debt filter and the counts
+    origin:
+    - spec:2027-01-batch-issue-filters#R17
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

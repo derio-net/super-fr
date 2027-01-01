@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2027-01-batch-issue-filters
+captures:
+- host: h-26a01e86
+  harness: omp
+  mode: devcontainer
+  captured_at: '2027-01-01T21:24:59+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: b9436703-7b16-4fcc-8074-71a7612f8c0c
+    unavailable: reader failed
