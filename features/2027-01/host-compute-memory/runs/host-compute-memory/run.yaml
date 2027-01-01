@@ -3,188 +3,200 @@ run: 2027-01-host-compute-memory
 workflow: fr-debugging@2
 branch: fix/host-compute-memory
 started: '2027-01-01T10:53:35+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2027-01-01T11:03:38+00:00'
+    state: pending
     emitted:
       debug: debug/host-compute-memory.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2027-01-01T10:53:49+00:00'
-          ticket:
-            id: 1e5919e4830831de8f73ffbdf9b625bb84904da240db3026b127a364db1ce63e
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2027-01-host-compute-memory
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: 32a71dcada3197c433ac13792fbdcfc63dd3914a
-            code_tree: 90483edf8a08326e0bcfd562b3c2a75acdee4dcf992cf8970e24130e21ca6ce4
-            changes: []
-            predecessor: ab1a209f9b128ea473f2f7c57b748dc6f23abd48d7284d419e411f9897914bd8
-            revision: d563dcf8b384ddd21854e9cc33b270d6051f2fd8355448661628508fb495ed43
-            transitions: []
-            receipt: d5df16edc484043523cc68fc44d8672ea70db4d19b1fbc5149ba0018227e5031
-            results: {}
-          harness: omp
-          session: 2fc0efee-5ca2-470e-b3a8-367620485a37
-          returned: '2027-01-01T11:03:38+00:00'
-          outcome: done
-        evidence:
-          followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
   review:
-    state: done
-    at: '2027-01-01T11:06:11+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2027-01-01T11:03:57+00:00'
-          ticket:
-            id: 0a8057bba97e9dfd97aa94f087230e09a661a2d56c16df4ab058fbd590cb794d
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2027-01-host-compute-memory
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2027-01-host-compute-memory--host-compute-memory
-              followup: followup:2027-01-host-compute-memory
-            effect: agent
-            inputs:
-              debug: a196b0227ed555a249d448f1cfd8601af0a72c1bddb2e63fc66cc0439a625da5
-              followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
-            product_head: bb06e10f33619433aaa5e49f772bfaaedd042b41
-            code_tree: 536e8a0be6ce638d94a85969e34155d6b42fb3f45c59205b3c9e04317c2b4a6c
-            changes: []
-            predecessor: a3e0e7de176f16168f020176e398f6455141ff0f68b7876a023d43f32a8a8959
-            revision: 676dcda2e2ceeafada95936f358ce765464acfcb1e3c1d8eadb5353b8c366179
-            transitions: []
-            receipt: 7a2c5401556f99e491ff623605230e72c846034ac80fd4f392902cef9ec0b551
-            results:
-              debug: f5e4caa13f45dceca31ac53302244c1bdeb9dcf1b7dd74d750194a6a26495f26
-            journaled: 3
-          harness: omp
-          session: 2fc0efee-5ca2-470e-b3a8-367620485a37
-          returned: '2027-01-01T11:06:11+00:00'
-          outcome: done
-        evidence:
-          review: review-1
-          reviewer: HostComputeReview
-          findings: linux-memory
+    state: pending
   deliver:
-    state: running
-    at: '2027-01-01T11:06:26+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2027-01-01T11:06:26+00:00'
-          ticket:
-            id: 209700252294200c12246779b908ec93cef22189f344030402380f32c861b145
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2027-01-host-compute-memory
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2027-01-host-compute-memory--host-compute-memory
-              followup: followup:2027-01-host-compute-memory
-            effect: agent
-            inputs:
-              debug: f5e4caa13f45dceca31ac53302244c1bdeb9dcf1b7dd74d750194a6a26495f26
-              followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
-            product_head: bb06e10f33619433aaa5e49f772bfaaedd042b41
-            code_tree: 536e8a0be6ce638d94a85969e34155d6b42fb3f45c59205b3c9e04317c2b4a6c
-            changes: []
-            predecessor: a8076d9c0439b0d126202631b1e326ec47e08b998b95b4a20830579dfcf22c7b
-            revision: e8f5bcf8d02d4a67becfa1674a6732d1baca5c8aa9e2db1bce166e96fbb3117c
-            transitions:
-            - predecessor: 305fe58ec3d3e551d1357a9fedc5ef30f54afaa453b13114bd11076140d68fb0
-              event: evidence
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2027-01-01T11:03:38+00:00'
+      emitted:
+        debug: debug/host-compute-memory.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2027-01-01T10:53:49+00:00'
+            ticket:
+              id: 1e5919e4830831de8f73ffbdf9b625bb84904da240db3026b127a364db1ce63e
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2027-01-host-compute-memory
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: 32a71dcada3197c433ac13792fbdcfc63dd3914a
+              code_tree: 90483edf8a08326e0bcfd562b3c2a75acdee4dcf992cf8970e24130e21ca6ce4
+              changes: []
+              predecessor: ab1a209f9b128ea473f2f7c57b748dc6f23abd48d7284d419e411f9897914bd8
+              revision: d563dcf8b384ddd21854e9cc33b270d6051f2fd8355448661628508fb495ed43
+              transitions: []
+              receipt: d5df16edc484043523cc68fc44d8672ea70db4d19b1fbc5149ba0018227e5031
+              results: {}
+            harness: omp
+            session: 2fc0efee-5ca2-470e-b3a8-367620485a37
+            returned: '2027-01-01T11:03:38+00:00'
+            outcome: done
+          evidence:
+            followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
+    review:
+      state: done
+      at: '2027-01-01T11:06:11+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2027-01-01T11:03:57+00:00'
+            ticket:
+              id: 0a8057bba97e9dfd97aa94f087230e09a661a2d56c16df4ab058fbd590cb794d
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2027-01-host-compute-memory
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2027-01-host-compute-memory--host-compute-memory
+                followup: followup:2027-01-host-compute-memory
+              effect: agent
+              inputs:
+                debug: a196b0227ed555a249d448f1cfd8601af0a72c1bddb2e63fc66cc0439a625da5
+                followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
+              product_head: bb06e10f33619433aaa5e49f772bfaaedd042b41
+              code_tree: 536e8a0be6ce638d94a85969e34155d6b42fb3f45c59205b3c9e04317c2b4a6c
+              changes: []
+              predecessor: a3e0e7de176f16168f020176e398f6455141ff0f68b7876a023d43f32a8a8959
+              revision: 676dcda2e2ceeafada95936f358ce765464acfcb1e3c1d8eadb5353b8c366179
+              transitions: []
+              receipt: 7a2c5401556f99e491ff623605230e72c846034ac80fd4f392902cef9ec0b551
               results:
-                pr: https://github.com/derio-net/super-fr/pull/2406
-          harness: omp
-          session: 2fc0efee-5ca2-470e-b3a8-367620485a37
-          returned: '2027-01-01T13:14:04+00:00'
-          outcome: abandoned
+                debug: f5e4caa13f45dceca31ac53302244c1bdeb9dcf1b7dd74d750194a6a26495f26
+              journaled: 3
+            harness: omp
+            session: 2fc0efee-5ca2-470e-b3a8-367620485a37
+            returned: '2027-01-01T11:06:11+00:00'
+            outcome: done
+          evidence:
+            review: review-1
+            reviewer: HostComputeReview
+            findings: linux-memory
+    deliver:
+      state: running
+      at: '2027-01-01T11:06:26+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2027-01-01T11:06:26+00:00'
+            ticket:
+              id: 209700252294200c12246779b908ec93cef22189f344030402380f32c861b145
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2027-01-host-compute-memory
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2027-01-host-compute-memory--host-compute-memory
+                followup: followup:2027-01-host-compute-memory
+              effect: agent
+              inputs:
+                debug: f5e4caa13f45dceca31ac53302244c1bdeb9dcf1b7dd74d750194a6a26495f26
+                followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
+              product_head: bb06e10f33619433aaa5e49f772bfaaedd042b41
+              code_tree: 536e8a0be6ce638d94a85969e34155d6b42fb3f45c59205b3c9e04317c2b4a6c
+              changes: []
+              predecessor: a8076d9c0439b0d126202631b1e326ec47e08b998b95b4a20830579dfcf22c7b
+              revision: e8f5bcf8d02d4a67becfa1674a6732d1baca5c8aa9e2db1bce166e96fbb3117c
+              transitions:
+              - predecessor: 305fe58ec3d3e551d1357a9fedc5ef30f54afaa453b13114bd11076140d68fb0
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2406
+            harness: omp
+            session: 2fc0efee-5ca2-470e-b3a8-367620485a37
+            returned: '2027-01-01T13:14:04+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -231,6 +243,7 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.21.1
 issue: 2405
 pr: https://github.com/derio-net/super-fr/pull/2406
