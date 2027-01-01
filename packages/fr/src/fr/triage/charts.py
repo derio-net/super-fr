@@ -21,12 +21,12 @@ from fr.epic.intake import landed, landed_view
 from fr.epic.links import Charts
 from fr.epic.model import EpicError
 from fr.git import GitUnavailableError
+from fr.placement.merged import default_ref
 from fr.settings import SettingsError
 from fr.triage.gitseam import Checkout, GitError, NotAClone, git
 from fr.triage.model import Facts
 
 NO_CLONE = "no clone of it here"
-NO_BRANCH = "no fetched branch holds its charts (no remote, or none fetched)"
 
 
 @dataclass(frozen=True)
@@ -49,17 +49,20 @@ def forget() -> None:
 
 
 def _read(clone: Path) -> RepoCharts:
+    if not clone.is_dir():
+        return RepoCharts(unread=f"its clone {clone} is not there")
     try:
         view = landed_view(clone, fetch=False)
         if view.ref is None:
-            return RepoCharts(unread=NO_BRANCH)
+            why = default_ref(clone)[1] or "no branch holds its charts"
+            return RepoCharts(unread=f"no fetched branch holds its charts: {why}")
         tip = view.tip()
         key = (clone.resolve(), tip)
         if key not in _READ:
             at = git(["show", "-s", "--format=%cI", tip], view.repo).strip()
-            _READ[key] = RepoCharts(landed(clone, view).charts([]), at)
+            _READ[key] = RepoCharts(landed(clone, view, at_ref_only=True).charts([]), at)
         return _READ[key]
-    except (EpicError, SettingsError, GitError, GitUnavailableError, OSError) as e:
+    except (EpicError, SettingsError, GitError, GitUnavailableError, OSError, UnicodeError) as e:
         return RepoCharts(unread=f"its charts cannot be read: {e}")
 
 

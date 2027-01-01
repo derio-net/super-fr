@@ -163,7 +163,7 @@ def test_a_second_read_at_the_same_tip_reads_no_chart_and_a_moved_tip_reads_agai
     root, bare = _landed_repo(tmp_path)
     reads: list[Path] = []
     real = charts.landed
-    monkeypatch.setattr(charts, "landed", lambda r, v: reads.append(r) or real(r, v))
+    monkeypatch.setattr(charts, "landed", lambda r, v, **kw: reads.append(r) or real(r, v, **kw))
     first = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
     again = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
     assert len(reads) == 1 and again == first
@@ -217,3 +217,42 @@ def test_reading_fetches_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(subprocess, "run", run)
     charts.read_charts(_facts(REPO), {REPO: root})
     assert not [c for c in calls if "fetch" in c or "push" in c], calls
+
+
+def _quiet_with_chart(tmp_path: Path):  # type: ignore[no-untyped-def]
+    fixture = placed(paths.QUIET, tmp_path)
+    epic_root = paths.epic_write_root(fixture.root)
+    commit_placement(fixture, {epic_root / EPIC_REL: PUBLISHED})
+    return fixture, epic_root / "demo" / "closed.yaml"
+
+
+def test_an_uncommitted_closed_record_is_not_landed(tmp_path: Path) -> None:
+    fixture, record = _quiet_with_chart(tmp_path)
+    record.write_text("- epic: demo\n  closed: '2026-12-01'\n")
+    got = charts.read_charts(_facts(REPO), {REPO: fixture.root})[REPO]
+    assert got.charts is not None and got.charts.closed == frozenset()
+    record.unlink()
+    charts.forget()
+    assert charts.read_charts(_facts(REPO), {REPO: fixture.root})[REPO].charts.closed == set()  # type: ignore[union-attr]
+
+
+def test_an_undecodable_worktree_file_reads_no_less(tmp_path: Path) -> None:
+    fixture, record = _quiet_with_chart(tmp_path)
+    record.write_bytes(b"- epic: demo\n  closed: '\xff'\n")
+    got = charts.read_charts(_facts(REPO, OTHER), {REPO: fixture.root})
+    assert got[REPO].charts is not None and "demo" in got[REPO].charts.charts
+
+
+def test_a_clone_that_is_not_there_says_so(tmp_path: Path) -> None:
+    got = charts.read_charts(_facts(REPO), {REPO: tmp_path / "gone"})[REPO]
+    assert (
+        got.charts is None and "gone" in (got.unread or "") and "fetched" not in (got.unread or "")
+    )
+
+
+def test_a_directory_that_is_no_clone_gives_gits_reason(tmp_path: Path) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    got = charts.read_charts(_facts(REPO), {REPO: plain})[REPO]
+    assert got.charts is None and "no remote, or none fetched" not in (got.unread or "")
+    assert got.unread
