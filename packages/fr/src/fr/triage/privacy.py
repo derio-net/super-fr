@@ -373,8 +373,9 @@ def repo_patterns(
     look_for: Iterable[str], visibility: Mapping[str, str | None]
 ) -> dict[str, re.Pattern[str]]:
     """repo -> the pattern that names it in text, for each look-for repo that is not public:
-    `owner/name`, and `name#<digits>` unless a public look-for repo shares the name (an
-    issue ref of that name is then the public one's). Case-insensitive, bounded so that
+    `owner/name`, and `name#<digits>` and a chart reference `chart: name:<slug>` unless a
+    public look-for repo shares the name (an issue ref of that name is then the public
+    one's); a `name:<word>` in prose is no chart reference. Case-insensitive, bounded so that
     `acme/secretive`, `xacme/secret` and `acme/secret-two` do not match."""
     repos = sorted(set(look_for))
     public_names = {
@@ -388,6 +389,7 @@ def repo_patterns(
         alts = [] if _unnamed(repo) else [re.escape(repo) + r"(?:\.wiki)?(?:\.git)?"]
         if name and name.lower() not in public_names:
             alts.append(rf"{re.escape(name)}#\d+")
+            alts.append(rf"chart\s*:\s*[\"']?{re.escape(name)}:[a-z0-9][a-z0-9-]*")
         if alts:
             out[repo] = re.compile(f"{_BEFORE}(?:{'|'.join(alts)}){_AFTER}", re.IGNORECASE)
     return out

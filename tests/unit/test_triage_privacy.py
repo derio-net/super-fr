@@ -1111,3 +1111,25 @@ def test_a_chart_of_a_public_repo_passes(tmp_path: Path, gh: FakeGhClient) -> No
     gh.visibility[REFS] = "public"
     state = _ranked_chart(tmp_path, "super-fr:plan", _facts())
     guard_state(state, scope=SCOPE, state_repo=REFS, client_for=lambda _r: gh)
+
+
+@pytest.mark.parametrize(
+    "text", ["# chart: secret:plan\n", "see chart: 'secret:plan' first\n", 'chart:"secret:plan"']
+)
+def test_carried_text_naming_a_private_chart_is_a_leak(tmp_path: Path, text: str) -> None:
+    from fr.triage.privacy import carried_text_leaks
+
+    path = tmp_path / "notes.md"
+    path.write_text(text)
+    vis = {SECRET: "private", OPEN_REPO: "public"}
+    assert carried_text_leaks([path], [SECRET, OPEN_REPO], vis) == [(str(path), SECRET)]
+
+
+@pytest.mark.parametrize("text", ["api:foo is the call", "see secret:plan in prose\n"])
+def test_a_name_and_word_in_prose_is_no_chart_reference(tmp_path: Path, text: str) -> None:
+    from fr.triage.privacy import carried_text_leaks
+
+    path = tmp_path / "notes.md"
+    path.write_text(text)
+    vis = {SECRET: "private", "example-org/api": "private", OPEN_REPO: "public"}
+    assert carried_text_leaks([path], [SECRET, "example-org/api", OPEN_REPO], vis) == []
