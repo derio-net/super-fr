@@ -1,3 +1,3 @@
-schema_version: 1
+schema_version: 2
 none: One test script changes. Nothing is installed, deployed or migrated, and the
   scenario itself, run in CI, is the proof.
