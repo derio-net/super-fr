@@ -114,8 +114,10 @@ class EpicRelationships:
             return None
 
     def members(self, feature: Feature) -> Members | None:
-        if feature.epic is None:
+        if feature.source == "ids":
             return Members(feature.ids)
+        if feature.epic is None:
+            return None
         parent = self._identity(feature.epic)
         if parent is None or parent.repo not in self.visible:
             return None

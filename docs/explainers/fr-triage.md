@@ -69,7 +69,7 @@ scope's state directory (`~/.cache/fr/triage/example-org--example-repo/`; `colle
 the path), and you create it on the first run:
 
 ```yaml
-schema: 22
+schema: 23
 ranked_at: 2026-11-11
 tiers:
   - {n: 1, title: "Data loss", description: "Work destroyed with no prompt or salvage."}

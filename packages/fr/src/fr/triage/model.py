@@ -17,7 +17,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Final, Literal, NamedTuple
 
@@ -155,6 +155,8 @@ QUEUE_EVIDENCE_SCHEMA: Final[int] = 29
 _PR_GROUPS: Final = frozenset({"prs", "batch_prs", "judged_prs", "gated_prs", "passed_prs"})
 """The `Facts` lists of collected PRs (an issue's own `prs` beside them)."""
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
+# 23 allows a ranked feature to name a chart (`chart`), and to carry its own `assessed_at` and
+# `parked` (2027-01-batch-roadmap-priority R3, R19).
 # 22 adds the queue's `queue_timeout` event, a confirmed CI timeout's retry or hold
 # (2026-12-batch-ci-reliability R11-R13, R19).
 # 21 adds a batch's `waivers`: each a prerequisite of its `after` the operator let it start
@@ -185,7 +187,7 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[22] = 22
+JUDGEMENTS_SCHEMA: Literal[23] = 23
 JUDGEMENTS_READS: tuple[int, ...] = tuple(range(1, JUDGEMENTS_SCHEMA + 1))
 
 ScopeKind = Literal["repo", "org", "group"]
@@ -1310,15 +1312,24 @@ class Judgement(_Strict):
         return keys
 
 
+CHART_RE = re.compile(r"^([A-Za-z0-9._-]+):([a-z0-9]+(?:-[a-z0-9]+)*)$")
+"""A ranked entry's `chart`: `<repo-name>:<slug>`."""
+
+
 class Feature(_Strict):
-    """A ranked group of issues delivered as one feature (wave-driver R9)."""
+    """A ranked group of issues delivered as one feature (wave-driver R9). It names its members
+    by `ids`, by `epic` (an issue) or by `chart` (`<repo-name>:<slug>`), at most one of the
+    three; `assessed_at` and `parked` are the entry's own (roadmap-priority R3, R8, R10)."""
 
     rank: int
     title: str
     ids: list[str] = []
     epic: str | None = None
+    chart: str | None = None
     why: str = ""
     start: str = ""  # how to start it, e.g. `/fr-goal ...`; shown, never run
+    assessed_at: date | None = None
+    parked: str | None = None
 
     @field_validator("ids")
     @classmethod
@@ -1333,18 +1344,58 @@ class Feature(_Strict):
         int(v.partition("#")[2])  # Refuse numbers that cannot be read at collection time.
         return normalize_key(v)
 
+    @field_validator("chart")
+    @classmethod
+    def _chart_is_a_reference(cls, v: str | None) -> str:
+        m = CHART_RE.fullmatch(v) if v is not None else None
+        if m is None:
+            raise ValueError("feature chart must be '<repo-name>:<slug>'")
+        return f"{normalize_key(m[1])}:{m[2]}"
+
+    @field_validator("assessed_at", mode="before")
+    @classmethod
+    def _assessed_on_a_day(cls, v: object) -> object:
+        if isinstance(v, datetime) or (
+            isinstance(v, str) and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)
+        ):
+            raise ValueError("feature assessed_at must be a date, YYYY-MM-DD, with no time")
+        return v
+
+    @field_validator("parked")
+    @classmethod
+    def _parked_says_why(cls, v: str | None) -> str:
+        if v is None or not v.strip():
+            raise ValueError("feature parked must say why")
+        return v
+
     @model_validator(mode="after")
     def _one_membership_source(self) -> Feature:
-        if self.epic is not None and "ids" in self.model_fields_set:
-            raise ValueError("a feature may name epic or ids, not both")
+        named = [k for k in ("ids", "epic", "chart") if k in self.model_fields_set]
+        if len(named) > 1:
+            raise ValueError(f"a feature names one of ids, epic and chart, not {named}")
         return self
+
+    @property
+    def source(self) -> Literal["ids", "epic", "chart"]:
+        """Which of `ids`, `epic` and `chart` names the entry's members; an entry that names
+        none is a group with no issue."""
+        return "epic" if self.epic is not None else "chart" if self.chart is not None else "ids"
+
+    @property
+    def ref(self) -> str | None:
+        """The epic's issue key or the chart reference the entry names; None for a group."""
+        return self.epic if self.epic is not None else self.chart
 
     @model_serializer(mode="wrap")
     def _write_membership_source(
         self, handler: Callable[[Feature], dict[str, Any]]
     ) -> dict[str, Any]:
         data = handler(self)
-        data.pop("epic" if self.epic is None else "ids", None)
+        if self.source != "ids":
+            data.pop("ids", None)
+        for key in ("epic", "chart", "assessed_at", "parked"):
+            if data.get(key) is None:
+                data.pop(key, None)
         return data
 
 
@@ -2459,7 +2510,7 @@ class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
     schema_: Literal[
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
     ] = Field(1, alias="schema")
     ranked_at: date | None = None
     tiers: list[Tier] = []
@@ -2574,6 +2625,17 @@ class Judgements(_Strict):
     def _epic_features_need_schema_18(self) -> Judgements:
         if self.schema_ < 18 and any(f.epic is not None for f in self.features):
             raise ValueError("ranked epic features need judgements schema 18")
+        return self
+
+    @model_validator(mode="after")
+    def _entry_keys_need_schema_23(self) -> Judgements:
+        if self.schema_ < 23 and any(
+            f.chart is not None or f.assessed_at is not None or f.parked is not None
+            for f in self.features
+        ):
+            raise ValueError(
+                "a ranked feature's chart, assessed_at and parked need judgements schema 23"
+            )
         return self
 
     @model_validator(mode="after")

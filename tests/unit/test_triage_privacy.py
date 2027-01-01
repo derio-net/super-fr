@@ -1040,3 +1040,74 @@ def test_a_push_naming_a_private_repo_in_a_carried_file_pushes_nothing(
         _push(state, origin, OPEN_REPO, gh)
 
     assert _ref(origin) == ""
+
+
+# ----------------------------------- a ranked chart (spec 2027-01-batch-roadmap-priority R19)
+
+
+def _ranked_chart(tmp_path: Path, chart: str, facts: Facts | None = None) -> Path:
+    """A state dir whose only judged issue is public and whose ranking names *chart*."""
+    state = tmp_path / "chart-state"
+    state.mkdir()
+    (state / "judgements.yaml").write_text(
+        'schema: 23\ntiers: [{n: 1, title: Now}]\nissues:\n  "super-fr#1": {tier: 1}\n'
+        f"features:\n- {{rank: 1, title: Plan, chart: '{chart}'}}\n",
+        encoding="utf-8",
+    )
+    if facts is not None:
+        (state / "facts.json").write_text(json.dumps(facts.to_json()), "utf-8")
+    return state
+
+
+def test_a_chart_of_a_private_repo_is_refused_with_no_issue_judged_there(
+    tmp_path: Path, gh: FakeGhClient
+) -> None:
+    from fr.triage.privacy import guard_state
+
+    gh.visibility[REFS] = "public"
+    state = _ranked_chart(tmp_path, "secret:plan", _facts())
+
+    with pytest.raises(PrivacyError) as caught:
+        guard_state(state, scope=SCOPE, state_repo=REFS, client_for=lambda _r: gh)
+    message = str(caught.value)
+    assert not isinstance(caught.value, VisibilityUnreadable)
+    assert "secret:plan" in message and SECRET in message and REFS in message
+    assert "is an issue of" not in message
+
+
+def test_a_chart_of_a_repo_whose_visibility_cannot_be_read_is_refused(
+    tmp_path: Path, gh: FakeGhClient
+) -> None:
+    from fr.triage.privacy import guard_state
+
+    state = _ranked_chart(tmp_path, "hidden:plan")
+
+    with pytest.raises(VisibilityUnreadable, match="derio-net/hidden"):
+        guard_state(
+            state, scope=Scope(kind="repo", target=OPEN_REPO), state_repo=OPEN_REPO,
+            client_for=lambda _r: gh,
+        )  # fmt: skip
+
+
+def test_a_chart_named_by_a_repo_name_two_repos_share_checks_both(
+    tmp_path: Path, gh: FakeGhClient
+) -> None:
+    from fr.triage.privacy import guard_state
+
+    twin = "example-org/super-fr"
+    gh.visibility.update({REFS: "public", twin: "private"})
+    state = _ranked_chart(tmp_path, "super-fr:plan")
+
+    with pytest.raises(PrivacyError, match=twin):
+        guard_state(
+            state, scope=Scope.group([OPEN_REPO, twin]), state_repo=REFS,
+            client_for=lambda _r: gh,
+        )  # fmt: skip
+
+
+def test_a_chart_of_a_public_repo_passes(tmp_path: Path, gh: FakeGhClient) -> None:
+    from fr.triage.privacy import guard_state
+
+    gh.visibility[REFS] = "public"
+    state = _ranked_chart(tmp_path, "super-fr:plan", _facts())
+    guard_state(state, scope=SCOPE, state_repo=REFS, client_for=lambda _r: gh)
