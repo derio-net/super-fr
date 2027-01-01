@@ -3,11 +3,14 @@ run: 2027-01-batch-roadmap-priority
 workflow: fr-goal@2
 branch: feat/batch-roadmap-priority
 started: '2027-01-01T18:05:57+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2027-01-01T18:06:17+00:00'
+    state: done
+    at: '2027-01-01T21:28:30+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: f425541a1568300dcfb83a761ff11fe2d26f6240cbcf928d61dd42e1de346fab
             revision: ee7eee55489f7e363be918a2e513e27cbb40d7910313029fbb5264d480e095a3
             transitions: []
+            receipt: 50396b47329d21fddce0cdec25a6b826e3698b83eb9b59c0e37b97dc81d15490
+            results: {}
           harness: omp
           session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
+          returned: '2027-01-01T21:28:30+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:

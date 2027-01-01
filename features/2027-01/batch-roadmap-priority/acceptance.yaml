@@ -1,0 +1,163 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2027-01-batch-roadmap-priority
+repo: derio-net/super-fr
+rows:
+  - id: triage-roadmap-one-card
+    capability: triage pages
+    acceptance: Roadmap shows every ranked feature, tracked epic and wayfinding chart
+      once, also after a chart becomes an epic or when the ranking names one twice
+    origin:
+    - spec:2027-01-batch-roadmap-priority#R1
+    - spec:2027-01-batch-roadmap-priority#R2
+    - spec:2027-01-batch-roadmap-priority#R3
+    - spec:2027-01-batch-roadmap-priority#R4
+    - spec:2027-01-batch-roadmap-priority#R5
+    - spec:2027-01-batch-roadmap-priority#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - roadmap
+      - roadmap-dark
+      - roadmap-phone
+      - chart-without-issue
+      - ranked-twice
+      - shared-issues
+      - part-of-epic
+      - roadmap-empty
+      interactions:
+      - open-issue-in-inspector
+      - follow-shared-initiative-link
+    scenario: tests/scenarios/triage-roadmap.sh
+  - id: triage-roadmap-rank
+    capability: triage pages
+    acceptance: Each initiative shows its rank and the recorded reason for it, and a
+      tie reads as equally important, not as an order
+    origin:
+    - spec:2027-01-batch-roadmap-priority#R6
+    - spec:2027-01-batch-roadmap-priority#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - tied-rank
+      - single-rank
+      - no-reason
+      - unranked
+    scenario: tests/scenarios/triage-roadmap.sh
+  - id: triage-roadmap-assessment-age
+    capability: triage pages
+    acceptance: Each initiative says when it was assessed and, separately, when its
+      issue states and chart were read
+    origin:
+    - spec:2027-01-batch-roadmap-priority#R8
+    - spec:2027-01-batch-roadmap-priority#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - assessed-entry
+      - entry-without-date
+      - scripts-off-dates
+    scenario: tests/scenarios/triage-roadmap.sh
+  - id: triage-roadmap-parked
+    capability: triage pages
+    acceptance: A parked initiative says why it is parked, keeps its place and counts
+      on Roadmap, and is not offered as next work
+    origin:
+    - spec:2027-01-batch-roadmap-priority#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - parked-by-reason
+      - parked-by-issues
+      - epic-with-tracking-only-parent
+    scenario: tests/scenarios/triage-roadmap.sh
+  - id: triage-roadmap-completed-unknown
+    capability: triage pages
+    acceptance: Completed initiatives are folded away by default, and one whose state
+      is not known stays visible and says what is missing
+    origin:
+    - spec:2027-01-batch-roadmap-priority#R11
+    - spec:2027-01-batch-roadmap-priority#R12
+    - spec:2027-01-batch-roadmap-priority#R13
+    - spec:2027-01-batch-roadmap-priority#R18
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - completed-closed
+      - completed-open
+      - unknown-progress
+      - awaiting-design
+      - epic-open-children-closed
+      - charts-not-read
+      interactions:
+      - completed-stays-open-after-reload
+    scenario: tests/scenarios/triage-roadmap.sh
+  - id: triage-roadmap-filter-links
+    capability: triage pages
+    acceptance: Roadmap is filtered and searched like the other pages, works with scripts
+      off and on a phone, and old links to the ranked features lead to it
+    origin:
+    - spec:2027-01-batch-roadmap-priority#R15
+    - spec:2027-01-batch-roadmap-priority#R16
+    - spec:2027-01-batch-roadmap-priority#R17
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - filtered-by-progress
+      - parked-view
+      - nothing-matches
+      - more-than-five-open-issues
+      - roadmap-scripts-off
+      - old-issues-address
+      interactions:
+      - show-all-issues
+      - filter-hides-empty-rank
+      - next-up-link-opens-card
+      - link-to-completed-card
+      - keyboard-only
+    scenario: tests/scenarios/triage-roadmap.sh
+  - id: triage-ranking-names-chart
+    capability: triage pages
+    acceptance: The ranking can name a chart, an assessment date and a reason for parking,
+      older rankings still read, and a private repo's chart is never pushed to public
+      state
+    origin:
+    - spec:2027-01-batch-roadmap-priority#R19
+    - spec:2027-01-batch-roadmap-priority#R20
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/triage-roadmap.sh
+  - id: triage-roadmap-docs
+    capability: triage pages
+    acceptance: The triage skill and docs explain Roadmap and how to rank a chart, date
+      an assessment and park an initiative
+    origin:
+    - spec:2027-01-batch-roadmap-priority#R21
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
