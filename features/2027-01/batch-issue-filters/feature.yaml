@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-issue-filters
 base: 2eed1618ccf56b0a9e31675da8b9f72e0e6b8acf
+heads:
+- ff2e6f280a1d870b49a706eb7da3a51844a7a5dc
