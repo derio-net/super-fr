@@ -364,3 +364,8 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2027-01-batch-custom-compute-budget--custom-compute-budget-p2 created=2027-01-01T22:13:40+00:00 -->
+### phase-split-2027-01-batch-custom-compute-budget--custom-compute-budget-p2 · decision · ask: measuring a running command and warning about it is an ask of its own (R5-R14), apart from declaring workers before the start
+
+The issue names them as separate outcomes, and the helper process needs a review of its own.
