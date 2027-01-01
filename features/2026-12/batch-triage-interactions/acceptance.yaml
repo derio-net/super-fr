@@ -327,3 +327,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_render.py#test_the_filter_script_runs_without_throwing_when_the_filter_bar_is_absent
     why: the shared filter bar (triage-interactions R12-R14) replaced the page's own
       filter; the test that covers it now
+  - row: issues-page-filter-guard
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_render.py#test_the_issues_filter_script_returns_early_when_the_filter_bar_is_absent
+    why: the page's own filter script is gone; the shared one is covered by the two
+      tests added
