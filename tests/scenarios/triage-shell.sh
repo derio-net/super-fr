@@ -76,12 +76,12 @@ printf 'schema: 2\nissues: {}\n' > "$state/origins.yaml"
 
 run_fr out triage overview "${scope[@]}"; require_exit 0 "$out"
 refuse_grep "is now" "$out" "the new name says no other"
-run_fr out triage batches "${scope[@]}"; require_exit 0 "$out"
+run_fr out triage operations "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage origins render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage architecture render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage history render "${scope[@]}"; require_exit 0 "$out"
 
-pages=(overview issues batches origins architecture history)
+pages=(overview issues operations origins architecture history)
 bar() { grep -o '<div class="topbar">.*</nav></div></div>' "$state/$1.html" | sed 's/ aria-current="page"//'; }
 sources() {
   grep -o '<p class="sources">.*</p>' "$state/$1.html" | grep -o '<span class="source">[a-z ]*' \
@@ -90,7 +90,7 @@ sources() {
 want_sources() {
   case "$1" in
     overview | issues) echo "forge facts,ranking,rendered" ;;
-    batches) echo "forge facts,rendered" ;;
+    operations) echo "forge facts,rendered" ;;
     architecture) echo "forge facts,code measured never,definitions none,rendered" ;;
     origins) echo "defect facts,classification never,forge facts,rendered" ;;
     history) echo "forge facts,latest snapshot,rendered" ;;
@@ -109,7 +109,7 @@ for p in "${pages[@]}"; do
   [ "$(grep -o '<h1>' "$state/$p.html" | wc -l | tr -d ' ')" -eq 1 ] || fail "$p.html has not one h1"
   expect_grep '<footer class="foot">.*<p>Rendered by <code>fr triage [a-z ]+</code>\.</p></footer>' "$html" "$p.html names its command in the footer"
 done
-expect_grep '<span class="scope">example-org--widgets</span><nav class="pages" aria-label="Triage pages"><a href="overview.html">Overview</a><a href="issues.html">Issues</a><a href="batches.html">Batches</a><a href="origins.html">Origins</a><a href="architecture.html">Architecture</a><a href="history.html">History</a></nav>' \
+expect_grep '<span class="scope">example-org--widgets</span><nav class="pages" aria-label="Triage pages"><a href="overview.html">Overview</a><a href="issues.html">Issues</a><a href="operations.html">Operations</a><a href="origins.html">Origins</a><a href="architecture.html">Architecture</a><a href="history.html">History</a></nav>' \
   "$first" "the bar holds the scope, then every page in registry order"
 
 # triage-shell-source-dates: the names in order, each readable time exact and in UTC.
@@ -138,7 +138,7 @@ issues="$(cat "$state/issues.html")"
 expect_grep '<details id="backlog-by-tier" class="fold" data-rev="[0-9a-f]{12}">' "$issues" "an Issues fold carries its items' set"
 expect_grep '<details id="debt" class="fold"><summary>' "$issues" "Debt is remembered but never marked"
 expect_grep '<details id="issue-group-unclassified" class="fold" data-rev="[0-9a-f]{12}">' "$(cat "$state/origins.html")" "an origin group carries its items' set"
-expect_grep '<details class="wave-time-block" id="wave-time-2" data-remember ' "$(cat "$state/batches.html")" "a Time per wave block is remembered by its wave"
+expect_grep '<details class="wave-time-block" id="wave-time-2" data-remember ' "$(cat "$state/operations.html")" "a Time per wave block is remembered by its wave"
 for p in "${pages[@]}"; do
   expect_grep 'fr-triage:" \+ \(\(body && body.getAttribute\("data-scope"\)\)' "$(cat "$state/$p.html")" "$p.html carries the remembering script"
 done

@@ -39,9 +39,9 @@ cp "$here/fixtures/triage-board-truth/facts.json" "$here/fixtures/triage-board-t
   "$state/" || fail "the state"
 forge() { printf '{"adder": "carol", "permission": "%s"}\n' "$1" > "$FAKE_FORGE"; }
 pages() {
-  run_fr out triage batches --repo "$repo" --dir "$state"; require_exit 0 "$out"
+  run_fr out triage operations --repo "$repo" --dir "$state"; require_exit 0 "$out"
   run_fr out triage overview --repo "$repo" --dir "$state"; require_exit 0 "$out"
-  batches="$(tr '\n' ' ' < "$state/batches.html")"
+  batches="$(tr '\n' ' ' < "$state/operations.html")"
   overview="$(tr '\n' ' ' < "$state/overview.html")"
 }
 

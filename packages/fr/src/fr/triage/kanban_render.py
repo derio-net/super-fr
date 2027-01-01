@@ -771,7 +771,7 @@ def render_board(
     notes: Sequence[Note | str],
     budget: Budget | None = None,
     banner: str = "",
-    present: Sequence[str] = ("batches",),
+    present: Sequence[str] = ("operations",),
     activity: Sequence[str] = (),
     dwell: Ledger | None = None,
     doing: Mapping[str, str] | None = None,
@@ -828,11 +828,11 @@ def render_board(
         )
     )
     return page_shell(
-        "batches",
+        "operations",
         scope=board.scope,
         present=present,
         sources=[Source("forge facts", board.collected_at), Source("rendered", rendered_at)],
-        command="fr triage batches",
+        command="fr triage operations",
         body=(
             f"{_held(board.held, linker)}\n{_queue_section(board)}\n"
             f"{_wave_time_section(dwell, board, rendered_at, hidden_waves)}\n"

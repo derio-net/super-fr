@@ -160,8 +160,8 @@ def run(state, command, *args):
 
 def render(state):
     run(state, "overview")
-    run(state, "batches", "--refresh", "0")
-    return ((state / name).read_text() for name in ("issues.html", "overview.html", "batches.html"))
+    run(state, "operations", "--refresh", "0")
+    return ((state / name).read_text() for name in ("issues.html", "overview.html", "operations.html"))
 
 
 def main(root):
@@ -247,7 +247,7 @@ def main(root):
     _, overview, batches = render(covered)
     assert "Epic order warning" not in overview and "Epic order warning" not in batches
     print(
-        f"offline epic triage: {root / '1000' / 'issues.html'} and {root / '1000' / 'batches.html'}"
+        f"offline epic triage: {root / '1000' / 'issues.html'} and {root / '1000' / 'operations.html'}"
     )
 
 

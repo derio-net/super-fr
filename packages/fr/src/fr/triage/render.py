@@ -686,8 +686,9 @@ def _batches(
         else ""
     )
     link = (
-        f'<p class="tier-desc"><a href="{page("batches").file}">Open the Batches page</a> '
-        "(<code>fr triage batches</code>): the same batches as a Kanban, with session status.</p>"
+        f'<p class="tier-desc"><a href="{page("operations").file}">Open the Operations page</a> '
+        "(<code>fr triage operations</code>): the same batches by wave and as a Kanban, with "
+        "session status.</p>"
         if board
         else ""
     )
@@ -1512,7 +1513,7 @@ def render_overview(
     (`fragments.resolve_manifest` over `OVERVIEW_GENERATED` and `OVERVIEW_MOVED`): it orders
     the generated sections and places authored fragments among them; None is the default
     order, and a section it names that the Issues page owns is a page note. *board* links
-    the Batches page (`fr triage batches`) from All batches; the caller says
+    the Operations page (`fr triage operations`) from All batches; the caller says
     whether one exists. *session_notes* are blocked sessions' notes by item id
     (cloud-triage R15), listed under Needs you now. *stops* are the driver's recorded merge
     stops: a conflicting export PR's is listed too (merge-truth R12). *notes* are the

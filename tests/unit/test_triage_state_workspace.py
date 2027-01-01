@@ -147,7 +147,7 @@ def test_a_watch_in_one_clone_sees_a_drive_from_another(tmp_path: Path, home: Pa
     lock.write_text(json.dumps({"pid": os.getpid(), "started": "x"}))
 
     result = CliRunner().invoke(
-        app, ["triage", "batches", "--repo", SCOPE.target, "--workspace", str(wt), "--watch"]
+        app, ["triage", "operations", "--repo", SCOPE.target, "--workspace", str(wt), "--watch"]
     )
 
     assert result.exit_code == 2, result.output

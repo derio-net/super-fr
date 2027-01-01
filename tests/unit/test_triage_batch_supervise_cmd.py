@@ -103,7 +103,7 @@ def test_the_supervisors_refusal_render_is_the_dwell_ledgers_writer(
 
     def _spy(scope: Any, target: Path, **kw: Any) -> Any:
         seen.append(kw.get("writer"))
-        return target / "batches.html", 0
+        return target / "operations.html", 0
 
     class Fake:
         def __init__(self, make_argv: Any, state_dir: Path, **kw: Any) -> None:

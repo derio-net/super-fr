@@ -21,6 +21,7 @@ from fr.cli import app
 from fr.commands import triage_kanban_cmd
 from fr.commands.triage_kanban_cmd import read_sessions, scope_args, write_board
 from fr.triage import scope_config
+from fr.triage.components import forward_page
 from fr.triage.drive_lock import LOCK_GRACE
 from fr.triage.errors import ForgeError
 from fr.triage.model import Scope, load_facts, load_judgements
@@ -84,7 +85,7 @@ def _loaded(tmp_path: Path) -> tuple[Any, Any]:
 
 def _board(tmp_path: Path, *args: str) -> tuple[int, str]:
     result = CliRunner().invoke(
-        app, ["triage", "batches", "--repo", REPO, "--dir", str(tmp_path), *args]
+        app, ["triage", "operations", "--repo", REPO, "--dir", str(tmp_path), *args]
     )
     return result.exit_code, result.output
 
@@ -437,8 +438,8 @@ def test_board_writes_board_html_and_prints_its_path(
     _use(monkeypatch, _Inspector({f"{REPO}/run/batch-b1": "working"}))
     code, out = _board(tmp_path)
     assert code == 0, out
-    page = (tmp_path / "batches.html").read_text(encoding="utf-8")
-    assert str(tmp_path / "batches.html") in out.replace("\n", "")
+    page = (tmp_path / "operations.html").read_text(encoding="utf-8")
+    assert str(tmp_path / "operations.html") in out.replace("\n", "")
     assert 'id="card-b1"' in page and "working" in page
     assert "(1 batch)" in out.replace("\n", "")
 
@@ -449,7 +450,7 @@ def test_board_with_no_batches_still_writes_a_page_that_says_so(tmp_path: Path) 
     _state(tmp_path, world)
     code, out = _board(tmp_path)
     assert code == 0, out
-    assert "No batches" in (tmp_path / "batches.html").read_text(encoding="utf-8")
+    assert "No batches" in (tmp_path / "operations.html").read_text(encoding="utf-8")
 
 
 def _column(page: str, key: str) -> str:
@@ -475,9 +476,9 @@ def test_a_relative_dir_is_copied_as_an_absolute_path(
 def test_refresh_zero_turns_the_reload_off_and_default_is_thirty(tmp_path: Path) -> None:
     _setup(tmp_path)
     _board(tmp_path, "--refresh", "0")
-    assert 'data-refresh="0"' in (tmp_path / "batches.html").read_text(encoding="utf-8")
+    assert 'data-refresh="0"' in (tmp_path / "operations.html").read_text(encoding="utf-8")
     _board(tmp_path)
-    assert 'data-refresh="30"' in (tmp_path / "batches.html").read_text(encoding="utf-8")
+    assert 'data-refresh="30"' in (tmp_path / "operations.html").read_text(encoding="utf-8")
 
 
 def test_a_negative_refresh_is_refused(tmp_path: Path) -> None:
@@ -490,7 +491,7 @@ def test_an_unloadable_runner_never_fails_the_board_and_shows_a_page_note(tmp_pa
     _setup(tmp_path, _dispatch_event("b1").replace("runner: fake", "runner: no-such-runner"))
     code, out = _board(tmp_path)
     assert code == 0 and "error:" not in out
-    page = (tmp_path / "batches.html").read_text(encoding="utf-8")
+    page = (tmp_path / "operations.html").read_text(encoding="utf-8")
     assert "no-such-runner" in page
     assert '<span class="pill status-unknown">' in _column(page, "running")
 
@@ -501,7 +502,7 @@ def test_the_copied_command_carries_dir_only_when_given(
     _setup(tmp_path, _dispatch_event("b1"))
     _use(monkeypatch, _Inspector({f"{REPO}/run/batch-b1": "idle"}))
     _board(tmp_path)  # this test passes --dir
-    page = (tmp_path / "batches.html").read_text(encoding="utf-8")
+    page = (tmp_path / "operations.html").read_text(encoding="utf-8")
     assert re.search(r'data-command="fr triage batch focus b1 --repo [^"]*--dir ', page)
     facts, judgements = _loaded(tmp_path)
     path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=30)
@@ -514,7 +515,7 @@ def test_write_board_is_atomic_and_reloads_judgements_from_disk(
     _setup(tmp_path)
     _use(monkeypatch, _Inspector())
     path, cards = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
-    assert path == tmp_path / "batches.html" and cards == 1
+    assert path == tmp_path / "operations.html" and cards == 1
     assert 'id="card-b1"' in _column(path.read_text(encoding="utf-8"), "proposed")
     _setup(tmp_path, _dispatch_event("b1"))  # judgements change on disk
     write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
@@ -768,7 +769,7 @@ def test_watch_collects_then_writes_every_interval_until_interrupted(
     assert code == 0, out
     assert w.calls == ["collect", "write"] * 3
     assert w.sleeps == [60, 60, 60]  # the default interval
-    assert (tmp_path / "batches.html").exists()
+    assert (tmp_path / "operations.html").exists()
 
 
 def test_watch_takes_the_interval_and_refuses_less_than_one(
@@ -935,28 +936,35 @@ def test_write_board_shows_what_another_scope_holds(
     assert "Held elsewhere" in path.read_text(encoding="utf-8")
 
 
-def test_fr_triage_batches_writes_batches_html_and_removes_board_html(
+def test_fr_triage_operations_writes_operations_html_and_removes_board_html(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """triage-pages-ux R1, R3: one name, and no stale copy under the old one."""
+    """triage-pages-ux R1, R3; spec 2027-01-batch-wave-operations R1: one name, and no stale
+    copy under the old one."""
     _setup(tmp_path)
     _use(monkeypatch, _Inspector())
     (tmp_path / "board.html").write_text("stale", encoding="utf-8")
-    result = CliRunner().invoke(app, ["triage", "batches", "--repo", REPO, "--dir", str(tmp_path)])
+    result = CliRunner().invoke(
+        app, ["triage", "operations", "--repo", REPO, "--dir", str(tmp_path)]
+    )
     assert result.exit_code == 0, result.output
-    assert (tmp_path / "batches.html").is_file() and not (tmp_path / "board.html").exists()
+    assert (tmp_path / "operations.html").is_file() and not (tmp_path / "board.html").exists()
     assert "is now" not in result.output
 
 
-def test_fr_triage_board_is_an_alias_that_says_so(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("old", ["board", "batches"])
+def test_the_old_commands_say_the_new_name_then_do_the_same(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old: str
 ) -> None:
     _setup(tmp_path)
     _use(monkeypatch, _Inspector())
-    result = CliRunner().invoke(app, ["triage", "board", "--repo", REPO, "--dir", str(tmp_path)])
+    args = ["--repo", REPO, "--dir", str(tmp_path), "--refresh", "0"]
+    result = CliRunner().invoke(app, ["triage", old, *args])
     assert result.exit_code == 0, result.output
-    assert "fr triage board is now fr triage batches" in result.output
-    assert (tmp_path / "batches.html").is_file()
+    assert f"fr triage {old} is now fr triage operations" in result.output
+    assert f"wrote {tmp_path / 'operations.html'}" in result.output.replace("\n", "")
+    assert "<h1>Operations</h1>" in (tmp_path / "operations.html").read_text(encoding="utf-8")
+    assert (tmp_path / "batches.html").read_text(encoding="utf-8") == forward_page("operations")
 
 
 # ------------------------------------------------------------ publishing (R14)
@@ -1142,7 +1150,7 @@ def test_rendered_board_html_carries_the_closed_set_note(
     _use(monkeypatch, _Inspector({f"{REPO}/run/batch-b1": "working"}))
     code, out = _board(tmp_path)
     assert code == 0, out
-    page = (tmp_path / "batches.html").read_text(encoding="utf-8")
+    page = (tmp_path / "operations.html").read_text(encoding="utf-8")
     assert "closed issue still labelled" in page
     assert "fr triage claim sync" in page and "fr triage batch drive" in page
     assert "fr triage clean-labels" in page and "--yes" in page
@@ -1156,7 +1164,7 @@ def test_rendered_board_html_has_no_closed_set_note_when_only_held_entries_exist
     _use(monkeypatch, _Inspector({f"{REPO}/run/batch-b1": "working"}))
     code, out = _board(tmp_path)
     assert code == 0, out
-    page = (tmp_path / "batches.html").read_text(encoding="utf-8")
+    page = (tmp_path / "operations.html").read_text(encoding="utf-8")
     assert "closed issue still labelled" not in page
 
 
@@ -1236,7 +1244,7 @@ def test_the_drivers_board_reads_through_the_drivers_own_clones(
 
     def fake_write_board(scope: object, target: object, **kw: object) -> tuple[Path, int]:
         seen.update(kw)
-        return tmp_path / "batches.html", 0
+        return tmp_path / "operations.html", 0
 
     monkeypatch.setattr(triage_kanban_cmd, "write_board", fake_write_board)
     monkeypatch.setattr(triage_kanban_cmd, "publish", lambda *a, **k: None)
@@ -1313,7 +1321,7 @@ def test_a_driver_that_starts_while_the_collect_reads_gets_the_facts_untouched(
     monkeypatch.setattr(triage_kanban_cmd, "recollect", collect)
     pages: list[bool] = []
     w.on_sleep = lambda n: (
-        pages.append((tmp_path / "batches.html").exists()),
+        pages.append((tmp_path / "operations.html").exists()),
         (tmp_path / "drive.lock").unlink() if n == 2 else None,
     )
     (tmp_path / "facts.json").write_bytes(before)
@@ -1338,7 +1346,7 @@ def test_a_driver_that_starts_between_the_collect_and_the_render_gets_no_page(
     monkeypatch.setattr(triage_kanban_cmd, "recollect", collect)
     pages: list[bool] = []
     w.on_sleep = lambda n: (
-        pages.append((tmp_path / "batches.html").exists()),
+        pages.append((tmp_path / "operations.html").exists()),
         (tmp_path / "drive.lock").unlink() if n == 2 else None,
     )
     code, out = _board(tmp_path, "--watch")

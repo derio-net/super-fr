@@ -76,11 +76,11 @@ printf 'schema: 2\nissues: {}\n' > "$state/origins.yaml"
 printf 'publish: ["cp", "{board}", "%s/published.html"]\n' "$state" > "$state/scope.yaml"
 
 run_fr out triage overview "${scope[@]}"; require_exit 0 "$out"
-run_fr out triage batches --publish "${scope[@]}"; require_exit 0 "$out"
+run_fr out triage operations --publish "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage origins render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage architecture render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage history render "${scope[@]}"; require_exit 0 "$out"
-pages=(overview issues batches origins architecture history)
+pages=(overview issues operations origins architecture history)
 
 # The keys a page's body marks, in order of first use, each once; the templates after main.
 marked() { sed -n '1,/<\/main>/p' "$1" | grep -o ' data-inspect="[^"]*"' | sed 's/.*="//; s/"$//' | awk '!seen[$0]++'; }
@@ -148,7 +148,7 @@ expect_grep '<td><a href="https://github.com/example-org/widgets/issues/1" rel="
 expect_grep 'Read from the defect facts of 2026-10-11 23:30 UTC\.' "$(record "$state/origins.html" 'widgets#1')" "an Origins record names the defect facts"
 expect_grep 'issues.html#inspect=widgets%231' "$(record "$state/origins.html" 'widgets#1')" "Origins links an issue the forge facts hold to Issues"
 refuse_grep 'Open on the Issues page' "$(record "$state/origins.html" 'widgets#99')" "and not one they lack"
-expect_grep 'data-inspect="widgets#1"' "$(cat "$state/batches.html")" "a Batches member is a marked key"
+expect_grep 'data-inspect="widgets#1"' "$(cat "$state/operations.html")" "an Operations member is a marked key"
 
 # existing anchors are kept: a batch card, a wave block, the links to them
 expect_grep '<details class="batch" data-batch="live-one" id="batch-live-one"' "$overview" "the batch card keeps its anchor"
@@ -161,7 +161,7 @@ for p in issues overview origins; do
   [ "$(grep -o '<div class="fbar"' "$state/$p.html" | wc -l | tr -d ' ')" = 1 ] || fail "$p.html has not one filter bar"
   expect_grep '<div class="fbar" role="search" aria-label="Filter the [a-z]+" data-noun="[a-z]+" hidden>' "$(cat "$state/$p.html")" "$p.html's bar is hidden until its script runs"
 done
-for p in batches architecture history; do
+for p in operations architecture history; do
   refuse_grep 'class="fbar"' "$(cat "$state/$p.html")" "$p.html has no filter bar"
 done
 before_bar() { sed -n '/<div class="fbar"/q;p' "$1" | tr -d '\n'; }

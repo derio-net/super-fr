@@ -160,7 +160,7 @@ def six(
     return {
         "overview": render_overview(f, jd, present=present, rendered_at=at),
         "issues": render_issues(f, jd, present=present, rendered_at=at),
-        "batches": render_board(
+        "operations": render_board(
             build_board(f, jd, {}, now=at), scope_args=["--repo", f.scope], rendered_at=at or AT,
             refresh=0, notes=[], present=present, linker=linker, records=records,
         ),
@@ -241,7 +241,7 @@ def test_no_renderer_writes_its_own_document(name: str) -> None:
 
 
 def test_the_published_batches_copy_keeps_a_bar_with_no_links() -> None:
-    copy = published_copy(six()["batches"])
+    copy = published_copy(six()["operations"])
     bar = re.search(r'<div class="topbar">.*?</div></div>', copy)
     assert bar is not None and '<span class="scope">' in bar.group(0)
     assert "<a " not in bar.group(0) and "<nav" not in copy
@@ -280,7 +280,7 @@ def page_goal(key: str) -> str:
 SOURCES = {
     "overview": ["forge facts", "ranking", "rendered"],
     "issues": ["forge facts", "ranking", "rendered"],
-    "batches": ["forge facts", "rendered"],
+    "operations": ["forge facts", "rendered"],
     "origins": ["defect facts", "classification", "forge facts", "rendered"],
     "architecture": ["forge facts", "code measured", "definitions", "rendered"],
     "history": ["forge facts", "latest snapshot", "rendered"],

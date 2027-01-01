@@ -15,7 +15,7 @@ def test_pages_registry_lists_the_six_pages() -> None:
     assert tuple(p.key for p in PAGES) == (
         "overview",
         "issues",
-        "batches",
+        "operations",
         "origins",
         "architecture",
         "history",
@@ -23,7 +23,7 @@ def test_pages_registry_lists_the_six_pages() -> None:
     assert tuple(p.title for p in PAGES) == (
         "Overview",
         "Issues",
-        "Batches",
+        "Operations",
         "Origins",
         "Architecture",
         "History",
@@ -31,7 +31,7 @@ def test_pages_registry_lists_the_six_pages() -> None:
     assert tuple(p.file for p in PAGES) == (
         "overview.html",
         "issues.html",
-        "batches.html",
+        "operations.html",
         "origins.html",
         "architecture.html",
         "history.html",

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
 import re
 import urllib.parse
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -59,12 +60,14 @@ FONT_TOKENS = (
 
 class Legacy(NamedTuple):
     """What a page was called before (spec 2026-11-18-triage-pages-ux R3,
-    2026-12-batch-triage-shell R10): its old files, each removed by a render, and its old
+    2026-12-batch-triage-shell R10): its old files, each removed by a render, its old
     fragment directories, newest first, the first that exists read when the page's own is
-    absent. Either may be empty."""
+    absent, and its old files a render rewrites as pages that forward to it (*forward*, spec
+    2027-01-batch-wave-operations R2). Any may be empty."""
 
     files: tuple[str, ...] = ()
     dirs: tuple[str, ...] = ()
+    forward: tuple[str, ...] = ()
 
 
 class Page(NamedTuple):
@@ -96,12 +99,12 @@ PAGES = (
         Legacy(dirs=("board",)),
     ),
     Page(
-        "batches",
-        "batches.html",
-        "Batches",
+        "operations",
+        "operations.html",
+        "Operations",
         "What is running, and what needs me?",
         None,
-        Legacy(files=("board.html",)),
+        Legacy(files=("board.html",), forward=("batches.html",)),
     ),
     Page(
         "origins",
@@ -583,6 +586,47 @@ def remove_legacy(state_dir: Path, key: str) -> None:
     entry = page(key)
     for name in entry.legacy.files if entry.legacy else ():
         (state_dir / name).unlink(missing_ok=True)
+
+
+def _forward_script(key: str) -> str:
+    return f"location.replace({json.dumps(page(key).file)} + location.hash);"
+
+
+FORWARD_SCRIPT = _forward_script("operations")
+"""The forwarding page's one script: the part after `#` is kept, so a link to a card still
+reaches it (spec 2027-01-batch-wave-operations R2). A constant, from the registry."""
+
+
+def forward_page(key: str) -> str:
+    """The small page an old file of page *key* becomes: it forwards at once, and with scripts
+    off it shows a plain link, which cannot keep the part after `#` (spec
+    2027-01-batch-wave-operations R2). It has no page links, so no nav lists it."""
+    entry = page(key)
+    return (
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"<title>{_esc(entry.title)}</title>\n<script>{_forward_script(key)}</script>\n</head>\n"
+        f'<body>\n<p>This page is now <a href="{_esc(entry.file)}">{_esc(entry.title)}</a>.</p>\n'
+        "</body>\n</html>\n"
+    )
+
+
+def forward_legacy(state_dir: Path, key: str) -> None:
+    """Write each of page *key*'s forwarded old files in *state_dir* as `forward_page`, once
+    the page itself is written: until then an older fr's file stays as it is. A file that
+    cannot be written raises OSError, which the caller reports."""
+    from fr.artifacts.atomic import write_text_atomic
+
+    entry = page(key)
+    for name in entry.legacy.forward if entry.legacy else ():
+        write_text_atomic(state_dir / name, forward_page(key))
+
+
+def published_name(key: str) -> str:
+    """The file name page *key* is handed to `publish` under: its first forwarded old name,
+    so a published address holds (spec 2027-01-batch-wave-operations R20), else its own."""
+    entry = page(key)
+    return entry.legacy.forward[0] if entry.legacy and entry.legacy.forward else entry.file
 
 
 NAV_BLOCK = re.compile(r'<nav class="pages"[^\n>]*>[^\n]*?</nav>')

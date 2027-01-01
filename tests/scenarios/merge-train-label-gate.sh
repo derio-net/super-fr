@@ -111,7 +111,7 @@ expect_grep "label it approved-fr to merge" "$page" "the board's Needs you asks 
 expect_grep 'data-need="approve-pr"' "$page" "the ask is an approve-pr Need"
 # The card leads with its readiness verdict (batch-merge-readiness R5: a held queue is the
 # first match) and lists the approval it still waits for (R6).
-card="$(cat "$state/batches.html")"
+card="$(cat "$state/operations.html")"
 expect_grep "Not ready: queue held" "$card" "the kanban card leads with the held queue"
 expect_grep "<dt>Approval</dt><dd>none</dd>" "$card" "the kanban card awaits approval"
 

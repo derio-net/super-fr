@@ -274,15 +274,15 @@ def test_a_legacy_file_that_cannot_be_removed_is_a_warning_not_a_failure(
     state = _state(tmp_path)
     for module in (triage_cmd, triage_kanban_cmd):
         monkeypatch.setattr(module, "remove_legacy", refuse)
-    for verb in ("overview", "batches"):
+    for verb in ("overview", "operations"):
         result = CliRunner().invoke(app, ["triage", verb, "--repo", REPO, "--dir", str(state)])
         assert result.exit_code == 0, result.output
         assert "old file was not removed" in result.output and "read-only" in result.output
     assert (state / "overview.html").is_file() and (state / "issues.html").is_file()
-    assert (state / "batches.html").is_file()
+    assert (state / "operations.html").is_file()
 
 
-@pytest.mark.parametrize("command", ["overview", "batches"])
+@pytest.mark.parametrize("command", ["overview", "operations"])
 def test_a_command_says_never_for_an_empty_collect_time(tmp_path: Path, command: str) -> None:
     state = _state(tmp_path)
     facts = json.loads((state / "facts.json").read_text(encoding="utf-8"))
@@ -293,7 +293,7 @@ def test_a_command_says_never_for_an_empty_collect_time(tmp_path: Path, command:
     assert '<span class="source">forge facts never</span>' in page
 
 
-@pytest.mark.parametrize("command", ["overview", "batches"])
+@pytest.mark.parametrize("command", ["overview", "operations"])
 def test_a_command_writes_its_page_from_facts_with_an_unreadable_collect_time(
     tmp_path: Path, command: str
 ) -> None:

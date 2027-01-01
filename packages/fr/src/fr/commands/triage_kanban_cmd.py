@@ -1,4 +1,4 @@
-"""`fr triage batches` and `fr triage batch focus` — the board's only contact with
+"""`fr triage operations` and `fr triage batch focus` — the board's only contact with
 `fr_dispatch` (spec 2026-10-05-triage-batch-board §E; R1, R7, R8).
 
 This module is `fr`'s third sanctioned soft point into `fr_dispatch`
@@ -13,6 +13,7 @@ statuses never refuses: whatever goes wrong is `unknown` plus one page note (R7)
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import tempfile
 import time
@@ -70,8 +71,10 @@ from fr.triage.check import clearing_rule
 from fr.triage.ci_none import ci_none_at
 from fr.triage.ci_rerun import RerunMemo
 from fr.triage.components import (
+    forward_legacy,
     page,
     pages_present,
+    published_name,
     refresh_navs,
     remove_legacy,
     skew_banner,
@@ -692,9 +695,10 @@ def write_board(
     told: DriverVerdicts | None = None,
     writer: bool | None = None,
 ) -> tuple[Path, int]:
-    """Render the Batches page into the state directory *target* from the facts and
-    judgements on disk now, with live session statuses, and remove the page's old-named
-    file (triage-pages-ux R3). *now* is the render time and the idle clock (the wall clock when
+    """Render the Operations page into the state directory *target* from the facts and
+    judgements on disk now, with live session statuses, remove the page's old-named file
+    (triage-pages-ux R3) and write its forwarding page (spec 2027-01-batch-wave-operations R2).
+    *now* is the render time and the idle clock (the wall clock when
     None). Returns the path written and its card count.
 
     The dwell ledger (spec 2026-11-27-board-session-state R5) is observed at *now* on every
@@ -775,7 +779,7 @@ def write_board(
             notes.append(
                 f"dwell times are not stored: {target / dwell.DWELL_FILE}: {one_line(exc)}"
             )
-    present = pages_present(target, "batches")
+    present = pages_present(target, "operations")
     linker, records = forge_records(facts, judgements, issues_link="issues" in present)
     html = render_board(
         board,
@@ -792,13 +796,14 @@ def write_board(
         linker=linker,
         records=records,
     )
-    out = target / page("batches").file
+    out = target / page("operations").file
     write_text_atomic(out, html)
     try:
-        remove_legacy(target, "batches")
+        remove_legacy(target, "operations")
+        forward_legacy(target, "operations")
     except OSError as exc:
-        warn_nav(f"the Batches page's old file was not removed: {exc}")
-    refresh_navs(target, "batches", warn=warn_nav)
+        warn_nav(f"the Operations page's old file was not removed or forwarded: {exc}")
+    refresh_navs(target, "operations", warn=warn_nav)
     return out, len(judgements.batches)
 
 
@@ -824,9 +829,10 @@ def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> bool
     of warning."""
     try:
         # The siblings are not published, so the copy handed over carries no nav (R10), and
-        # no inspector content: its issue keys are links to the forge (interactions R22).
+        # no inspector content: its issue keys are links to the forge (interactions R22). It
+        # keeps the name it was published under (spec 2027-01-batch-wave-operations R20).
         with tempfile.TemporaryDirectory(prefix="fr-board-") as tmp:
-            copy = Path(tmp) / board.name
+            copy = Path(tmp) / published_name("operations")
             copy.write_text(published_copy(board.read_text(encoding="utf-8")), encoding="utf-8")
             cause = publish_board(scope, load_scope_config(target), copy, cwd=board.parent)
     except (TriageError, OSError) as exc:
@@ -1009,7 +1015,7 @@ def _watch(
             else:
                 recovered("collect")
                 pacer.clean()
-            if quiet and (target / page("batches").file).exists():
+            if quiet and (target / page("operations").file).exists():
                 _sleep(_until(pace.until, interval) if pace.essential else interval)
                 continue  # nothing was read: the board on disk is still the facts' (R17)
             if driver_holds():
@@ -1041,8 +1047,8 @@ def _watch(
         console.print("stopped", markup=False)
 
 
-@triage_app.command("batches")
-def batches_command(
+@triage_app.command("operations")
+def operations_command(
     repo: RepoOpt = None,
     org: OrgOpt = None,
     dir_override: DirOpt = None,
@@ -1051,7 +1057,7 @@ def batches_command(
         int,
         typer.Option("--refresh", min=0, help="Reload the page every N seconds (0: never)."),
     ] = DEFAULT_REFRESH,
-    open_: Annotated[bool, typer.Option("--open", help="Open the board in a browser.")] = False,
+    open_: Annotated[bool, typer.Option("--open", help="Open the page in a browser.")] = False,
     watch: Annotated[
         bool,
         typer.Option(
@@ -1072,9 +1078,10 @@ def batches_command(
     ] = False,
     quota_floor: QuotaFloorOpt = None,
 ) -> None:
-    """Write the Batches page: one card per batch in its lifecycle column
-    (`fr.triage.kanban.COLUMN_TITLES`), with live session
-    status and a jump command. Reads facts.json and judgements.yaml; collects nothing."""
+    """Write the Operations page: Flow, each unfinished wave's batches with their stage, what
+    happens now and whom they wait for, and the Kanban, one card per batch in its lifecycle
+    column (`fr.triage.kanban.COLUMN_TITLES`) with live session status and a jump command.
+    Reads facts.json and judgements.yaml; collects nothing."""
     scope = _scope(repo, org)
     target = resolve_state_dir(scope, dir_override, workspace)
     args = scope_args(repo, org, dir_override, workspace)
@@ -1099,40 +1106,21 @@ def batches_command(
         webbrowser.open(out.resolve().as_uri())
 
 
-@triage_app.command("board", hidden=True)
-def board_command(
-    repo: RepoOpt = None,
-    org: OrgOpt = None,
-    dir_override: DirOpt = None,
-    workspace: WorkspaceOpt = None,
-    refresh: Annotated[
-        int,
-        typer.Option("--refresh", min=0, help="Reload the page every N seconds (0: never)."),
-    ] = DEFAULT_REFRESH,
-    open_: Annotated[bool, typer.Option("--open", help="Open the board in a browser.")] = False,
-    watch: Annotated[
-        bool,
-        typer.Option(
-            "--watch",
-            help="Every --interval seconds, re-collect and re-render when something changed or 15 "
-            "minutes have passed, until interrupted.",
-        ),
-    ] = False,
-    interval: Annotated[
-        int, typer.Option("--interval", min=1, help="Seconds between --watch iterations.")
-    ] = DEFAULT_WATCH_INTERVAL,
-    publish_: Annotated[
-        bool,
-        typer.Option(
-            "--publish",
-            help="After each render, run the scope's `publish` command from scope.yaml.",
-        ),
-    ] = False,
-    quota_floor: QuotaFloorOpt = None,
-) -> None:
-    """The old name of `fr triage batches` (triage-pages-ux R2): says so, then runs it."""
-    err_console.print("fr triage board is now fr triage batches", markup=False, soft_wrap=True)
-    batches_command(
-        repo=repo, org=org, dir_override=dir_override, workspace=workspace, refresh=refresh,
-        open_=open_, watch=watch, interval=interval, publish_=publish_, quota_floor=quota_floor,
-    )  # fmt: skip
+def _old_name(old: str) -> Callable[..., None]:
+    """`fr triage <old>`, an old name of `fr triage operations` (triage-pages-ux R2, spec
+    2027-01-batch-wave-operations R1): it takes the same options, says the new name, then
+    runs it."""
+
+    @functools.wraps(operations_command)
+    def command(**options: Any) -> None:
+        err_console.print(
+            f"fr triage {old} is now fr triage operations", markup=False, soft_wrap=True
+        )
+        operations_command(**options)
+
+    command.__doc__ = "The old name of `fr triage operations`: says so, then runs it."
+    return command
+
+
+for _old in ("batches", "board"):
+    triage_app.command(_old, hidden=True)(_old_name(_old))

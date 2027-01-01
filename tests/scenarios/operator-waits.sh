@@ -92,9 +92,9 @@ expect_grep "^wait: asks .*question.* (1[6-9]|2[0-9])m; .*escalation notice deli
 refuse_grep "warning: session watch" "$out" "the session watch had nothing to warn of"
 expect_grep " stop interrupted: the driver stopped cleanly" "$(cat "$drive_state/drive.log")" \
   "the driver's own stop"
-expect_grep "waits for your answer" "$(cat "$drive_state/batches.html")" "the card shows the wait"
+expect_grep "waits for your answer" "$(cat "$drive_state/operations.html")" "the card shows the wait"
 expect_grep "session blocked: question; fr cannot tell whether a Herdr tab shows it" \
-  "$(cat "$drive_state/batches.html")" "the card's hint says the worker may be hidden"
+  "$(cat "$drive_state/operations.html")" "the card's hint says the worker may be hidden"
 expect_grep "waits for your answer .*question.* (1[6-9]|2[0-9])m; .*fr cannot tell whether a Herdr tab shows it" \
   "$(cat "$drive_state/overview.html")" "one row has the wait's age and the hidden note"
 expect_grep "^warning: .*batch-asks is not visible in a Herdr tab: no Herdr window is open" "$out" \
