@@ -161,3 +161,25 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+amendments:
+  - row: triage-roadmap-one-card
+    op: reword
+    base: 0
+    acceptance: Roadmap shows every ranked feature, tracked epic and wayfinding chart
+      once, also after a chart becomes an epic or when the ranking names one twice,
+      and a chart nobody ranked or published is named nowhere else
+    why: 'spec review s16: R4 was not covered'
+  - row: triage-roadmap-filter-links
+    op: reword
+    base: 0
+    acceptance: Roadmap is filtered and searched like the other pages, works with scripts
+      off and on a phone, and old links and page manifests that name the ranked features
+      lead to it
+    why: 'spec review s16: the manifest note of R17 was not covered'
+  - row: triage-ranking-names-chart
+    op: reword
+    base: 0
+    acceptance: The ranking can name a chart, an assessment date and a reason for parking,
+      older rankings still read, a chart-ranked epic counts as ranked and is still read
+      once closed, and a private repo's chart is never pushed to public state
+    why: 'spec review s16, s2, s12: R20 was not covered'

@@ -3,7 +3,7 @@ run: 2027-01-batch-roadmap-priority
 workflow: fr-goal@2
 branch: feat/batch-roadmap-priority
 started: '2027-01-01T18:05:57+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2027-01-01T21:28:30+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2027-01-01T21:29:11+00:00'
+    state: done
+    at: '2027-01-01T21:42:54+00:00'
     units:
       step/spec-review:
         attempts:
@@ -109,11 +109,22 @@ steps:
             predecessor: 406b7c3d07f398a4cb32083fdd0de21448068f4f8668d439b842535e019962d2
             revision: bb6645c483d4a1953ef6f6d7e75551c0406d022fc589784fba2702bfbca8c932
             transitions: []
+            receipt: 3aa5397e87194f8262c27c5501cbe83c01b722fc14c8bcdbd266ebbd11a4ee5f
+            results:
+              spec: 2b2978a6873e7ef9e31535ad8d0c413dc1f531da97c17cc053496d6557ac127a
+          agent: SpecReview
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
+          returned: '2027-01-01T21:42:27+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReview
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan:
     state: pending
   plan-review:
