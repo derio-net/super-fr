@@ -15,7 +15,8 @@ from pathlib import Path
 from fr.triage import kanban_render
 from fr.triage.components import TOKENS_CSS, Linker
 from fr.triage.kanban import Board, Card, EventRow, build_board, cutoff_hidden_waves
-from fr.triage.kanban_render import CSS, SCRIPT, render_board
+from fr.triage.kanban_render import CSS, SCRIPT
+from fr.triage.operations_render import VIEW_SCRIPT, render_operations
 from fr.triage.wave_report import WaveReport
 
 from tests.unit.triage_board_fixtures import batch, facts, issue, j, judgements
@@ -33,7 +34,7 @@ def _board(**kw: object) -> tuple[Board, list[str]]:
 
 def _page(*, scope: list[str] | None = None, refresh: int = 30, **kw: object) -> str:
     board, notes = _board(**kw)
-    return render_board(
+    return render_operations(
         board, scope_args=scope or SCOPE, rendered_at=AT, refresh=refresh, notes=notes
     )
 
@@ -53,7 +54,7 @@ def _script(page: str) -> str:
 def test_a_board_with_no_batches_says_so() -> None:
     f = facts([])
     board = build_board(f, judgements({}), {})
-    page = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=30, notes=[])
+    page = render_operations(board, scope_args=SCOPE, rendered_at=AT, refresh=30, notes=[])
     assert "No batches" in page and 'class="board' not in page
     assert "<!DOCTYPE html>" in page and "<title>" in page
 
@@ -162,7 +163,7 @@ def test_a_gated_only_column_starts_expanded() -> None:
 def test_the_body_names_the_scope_the_column_state_is_kept_under() -> None:
     page = _page()
     assert f'data-scope="{html.escape(_board()[0].scope)}"' in page
-    assert 'data-scope="x&quot;y&lt;"' in render_board(
+    assert 'data-scope="x&quot;y&lt;"' in render_operations(
         replace(_board()[0], scope='x"y<'), scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[]
     )
 
@@ -204,7 +205,7 @@ def _page_of(cards: list[Card], *, at: datetime = AT) -> str:
         collected_at="2026-10-05T00:00:00Z",
         columns=(ColumnView(key="done", title="Done", cards=tuple(cards)),),
     )
-    return render_board(board, scope_args=SCOPE, rendered_at=at, refresh=0, notes=[])
+    return render_operations(board, scope_args=SCOPE, rendered_at=at, refresh=0, notes=[])
 
 
 def _named(card: Card, bid: str) -> Card:
@@ -268,7 +269,7 @@ def test_every_selector_the_script_queries_matches_the_markup_it_acts_on() -> No
     from fr.triage.dwell import Ledger, observe
 
     board, notes = _board()
-    page = render_board(  # with a ledger, so the Time per wave blocks are there too
+    page = render_operations(  # with a ledger, so the Time per wave blocks are there too
         board, scope_args=SCOPE, rendered_at=AT, refresh=30, notes=notes,
         dwell=observe(Ledger(), board, AT),
     )  # fmt: skip
@@ -308,7 +309,7 @@ def test_the_cutoff_toggle_is_a_pressed_toolbar_button_by_default() -> None:
     assert button.group(2) == "last 30 days"
     # A board with nothing on it has nothing to cut off.
     board = build_board(facts([]), judgements({}), {})
-    empty = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
+    empty = render_operations(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
     assert 'id="cutoff"' not in empty
 
 
@@ -396,7 +397,7 @@ def test_every_card_is_a_details_element_with_its_id() -> None:
         for card in col.cards:
             assert '<details class="card' in page
             assert f'id="card-{card.batch.id}"' in page
-    assert page.count("<details ") == board.batch_count
+    assert page.count('<details class="card') == board.batch_count
 
 
 def test_a_collapsed_card_shows_id_title_wave_members_status_hint_and_jump() -> None:
@@ -458,7 +459,9 @@ def test_lifecycle_shows_launch_with_default_marking_and_a_dash_when_unset() -> 
     assert "codex (default)" in queued and "gpt-5 (default)" in queued
     f, jd, st, _ = world()
     bare = build_board(f.model_copy(update={"config": {}}), jd, st)  # no config: no default
-    assert "<dd>—</dd>" in render_board(bare, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
+    assert "<dd>—</dd>" in render_operations(
+        bare, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[]
+    )
 
 
 def test_lifecycle_lists_each_dependency_with_its_state() -> None:
@@ -530,7 +533,7 @@ def test_the_script_element_is_the_module_constant() -> None:
 
     for page in (_page(), _page(hostile=True)):
         scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
-        assert scripts == [ADDRESS_SCRIPT, SCRIPT, SHELL_SCRIPT]
+        assert scripts == [ADDRESS_SCRIPT, VIEW_SCRIPT + SCRIPT, SHELL_SCRIPT]
 
 
 def test_refresh_reaches_the_script_as_a_body_attribute() -> None:
@@ -548,7 +551,7 @@ def test_rendered_and_collected_times_and_page_notes_are_shown() -> None:
 
 def test_the_page_notes_are_escaped() -> None:
     board, _ = _board()
-    page = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=["<b>x</b>"])
+    page = render_operations(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=["<b>x</b>"])
     assert "<b>x</b>" not in page and "&lt;b&gt;x&lt;/b&gt;" in page
 
 
@@ -603,7 +606,7 @@ def _claim_board(
     f = facts(issues)
     jd = judgements({"widgets#1": j(1), "widgets#2": j(1)}, [batch("a", [1], wave=1)])
     board = build_board(f, jd, {}, me="s-aaaaaaaa", now=AT)
-    return render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
+    return render_operations(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
 
 
 def test_the_held_elsewhere_group_names_issue_holder_batch_and_expiry() -> None:
@@ -663,7 +666,7 @@ def test_the_footer_names_the_last_budget_and_when_the_facts_were_collected() ->
 
     board, notes = _board()
     budget = Budget("graphql", 812, 5000, datetime(2026, 10, 12, 16, 43, tzinfo=UTC))
-    page = render_board(
+    page = render_operations(
         board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=notes, budget=budget
     )
     footer = page[page.index("<footer") : page.index("</footer>")]
@@ -682,7 +685,7 @@ def test_the_footer_names_the_reset_in_utc_whatever_offset_the_record_carried() 
         budget = budget_from_json(
             {"resource": "graphql", "remaining": 1, "limit": 5, "reset": reset}
         )
-        page = render_board(
+        page = render_operations(
             board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=notes, budget=budget
         )
         assert f"resets {shown}" in page[page.index("<footer") : page.index("</footer>")]
@@ -693,7 +696,7 @@ def test_the_footer_escapes_the_resource_name() -> None:
 
     board, notes = _board()
     budget = Budget("<b>x&y</b>", 1, 5, datetime(2026, 10, 12, 16, 43, tzinfo=UTC))
-    page = render_board(
+    page = render_operations(
         board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=notes, budget=budget
     )
     footer = page[page.index("<footer") : page.index("</footer>")]
@@ -702,8 +705,8 @@ def test_the_footer_escapes_the_resource_name() -> None:
 
 def test_no_recorded_budget_renders_the_footer_as_it_always_did() -> None:
     board, notes = _board()
-    plain = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=notes)
-    none = render_board(
+    plain = render_operations(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=notes)
+    none = render_operations(
         board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=notes, budget=None
     )
     assert plain == none and "forge quota" not in plain
@@ -752,7 +755,7 @@ def test_card_front_is_derived_from_the_closeout_status() -> None:
 def _closeout_variant(status: str) -> str:
     f, jd, st, notes = world()
     st = {**st, "example-org/widgets/run/closeout-c-session": status}
-    page = render_board(
+    page = render_operations(
         build_board(f, jd, st), scope_args=SCOPE, rendered_at=AT, refresh=0, notes=notes
     )
     return _card(page, "c-session")
@@ -830,7 +833,9 @@ def _dwell_page(cards: list[Card], ledger: Ledger, at: datetime = AT) -> str:
             for k in dict.fromkeys(c.column for c in cards)
         ),
     )
-    return render_board(board, scope_args=SCOPE, rendered_at=at, refresh=0, notes=[], dwell=ledger)
+    return render_operations(
+        board, scope_args=SCOPE, rendered_at=at, refresh=0, notes=[], dwell=ledger
+    )
 
 
 def _two_waves() -> tuple[list[Card], Ledger]:
@@ -898,7 +903,7 @@ def test_time_per_wave_has_a_block_per_wave_after_the_queue_and_marks_the_cutoff
         w2,
     )
     assert "No time measured outside Done." in blocks[0][1]
-    assert page.index('<section class="wave-time">') < page.index('class="board wide"')
+    assert page.index('class="board wide"') < page.index('<section class="wave-time">')
 
 
 def test_a_long_batch_id_wraps_in_its_own_element_and_the_table_scrolls() -> None:
@@ -966,7 +971,7 @@ def test_the_queue_section_keeps_the_newest_report_per_repo() -> None:
             _report("a/one", "a-late"),
         ),
     )
-    page = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
+    page = render_operations(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
     queue = _queue_html(page)
     assert "a-late" in queue and "b-only" in queue and "a-early" not in queue
     assert "<h3>a/one</h3>" in queue  # a report names no wave (gates-and-queue R34)
@@ -987,7 +992,9 @@ def test_time_per_wave_omits_finished_waves() -> None:
     cards, ledger = _two_waves()
     board = _board_of(cards)
     board = replace(board, finished=frozenset({"1"}))
-    page = render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[], dwell=ledger)
+    page = render_operations(
+        board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[], dwell=ledger
+    )
     section = page[page.index('<section class="wave-time">') :].split("</section>")[0]
     assert 'data-wave="2"' in section and 'data-wave="1"' not in section
 

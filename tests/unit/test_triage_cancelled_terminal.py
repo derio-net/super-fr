@@ -65,7 +65,7 @@ def test_a_cancelled_released_batch_never_renders_as_running(wave: int | None) -
 def test_right_after_a_fresh_collect_and_render_it_is_still_cancelled(wave: int | None) -> None:
     """R8's "fresh collect and render": the facts come from collect, not a hand-built Facts."""
     from fr.triage.collect import collect_facts
-    from fr.triage.kanban_render import render_board
+    from fr.triage.operations_render import render_operations
 
     from tests.unit.triage_fixtures import SUPER_FR, FakeForge, _issue
 
@@ -89,5 +89,7 @@ def test_right_after_a_fresh_collect_and_render_it_is_still_cancelled(wave: int 
     board = build_board(f, jd, {f"{repo}/run/batch-gone": "working"})
     card = board.card("gone")
     assert card.column != "running" and "session running" not in card.hint
-    page = render_board(board, scope_args=["--repo", repo], rendered_at=now, refresh=0, notes=[])
+    page = render_operations(
+        board, scope_args=["--repo", repo], rendered_at=now, refresh=0, notes=[]
+    )
     assert "stage-cancelled" in page

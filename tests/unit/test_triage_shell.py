@@ -143,7 +143,7 @@ def six(
     from fr.triage.history import GENERATED as H
     from fr.triage.history import render_history
     from fr.triage.kanban import build_board
-    from fr.triage.kanban_render import render_board
+    from fr.triage.operations_render import render_operations
     from fr.triage.origins import Origins, render_origins
     from fr.triage.records import forge_records
     from fr.triage.render import render_issues, render_overview
@@ -160,7 +160,7 @@ def six(
     return {
         "overview": render_overview(f, jd, present=present, rendered_at=at),
         "issues": render_issues(f, jd, present=present, rendered_at=at),
-        "operations": render_board(
+        "operations": render_operations(
             build_board(f, jd, {}, now=at), scope_args=["--repo", f.scope], rendered_at=at or AT,
             refresh=0, notes=[], present=present, linker=linker, records=records,
         ),

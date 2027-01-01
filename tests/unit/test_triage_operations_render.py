@@ -1,0 +1,315 @@
+"""The Operations page (spec 2027-01-batch-wave-operations R3, R4, R7-R9, R21-R24): Flow, the
+Kanban beside it and the view control, rendered from in-memory boards and run under node.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import replace
+from datetime import UTC, datetime
+
+import pytest
+from fr.triage.components import FOLD_SCRIPT
+from fr.triage.inspector import ADDRESS_SCRIPT
+from fr.triage.kanban import Board, Card, ColumnView, QueueEntry, build_board
+from fr.triage.kanban_render import SCRIPT as KANBAN_SCRIPT
+from fr.triage.operations_render import SCRIPT, VIEW_SCRIPT, commit_checks, render_operations
+
+from tests.unit.node_dom import DOM, needs_node, run_node
+from tests.unit.triage_board_fixtures import DELIVERED, batch, dispatch, facts, issue, j, judgements
+from tests.unit.triage_board_fixtures import pr as pr_
+from tests.unit.triage_kanban_fixtures import HOSTILE, world
+
+AT = datetime(2026, 10, 5, 21, 30, tzinfo=UTC)
+SCOPE = ["--repo", "example-org/widgets"]
+SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def _page(board: Board, **kw: object) -> str:
+    return render_operations(
+        board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[], **kw  # type: ignore[arg-type]
+    )
+
+
+def _world(**kw: object) -> Board:
+    f, jd, statuses, _ = world(**kw)  # type: ignore[arg-type]
+    return build_board(f, jd, statuses)  # type: ignore[arg-type]
+
+
+def _row(page: str, bid: str) -> str:
+    m = re.search(rf'<tr data-batch="{bid}">.*?</tr>', page, re.S)
+    assert m, bid
+    return m.group(0)
+
+
+PR_URL = "https://github.com/example-org/widgets/pull/7"
+
+
+def _queued_card(url: str = PR_URL, tip: str = SHA) -> Card:
+    """A delivered batch whose PR CI still runs while its queue entry stands in slot 2."""
+    checks = {"pass": 14, "fail": 0, "pending": 12}
+    f = facts([issue(1, prs=[pr_(7, "feat/batch-b", checks=checks, **DELIVERED)])])
+    jd = judgements({"widgets#1": j()}, [batch("b", [1], wave=40, events=[dispatch("b")])])
+    card = build_board(f, jd, {}).card("b")
+    assert card.pr is not None
+    entry = QueueEntry("in train abc slot 2", slot=2, base="b" * 40, tip=tip, built_at=AT)
+    return replace(card, pr=replace(card.pr, url=url), queue=entry)
+
+
+def _board_of(*cards: Card) -> Board:
+    return Board(
+        scope="example-org--widgets",
+        collected_at="2026-10-05T21:00:00Z",
+        columns=(ColumnView("pr-open", "PR open", cards),),
+    )
+
+
+# ------------------------------------------------------------------ the document
+
+
+def test_the_page_holds_flow_then_the_kanban_each_with_its_heading() -> None:
+    page = _page(_world())
+    flow = page.index('<section class="view" id="flow"><h2>Flow</h2>')
+    kanban = page.index('<section class="view" id="kanban"><h2>Kanban</h2>')
+    assert page.index('id="views"') < flow < kanban
+    assert "<h1>Operations</h1>" in page
+
+
+def test_the_view_control_the_cutoff_and_the_jump_buttons_are_hidden_until_a_script_runs() -> None:
+    page = _page(_world())
+    assert re.search(r'<div class="views" id="views"[^>]* hidden>', page)
+    toolbar = r'<div class="toolbar" role="toolbar"[^>]* hidden><button[^>]*id="cutoff"'
+    assert re.search(toolbar, page)
+    jumps = re.findall(r'<button type="button" class="jump"[^>]*>', page)
+    assert jumps and all(j.endswith(" hidden>") for j in jumps)
+    assert "<section" in page and not re.search(r'<section class="view"[^>]* hidden', page)
+
+
+def test_the_page_script_is_the_view_script_then_the_kanbans() -> None:
+    from fr.triage.shell import SHELL_SCRIPT
+
+    assert SCRIPT == VIEW_SCRIPT + KANBAN_SCRIPT
+    for page in (_page(_world()), _page(_world(hostile=True))):
+        assert re.findall(r"<script>(.*?)</script>", page, re.S) == [
+            ADDRESS_SCRIPT, SCRIPT, SHELL_SCRIPT,
+        ]  # fmt: skip
+
+
+def test_the_same_inputs_give_the_same_bytes() -> None:
+    assert _page(_world()) == _page(_world())
+
+
+def test_text_from_the_facts_is_escaped_and_reaches_no_script() -> None:
+    page = _page(_world(hostile=True))
+    assert HOSTILE not in page
+    flow = page[page.index('id="flow"') : page.index('id="kanban"')]
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in flow
+    for script in re.findall(r"<script>(.*?)</script>", page, re.S):
+        assert "alert(" not in script
+
+
+def test_nothing_is_loaded_from_the_network() -> None:
+    page = _page(_world())
+    assert not re.search(r'<(script|link|img|iframe)[^>]+(src|href)="https?:', page)
+
+
+# ------------------------------------------------------------------------ a row
+
+
+def test_a_row_holds_its_name_its_issues_its_strip_what_happens_whom_and_how_long() -> None:
+    row = _row(_page(_world()), "r-run")
+    assert '<a class="name" href="#card-r-run">r-run</a>' in row
+    assert row.count('<span class="pill">') == 2  # each issue with its own stage
+    assert row.count('<li class="st ') == 6
+    assert '<td class="party" data-label="waits for">' in row
+    assert '<td class="for" data-label="for">unknown</td>' in row  # no record, no ledger
+
+
+def test_the_strip_names_each_stage_and_its_state_in_text() -> None:
+    row = _row(_page(_world()), "r-run")
+    states = re.findall(r'<span class="sr">([^<]*)</span>', row)
+    assert states == [
+        "Design: not reached", "Build: not reached", "PR CI: not reached",
+        "Approval: not reached", "Queue: not reached", "After merge: not reached",
+    ]  # fmt: skip
+    assert '<span class="stage-words">step not read</span>' in row
+    signs = re.findall(r'<span aria-hidden="true">(.)</span>', row)
+    assert signs == ["·"] * 6
+
+
+def test_pr_ci_and_queue_ci_are_two_entries_each_with_its_own_checks() -> None:
+    row = _row(_page(_board_of(_queued_card())), "b")
+    pr_ci = re.search(r'<li class="pr-ci">(.*?)</li>', row)
+    queue_ci = re.search(r'<li class="queue-ci">(.*?)</li>', row)
+    assert pr_ci and queue_ci
+    assert 'href="https://github.com/example-org/widgets/pull/7/checks"' in pr_ci.group(1)
+    assert "14 passed, 0 failed, 12 running" in pr_ci.group(1)
+    assert "queue CI: in train abc slot 2" in queue_ci.group(1)
+    assert "slot 2 on bbbbbbbbbbbb" in queue_ci.group(1)
+    assert "since 2026-10-05 21:30 UTC" in queue_ci.group(1)
+    assert f'href="https://github.com/example-org/widgets/commit/{SHA}/checks"' in queue_ci.group(1)
+    assert "the results of a queue build are not on this page" in queue_ci.group(1)
+    assert "/commit/" not in pr_ci.group(1) and "/pull/7/checks" not in queue_ci.group(1)
+
+
+@pytest.mark.parametrize(
+    ("url", "tip"),
+    [
+        ("https://git.example.com/example-org/widgets/pull/7", SHA),
+        ("https://github.com/example-org/widgets/pull/7", "not-a-sha"),
+    ],
+)
+def test_a_combination_links_its_checks_only_on_github_with_a_hex_sha(url: str, tip: str) -> None:
+    assert commit_checks(url, tip) is None
+    row = _row(_page(_board_of(_queued_card(url, tip))), "b")
+    queue_ci = re.search(r'<li class="queue-ci">(.*?)</li>', row)
+    assert queue_ci and "/commit/" not in queue_ci.group(1)
+    assert f"commit {tip[:12]}" in queue_ci.group(1)
+
+
+def test_flow_and_the_kanban_say_a_prs_checks_in_the_same_words() -> None:
+    page = _page(_board_of(_queued_card()))
+    card = re.search(r'<details class="card[^"]*" id="card-b".*?</details>', page, re.S)
+    assert card and "<dt>Checks</dt><dd>14 passed, 0 failed, 12 running</dd>" in card.group(0)
+
+
+def test_a_wave_is_a_fold_whose_line_counts_its_batches() -> None:
+    page = _page(_world())
+    assert re.search(r'<details id="flow-wave-1" class="fold" data-rev="[0-9a-f]{12}" open>', page)
+    line = re.search(r'id="flow-wave-2".*?<span class="fold-line">([^<]*)</span>', page)
+    assert line and line.group(1) == "3 in flight, 3 waiting · 2 wait for you"
+
+
+# ------------------------------------------------------------- the view control
+
+
+HARNESS = """
+const SCRIPT = %s;
+function memory(seed) {
+  const data = Object.assign({}, seed || {});
+  return { data: data, getItem: (k) => (k in data ? data[k] : null),
+           setItem: (k, v) => { data[k] = String(v); } };
+}
+function broken() {
+  return { getItem() { throw new Error("denied"); }, setItem() { throw new Error("denied"); } };
+}
+const KEY = "fr-triage:o/r:operations:view";
+function load(storage, opts) {
+  opts = opts || {};
+  const flowBtn = new El("button", { "data-view": "flow", "aria-pressed": "true" });
+  const kanbanBtn = new El("button", { "data-view": "kanban", "aria-pressed": "false" });
+  const control = new El("div", { id: "views", hidden: "" }, [flowBtn, kanbanBtn]);
+  const link = new El("a", { id: "flow-link", href: "#card-b1" });
+  const flow = new El("section", { id: "flow" }, [new El("h2"), link]);
+  const card = new El("details", { id: "card-b1", class: "card" }, [new El("summary")]);
+  const col = new El("section", { class: "col", "data-column": "running" },
+    [new El("div", { id: "col-running" }, [card])]);
+  const kanban = new El("section", { id: "kanban" }, [new El("h2"), col]);
+  const body = new El("body", { "data-scope": "o/r", "data-page": "operations" },
+    [control, flow, kanban]);
+  const p = openPage(body, SCRIPT, { hash: opts.hash, storage: storage, loaded: false });
+  card.scrollIntoView = function () { this.scrolled = true; this.kanbanShown = !kanban.hidden; };
+  p.ready();
+  p.flow = flow; p.kanban = kanban; p.card = card; p.control = control;
+  p.flowBtn = flowBtn; p.kanbanBtn = kanbanBtn;
+  p.shown = () => (flow.hidden ? "" : "flow") + (kanban.hidden ? "" : "kanban");
+  return p;
+}
+"""
+
+
+def _node(scenario: str) -> None:
+    script = ADDRESS_SCRIPT + VIEW_SCRIPT + FOLD_SCRIPT
+    run_node(DOM + HARNESS % json.dumps(script) + scenario)
+
+
+@needs_node
+def test_flow_is_the_view_when_nothing_else_names_one_and_the_control_shows() -> None:
+    _node("""
+const p = load(memory());
+assert.strictEqual(p.shown(), "flow");
+assert.strictEqual(p.control.hidden, false, "the script shows the control");
+assert.strictEqual(p.flowBtn.getAttribute("aria-pressed"), "true");
+assert.strictEqual(p.kanbanBtn.getAttribute("aria-pressed"), "false");
+""")
+
+
+@needs_node
+def test_the_address_then_what_is_remembered_then_flow() -> None:
+    _node("""
+assert.strictEqual(load(memory({ [KEY]: "kanban" })).shown(), "kanban", "what is remembered");
+assert.strictEqual(load(memory({ [KEY]: "kanban" }), { hash: "#view=flow" }).shown(), "flow",
+  "the address wins over what is remembered");
+assert.strictEqual(load(memory(), { hash: "#view=kanban" }).shown(), "kanban");
+assert.strictEqual(load(memory({ [KEY]: "nonsense" })).shown(), "flow");
+""")
+
+
+@needs_node
+def test_choosing_a_view_remembers_it_and_writes_it_to_the_address() -> None:
+    _node("""
+const store = memory();
+const p = load(store);
+p.click(p.kanbanBtn);
+assert.strictEqual(p.shown(), "kanban");
+assert.strictEqual(store.data[KEY], "kanban");
+assert.ok(/view=kanban/.test(p.location.hash), p.location.hash);
+assert.strictEqual(p.kanbanBtn.getAttribute("aria-pressed"), "true");
+assert.strictEqual(load(store).shown(), "kanban", "a reload keeps it");
+""")
+
+
+@needs_node
+def test_a_link_to_a_card_shows_the_kanban_before_the_fold_script_scrolls_and_is_not_kept() -> None:
+    _node("""
+const store = memory({ [KEY]: "flow" });
+const p = load(store, { hash: "#card-b1" });
+assert.strictEqual(p.shown(), "kanban");
+assert.ok(p.card.scrolled && p.card.kanbanShown, "the card is in view when it is scrolled to");
+assert.strictEqual(store.data[KEY], "flow", "a link does not change what is remembered");
+assert.strictEqual(load(store).shown(), "flow", "the next visit is as remembered");
+""")
+
+
+@needs_node
+def test_a_link_to_a_column_or_one_followed_on_the_page_shows_the_kanban_and_is_not_kept() -> None:
+    _node("""
+const store = memory();
+assert.strictEqual(load(store, { hash: "#col-running" }).shown(), "kanban");
+const p = load(store);
+assert.strictEqual(p.shown(), "flow");
+p.go("#card-b1");
+assert.strictEqual(p.shown(), "kanban");
+assert.ok(p.card.scrolled && p.card.kanbanShown);
+assert.ok(!(KEY in store.data), "nothing is remembered");
+const q = load(store);
+q.go("#view=kanban");
+assert.strictEqual(q.shown(), "kanban", "an address that names the view");
+assert.ok(!(KEY in store.data));
+""")
+
+
+@needs_node
+def test_storage_that_throws_changes_nothing() -> None:
+    _node("""
+const p = load(broken());
+assert.strictEqual(p.shown(), "flow");
+p.click(p.kanbanBtn);
+assert.strictEqual(p.shown(), "kanban");
+assert.strictEqual(load(broken()).shown(), "flow", "nothing is remembered");
+""")
+
+
+@needs_node
+def test_the_kanbans_script_shows_the_cutoff_and_the_jump_buttons() -> None:
+    harness = """
+const cutoff = new El("button", { id: "cutoff", "aria-pressed": "true" });
+const bar = new El("div", { class: "toolbar", hidden: "" }, [cutoff]);
+const jump = new El("button", { class: "jump", hidden: "" });
+const body = new El("body", { "data-scope": "o/r", "data-page": "operations" }, [bar, jump]);
+openPage(body, %s, { storage: { getItem: () => null, setItem: () => {} } });
+assert.strictEqual(bar.hidden, false);
+assert.strictEqual(jump.hidden, false);
+"""
+    run_node(DOM + harness % json.dumps(ADDRESS_SCRIPT + KANBAN_SCRIPT))

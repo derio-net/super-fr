@@ -86,10 +86,10 @@ from fr.triage.errors import TriageError
 from fr.triage.gated_merged import GatedInputs
 from fr.triage.gitseam import Checkout, NotAClone
 from fr.triage.kanban import BoardStatus, build_board
-from fr.triage.kanban_render import render_board
 from fr.triage.lease import load_lease
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import Facts, IgnoredLane, Judgements, Scope
+from fr.triage.operations_render import render_operations
 from fr.triage.orphan import focus_refusal
 from fr.triage.page_notes import Note, Unread
 from fr.triage.plan_overlap import card_lines, plan_overlap_report, source_for_clones
@@ -781,7 +781,7 @@ def write_board(
             )
     present = pages_present(target, "operations")
     linker, records = forge_records(facts, judgements, issues_link="issues" in present)
-    html = render_board(
+    html = render_operations(
         board,
         scope_args=scope_args,
         rendered_at=rendered_at,
@@ -795,6 +795,7 @@ def write_board(
         doing=activity.card_lines(record, rendered_at),
         linker=linker,
         records=records,
+        record=record,
     )
     out = target / page("operations").file
     write_text_atomic(out, html)

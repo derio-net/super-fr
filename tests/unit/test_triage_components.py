@@ -28,8 +28,8 @@ from fr.triage.history import GENERATED as HISTORY_GENERATED
 from fr.triage.history import render_history
 from fr.triage.inspector import ADDRESS_SCRIPT
 from fr.triage.kanban import build_board
-from fr.triage.kanban_render import render_board
 from fr.triage.model import Facts
+from fr.triage.operations_render import render_operations
 from fr.triage.origins import ForgeGap, Origins, OriginsFacts, render_origins
 from fr.triage.records import inline
 from fr.triage.render import render_issues, render_overview
@@ -102,7 +102,7 @@ def test_every_renderer_includes_the_page_css_and_script(name: str) -> None:
 
 def test_the_batches_page_includes_the_page_css_and_script() -> None:
     f, jd = busy()
-    page = render_board(
+    page = render_operations(
         build_board(f, jd, {}), scope_args=["--repo", "example-org/widgets"],
         rendered_at=AT, refresh=0, notes=[],
     )  # fmt: skip

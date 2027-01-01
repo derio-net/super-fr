@@ -90,10 +90,10 @@ def _issues(at: datetime) -> str:
 
 def _board(at: datetime) -> str:
     from fr.triage.kanban import build_board
-    from fr.triage.kanban_render import render_board
+    from fr.triage.operations_render import render_operations
 
     f, jd = busy()
-    return render_board(
+    return render_operations(
         build_board(f, jd, {}), scope_args=["--repo", "x/y"], rendered_at=at, refresh=0, notes=[]
     )
 

@@ -1,10 +1,13 @@
-"""The board page (spec 2026-10-05-triage-batch-board §D): one deterministic HTML file.
+"""The Kanban, a view of the Operations page (spec 2026-10-05-triage-batch-board §D, spec
+2027-01-batch-wave-operations R4), and the page's sections it shares with Flow.
 
-Follows `fr.triage.render`'s rules: CSS and JS are module constants, every
-forge- or judgement-sourced string goes through `html.escape`, and none reaches
-the `<script>` element (the refresh interval travels as a `data-refresh`
-attribute on `<body>`). Cards are `<details>`, so expanding works with scripts
-off. The renderer reads no clock: `rendered_at` is passed in.
+`fr.triage.operations_render` writes the document; this module keeps the columns, the cards
+and their script. Follows `fr.triage.render`'s rules: CSS and JS are module constants, every
+forge- or judgement-sourced string goes through `html.escape`, and none reaches the
+`<script>` element (the refresh interval travels as a `data-refresh` attribute on `<body>`).
+Cards are `<details>`, so expanding works with scripts off; the cutoff toggle and the jump
+buttons are `hidden` until the script shows them. The renderer reads no clock: `rendered_at`
+is passed in.
 
 The copied command is `shlex.join(["fr", "triage", "batch", "focus", id, *scope_args])`
 (plus `--closeout`), each word shell-quoted before the whole is HTML-escaped.
@@ -48,16 +51,15 @@ from fr.triage.kanban import (
     PrView,
     cutoff_hidden_waves,
 )
+from fr.triage.operations import checks_words
 from fr.triage.readiness import Readiness
-from fr.triage.records import Records, esc, issue_title, safe_url
+from fr.triage.records import esc, issue_title, safe_url
 from fr.triage.render import epic_order_warning, noun
-from fr.triage.shell import Source, page_shell
 from fr.triage.views import UNWAVED
 from fr.triage.waits import Role, Wait
 from fr.triage.wave_report import WaveReport, span
 
 if TYPE_CHECKING:
-    from fr.triage.page_notes import Note
     from fr.triage.quota import Budget
 
 STATUS_LABELS: dict[BoardStatus, str] = {
@@ -186,6 +188,7 @@ SCRIPT = (
   // time (`kanban.cutoff_hidden_waves`), and marks each with `data-cutoff-hidden`; this
   // script only applies the marker or clears it.
   var cutoff = document.getElementById("cutoff");
+  if (cutoff && cutoff.parentElement) { cutoff.parentElement.hidden = false; }
   var cutoffKey = "fr-triage:" + scope + ":cutoff";
   function cutoffWas() {
     try { return localStorage.getItem(cutoffKey); } catch (e) { return null; }
@@ -258,6 +261,7 @@ SCRIPT = (
     setTimeout(function () { button.textContent = was; }, 1500);
   }
   Array.prototype.forEach.call(document.querySelectorAll("button.jump"), function (button) {
+    button.hidden = false;
     button.addEventListener("click", function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -306,7 +310,7 @@ def _jump(batch_id: str, scope_args: Sequence[str], *, closeout: bool) -> str:
     command = _command(batch_id, scope_args, closeout=closeout)
     return (
         f'<button type="button" class="jump" data-command="{esc(command)}" '
-        f'data-target="{esc(target)}">jump</button>'
+        f'data-target="{esc(target)}" hidden>jump</button>'
     )
 
 
@@ -323,14 +327,6 @@ def _status(status: BoardStatus) -> str:
 def _member(member: Member, linker: Linker) -> str:
     link = linker.key_link(member.key, issue_title(member.title), member.url)
     return f'<li>{link} <span class="pill">{esc(member.stage)}</span></li>'
-
-
-def _checks(checks: dict[str, int] | None) -> str:
-    if not checks:
-        return "no checks"
-    order = {"pass": 0, "fail": 1, "pending": 2}
-    ranked = sorted(checks.items(), key=lambda kv: (order.get(kv[0], 3), kv[0]))
-    return " · ".join(f"{n} {esc(name)}" for name, n in ranked)
 
 
 _BAD = frozenset(
@@ -390,7 +386,7 @@ def _pr(pr: PrView) -> str:
     word = "draft" if pr.draft else "ready"
     rows = [
         ("PR", f"{_link(f'#{pr.number}', pr.url)} {esc(pr.state.lower())}, {word}"),
-        ("Checks", _checks(pr.checks)),
+        ("Checks", esc(checks_words(pr.checks))),
         ("Mergeable", esc(pr.mergeable or "—")),
         ("Review", esc(pr.review or "—")),
     ]
@@ -581,7 +577,7 @@ def _held_item(h: HeldIssue, linker: Linker) -> str:
     )
 
 
-def _held(held: Sequence[HeldIssue], linker: Linker) -> str:
+def held_section(held: Sequence[HeldIssue], linker: Linker) -> str:
     """The "Held elsewhere" group (R13): absent when no other scope holds an issue."""
     if not held:
         return ""
@@ -632,7 +628,7 @@ def older_per_repo(reports: Sequence[WaveReport]) -> list[WaveReport]:
     return [r for r in reports if id(r) not in newest]
 
 
-def _queue_section(board: Board) -> str:
+def queue_section(board: Board) -> str:
     """The merge queue's line per repo (R25) and the report of each unfinished wave its queue
     ran (R28; history-page-ux R1)."""
     reports_kept = newest_per_repo(board.wave_reports)  # a finished wave's PRs left out
@@ -687,7 +683,7 @@ def wave_block(w: WaveTime, hidden: bool) -> str:
     )
 
 
-def _wave_time_section(
+def wave_time_section(
     ledger: Ledger | None, board: Board, rendered_at: datetime, hidden_waves: frozenset[str]
 ) -> str:
     """The "Time per wave" section (board-session-state R7): one block per wave, the batches
@@ -751,7 +747,7 @@ def _column(
     )
 
 
-def _activity(entries: Sequence[str]) -> str:
+def activity_section(entries: Sequence[str]) -> str:
     """The Activity panel (R23): the driver's newest log entries, newest first, escaped."""
     if not entries:
         return (
@@ -762,38 +758,12 @@ def _activity(entries: Sequence[str]) -> str:
     return f'<section class="activity"><h2>Activity</h2><ol>{items}</ol></section>'
 
 
-def render_board(
-    board: Board,
-    *,
-    scope_args: Sequence[str],
-    rendered_at: datetime,
-    refresh: int,
-    notes: Sequence[Note | str],
-    budget: Budget | None = None,
-    banner: str = "",
-    present: Sequence[str] = ("operations",),
-    activity: Sequence[str] = (),
-    dwell: Ledger | None = None,
-    doing: Mapping[str, str] | None = None,
-    linker: Linker | None = None,
-    records: Records | None = None,
-) -> str:
-    """The board page: same inputs, same bytes. *budget* is the drive's last recorded forge
-    budget (quota-pacing R14): the footer says what it was and how old the facts are, so a
-    board that stopped moving is told apart from a quiet one. None: no quota clause.
-    *scope_args* are the `--repo`/`--org` (and `--dir`, when given) words the copied
-    commands carry; *refresh* is the reload interval in seconds, 0 for none. *activity* is the
-    newest `drive.log` entries, newest first (batch-train-truth R23). *dwell* is the ledger
-    `write_board` observed at *rendered_at* (board-session-state R6, R7): each card's dwell
-    line and the "Time per wave" section; None renders neither. *doing* is each batch in
-    flight's facts with their ages (`activity.card_lines`, wait-alerts R1): they take the
-    place of its dwell line's `waits for …`, so a card shows one age per fact. *linker* and
-    *records* are `records.forge_records`' for the facts and judgements `write_board` holds
-    (spec 2026-12-batch-triage-interactions R2, R5): an issue key the linker marks opens in
-    the inspector; without them every issue key is a link to the forge."""
-    linker = linker or Linker({}, {})
-    hidden_waves = cutoff_hidden_waves((c for col in board.columns for c in col.cards), rendered_at)
-    doing = doing or {}
+def card_lines(
+    board: Board, rendered_at: datetime, dwell: Ledger | None, doing: Mapping[str, str]
+) -> dict[str, str]:
+    """Each card's dwell line (board-session-state R6): its column's time from the ledger, then
+    the facts of its activity record with their ages (`activity.card_lines`, wait-alerts R1),
+    which take the place of the line's `waits for …`, so a card shows one age per fact."""
     lines = {}
     for c in (c for col in board.columns for c in col.cards):
         bid = c.batch.id
@@ -803,46 +773,50 @@ def render_board(
             lines[bid] = column + doing[bid]
         elif kept is not None:
             lines[bid] = card_dwell(kept, c, rendered_at)
-    if board.batch_count or board.gated_count:
-        body = (
-            '<div class="toolbar" role="toolbar" aria-label="Which waves to show">'
-            '<button type="button" class="chip" id="cutoff" aria-pressed="true">'
-            "last 30 days</button>"
-            "</div>"
-            '<div class="board wide">'
-            + "".join(
-                _column(c, scope_args, linker, hidden_waves, board.collected_at, lines)
-                for c in board.columns
-            )
-            + "</div>"
+    return lines
+
+
+def kanban_view(
+    board: Board,
+    *,
+    scope_args: Sequence[str],
+    rendered_at: datetime,
+    dwell: Ledger | None = None,
+    doing: Mapping[str, str] | None = None,
+    linker: Linker | None = None,
+) -> str:
+    """The Kanban (spec 2027-01-batch-wave-operations R4): the wave cutoff's toggle, which
+    `SCRIPT` shows, and one column per lifecycle stage with its cards. *scope_args* are the
+    words the copied commands carry; *dwell* and *doing* are `card_lines`'. *linker* marks the
+    issue keys the inspector opens; without it every issue key is a link to the forge. Same
+    inputs, same bytes."""
+    linker = linker or Linker({}, {})
+    if not (board.batch_count or board.gated_count):
+        return '<p class="empty">No batches in judgements.yaml: nothing to show yet.</p>'
+    hidden_waves = cutoff_hidden_waves((c for col in board.columns for c in col.cards), rendered_at)
+    lines = card_lines(board, rendered_at, dwell, doing or {})
+    return (
+        '<div class="toolbar" role="toolbar" aria-label="Which waves to show" hidden>'
+        '<button type="button" class="chip" id="cutoff" aria-pressed="true">'
+        "last 30 days</button>"
+        "</div>"
+        '<div class="board wide">'
+        + "".join(
+            _column(c, scope_args, linker, hidden_waves, board.collected_at, lines)
+            for c in board.columns
         )
-    else:
-        body = '<p class="empty">No batches in judgements.yaml: nothing to show yet.</p>'
-    quota = (
-        ""
-        if budget is None
-        else (
-            f'<p class="meta quota">forge quota: {esc(budget.resource)} '
-            f"{budget.remaining}/{budget.limit}, resets {budget.reset:%H:%M}Z · "
-            f"facts collected {_stamp(board.collected_at)}</p>"
-        )
+        + "</div>"
     )
-    return page_shell(
-        "operations",
-        scope=board.scope,
-        present=present,
-        sources=[Source("forge facts", board.collected_at), Source("rendered", rendered_at)],
-        command="fr triage operations",
-        body=(
-            f"{_held(board.held, linker)}\n{_queue_section(board)}\n"
-            f"{_wave_time_section(dwell, board, rendered_at, hidden_waves)}\n"
-            f"{body}\n{_activity(activity)}"
-        ),
-        notes=notes,
-        banner=banner,
-        css=CSS,
-        script=SCRIPT,
-        footer=quota,
-        attrs={"data-refresh": str(max(0, int(refresh)))},
-        records=records,
+
+
+def quota_line(board: Board, budget: Budget | None) -> str:
+    """The footer's forge budget (quota-pacing R14): what the drive last recorded and how old
+    the facts are, so a page that stopped moving is told apart from a quiet one; "" without
+    one."""
+    if budget is None:
+        return ""
+    return (
+        f'<p class="meta quota">forge quota: {esc(budget.resource)} '
+        f"{budget.remaining}/{budget.limit}, resets {budget.reset:%H:%M}Z · "
+        f"facts collected {_stamp(board.collected_at)}</p>"
     )

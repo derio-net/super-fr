@@ -280,12 +280,12 @@ def _render(activity: list[str] | None = None) -> str:
     from datetime import UTC, datetime
 
     from fr.triage.kanban import build_board
-    from fr.triage.kanban_render import render_board
     from fr.triage.model import Judgements
+    from fr.triage.operations_render import render_operations
 
     board = build_board(FACTS, Judgements(), {})
     extra = {} if activity is None else {"activity": activity}
-    return render_board(
+    return render_operations(
         board, scope_args=[], rendered_at=datetime(2026, 11, 19, tzinfo=UTC), refresh=0, notes=[],
         **extra,  # type: ignore[arg-type]
     )  # fmt: skip

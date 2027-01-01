@@ -11,8 +11,8 @@ import pytest
 from fr.cli import app
 from fr.triage.components import Linker
 from fr.triage.kanban import build_board
-from fr.triage.kanban_render import render_board
 from fr.triage.model import Facts, Scope
+from fr.triage.operations_render import render_operations
 from fr.triage.origins import Origin, OriginIssue, Origins, OriginsFacts, render_origins
 from fr.triage.records import (
     TITLE_WITHHELD,
@@ -411,7 +411,7 @@ def test_the_batches_members_and_architecture_keys_are_marked() -> None:
 
     f, jd = busy()
     linker, records = forge_records(f, jd, issues_link=True)
-    board = render_board(
+    board = render_operations(
         build_board(f, jd, {}, now=AT), scope_args=[], rendered_at=AT, refresh=0, notes=[],
         present=ALL, linker=linker, records=records,
     )  # fmt: skip
@@ -451,7 +451,7 @@ def test_architectures_other_lists_open_their_issues_by_theme() -> None:
 def test_the_published_batches_copy_holds_no_template_and_no_marker() -> None:
     f, jd = busy()
     linker, records = forge_records(f, jd, issues_link=True)
-    page = render_board(
+    page = render_operations(
         build_board(f, jd, {}, now=AT), scope_args=[], rendered_at=AT, refresh=0, notes=[],
         present=ALL, linker=linker, records=records,
     )  # fmt: skip

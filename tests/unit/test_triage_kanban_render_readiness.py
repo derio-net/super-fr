@@ -8,7 +8,8 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from fr.triage.kanban import Board, Card, build_board
-from fr.triage.kanban_render import CSS, render_board
+from fr.triage.kanban_render import CSS
+from fr.triage.operations_render import render_operations
 from fr.triage.readiness import Readiness, ReadinessFacts
 
 from tests.unit.test_triage_board_readiness import _world
@@ -19,7 +20,7 @@ SCOPE = ["--repo", "example-org/widgets"]
 
 
 def _page(board: Board) -> str:
-    return render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
+    return render_operations(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
 
 
 def _card_html(page: str, bid: str) -> str:

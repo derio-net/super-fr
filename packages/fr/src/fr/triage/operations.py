@@ -15,10 +15,19 @@ from datetime import datetime
 from typing import Literal
 
 from fr.gates import gate_of
-from fr.triage.activity import QUEUE_STATES, Entry, Fact, Record, activities, open_waits, wait_fact
+from fr.triage.activity import (
+    QUEUE_STATES,
+    Entry,
+    Fact,
+    Record,
+    activities,
+    open_waits,
+    stamp,
+    wait_fact,
+)
 from fr.triage.batch import closeout_state
 from fr.triage.dwell import Entry as Kept
-from fr.triage.dwell import Ledger
+from fr.triage.dwell import Ledger, span
 from fr.triage.kanban import Board, Card, GatedCard, PrView
 from fr.triage.timestamps import parse_aware
 from fr.triage.views import UNWAVED, WAVE_COUNTS
@@ -139,10 +148,13 @@ def _seen(card: Card, entry: Entry | None) -> _Seen:
 
 
 def checks_words(checks: Mapping[str, int] | None) -> str:
-    """A PR's check counts as the page says them: `14 passed, 0 failed, 12 running`; `checks
-    not read` when collect read none (R19)."""
+    """A PR's check counts as the page says them, on a card and in Flow: `14 passed, 0
+    failed, 12 running`; `checks not read` when collect read none (R19), `no checks` when the
+    PR has none."""
     if checks is None:
         return "checks not read"
+    if not checks:
+        return "no checks"
     return (
         f"{checks.get('pass', 0)} passed, {checks.get('fail', 0)} failed, "
         f"{checks.get('pending', 0)} running"
@@ -201,6 +213,18 @@ class Since:
     at: datetime | None = None
     at_least: bool = False
     last_seen: datetime | None = None
+
+
+def since_words(since: Since, now: datetime) -> str:
+    """How long the batch has waited as a row says it: `9h 46m`, `≥6m` for a time fr only saw
+    under way, `unknown` when no source dates it, with `last seen <time>` when its source's
+    reads fail (R11). No verdict on whether it is too long."""
+    words = (
+        "unknown" if since.at is None else span((now - since.at).total_seconds(), since.at_least)
+    )
+    if since.last_seen is not None:
+        words += f", last seen {stamp(since.last_seen, now)}"
+    return words
 
 
 @dataclass(frozen=True)

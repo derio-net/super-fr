@@ -162,6 +162,8 @@ details.fold[open] > summary { border-bottom: 1px solid var(--line); margin-bott
 details.fold > summary > h2, details.fold > summary > h3 { display: inline; margin: 0;
   font-weight: 600; }
 details.fold > summary > .count { margin-left: 8px; }
+details.fold > summary > .fold-line { margin-left: 8px; font-weight: 400; font-size: .88rem;
+  color: var(--muted); overflow-wrap: anywhere; }
 """
 """The shared fold: a section-level `details` with a title and an optional count on its
 summary line (triage-pages-ux R8)."""
@@ -731,22 +733,26 @@ def fold(
     open_: bool = False,
     heading: str | None = None,
     items: Iterable[str] | None = None,
+    line: str = "",
 ) -> str:
     """A section-level collapsible (triage-pages-ux R8): the title and, when known, an item
-    count show on the summary line. It starts open when *open_*. *heading* (`h2`, `h3`)
+    count show on the summary line, then *line*, what the section holds in one line, readable
+    while it is closed (spec 2027-01-batch-wave-operations R6, R14). It starts open when
+    *open_*. *heading* (`h2`, `h3`)
     keeps the title a heading inside the summary, so the section stays a landmark and its
     *id_* a link target. *items* are the identities of what the section holds: `data-rev`
     is their `rev`, which `FOLD_SCRIPT` compares with the set the reader last saw (spec
     2026-12-batch-triage-shell R8); None, a fold that is remembered but never marked.
-    *title* is escaped here; *body* is the caller's and must be safe."""
+    *title* and *line* are escaped here; *body* is the caller's and must be safe."""
     if heading is not None and heading not in ("h2", "h3", "h4"):
         raise ValueError(f"a fold heading is h2, h3 or h4, not {heading!r}")
     label = _esc(title) if heading is None else f"<{heading}>{_esc(title)}</{heading}>"
     n = "" if count is None else f' <span class="count">{count}</span>'
+    said = f' <span class="fold-line">{_esc(line)}</span>' if line else ""
     mark = "" if items is None else f' data-rev="{rev(items)}"'
     return (
         f'<details id="{_esc(id_)}" class="fold"{mark}{" open" if open_ else ""}>'
-        f"<summary>{label}{n}</summary>{body}</details>"
+        f"<summary>{label}{n}{said}</summary>{body}</details>"
     )
 
 

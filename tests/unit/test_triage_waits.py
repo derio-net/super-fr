@@ -259,7 +259,7 @@ def test_background_never_moves_a_column_or_a_hint() -> None:
 import re  # noqa: E402
 from datetime import UTC, datetime  # noqa: E402
 
-from fr.triage.kanban_render import render_board  # noqa: E402
+from fr.triage.operations_render import render_operations  # noqa: E402
 
 from tests.unit.triage_kanban_fixtures import world  # noqa: E402
 
@@ -269,7 +269,9 @@ AT = datetime(2026, 10, 5, 21, 30, tzinfo=UTC)
 def test_every_card_but_a_done_one_shows_a_wait_pill_that_names_its_party() -> None:
     f, jd, statuses, notes = world()
     board = build_board(f, jd, statuses)
-    page = render_board(board, scope_args=["--repo", REPO], rendered_at=AT, refresh=30, notes=notes)
+    page = render_operations(
+        board, scope_args=["--repo", REPO], rendered_at=AT, refresh=30, notes=notes
+    )
     seen = set()
     for col in board.columns:
         for card in col.cards:
