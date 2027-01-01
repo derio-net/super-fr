@@ -20,3 +20,8 @@ A sitecustomize on PYTHONPATH answers /proc/meminfo with $STUB_MEMORY percent, 6
 ### review-1 · review · Independent review of 32a71dcada..bb06e10f33 - no findings
 
 Read-only review by HostComputeReview: the stand-in's reach through nested fr, make and sh -c, the other reads of /proc, the other host readings, shell quoting and cleanup, and the follow-up declaration. Raised nothing.
+
+<!-- fr:journal kind=discovery scope=debug id=merged-main created=2027-01-01T13:15:15+00:00 -->
+### merged-main · discovery · main was merged into this branch after its first review
+
+The branch's CI failed only the nine tests of super-fr#2402, whose fix (PR #2403) was not on main yet. Once it landed (1315580966), main was merged with no conflict (e0de00c7b1). This fix's own diff is unchanged: one file, tests/scenarios/host-compute.sh.
