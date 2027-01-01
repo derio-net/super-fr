@@ -103,16 +103,6 @@
       "intervals": [],
       "truncated": false
     },
-    "ci-month-rollover": {
-      "column": "running",
-      "column_since": "2027-01-01T08:13:15.297378Z",
-      "column_first_seen": true,
-      "wait": "agent",
-      "wait_since": "2027-01-01T08:13:15.297378Z",
-      "wait_first_seen": true,
-      "intervals": [],
-      "truncated": false
-    },
     "custom-compute-budget": {
       "column": "running",
       "column_since": "2026-12-31T18:24:26.774080Z",
@@ -148,6 +138,24 @@
           "start": "2027-01-01T08:13:15.297378Z",
           "end": "2027-01-01T08:19:16.345132Z",
           "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "ci-month-rollover": {
+      "column": "pr-open",
+      "column_since": "2027-01-01T09:22:05.326452Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2027-01-01T08:13:15.297378Z",
+      "wait_first_seen": true,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2027-01-01T08:13:15.297378Z",
+          "end": "2027-01-01T09:22:05.326452Z",
+          "first_seen": true
         }
       ],
       "truncated": false
