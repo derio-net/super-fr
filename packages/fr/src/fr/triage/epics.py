@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
+from typing import TYPE_CHECKING
 
 from fr.issue_relations import QualifiedIssue
 from fr.triage.batch import is_open
@@ -19,6 +21,32 @@ from fr.triage.model import (
     issue_key,
 )
 from fr.triage.sets import is_set_apart
+
+if TYPE_CHECKING:
+    from fr.epic.links import Chart
+    from fr.triage.charts import RepoCharts
+
+ChartRef = tuple[str, str]
+"""A chart: (its repo, `owner/repo` lowercased; its slug)."""
+
+
+def issue_ref(ref: str, repo: str) -> QualifiedIssue | None:
+    """The issue a chart or an index names, `#<n>` in *repo* or `<owner>/<repo>#<n>`; None
+    when *ref* names none."""
+    try:
+        return QualifiedIssue.parse(ref, repo=repo if ref.startswith("#") else "")
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True)
+class Resolved:
+    """What a ranked entry names: the epic's issue and the chart, each when one is known, and
+    why a name joins nothing."""
+
+    issue: QualifiedIssue | None = None
+    chart: ChartRef | None = None
+    problems: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -94,15 +122,167 @@ def _prerequisites(
 
 
 class EpicRelationships:
-    def __init__(self, facts: Facts) -> None:
+    """Epic membership and the one join of ranked entries, published indexes and charts
+    (roadmap-priority R2): an issue and a chart are one epic when the chart names the issue or
+    the issue's index carries the chart's slug. A name that fits more than one thing, or a chart
+    and an index that disagree, joins nothing. *charts* are the charts that were read, by
+    `owner/repo`; without them (`check`, placement) the indexes alone join. *features* are the
+    ranking's entries: an issue one of them names as its epic is tracked, so a group whose only
+    id is that issue is the same epic."""
+
+    def __init__(
+        self,
+        facts: Facts,
+        charts: Mapping[str, RepoCharts] | None = None,
+        features: Iterable[Feature] = (),
+    ) -> None:
         self.facts = facts
         self.parents = facts.native_parents()
         self.repos: dict[str, set[str]] = defaultdict(set)
         for repo in facts.repos:
             self.repos[repo.split("/", 1)[1].lower()].add(repo.lower())
         self.visible = {repo.lower() for repo in facts.collected}
+        self.charts = {repo.lower(): read for repo, read in (charts or {}).items()}
+        self.features = tuple(features)
 
-    def _identity(self, key: str) -> QualifiedIssue | None:
+    def repo(self, name: str) -> tuple[str | None, str | None]:
+        """(the scope repo named *name*, None) or (None, why it names none)."""
+        repos = self.repos.get(name.lower(), set())
+        if len(repos) == 1:
+            return next(iter(repos)), None
+        if repos:
+            return None, f"`{name}` names more than one repo: {', '.join(sorted(repos))}"
+        return None, f"`{name}` names no repo of the scope"
+
+    def chart(self, ref: ChartRef) -> Chart | None:
+        read = self.charts.get(ref[0])
+        return read.charts.charts.get(ref[1]) if read is not None and read.charts else None
+
+    @cached_property
+    def _slugs(self) -> dict[ChartRef, list[QualifiedIssue]]:
+        """The published indexes that carry each slug."""
+        out: dict[ChartRef, list[QualifiedIssue]] = defaultdict(list)
+        for key, index in sorted(self.facts.epics.items()):
+            issue = QualifiedIssue.parse(key)
+            out[issue.repo, index.slug].append(issue)
+        return out
+
+    @cached_property
+    def _named(self) -> tuple[dict[ChartRef, QualifiedIssue], dict[QualifiedIssue, list[ChartRef]]]:
+        """The issue each chart that was read names, and the charts that name each issue."""
+        issue_of: dict[ChartRef, QualifiedIssue] = {}
+        charts_of: dict[QualifiedIssue, list[ChartRef]] = defaultdict(list)
+        for repo, read in sorted(self.charts.items()):
+            for slug, chart in sorted((read.charts.charts if read.charts else {}).items()):
+                issue = issue_ref(chart.epic.issue, repo) if chart.epic.issue else None
+                if issue is not None:
+                    issue_of[repo, slug] = issue
+                    charts_of[issue].append((repo, slug))
+        return issue_of, charts_of
+
+    def chart_issue(self, ref: ChartRef) -> tuple[QualifiedIssue | None, tuple[str, ...]]:
+        """The issue of chart *ref*: the one its file names, else the one whose index carries
+        its slug; None with why when a name fits more than one or the two disagree."""
+        repo, slug = ref
+        problems: list[str] = []
+        indexes = self._slugs.get(ref, [])
+        index = indexes[0] if len(indexes) == 1 else None
+        if len(indexes) > 1:
+            named = ", ".join(map(str, indexes))
+            problems.append(f"slug {slug} is carried by more than one published index: {named}")
+        issue_of, charts_of = self._named
+        named_issue = issue_of.get(ref)
+        if named_issue is None:
+            return index, tuple(problems)
+        own = self.facts.epics.get(str(named_issue))
+        if len(charts_of[named_issue]) > 1:
+            others = ", ".join(s for _, s in charts_of[named_issue])
+            problems.append(f"{named_issue} is named by more than one chart: {others}")
+        elif index is not None and index != named_issue:
+            problems.append(
+                f"chart {slug} names {named_issue}, but the published index with its slug is "
+                f"on {index}"
+            )
+        elif own is not None and own.slug != slug:
+            problems.append(
+                f"chart {slug} names {named_issue}, whose published index is chart {own.slug}"
+            )
+        else:
+            return named_issue, tuple(problems)
+        return None, tuple(problems)
+
+    def issue_chart(self, issue: QualifiedIssue) -> tuple[ChartRef | None, tuple[str, ...]]:
+        """The chart of epic *issue*, the inverse of `chart_issue`, with why none joins."""
+        issue_of, charts_of = self._named
+        named = charts_of.get(issue, [])
+        index = self.facts.epics.get(str(issue))
+        candidates = named if named else ([(issue.repo, index.slug)] if index else [])
+        if not candidates:
+            return None, ()
+        joined, problems = self.chart_issue(candidates[0])
+        return (candidates[0] if joined == issue else None), problems
+
+    @cached_property
+    def _tracked(self) -> set[QualifiedIssue]:
+        """The epics a group's only id joins: published indexes, the issues charts name and the
+        issues entries name as their epic."""
+        tracked = {QualifiedIssue.parse(key) for key in self.facts.epics}
+        tracked |= set(self._named[1])
+        tracked |= {i for f in self.features if f.epic and (i := self.identity(f.epic))}
+        return tracked
+
+    def resolve(self, feature: Feature) -> Resolved:
+        """What *feature* names: the one function that decides what an entry belongs to."""
+        if feature.source == "ids":
+            only = self.identity(feature.ids[0]) if len(feature.ids) == 1 else None
+            if only is None or only not in self._tracked:
+                return Resolved()
+            chart, problems = self.issue_chart(only)
+            return Resolved(only, chart, problems)
+        if feature.epic is not None:
+            name = feature.epic.partition("#")[0]
+            issue = self.identity(feature.epic)
+            if issue is None:
+                return Resolved(problems=(self.repo(name)[1] or f"{feature.epic} is no issue",))
+            chart, problems = self.issue_chart(issue)
+            return Resolved(issue, chart, problems)
+        name, _, slug = (feature.chart or "").partition(":")
+        repo, why = self.repo(name)
+        if repo is None:
+            return Resolved(problems=(why or "",))
+        issue, problems = self.chart_issue((repo, slug))
+        return Resolved(issue, (repo, slug), problems)
+
+    def listed(
+        self, issue: QualifiedIssue | None, chart: ChartRef | None
+    ) -> tuple[list[QualifiedIssue], list[str], list[str]]:
+        """What epic *issue*'s published index and *chart*'s file list: the sub-features'
+        issues, the sub-features with no issue, and why a row names no issue."""
+        rows: list[tuple[str, str | None, str]] = []
+        if issue is not None and (index := self.facts.epics.get(str(issue))) is not None:
+            rows += [(r.id, r.issue, issue.repo) for r in index.sub_features]
+        if chart is not None and (read := self.chart(chart)) is not None:
+            rows += [(s.id, s.issue, chart[0]) for s in read.epic.sub_features]
+        issues: list[QualifiedIssue] = []
+        unissued: set[str] = set()
+        bad: list[str] = []
+        for sid, ref, repo in rows:
+            found = issue_ref(ref, repo) if ref else None
+            if ref is None:
+                unissued.add(sid)
+            elif found is None:
+                bad.append(f"sub-feature {sid} names {ref}, which is no issue")
+            elif found not in issues:
+                issues.append(found)
+        return issues, sorted(unissued), bad
+
+    def key(self, issue: QualifiedIssue) -> str:
+        """*issue*'s judgement key, or its `owner/repo#n` when the key would name another."""
+        key = issue_key(issue.repo, issue.number)
+        return key if self.identity(key) == issue else str(issue)
+
+    def identity(self, key: str) -> QualifiedIssue | None:
+        """The issue a judgement key names; None when its repo name is ambiguous or unknown."""
         name, _, number = key.partition("#")
         repos = self.repos.get(name, ())
         if len(repos) != 1:
@@ -114,12 +294,16 @@ class EpicRelationships:
             return None
 
     def members(self, feature: Feature) -> Members | None:
-        if feature.source == "ids":
-            return Members(feature.ids)
-        if feature.epic is None:
-            return None
-        parent = self._identity(feature.epic)
-        if parent is None or parent.repo not in self.visible:
+        resolved = self.resolve(feature)
+        parent = resolved.issue
+        if parent is None:
+            if feature.source == "ids":
+                return Members(feature.ids)
+            if resolved.chart is None or resolved.problems or self.chart(resolved.chart) is None:
+                return None
+            issues = self.listed(None, resolved.chart)[0]
+            return Members([self.key(i) for i in issues], charted=True)
+        if parent.repo not in self.visible:
             return None
         native = self.parents.get(str(parent))
         if native is None or not native.complete or native.state == "unknown":
@@ -128,13 +312,12 @@ class EpicRelationships:
         for child in sorted(map(QualifiedIssue.parse, native.children)):
             if child.repo not in self.visible:
                 return None  # never show a partial group as complete
-            key = issue_key(child.repo, child.number)
-            keys.append(key if self._identity(key) == child else str(child))
+            keys.append(self.key(child))
         index = self.facts.epics.get(str(parent))
         return Members(keys, native, charted=index is not None and bool(index.sub_features))
 
     def checks(self, judgements: Judgements) -> RelationshipChecks:
-        ranked = {self._identity(f.epic) for f in judgements.features if f.epic is not None}
+        ranked = {self.resolve(f).issue for f in judgements.features}
         closed_open: dict[str, list[str]] = {}
         all_closed: list[str] = []
         missing_feature: list[str] = []
@@ -204,7 +387,7 @@ class EpicRelationships:
                 elif states.get(need) == "open":
                     needs[member].add(need)
         batch_members = {
-            batch.id: {item for k in batch.ids if (item := self._identity(k)) is not None}
+            batch.id: {item for k in batch.ids if (item := self.identity(k)) is not None}
             for batch in batches
         }
         out = {}
