@@ -64818,6 +64818,12 @@ batches:
     runner: herdr-core
     handle: t1s8
     branch: feat/batch-ci-reliability
+  - kind: approval
+    at: '2027-01-01T14:59:41.126476Z'
+    pr: 2396
+    head: 16f5a8fec314c5ee82db2dbfc642c9b1cae68513
+    patch_id: 28c327498a8992fa2e6c4eba2c0db414ba8167d8
+    fragment: a4016b11dacf32a0b54afdf9db9e701a2b577c8a25f55fc27702682b09e9f677
 - id: compute-admission
   title: 'S4-G: Host-wide compute admission for tests and builds'
   ids:
@@ -64995,6 +65001,12 @@ batches:
     runner: herdr-core
     handle: t1sw
     branch: feat/batch-omp-command-visibility
+  - kind: approval
+    at: '2027-01-01T14:59:41.126476Z'
+    pr: 2398
+    head: 357edef2f322464ccd38b20a18a2d240757fa942
+    patch_id: bc7f4c92e1a17d0b9a1062da29528dd19a27fdb5
+    fragment: c7ea8450c4eb2bba34e6690efc4260d2214a3d1665b9f5ac21ecdfa1a6209438
 - id: custom-compute-budget
   title: 'S4-H: Declare custom concurrency and detect sustained CPU overuse'
   ids:
@@ -70895,6 +70907,34 @@ queues:
   - kind: queue_merged
     at: '2027-01-01T12:48:24.660127Z'
     main: 1315580966f0b2b3605c3db71185943cdd33a9bc
+  - kind: train_open
+    at: '2027-01-01T15:01:28.002321Z'
+    base: 1315580966f0b2b3605c3db71185943cdd33a9bc
+    members:
+    - batch: ci-reliability
+    - batch: omp-command-visibility
+  - kind: queue_built
+    at: '2027-01-01T15:02:42.675726Z'
+    slot: 1
+    sha: 258beaa5e00956a9c5ffa94dfe83a0780c243581
+    entry:
+      batch: ci-reliability
+    head: 16f5a8fec314c5ee82db2dbfc642c9b1cae68513
+    patch_id: 28c327498a8992fa2e6c4eba2c0db414ba8167d8
+    base: 1315580966f0b2b3605c3db71185943cdd33a9bc
+    parent: 1315580966f0b2b3605c3db71185943cdd33a9bc
+    release:
+      sha: c45c5b5c6999e2f537479be13500bda34a46154b
+      kind: rc
+      version: 11.22.0-rc.1
+  - kind: queue_conflict
+    at: '2027-01-01T15:02:51.828657Z'
+    entry:
+      batch: omp-command-visibility
+    head: 357edef2f322464ccd38b20a18a2d240757fa942
+    paths:
+    - tests/unit/test_tripwire_scenario_files.py
+    onto: 258beaa5e00956a9c5ffa94dfe83a0780c243581
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
