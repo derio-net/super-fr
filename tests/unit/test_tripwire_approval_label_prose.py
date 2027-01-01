@@ -381,10 +381,18 @@ def _batch_briefs() -> dict[str, str]:
             batch, judgements, facts, repo="o/widgets", closing_refs=[], reserved_version=None
         ),
         "conflict_brief": conflict_brief(
-            batch, pr=1, head="h", paths=["a"], branch="b", base="origin/main", mirrors=[]
+            batch,
+            tests=None,
+            pr=1,
+            head="h",
+            paths=["a"],
+            branch="b",
+            base="origin/main",
+            mirrors=[],
         ),
         "carry_brief": carry_brief(
             batch,
+            tests=None,
             pr=1,
             head="h",
             reset="r",
@@ -394,7 +402,7 @@ def _batch_briefs() -> dict[str, str]:
             branch="b",
         ),  # fmt: skip
         "resume_brief": resume_brief("r1", "b", "12.0.0"),
-        "red_brief": red_brief(batch, pr_url="u", head="h", checks=["ci"]),
+        "red_brief": red_brief(batch, tests=None, pr_url="u", head="h", checks=["ci"]),
         "archive_conflict_brief": archive_conflict_brief(
             batch, pr=2, head="h", branch="archive/x", base="origin/main"
         ),

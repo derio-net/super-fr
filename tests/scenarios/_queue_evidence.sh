@@ -18,11 +18,11 @@ steps:
 
 # world <dir> <batch or other slug>: a quiet clone with an isolated workspace on `feat/<slug>`,
 # its change pushed as PR 1080 and tested by CI merged onto main as it was ($FAKE_BASE); a run
-# `$RID` of the workflow `book` with its plan emitted. Leaves the shell in the workspace.
+# `$RID` of the workflow `book` with its plan emitted, in the file `$RUN_FILE`. fr names the
+# run by the month it starts in, so both come from fr. Leaves the shell in the workspace.
 world() {
-  local dir="$1" slug="$2" plan
+  local dir="$1" slug="$2" paths plan
   BRANCH="feat/$slug" BARE="$dir/github/derio-net/super-fr.git" CLONE="$dir/work"
-  RID="2026-12-$slug"
   export HOME="$dir/home" GIT_CONFIG_GLOBAL="$dir/gitconfig" FAKE_FORGE="$dir/forge.json"
   export FAKE_GH_LOG="$dir/gh.log"
   export FAKE_SSH_ROOT="$dir/github" GIT_SSH_COMMAND="$dir/ssh" GIT_SSH_VARIANT=simple
@@ -56,10 +56,13 @@ world() {
 
   run_fr out run start book --branch "$BRANCH"
   require_exit 0 "$out"
+  RID="$(sed -n 's/^started run \([^ ]*\) .*/\1/p' <<< "$out")"
+  [ -n "$RID" ] || fail "no run id in: $out"
   issue
-  plan="$(fr settings paths --shell | sed -n "s/^FR_PLANS_DIR=//p" | tr -d "'")/book"
+  paths="$(fr settings paths --shell | tr -d "'")"
+  plan="$(sed -n 's/^FR_PLANS_DIR=//p' <<< "$paths")/book"
   FR_TREE="$HOME/.cache/fr/worktrees/work/fr"
-  PLAN="$RID--book" RUN_FILE="$FR_TREE/features/2026-12/$slug/runs/$slug/run.yaml"
+  PLAN="$RID--book" RUN_FILE="$(sed -n 's/^FR_RUNS_DIR=//p' <<< "$paths")/$slug/run.yaml"
   mkdir -p "$(dirname "$plan")" && cp -R "$here/../unit/fixtures/v2_plan_minimal" "$plan" \
     && template_root "$plan" || fail "copy the plan"
   # the plan's one phase is done: a delivered run is opened again only over a finished plan

@@ -61,6 +61,7 @@ from fr.triage.model import (
 )
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
+from fr.triage.recovery_tests import PolicyUnreadError
 from fr.triage.render import plural
 from fr.triage.session_tabs import failure, show_pass
 from fr.triage.session_watch import publish_pass, summary_breakdown
@@ -255,6 +256,7 @@ class ExecuteMixin(DriverState):
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
         self._patch_ids, self._queue_again, self._hold_again = {}, set(), {}
+        self._policy_refused = set()
         self._push_logs = {}  # one log for the settle and the snapshot
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)
@@ -410,6 +412,8 @@ class ExecuteMixin(DriverState):
             unread = self._unread_repos(facts, carried)
             for repo in self._told.refused_builds.keys() - tried - unread:
                 del self._told.refused_builds[repo]  # held, or nothing to build: no refusal
+            for repo in self._told.policy_unread.keys() - self._policy_refused - unread:
+                del self._told.policy_unread[repo]  # not what holds a hand-back now (l-errors-r5)
             summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
@@ -723,7 +727,12 @@ class ExecuteMixin(DriverState):
             checks=tuple(owed.checks), paths=tuple(owed.paths), decision=owed.decision,
             batch=batch.id,
         )  # fmt: skip
-        line, did = self._queue_hand_back_did(queued, facts, repo)
+        try:
+            line, did = self._queue_hand_back_did(queued, facts, repo)
+        except PolicyUnreadError as exc:  # handback-test-policy R6: still owed, said once
+            line, did = self._policy_held(
+                owed.reason, batch.id, action.head, exc, detail=owed.detail
+            ), False  # fmt: skip
         if not line:
             return "", did  # nothing new this pass (the hand-back's line names the eject)
         # a retry that sent nothing says each cause once per owed head (l-errors-r2): the same
@@ -737,7 +746,12 @@ class ExecuteMixin(DriverState):
         if action.kind == "warn" and action.red:  # a failing batch PR: recover it (§C)
             if action.batch in self._held_now:
                 return "", False  # another scope holds it (R6)
-            return self._recover(action, facts)
+            try:
+                return self._recover(action, facts)
+            except PolicyUnreadError as exc:  # handback-test-policy R6: read again later
+                return self._policy_held(
+                    "red", action.batch, action.head, exc, detail=action.detail
+                ), False
         if action.kind in ("warn", "foreign"):
             if action.head:  # a warn with no head is said every pass
                 self.warned.add(action.head)

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -24,6 +24,7 @@ from tests.unit.clean_product import CleanProduct
 from tests.unit.clean_product import clean_quiet as quiet
 from tests.unit.clean_product import clean_stealthy as stealthy
 from tests.unit.placement_product import (
+    EPOCH,
     ROW,
     FakeForge,
     Product,
@@ -40,6 +41,7 @@ FIXTURE_PLAN = unit_fixture("v2_plan_minimal")
 PLAN = "2026-11-13-a"
 OWN_PLAN = f"{feature_id_of('a')}--a"
 A_ROOT = feature_path("a")
+NEXT_DAY = datetime.fromtimestamp(EPOCH, UTC) + timedelta(days=1)  # of the fixture's commits
 
 
 def _fr(root: Path, *argv: str):
@@ -317,8 +319,8 @@ def test_debt_dates_an_unmerged_feature_plan_by_its_branch(quiet: CleanProduct) 
     phase = yaml.safe_load((plan / "01.yaml").read_text())
     phase["state"]["completion"]["at"] = None
     (plan / "01.yaml").write_text(yaml.safe_dump(phase, sort_keys=False))
-    report = compute(quiet.root, forge=None, now=datetime.now(UTC), stale_days=30)
-    assert [p.name for p in report.plans.stale] == []  # active today, by feat/a's commit
+    report = compute(quiet.root, forge=None, now=NEXT_DAY, stale_days=30)
+    assert [p.name for p in report.plans.stale] == []  # active the day before, by feat/a's commit
 
 
 # --- review p5 findings ------------------------------------------------------------
@@ -399,7 +401,7 @@ def test_debt_dates_a_quiet_plan_by_its_fr_history(quiet: CleanProduct) -> None:
     (plan / "01.yaml").write_text(yaml.safe_dump(phase, sort_keys=False))
     git(quiet.root, "branch", "-q", "-D", "feat/a")  # no code branch to date it by
     _seed(quiet, "a", quiet.space.root)
-    report = compute(quiet.root, forge=None, now=datetime.now(UTC), stale_days=30)
+    report = compute(quiet.root, forge=None, now=NEXT_DAY, stale_days=30)
     assert [p.name for p in report.plans.stale] == []  # active: its fr commit is recent
     later = compute(quiet.root, forge=None, now=datetime(2100, 1, 1, tzinfo=UTC), stale_days=30)
     (stale,) = later.plans.stale

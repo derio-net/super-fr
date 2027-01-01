@@ -131,6 +131,7 @@ class WaveDriver(
         self._release_tries: dict[str, int] = {}  # repo -> passes in a row its release waited
         self._gates_unread: set[str] = set()  # their merged gated PRs were not read
         self._queue_again: set[str] = set()  # repos whose queue this pass has work to try again
+        self._policy_refused: set[str] = set()  # repos whose test policy this pass could not read
         self._hold_again: dict[str, str] = {}  # this pass's prerequisite holds -> their repos
         self._ci_unread: dict[str, str] = {}  # per pass: repo -> why `_ci` could not be read
         self._ci: dict[str, bool] = {}  # per pass: repo -> origin/<default> says ci none

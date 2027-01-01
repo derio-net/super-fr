@@ -385,6 +385,8 @@ class Snapshot:
     queue_removed: Mapping[str, frozenset[str]] = field(default_factory=dict)
     # repo -> when its queue's last build was refused, from the driver's memory
     refused_builds: Mapping[str, RefusedBuild] = field(default_factory=dict)
+    # repo -> why its test policy could not be read, which holds its hand-backs
+    policy_unread: Mapping[str, str] = field(default_factory=dict)
     # R29c: the batches whose `gate:ops-pre-passed` (or old `fr-queue:release`) is settled at
     # the patch-id they have now
     queue_released: frozenset[str] = frozenset()
