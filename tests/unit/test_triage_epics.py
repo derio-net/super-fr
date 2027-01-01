@@ -1143,3 +1143,80 @@ def test_the_order_warning_names_an_open_need_and_an_unjudged_one_of_one_child()
     )
     assert "team/product#11 needs team/product#21 still open and has a prerequisite" in warning
     assert "cannot be judged from the index" in warning
+
+
+# --- a ranked chart in check and collect (spec 2027-01-batch-roadmap-priority R20) -----------
+
+
+def _published_epic() -> Facts:
+    """Open epic #10, published as chart `example`, with open children #11 and #12."""
+    forge = _forge(
+        [_raw(10, nativeChildCount=2, body=_index(("S1", 11, []), ("S2", 12, []))),
+         _raw(11), _raw(12)],
+        sub_issues={(REPO, 10): (_child(11), _child(12))},
+    )  # fmt: skip
+    return collect_facts(forge, SCOPE, now=NOW)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [{"epic": "product#10"}, {"chart": "product:example"}, {"ids": ["product#10"]}],
+)
+def test_check_counts_an_epic_ranked_by_issue_chart_or_only_id_and_places_its_issues(
+    entry: dict[str, Any],
+):
+    facts = _published_epic()
+    other = {"rank": 1, "title": "E", "ids": ["product#11"]}
+    assert classify(facts, _judged(10, features=[other])).open_epics_without_feature == [PARENT]
+    result = classify(facts, _judged(10, features=[{"rank": 1, "title": "E", **entry}]))
+    assert result.open_epics_without_feature == []
+    assert not {11, 12} & {i.number for i in result.unplaced}
+
+
+def _collect_ranking(tmp_path: Path, monkeypatch, forge: FakeForge, chart: str) -> list[str]:
+    """Run `collect_into` over a ranking whose one entry names *chart*; the ranked epics it
+    passed on."""
+    from fr.commands import triage_cmd
+
+    (tmp_path / "judgements.yaml").write_text(
+        f"schema: 23\nfeatures:\n- {{rank: 1, title: E, chart: '{chart}'}}\n"
+    )
+    monkeypatch.setattr(triage_cmd, "make_forge", lambda: forge)
+    monkeypatch.setattr(triage_cmd, "read_config_lenient", lambda *_: (None, ()), raising=False)
+    passed: list[str] = []
+    real = triage_cmd.collect_facts_counted
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        passed.extend(kwargs["ranked_epics"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(triage_cmd, "collect_facts_counted", spy)
+    triage_cmd.collect_into(SCOPE, tmp_path)
+    return passed
+
+
+def test_collect_reads_an_epic_ranked_by_its_chart_also_once_it_is_closed(tmp_path, monkeypatch):
+    (tmp_path / "facts.json").write_text(json.dumps(_published_epic().to_json()))
+    closed = _raw(10, "CLOSED", body=_index(("S1", 11, []), ("S2", 12, [])))
+    forge = _forge(
+        [],
+        closed={(REPO, 10): closed},
+        sub_issues={(REPO, 10): (_child(11, "closed"), _child(12, "closed"))},
+    )
+    assert _collect_ranking(tmp_path, monkeypatch, forge, "product:example") == ["product#10"]
+    facts = Facts.model_validate(json.loads((tmp_path / "facts.json").read_text()))
+    assert facts.native_parents()[PARENT].state == "closed"
+    assert PARENT in facts.epics
+
+
+@pytest.mark.parametrize("chart", ["product:nowhere", "elsewhere:example"])
+def test_collect_passes_nothing_on_for_a_chart_it_cannot_resolve(tmp_path, monkeypatch, chart):
+    (tmp_path / "facts.json").write_text(json.dumps(_published_epic().to_json()))
+    assert _collect_ranking(tmp_path, monkeypatch, _forge([]), chart) == []
+
+
+def test_collect_passes_nothing_on_for_a_slug_two_indexes_carry(tmp_path, monkeypatch):
+    twice = _forge([_raw(10, body=_index()), _raw(20, body=_index())],
+                   sub_issues={(REPO, 10): (), (REPO, 20): ()})  # fmt: skip
+    (tmp_path / "facts.json").write_text(json.dumps(collect_facts(twice, SCOPE, now=NOW).to_json()))
+    assert _collect_ranking(tmp_path, monkeypatch, _forge([]), "product:example") == []

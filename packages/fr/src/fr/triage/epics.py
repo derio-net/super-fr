@@ -121,6 +121,22 @@ def _prerequisites(
             yield link.from_, issue, True
 
 
+def ranked_epics(features: Iterable[Feature], facts: Facts | None) -> list[str]:
+    """The judgement keys of the epics ranked entries name by `epic`, or by `chart` resolved
+    through the indexes of *facts* (the previous collect's): what collect reads even once the
+    epic is closed (roadmap-priority R20). A chart that resolves to no one issue adds none."""
+    relationships = EpicRelationships(facts) if facts is not None else None
+    keys: list[str] = []
+    for feature in features:
+        if feature.epic is not None:
+            keys.append(feature.epic)
+        elif feature.chart is not None and relationships is not None:
+            issue = relationships.resolve(feature).issue
+            if issue is not None:
+                keys.append(issue_key(issue.repo, issue.number))
+    return list(dict.fromkeys(keys))
+
+
 class EpicRelationships:
     """Epic membership and the one join of ranked entries, published indexes and charts
     (roadmap-priority R2): an issue and a chart are one epic when the chart names the issue or

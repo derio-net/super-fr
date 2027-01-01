@@ -69,6 +69,7 @@ from fr.triage.collect import (
 from fr.triage.components import fragment_dir, page, pages_present, refresh_navs, remove_legacy
 from fr.triage.drive_errors import fail_exit
 from fr.triage.driver_record import view_inputs
+from fr.triage.epics import ranked_epics
 from fr.triage.errors import TriageError
 from fr.triage.fragments import appended_notes, moved_notes, resolve_manifest
 from fr.triage.intake import issue_reason
@@ -718,7 +719,7 @@ def collect_into(
         scope,
         now=datetime.now(UTC),
         judged=judged,
-        ranked_epics=(f.epic for f in loaded.features if f.epic is not None) if loaded else (),
+        ranked_epics=ranked_epics(loaded.features, previous) if loaded else (),
         batch_branches=branches,
         known_batch_prs=previous.batch_prs if previous else [],
         pr_limit=pr_limit,

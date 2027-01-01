@@ -511,7 +511,7 @@ def unplaced_issues(
             placed.update(batch.ids)
     native: set[str] = set()
     if judgements.features:
-        relationships = relationships or EpicRelationships(facts)
+        relationships = relationships or EpicRelationships(facts, features=judgements.features)
         for feature in judgements.features:
             if (members := relationships.members(feature)) is not None:
                 if members.native is None:
@@ -595,7 +595,7 @@ def classify(
         else:
             unreachable.append(Unreachable(key=key, reason=reason))
     ignored_keys, skipped_repos = skew_entries(facts)
-    relationships = EpicRelationships(facts)
+    relationships = EpicRelationships(facts, features=judgements.features)
     epic_checks = relationships.checks(judgements)
     return CheckResult(
         closed_parents_with_open_children=epic_checks.closed_parents_with_open_children,
