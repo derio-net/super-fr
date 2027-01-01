@@ -354,3 +354,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2027-01-batch-roadmap-priority--roadmap-priority-p2 created=2027-01-01T21:49:18+00:00 -->
+### phase-split-2027-01-batch-roadmap-priority--roadmap-priority-p2 · decision · review-size: the join of entries, epics and charts with its completion and parking rules is reviewed before the page that shows it
