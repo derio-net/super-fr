@@ -409,7 +409,10 @@ def cpus_filled(command: str, mark: str = CPUS_WORD) -> bool:
     `fr hosts run`, and the nearest one before it has `--cpus` among its options and a ` -- `
     between those options and the mark, and no operator after that starts another command
     (spec 2027-01-batch-custom-compute-budget R4). An operator in quotes, escaped or in a
-    `$( )` starts none."""
+    `$( )` starts none. This is a check of a repo's own setting, not a shell parser, and two rare
+    shapes are judged wrong: after a `fr hosts run` that stands itself in quotes or in a `$( )`, a
+    later `{cpus}` may pass, and its program then gets that text; a `$( )` in another one that
+    holds an operator is refused, and the command belongs in a script then."""
     start = 0
     while (at := command.find(mark, start)) != -1:
         runs = list(_HOSTS_RUN.finditer(command, 0, at))
