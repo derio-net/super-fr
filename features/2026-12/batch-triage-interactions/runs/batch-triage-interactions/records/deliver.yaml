@@ -1,0 +1,153 @@
+schema_version: 16
+run: 2026-12-batch-triage-interactions
+step: deliver
+ticket: 86bbde1d3e350c987c8308da284b7c33a519e2685f3eedd68e15401522c031fe
+outcome: done
+acceptance: []
+emitted:
+  pr: https://github.com/derio-net/super-fr/pull/2372
+evidence:
+  tests: ci
+  walk: /Users/idermitzakis/.cache/fr/walks/2026-12-batch-triage-interactions/20270101T020538Z.log
+visual:
+- row: triage-inspect-issue
+  shots:
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-issue-0.png
+    shows:
+    - issues-open
+    - overview-open
+    - batches-open
+    - origins-open
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-issue-1.png
+    shows:
+    - architecture-open
+    - history-open
+    - pull-request-open
+    - issues-open-dark
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-issue-2.png
+    shows:
+    - full-width
+    - open-keeps-item-height
+    - change-keeps-place
+    - close-keeps-item-height
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-issue-3.png
+    shows:
+    - drag-width
+    - width-by-keyboard
+    - width-remembered-on-another-page
+    - modifier-click-goes-to-forge
+- row: triage-inspect-content
+  shots:
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-content-0.png
+    shows:
+    - ranked-issue
+    - unranked-issue
+    - withheld-title
+    - duplicate
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-content-1.png
+    shows:
+    - issue-in-batch
+    - origins-issue
+    - long-detail
+- row: triage-inspect-phone
+  shots:
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-phone-0.png
+    shows:
+    - issue-phone
+    - issue-phone-dark
+    - long-title-phone
+    - back-control-returns
+    - browser-back-returns
+    - page-behind-does-not-scroll
+- row: triage-inspect-link
+  shots:
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-link-0.png
+    shows:
+    - link-to-unknown-issue
+    - link-with-unknown-filter
+    - link-opens-issue-in-closed-section
+    - batches-reload-keeps-issue-and-scroll
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-link-1.png
+    shows:
+    - browser-back-closes
+    - close-after-following-an-anchor
+    - inspect-address-under-filter-keeps-filters
+    - revealed-card-not-remembered
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-link-2.png
+    shows:
+    - history-link-opens-wave-row
+    - no-filter-address-wins
+    - next-adds-no-history-step
+    - back-after-a-filter-change-keeps-the-filter
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-link-3.png
+    shows:
+    - link-to-filtered-out-batch
+    - anchor-leaves-inspector-open
+- row: triage-inspect-keys
+  shots:
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-keys-0.png
+    shows:
+    - key-list
+    - focus-visible
+    - next-and-previous
+    - keys-quiet-in-search-field
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-keys-1.png
+    shows:
+    - escape-closes-menu-first
+    - enter-moves-into-inspector
+    - close-returns-focus
+    - keys-switched-off
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-inspect-keys-2.png
+    shows:
+    - issue-announced
+- row: triage-filter-bar
+  shots:
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-filter-bar-0.png
+    shows:
+    - no-filter
+    - two-filters
+    - add-filter-menu
+    - nothing-matches
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-filter-bar-1.png
+    shows:
+    - overview-bar
+    - origins-bar
+    - bar-dark
+    - add-value
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-filter-bar-2.png
+    shows:
+    - edit-chip
+    - remove-chip
+    - clear
+    - search
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-filter-bar-3.png
+    shows:
+    - sort
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-filter-bar-4.png
+    shows:
+    - filters-phone
+- row: triage-saved-views
+  shots:
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-saved-views-0.png
+    shows:
+    - views-menu
+    - no-saved-views
+    - storage-unavailable
+    - save
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-saved-views-1.png
+    shows:
+    - apply
+    - replace
+    - delete
+    - built-in-view
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-saved-views-2.png
+    shows:
+    - filters-survive-reload
+    - address-filters-keep-remembered
+- row: triage-interactions-offline
+  shots:
+  - path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/dl/sheet-triage-interactions-offline-0.png
+    shows:
+    - issues-scripts-off
+    - overview-scripts-off
+    - published-copy
