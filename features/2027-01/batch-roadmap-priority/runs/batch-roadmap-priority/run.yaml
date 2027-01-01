@@ -3,7 +3,7 @@ run: 2027-01-batch-roadmap-priority
 workflow: fr-goal@2
 branch: feat/batch-roadmap-priority
 started: '2027-01-01T18:05:57+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -186,8 +186,12 @@ steps:
           returned: '2027-01-01T21:52:41+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2027-01-01T22:02:11+00:00'
+    state: done
+    at: '2027-01-01T22:05:05+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2027-01-batch-roadmap-priority--roadmap-priority'\
+      \ is 53 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -232,6 +236,10 @@ steps:
             predecessor: cc01a2c61bac96e84d225f3b6245f7ae563569758841f114e31cd74fb28fbb00
             revision: 4a63a9edc03ed698a1eea4f4e5eadb6bc25276bcf0262f7a4fa9409eed00fa3d
             transitions: []
+            receipt: 9617958e24a6adcc4d1a02305a7f04656c610bc2c0ea15cfac6281a821f1db13
+            results: {}
+          returned: '2027-01-01T22:05:05+00:00'
+          outcome: done
   implement:
     state: pending
     members:
