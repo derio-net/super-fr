@@ -104,7 +104,7 @@ def test_the_issues_page_is_ordered_the_list_with_parked_in_it_features_patterns
 @pytest.mark.parametrize(
     ("render_page", "sids"),
     [
-        (render_issues, ("ranked-features", "parked", "patterns", "prs")),
+        (render_issues, ("ranked-features", "parked", "patterns")),
     ],
 )
 def test_the_issues_page_sections_are_closed_folds_with_their_count(
@@ -116,9 +116,10 @@ def test_the_issues_page_sections_are_closed_folds_with_their_count(
         assert m, sid
         assert "open" not in m.group(1), sid
         assert re.search(r'<span class="count"[^>]*>\d+</span>', m.group(2)), sid
-    listed = re.search(r'<details id="backlog-by-tier" class="fold"([^>]*)>(.*?)</summary>', page)
-    assert listed and listed.group(1).endswith(" open"), "the issue list is open from the start"
-    assert '<h2>Issues</h2> <span class="count" data-f-count="items">' in listed.group(2)
+    for sid, title in (("backlog-by-tier", "Issues"), ("prs", "PRs")):
+        listed = re.search(rf'<details id="{sid}" class="fold"([^>]*)>(.*?)</summary>', page)
+        assert listed and listed.group(1).endswith(" open"), f"{sid}: a side's list starts open"
+        assert f'<h2>{title}</h2> <span class="count" data-f-count="items">' in listed.group(2)
 
 
 def test_overview_opens_needs_waves_and_next_up_and_closes_the_rest() -> None:

@@ -239,6 +239,8 @@ details.batch > .detail { padding: 4px 12px 10px; }
 .need .text, .next .why { display: block; max-width: 55ch; }
 .decide .wave { margin: 14px 0 0; }
 .decide .wave > h3 { margin: 0 0 2px; color: var(--ink); }
+.decide .wave > h3 .count { font: 500 .8rem var(--mono); color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px; }
 .decide .wave-sum { margin: 0 0 6px; color: var(--muted); font-size: .9rem; }
 """
     + GRID_CSS
@@ -603,7 +605,7 @@ def _prs_section(facts: Facts, judgements: Judgements, collected_at: str, linker
         f"implementation anchor and delivery verdict.</p>{body}</section>"
     )
     return fold(
-        "prs", "PRs", len(rows), inner, heading="h2",
+        "prs", "PRs", len(rows), inner, open_=True, heading="h2",
         items=[f"{p.repo}#{p.number}" for p in facts.prs], counts="items",
     )  # fmt: skip
 
