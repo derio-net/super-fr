@@ -31,10 +31,10 @@ def _doc(schema: int, **batch: Any) -> dict[str, Any]:
     }
 
 
-def test_judgements_schema_is_21_and_reads_every_older_one() -> None:
-    assert JUDGEMENTS_SCHEMA == 21
-    assert JUDGEMENTS_READS == tuple(range(1, 22))
-    for schema in range(1, 21):
+def test_judgements_schema_21_and_every_older_one_are_read() -> None:
+    assert JUDGEMENTS_SCHEMA >= 21
+    assert JUDGEMENTS_READS[:21] == tuple(range(1, 22))
+    for schema in range(1, 22):
         assert Judgements.model_validate({"schema": schema}).schema_ == schema
 
 
@@ -65,7 +65,7 @@ def test_one_waiver_per_prerequisite() -> None:
         Judgements.model_validate(_doc(21, waivers=[WAIVER, {**WAIVER, "reason": "again"}]))
 
 
-def test_a_write_stamps_21_and_keeps_the_waivers(tmp_path: Path) -> None:
+def test_a_write_stamps_the_current_schema_and_keeps_the_waivers(tmp_path: Path) -> None:
     path = tmp_path / "judgements.yaml"
     path.write_text(yaml.safe_dump(_doc(20)), encoding="utf-8")
     read = load_judgements(path)
@@ -74,5 +74,5 @@ def test_a_write_stamps_21_and_keeps_the_waivers(tmp_path: Path) -> None:
     )
     save_batches(path, [read.batches[0], waived], read=read.batches)
     text = path.read_text("utf-8")
-    assert yaml.safe_load(text)["schema"] == 21
+    assert yaml.safe_load(text)["schema"] == JUDGEMENTS_SCHEMA
     assert load_judgements(path).batches[1].waivers == waived.waivers

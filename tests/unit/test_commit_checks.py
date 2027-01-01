@@ -109,6 +109,8 @@ def test_a_green_head_reports_every_check_with_its_workflow_and_base(client_for_
         "run_prs": [1088],
         "run_pr_bases": {1088: "main"},
         "check_run_id": 113374481054,
+        "started_at": "2026-10-08T14:50:37Z",
+        "completed_at": "2026-10-08T14:50:40Z",
     }
     assert records["ci-ok"]["url"].startswith(
         f"https://github.com/derio-net/super-fr/actions/runs/{records['ci-ok']['run_id']}/"
@@ -126,6 +128,8 @@ def test_a_running_head_reports_pending_shards_and_no_gate(client_for_moments) -
     assert "ci-ok" not in records  # its job `needs` the shards: no check run yet
     shard = records["test (py3.11, 1)"]
     assert shard["status"] == "in_progress" and shard["conclusion"] == ""
+    # l-security-r1: a check run still going has started and not completed
+    assert (shard["started_at"], shard["completed_at"]) == ("2026-10-08T14:18:38Z", "")
     assert records["lint"]["conclusion"] == "success"
 
 
@@ -190,6 +194,8 @@ def test_statuses_keep_the_latest_per_context(client_for_moments) -> None:
         "run_prs": [],
         "run_pr_bases": {},
         "check_run_id": 0,
+        "started_at": "",
+        "completed_at": "",
     }
     assert records["legacy/deploy"]["status"] == "pending"
     assert records["legacy/deploy"]["conclusion"] == ""

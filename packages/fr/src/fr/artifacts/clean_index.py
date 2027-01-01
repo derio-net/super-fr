@@ -345,10 +345,14 @@ _SHARED: ContextVar[dict[Path, Index] | None] = ContextVar("fr_one_reading", def
 @contextmanager
 def one_reading() -> Iterator[None]:
     """Every layout over one root answers from one reading of its features inside: for a command
-    that only reads, which asks for a layout at each place it looks up (R20)."""
+    that only reads, which asks for a layout at each place it looks up (R20). Each text read is
+    migrated once too (`runner.one_migration`)."""
+    from fr.artifacts.runner import one_migration
+
     token = _SHARED.set({})
     try:
-        yield
+        with one_migration():
+            yield
     finally:
         _SHARED.reset(token)
 

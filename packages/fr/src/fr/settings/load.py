@@ -14,8 +14,13 @@ with one stderr notice.
 
 from __future__ import annotations
 
+import dataclasses
 import os
+import re
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Literal
@@ -138,12 +143,30 @@ def _unanswered(exc: GitUnavailableError) -> SettingsError:
     return SettingsError(f"cannot read the settings: {exc}")
 
 
+_SHOWN: dict[tuple[str, str, str], str | None] = {}
+"""(directory, commit sha, path) -> what `_show` read: a commit's tree never changes, and every
+fr process loads the settings several times (#2354). The directory is part of the question:
+`git ls-tree` answers relative to where it runs, and another repository may not hold the
+commit. A read that failed is not kept, and a name that is no object id (`HEAD`) is asked of
+git every time."""
+_OBJECT_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+
+
 def _show(root: Path, sha: str, path: str = SETTINGS_PATH) -> str | None:
     """*path* at commit *sha*: None only when the commit's tree has no such path.
 
     Any other git failure is a read failure and raises: it must never read as "absent"
     (which means defaults).
     """
+    if not _OBJECT_ID.fullmatch(sha):
+        return _show_from_git(root, sha, path)
+    key = (str(Path(root).resolve()), sha, path)
+    if key not in _SHOWN:
+        _SHOWN[key] = _show_from_git(root, sha, path)
+    return _SHOWN[key]
+
+
+def _show_from_git(root: Path, sha: str, path: str) -> str | None:
     listed = git_answer(root, "ls-tree", "--name-only", sha, "--", path)
     if listed.returncode != 0:
         raise SettingsError(
@@ -553,6 +576,23 @@ def parse_settings_text(text: str | None, *, source: str, servable: bool = True)
     return _servable(settings, source) if servable else settings
 
 
+_ONCE: ContextVar[dict[Path, EffectiveSettings] | None] = ContextVar(
+    "fr_settings_once", default=None
+)
+
+
+@contextmanager
+def read_once() -> Iterator[None]:
+    """Inside, each root's settings are read once: for a check of commits nothing changes
+    while it runs (`fr.placement.convert_check`), which asks for them at every run it judges
+    (#2354). A refusal is not kept: it is asked again, and refused again."""
+    token = _ONCE.set({})
+    try:
+        yield
+    finally:
+        _ONCE.reset(token)
+
+
 def load_settings(repo_root: Path) -> EffectiveSettings:
     """The effective settings of *repo_root*, with per-key provenance.
 
@@ -561,12 +601,19 @@ def load_settings(repo_root: Path) -> EffectiveSettings:
     loader's, so every reader gets it. With no git at all the defaults hold.
     """
     root = Path(repo_root)
+    once = _ONCE.get()
+    if once is not None and root in once:
+        read = once[root]
+        return dataclasses.replace(read, sources=dict(read.sources))
     try:
-        return _load(root)
+        read = _load(root)
     except GitMissingError:
-        return _defaults(root, "git unavailable: defaults")
+        read = _defaults(root, "git unavailable: defaults")
     except GitUnavailableError as exc:
         raise _unanswered(exc) from exc
+    if once is not None:
+        once[root] = dataclasses.replace(read, sources=dict(read.sources))
+    return read
 
 
 def _defaults(root: Path, note: str) -> EffectiveSettings:

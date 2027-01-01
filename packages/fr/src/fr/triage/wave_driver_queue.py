@@ -14,7 +14,7 @@ from typing import Any
 
 from fr.labels import PRE_PASS_LABELS
 from fr.queue_enforcement import Enforcement, config_lapse
-from fr.triage import ci_rerun
+from fr.triage import ci_rerun, ci_timeout
 from fr.triage.approval import (
     approved_fragment,
     entry_approvals,
@@ -540,6 +540,7 @@ class QueueMixin(DriverState):
         defaults: dict[str, str] = {}
         slots: dict[str, Any] = {}
         trusted: list[tuple[str, Any]] = []
+        owed: list[tuple[str, Any]] = []  # ci-reliability R17: timeout-unread clocks
         for repo in sorted(set(repos.values())):
             if repo in skipped and facts.release_refusal(repo) is None:
                 continue
@@ -571,6 +572,7 @@ class QueueMixin(DriverState):
                                   f"{repo}: required checks unread: {exc}")  # fmt: skip
                 self._queue_again.add(repo)
                 continue
+            waits: list[Any] = []
             read, needs, events = read_proven_slots(
                 client, checkout, repo, record, required, default_now=bases[repo],
                 default_branch=default, pr_of=partial(self._queue_pr, facts, repo=repo),
@@ -579,13 +581,18 @@ class QueueMixin(DriverState):
                     client, repo, default, queues[repo].land, self._report_once,
                     partial(self._unread_witness, repo)),
                 report=partial(self._unread_witness, repo),
-                rerun=partial(self._slot_rerun, client, repo, required))  # fmt: skip
+                rerun=partial(self._slot_rerun, client, repo, required),
+                timeout=partial(self._slot_timeout, client, repo, required),
+                waits=waits)  # fmt: skip
+            owed += [(repo, e) for e in waits]
             slots.update(read)
             self._queue_needs[repo] = needs
             trusted += [(repo, e) for e in events]
         sid, write = scope_id(self.scope), self.ports.queue_writer  # R10: after the read
         record_trusted(trusted, yes=self.yes, say=self.ports.say,
                        writer_of=lambda r: write(self.target, r, sid))  # fmt: skip
+        for repo, event in owed if self.yes else ():  # R17: the clock outlives the process
+            write(self.target, repo, sid)(event)
         conflicts: dict[str, Any] = {}  # R34: read from the records, never from a process
         trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # R6
         for repo in queues:
@@ -653,6 +660,26 @@ class QueueMixin(DriverState):
         return ci_rerun.read_verdict(
             client, repo, sha, lambda: required, self._rerun_memo, self.ports.say, event="push"
         )
+
+    def _slot_timeout(
+        self, client: Any, repo: str, required: Sequence[str], sha: str,
+        checks: Sequence[Mapping[str, Any]], retried: frozenset[int],
+    ) -> ci_timeout.Timeout:  # fmt: skip
+        """ci-reliability R10, R17: whether combination *sha*'s red CI is a confirmed timeout,
+        over its push run's checks, its cancelled jobs' annotations and the runs its record
+        holds a retry for (*retried*). An unread one is said once per repo, commit and cause,
+        like the reads beside it (l-errors-r3), and read again next pass, since a read that
+        recovers changes no probe; since when it is unread is the record's (`read_slots`'
+        *waits*)."""
+        judged = ci_timeout.judge(checks, required,
+                                  lambda ident: client.check_annotations(repo, ident),
+                                  retried=retried)  # fmt: skip
+        if judged.kind == "unread":
+            self._report_once(f"timeout-unread\0{repo}\0{sha}\0{judged.why}",
+                              f"{repo}: whether combination {sha[:12]} timed out could not be "
+                              f"read: {judged.why}; it waits, read again next pass")  # fmt: skip
+            self._queue_again.add(repo)
+        return judged
 
     def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]:
         """Where each repo keeps fr's artifacts (`_placement_of`, read afresh each pass: the

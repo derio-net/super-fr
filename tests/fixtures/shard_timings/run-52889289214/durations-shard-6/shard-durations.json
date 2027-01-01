@@ -1,0 +1,5 @@
+{
+    "tests/integration/test_scenarios.py::test_ready_tickets": 156.90150332999997,
+    "tests/integration/test_apply_cmd.py::test_apply_cmd_produces_correct_dep_refs_for_multi_phase_plan": 0.6145086719999426,
+    "tests/integration/test_bridge_e2e.py::test_standalone_fr_ready_issue_without_plan_is_ignored": 0.03516902899997376
+}

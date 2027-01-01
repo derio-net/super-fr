@@ -423,7 +423,10 @@ def _commit_check_records(
     `run_prs` the PR numbers that run's `pull_requests` lists ([] when none), which binds
     the run to one PR (review p3-sec1); `run_pr_bases` the base branch each of those entries
     names, by PR number ({} when none; l-security-r1); `check_run_id` the check run's own id,
-    0 for a status context (spec 2026-12-batch-queue-delivery-evidence R3)."""
+    0 for a status context (spec 2026-12-batch-queue-delivery-evidence R3); `started_at` and
+    `completed_at` the check run's own times as GitHub reports them ("" when none: a status
+    context, or a check run not started or not completed), which show whether a failed gate
+    aggregates the jobs a timeout cut off (spec 2026-12-batch-ci-reliability, l-security-r1)."""
     from fr.triage.collect import _latest_runs
 
     runs, sts, actions = list(check_runs), list(statuses), list(workflow_runs)
@@ -458,6 +461,8 @@ def _commit_check_records(
                     "run_prs": [],
                     "run_pr_bases": {},
                     "check_run_id": 0,
+                    "started_at": "",
+                    "completed_at": "",
                 }
             )
             continue
@@ -481,6 +486,8 @@ def _commit_check_records(
                 "run_prs": _pr_numbers((suite_of.get(suite) or {}).get("pull_requests")),
                 "run_pr_bases": _pr_bases((suite_of.get(suite) or {}).get("pull_requests")),
                 "check_run_id": _run_id(src.get("id")),
+                "started_at": str(src.get("started_at") or ""),
+                "completed_at": str(src.get("completed_at") or ""),
             }
         )
     return out

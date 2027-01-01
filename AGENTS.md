@@ -14,7 +14,17 @@ uv workspace monorepo, version lockstepped across every manifest (see
 
 - `fr` — the CLI/engine: plan-as-folder model, GitHub tracking (render →
   observe → diff → apply, single mutation path in `apply.py`, dry-run by
-  default), isolation lifecycle. Entrypoint `fr = "fr.cli:app"`.
+  default), isolation lifecycle. Entrypoint `fr = "fr.cli:app"`. `fr.cli` names every root
+  command and group in `_ENTRIES` and loads an entry's module only when the entry is read
+  (`_FrGroup.commands` stays a complete mapping, so help, completion, `fr skills` and
+  `scripts/sync-readme.py` see the whole tree); a new root entry is one line there, and
+  the generated tree of `docs/reference/cli.md` pins every command path (`tests/cli_tree.py`, #2354).
+  - **Caches of one command** — `fr.git_cache.scope` (every command: git answers, stamped by
+    stat), `fr.artifacts.clean_index.one_reading` (read commands and the placement checks: one
+    reading of the features per root, and `runner.one_migration`, each text dated and
+    migrated once) and `fr.settings.load.read_once` (the conversion check alone, whose two
+    commits nothing changes): none keeps a result past its command. `fr.settings.load._show`
+    keeps a file read at a commit's object id for the process, since that file never changes.
   - **`fr journal`** (`fr/journal/`, `commands/journal_cmd.py`) — scope-keyed
     (`spec|plan|debug|epic`) durable run-state under
     `docs/fr/journals/{specs,plans,debug,epics}/` (one subdir per scope so
@@ -416,8 +426,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 21 (read 1–21): 21 adds `Batch.waivers` (2026-12-batch-prerequisite-ancestry
-     R9); 20 adds an approval's `fragment` and `voided_by`
+     writers stamp 22 (read 1–22): 22 adds the queue's `queue_timeout` event (a confirmed CI
+     timeout's retry or infrastructure hold, 2026-12-batch-ci-reliability R11-R13, R19); 21
+     adds `Batch.waivers` (2026-12-batch-prerequisite-ancestry R9); 20 adds an approval's
+     `fragment` and `voided_by`
      (2026-12-batch-release-fragment-pin R6, R7); 19 adds the driver's `baselines:` (2026-12-batch-landing-evidence
      R5: one `BaselineRecord` per merged gated PR, the commit it landed with, or the reason
      no later read can tell it, written only by `save_baselines`); 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
@@ -545,6 +557,27 @@ uv workspace monorepo, version lockstepped across every manifest (see
     17; a halt's `refused` keeps it past a move of `main`), and a gated PR of a later wave is on
     `wave_queue.waiting` (R36a, fed by `fr.triage.gated_merged`), which the outstanding limit
     (`drive_limits.outstanding`) spares;
+    a combination whose CI is a confirmed timeout (`fr.triage.ci_timeout.judge`: every failure
+    explained by the job time limit, GitHub's own annotation on every cancelled job, a failed
+    gate excused only when its `started_at` is at or after every cut-off job's `completed_at`
+    in its run (`commit_checks` records carry both; a late-starting ordinary required job reads
+    the same, so the event's `excused` names every failed check excused and the hold shows
+    them, `also failed: …`), asked before `ci_rerun`, whose
+    cancelled-only rule for batch PRs is unchanged; a run still going with a recorded retry, or
+    with a job concluded `timed_out`, is `going`: pending, nothing more read) is re-run on the
+    same commit at most `queue_timeout.RETRIES` (2) retries (not run/attempt pairs) per
+    (entry, head) or (version, base), each a `queue_timeout` event written before the forge is
+    asked and an `asked` one (with the forge's cleaned refusal) once it answered and again
+    only when the answer changed, the not-started wait running from the first, the hold
+    quoting the latest; then set aside as `infrastructure hold: …` (a held
+    `queue_timeout` naming its `cause`, `spent` or `unstarted`; a `STATE_KINDS` state, one
+    Need, no hand-back, no release fault; only a release-only train ended by its held release
+    keeps the fault streak; a release held at its version and base plans only its train end)
+    until `fr triage queue retry` (a `queue_retry`, which `replay` folds to clear every count
+    and hold; the verb lists only holds that stand) or a new head (a move of `main` for a
+    release). An unread timeout is proven by nothing; a confirmed one keeps the merge-ref
+    proof. The fold, planning pieces and executor step live in `fr.triage.queue_timeout`
+    (spec 2026-12-batch-ci-reliability R10-R19);
     whether an instance holds a final is `fr.gates.holds_final` over `Settings.final_envs()`
     (`environments:`, a mapping `<name>: {holds_final: <bool>}`, settings schema 4, R36b), which
     `fr release status` reads too; the driver and the board read it through the one reader
@@ -943,14 +976,29 @@ uv run --no-project python scripts/bump-version.py --check   # version lockstep
 uv run pytest -m "" -n auto --no-cov --store-durations   # refresh .test_durations (every test, scenarios included)
 ```
 
-The `test` job in CI is sharded 10 ways with pytest-split, balanced by the
-committed `.test_durations` file. Refresh it with the command above after a
-test file grows or shrinks a lot — a stale file only makes the shards less
-balanced, never wrong; the CI time-budget watcher is what notices when the
-imbalance starts to cost real wall clock. On a host too loaded to run the whole
-suite, merge the stored durations of a green CI run's shards instead (each uploads
-`durations-shard-<n>`; `scripts/split_check.py merge -o .test_durations
-<the shards' shard-durations.json files>`, as `split-check` does on `main`).
+The `test` job in CI is sharded 10 ways with pytest-split, and every shard of a run
+splits by the one timing file its `plan` job chose (spec `2026-12-batch-ci-reliability`
+R1-R5). A queue run's `split-check`, once its check passed, seals the shards'
+measurements with `scripts/shard_timings.py seal` and uploads them as `suite-timings`.
+One job, `store-timings`, stores a sealed file in main's cache (key
+`suite-timings-v1-<run>-<attempt>`) when it is valid, from the run it must come from, and
+newer than the stored one, which must be known: a restore that matched nothing stores only
+once main's cache listing confirms none is there, since the cache action reports a fault
+as a miss. `accept` says "accepted, to be stored"; the save swallows its own failure, so a
+last step lists the key in main's caches and says "stored" or warns "not stored". On a
+landing on `main` it stores the trusted queue run's file; on a full
+push to `main`, that run's own. Its steps continue on error, and `ci-ok` passes a failed or
+cancelled `store-timings` in those two lanes, naming it, so storing never turns a run red.
+`plan` takes the newest valid stored file, else the committed
+`.test_durations`, and its notice and job summary name the source, the measuring run, the
+commit and the age. A shard uploads its `durations-shard-<n>` only when it succeeded: one
+cut off by the time limit would upload its untouched copy of the plan. Refresh the
+committed file with the command above after a test file grows or shrinks a lot — a stale
+file only makes the shards less balanced, never wrong; the CI time-budget watcher is what
+notices when the imbalance starts to cost real wall clock. On a host too loaded to run
+the whole suite, merge a green queue run's shard files instead
+(`scripts/split_check.py merge -o .test_durations <the shards' shard-durations.json
+files>`).
 
 **Tiers** (spec `2026-11-19-local-suite-cost` R5–R8). `pyproject.toml`'s `addopts`
 carries `-m "not scenario"`: the `scenario` marker (every test of
@@ -1026,7 +1074,8 @@ never skipped) asks `ci_lane.py verdict` whether the jobs did what the lane asks
 and nothing under `.github/`: its `scoped-tests` job runs `--fr-scope` against the base
 instead of `plan`, `collect`, the shards, `split-check` and `coverage`. The **landed** lane
 is a push to `main` whose sha already passed this workflow on an `fr-queue/**` push: only
-`validate-artifacts` and `ci-ok` run again, and `ci-ok` names the run it trusts.
+`validate-artifacts` and `ci-ok` run again, and `ci-ok` names the run it trusts;
+`store-timings` stores that run's sealed shard timings in main's cache.
 The **deferred** lane is a same-repo draft PR without `.fr/ci.yaml`'s `request_label`
 (`ci:run` here; `classify` reads the draft flag and labels live from the forge): only
 `classify`, `defer` (the one PR-run job with a write scope, `actions: write`, which
@@ -1091,7 +1140,7 @@ is not CI here; a provider's marker is.
 No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
 `plan`, `collect`, `test` (sharded x10), `split-check`, `coverage`, `scoped-tests`,
 `validate-artifacts`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
-`docs-check`, `site-build`, `ci-ok` jobs) is the single source of truth for the
+`docs-check`, `site-build`, `store-timings`, `ci-ok` jobs) is the single source of truth for the
 gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this
 file. Run `ruff format` then `pytest` yourself before pushing — CI is slow to
 fail-loud.

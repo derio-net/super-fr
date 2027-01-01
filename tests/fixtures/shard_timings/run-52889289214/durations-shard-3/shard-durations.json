@@ -1,0 +1,5 @@
+{
+    "tests/integration/test_scenarios.py::test_placement_quiet": 191.95950671800003,
+    "tests/integration/test_bootstrap_sh.py::test_rerun_is_idempotent_and_updates_source": 0.16727168900000322,
+    "tests/integration/test_bridge_no_issue_create.py::test_tick_stoa_company_shape_emits_no_creates_and_one_warning_per_phase": 0.03589663699999335
+}

@@ -49,6 +49,7 @@ from fr.triage.model import (
     QueueRetryEvent,
     QueueSlotLostEvent,
     QueueSlotRelease,
+    QueueTimeoutEvent,
     QueueTrainEndEvent,
     QueueTrainOpenEvent,
 )
@@ -64,9 +65,26 @@ from fr.triage.queue_handback import (
     trial_ejects,
     unread_files_warns,
 )
+from fr.triage.queue_timeout import (
+    HOLD_STATE,
+    TimeoutFold,
+    Timeouts,
+    action_state,
+    hold_action,
+    hold_needs,
+    hold_state,
+    release_hold_line,
+    release_on_hold,
+    retry_action,
+    step,
+    timed_out,
+    timeout_asks,
+    unread_need,
+)
 from fr.triage.regen import is_generated
 
 if TYPE_CHECKING:
+    from fr.triage.ci_timeout import Timeout
     from fr.triage.readiness import Readiness
 
 QueueActionKind = Literal[
@@ -86,6 +104,10 @@ QueueActionKind = Literal[
     "queue-release-train",  # R52: a train of the release commit alone, on `base`
     "queue-release-block",  # R53: the release at `version` is blocked until `--retry`
     "queue-rerun",  # super-fr#1816: start the failed jobs of `runs` again at `sha`, once
+    # ci-reliability R11, R12: re-run a confirmed timeout's failed jobs at `sha`, recorded
+    # first (`reason` retry) or asked again for a recorded one (`reason` ask)
+    "queue-timeout-retry",
+    "queue-timeout-hold",  # R13, R19: set the entry (or the release) aside, recorded
 ]
 REPORT_KINDS: frozenset[str] = frozenset({"queue-held", "queue-need", "queue-warn"})
 """The actions that only say something: the driver runs them before the executor exists
@@ -161,6 +183,9 @@ class SlotCheck:
     # super-fr#1816: pending because its gate failed only on cancelled jobs: the runs whose
     # failed jobs are to be started again, once
     rerun: tuple[int, ...] = ()
+    # ci-reliability R10, R17: failing on a confirmed timeout (`timed-out`), or pending while
+    # whether it is one could not be read (`unread`); None when not asked or not one
+    timeout: Timeout | None = None
 
 
 @dataclass(frozen=True)
@@ -319,6 +344,12 @@ class QueueAction:
     release_fault: str = ""
     version: str = ""
     runs: tuple[int, ...] = ()  # rerun: the CI runs to start again, at `sha`
+    # timeout retry and hold (ci-reliability R11-R13): what was read, the runs of CI a held
+    # candidate had, why it is held (`spent` or `unstarted`) and the forge's refusal
+    timeout: Timeout | None = None
+    attempts: int = 0
+    cause: str = ""
+    refused: str = ""
 
 
 @dataclass(frozen=True)
@@ -619,6 +650,8 @@ class Replay:
     refused: QueueReleaseRefusedEvent | None = None  # p10-r1: until asked again or cancelled
     # a plain `release --retry` that no train, build, block, refusal or cancel came after
     retried: bool = False
+    # ci-reliability R11-R15, R19: confirmed timeouts' retries and holds, until `queue_retry`
+    timeouts: Timeouts = field(default_factory=Timeouts)
 
 
 _ANSWERS_RETRY = (
@@ -644,6 +677,7 @@ def replay(record: QueueRecord) -> Replay:
     faults, blocked, asked = 0, None, None
     refused: QueueReleaseRefusedEvent | None = None
     retried = False
+    timeouts, hold_ends = TimeoutFold(), False
     for event in record.events:
         if isinstance(event, QueueReleaseRetryEvent):
             retried = not event.cancel and event.version is None
@@ -652,13 +686,26 @@ def replay(record: QueueRecord) -> Replay:
         if isinstance(event, QueueTrainOpenEvent):
             train, trains = Train(tuple(entry_key(m) for m in event.members), event.base), True
             base = event.base
-            builds = {}  # R53: a red slot is tested once more in each train
+            builds, hold_ends = {}, False  # R53: a red slot is tested once more in each train
         elif isinstance(event, QueueTrainEndEvent):
             # R35b: slots after a red one are not kept standing; nothing stands between trains
             train, trains, combos, release_train = None, True, {}, None
-            faults = faults + 1 if event.release_fault else 0
+            if not hold_ends:  # ci-reliability R19: a release's hold neither adds a fault nor
+                faults = faults + 1 if event.release_fault else 0  # clears one
+            hold_ends = False
+        elif isinstance(event, QueueTimeoutEvent):  # ci-reliability R11-R13, R19
+            held = entry_key(event.entry) if event.entry is not None else None
+            timeouts.timeout(event, held)
+            if event.held and held is not None:  # out of the queue at its head, not ejected
+                order = [k for k in order if k != held]
+            # R19 exempts only the release-only train its held release ends (p3-r4)
+            hold_ends = hold_ends or (event.held and held is None)
+        elif isinstance(event, QueueRetryEvent):  # R15: the operator lifts holds and counts,
+            timeouts.retry()  # and with its held release that release's exemption (p3-r10)
+            hold_ends = False
         elif isinstance(event, QueueReleaseTrainEvent):  # R52: the release commit alone
             train, trains, combos, base = Train((), event.base), True, {}, event.base
+            hold_ends = False
             release_train = Combo(event.slot, event.base, event.base, (), (), event.base,
                                   event.release.sha, event.release)  # fmt: skip
         elif isinstance(event, QueueReleaseBlockedEvent):
@@ -686,6 +733,7 @@ def replay(record: QueueRecord) -> Replay:
             base = event.base
             heads[key] = event.head
             builds[(parent, key, event.head)] = builds.get((parent, key, event.head), 0) + 1
+            timeouts.built(key, event.head)
             ejected.pop(key, None)
             if key not in order:
                 order.append(key)
@@ -739,7 +787,7 @@ def replay(record: QueueRecord) -> Replay:
                 release_train = None  # R52: the release train never reached its slot
     return Replay(base, combos, tuple(order), frozenset(landed), ejected, ejected_at, builds,
                   train, trains, release_train, faults, blocked, asked, refused,
-                  retried)  # fmt: skip
+                  retried, timeouts.done())  # fmt: skip
 
 
 def slot_leases(records: Sequence[QueueRecord]) -> dict[int, str | None]:
@@ -890,7 +938,9 @@ def _entries(rep: Replay, qs: QueueSnapshot) -> list[str]:
     by_id = {b.id: b for b in qs.batches}
     ready = _cands(qs)
     queued = [k for k in rep.order if k in {c.key for c in ready}]
-    out = {c.key for c in ready if _ejected_head(c.key, rep, by_id) == _head(c.key, qs)}
+    held = {k: h.event.head for k, h in rep.timeouts.held.items()}  # ci-reliability R13
+    out = {c.key for c in ready if _head(c.key, qs) in (_ejected_head(c.key, rep, by_id),
+                                                         held.get(c.key))}  # fmt: skip
     unbuilt = [c for c in ready if c.key not in queued]
     behind = _behind(queued, [c.key for c in _by_readiness(unbuilt, rep.ejected_at)
                               if c.key not in rep.landed and c.key not in out], qs)  # fmt: skip
@@ -1130,8 +1180,15 @@ def _plan_release_train(rep: Replay, qs: QueueSnapshot) -> list[QueueAction]:
     check = SlotCheck("green") if qs.config.ci == "none" else qs.slots.get(
         c.tip, SlotCheck("pending"))  # fmt: skip
     version = c.released.version if c.released else ""
+    if (t := timed_out(check)) is not None:  # ci-reliability R19: retried, then held
+        if (version, c.base) in rep.timeouts.held_releases:  # p3-r3: held once, then ended
+            return [_train_end(qs, f"release {version} is set aside: its CI timed out")]
+        if step(rep, c, t, qs) != "hold":
+            return [retry_action(qs, rep, c, t)]
+        return [hold_action(qs, rep, c, t),
+                _train_end(qs, f"release {version} is set aside: its CI timed out")]  # fmt: skip
     if check.verdict == "pending":
-        return _reruns(qs, [(c.tip, (), check)])
+        return [*unread_need(qs, c.tip, check), *_reruns(qs, [(c.tip, (), check)])]
     if check.verdict == "green":
         return [QueueAction("queue-land", qs.repo, f"land release {version} at {c.tip[:12]}",
                             sha=c.tip, base=rep.base, reason="release", version=version),
@@ -1163,7 +1220,7 @@ def _form_release_train(rep: Replay, qs: QueueSnapshot, ready: bool) -> list[Que
     """R52: with no train being run and no release blocked, a release-only train when the
     operator asked for a number, or when no PR is ready (the executor asks the release program
     whether one is owed for `main` as it stands, and closes nothing when none is)."""
-    if not _releases(qs) or rep.blocked is not None or not rep.base:
+    if not _releases(qs) or rep.blocked is not None or not rep.base or release_on_hold(rep):
         return []
     if rep.asked:
         return [
@@ -1190,7 +1247,8 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     rep = replay(record)
     entries = _entries(rep, qs)
     depth = qs.config.depth
-    actions: list[QueueAction] = [*_blocked_need(qs, rep), *_refused_need(qs, rep)]
+    actions: list[QueueAction] = [*_blocked_need(qs, rep), *_refused_need(qs, rep),
+                                  *hold_needs(qs, rep, retry_command(qs))]  # fmt: skip
     wave: int | None = None  # one continuous queue names no wave (gates-and-queue R28)
     if rep.release_train is not None:  # R52: nothing else is built while it runs
         actions += _plan_release_train(rep, qs)
@@ -1255,6 +1313,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     actions += [*lineage_actions(qs, rep, held, target, wave),
                 *reissue_actions(qs, rep, target, wave)]  # fmt: skip
     actions += _reruns(qs, [(c.tip, c.chain[-1:], _verdict(c, qs)) for c in valid])
+    actions += timeout_asks(qs, rep, [(c, _verdict(c, qs)) for c in valid])  # ci-reliability
     if not members:  # no train is being run: close one of what is ready now
         todo = tuple(entries[:depth])
         release = _form_release_train(rep, qs, bool(todo))
@@ -1297,10 +1356,16 @@ def _decided(
            and valid[green].retest_of is None):  # fmt: skip
         green += 1
     if green < len(valid) and _verdict(valid[green], qs).verdict == "pending":
+        actions += unread_need(qs, valid[green].tip, _verdict(valid[green], qs))  # R17
         return entries  # testing: a train lands only once its slots are decided
+    held: QueueAction | None = None  # ci-reliability R13: its retries are spent
+    if green < len(valid) and (t := timed_out(_verdict(valid[green], qs))) is not None:
+        if step(rep, valid[green], t, qs) != "hold":
+            return entries  # re-run on the same commit (`timeout_asks`)
+        held = hold_action(qs, rep, valid[green], t)
     fault = valid[green] if green < len(valid) and valid[green].retest_of is not None and \
         _verdict(valid[green], qs).verdict == "green" else None  # fmt: skip
-    if green < len(valid) and fault is None:  # R13: every one ahead green, this one failing
+    if green < len(valid) and fault is None and held is None:  # R13: all ahead green, it red
         red = valid[green]
         key, check = red.chain[-1], _verdict(red, qs)
         if rep.builds.get((red.parent, key, red.heads[-1]), 0) < 2:
@@ -1330,6 +1395,12 @@ def _decided(
             f"fault ({', '.join(checks) or 'checks failing'} failed with it, {fault.chain[-1]} "
             "is green without it)", release_fault=version, checks=checks))  # fmt: skip
         actions += _release_fault(qs, rep, version, checks)
+        return entries
+    if held is not None:  # no hand-back, no release at fault: the others go on (R13)
+        entries.remove(held.entries[0])
+        landed = f"landed {', '.join(done)}" if done else "landed nothing"
+        actions += [held, _train_end(qs, f"{landed}; {held.entries[0]} is set aside: its CI "
+                                     "timed out")]  # fmt: skip
         return entries
     if green < len(valid):
         red = valid[green]
@@ -1483,7 +1554,7 @@ def plan_queue(qs: QueueSnapshot) -> QueuePlan:
     if qs.config.hold:
         return _held_queue(qs)
     plan = _plan_queue(qs)
-    known = states(qs, _leaving(plan.actions))
+    known = states(qs, _leaving(plan.actions, retry_command(qs)))
     needs = () if any(a.kind == "queue-held" for a in plan.actions) else _base_needs(qs)
     named = {k for a in plan.actions if a.kind == "queue-need" for k in a.entries}
     heads = tuple(a for a in _operator_head_needs(qs, known) if not set(a.entries) & named)
@@ -1566,6 +1637,7 @@ STATE_KINDS: tuple[str, ...] = (
     "in train",
     "landed",
     "legacy",
+    HOLD_STATE,
 )
 """The closed set of entry states (spec 2026-12-09-gates-and-queue R31), each a word or the
 head of a line: `unapproved` (or `unapproved: <why>`, a label that does not count), `ready`,
@@ -1574,7 +1646,8 @@ head of a line: `unapproved` (or `unapproved: <why>`, a label that does not coun
 other word for: another base, CI running, not delivered, a held queue, outside the selection,
 a label nobody read;
 R36a adds `waiting: gates of wave <N>`), `in train <id> slot <k>`, `landed <sha>` and `legacy`
-(an entry of a kind R29 removed, read from an older record)."""
+(an entry of a kind R29 removed, read from an older record); spec 2026-12-batch-ci-reliability
+R14 adds `infrastructure hold: <runs> timed out (<jobs>) in <n> attempts; next: <action>`."""
 
 
 def state_kind(state: str) -> str:
@@ -1617,11 +1690,15 @@ def _eject_at(key: str, head: str, index: _Index) -> QueueEjectEvent | None:
     return event if event.head is None or event.head == head else None
 
 
-def _leaving(actions: Sequence[QueueAction]) -> dict[str, str]:
-    """The state of each entry *actions* eject this pass, from the eject itself: its record
-    is not written yet, and an ejected PR re-enters only once its head moves (R6)."""
+def _leaving(actions: Sequence[QueueAction], retry: str) -> dict[str, str]:
+    """The state of each entry *actions* eject or set aside (*retry* lifts the hold) this
+    pass, from the action itself: its record is not written yet, and an ejected PR re-enters
+    only once its head moves (R6)."""
     out: dict[str, str] = {}
     for a in actions:
+        if a.kind == "queue-timeout-hold" and a.entries:  # ci-reliability R14
+            out[a.entries[0]] = action_state(a, retry)
+            continue
         if a.kind != "queue-eject" or a.reason == "operator":
             continue
         for key in a.entries:
@@ -1732,6 +1809,9 @@ def _state_of(
         return f"conflicts: {', '.join(met.paths) or 'paths unknown'}"
     if eject is not None:  # R6: back once its head moves
         return _eject_state(eject, head)
+    hold = rep.timeouts.held.get(key)  # ci-reliability R13, R14: back on a retry or a new head
+    if hold is not None and hold.event.head == head:
+        return hold_state(hold, retry_command(qs))
     if r.kind == "merges-next" and batch is not None and not r.admits:
         if qs.stages.get(key) != "pr-open":
             return f"waiting: stage {qs.stages.get(key) or 'unknown'}"
@@ -1796,6 +1876,8 @@ class QueueView:
     landed: tuple[str, ...] = ()
     halted: str = ""  # "": the queue is not halted; else `held` or `stopped`
     hold: str = ""  # why the driver would hold the repo (`QueueConfig.hold`), "" when not
+    # ci-reliability R19: the release set aside on this base, as its state says it; "" none
+    release_hold: str = ""
 
 
 def queue_view(
@@ -1827,11 +1909,17 @@ def queue_view(
             if k in plan.entries or k in index.lands or eject is None:
                 continue
             found.append((k, _eject_state(eject, head)))
+        for k, hold in rep.timeouts.held.items() if rep is not None else ():  # ci-reliability
+            if k not in plan.entries and k not in index.lands:
+                found.append((k, hold_state(hold, f"fr triage queue retry {plan.repo}")))
         entries = tuple(found)
     halt = live_halt(record, qs) if record is not None and qs is not None else None
     base = (rep.base if rep else "") or (qs.base if qs else "")
     halted = halt.state if halt is not None else ""
-    return QueueView(plan.repo, base, entries, tuple(index.lands), halted)
+    retry = retry_command(qs) if qs is not None else f"fr triage queue retry {plan.repo}"
+    on = (qs.base if qs is not None else "") or base  # R19: held on the `main` it stands on
+    held = release_hold_line(rep, on, retry) if rep is not None else ""
+    return QueueView(plan.repo, base, entries, tuple(index.lands), halted, release_hold=held)
 
 
 def queue_line(
@@ -1847,6 +1935,8 @@ def queue_line(
         parts.append(f"halted ({view.halted})")
     if view.hold:
         parts.append(f"held ({view.hold})")
+    if view.release_hold:
+        parts.append(view.release_hold)
     if view.entries:
         parts.append(", ".join(f"{k} {state}" for k, state in view.entries))
     if view.landed:

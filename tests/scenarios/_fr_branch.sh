@@ -3,7 +3,17 @@
 # scenario may convert, all below one directory of its own.
 FRB_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FRB_TOP="$(cd "$(mktemp -d)" && pwd -P)"   # everything these scenarios read or write is below it
-trap 'rm -rf "$FRB_TOP"' EXIT
+# alone: on exit, remove $FRB_TOP. beside <pid>: a job runs in the background (review p2-r5):
+# on exit, stop it and what it started, wait for it, then remove $FRB_TOP; `alone` again once
+# it has been waited for. The job is frozen first, so it starts nothing more while its
+# children are stopped, and its TERM is delivered when it is thawed.
+alone() { trap 'rm -rf "$FRB_TOP"' EXIT; }
+beside() {
+  # shellcheck disable=SC2064  # the job's pid is fixed now
+  trap "kill -STOP $1 2>/dev/null; pkill -P $1 2>/dev/null; kill $1 2>/dev/null
+    kill -CONT $1 2>/dev/null; wait $1 2>/dev/null; rm -rf \"\$FRB_TOP\"" EXIT
+}
+alone
 CANDIDATE="$(candidate_python)"
 
 # only_ours <checkout>...: fail unless every URL it fetches from or pushes to is a directory

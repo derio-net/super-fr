@@ -23,6 +23,8 @@ from fr.triage.model import (
     QueueLandEvent,
     QueueMergedEvent,
     QueueRecord,
+    QueueSlotLostEvent,
+    QueueTrainEndEvent,
     QueueTrialEvent,
     QueueWaitEvent,
 )
@@ -72,20 +74,34 @@ its own (review d-r7, d-r9)."""
 PUSHED = "pushed:"
 """Before the sha of a slot commit whose push went through only later: not a wait, but the time
 of that push (`late_pushes`)."""
+UNREAD = "timeout-unread:"
+READ = "timeout-read:"
+"""Before the commit CI tested (spec 2026-12-batch-ci-reliability R17): whether its red CI is a
+confirmed timeout could not be read, from that time on; and it could be read again, or the slot
+did not ask (which ends that wait, so a later unread spell has a clock of its own). The driver
+writes both after its slot reads, under `--yes` only (`read_slots`' *waits*)."""
 
 
 def check_waits(records: Sequence[QueueRecord]) -> dict[str, datetime]:
     """Landing tip sha -> when its push first waited on a check the default branch requires
-    (gh#1905), and `PROOF` or `RERUN` and a sha -> when that wait began. A landing or a halt
-    ends every wait: a later wait on the same sha starts its clock again."""
+    (gh#1905), and `PROOF`, `RERUN` or `UNREAD` and a sha -> when that wait began. A landing or
+    a halt ends every wait: a later wait on the same sha starts its clock again. `PROVEN` ends a
+    `PROOF` wait and `READ` an `UNREAD` one; an `UNREAD` wait also ends when its slot no longer
+    stands (a train's end, its slot lost)."""
     out: dict[str, datetime] = {}
     for event in _events(records):
         if isinstance(event, QueueWaitEvent) and event.sha.startswith(PROVEN):
             out.pop(PROOF + event.sha.removeprefix(PROVEN), None)
+        elif isinstance(event, QueueWaitEvent) and event.sha.startswith(READ):
+            out.pop(UNREAD + event.sha.removeprefix(READ), None)
         elif isinstance(event, QueueWaitEvent) and not event.sha.startswith(PUSHED):
             out.setdefault(event.sha, event.at)
         elif isinstance(event, QueueLandEvent | QueueHaltEvent):
             out.clear()
+        elif isinstance(event, QueueTrainEndEvent):  # nothing stands between trains
+            out = {k: v for k, v in out.items() if not k.startswith(UNREAD)}
+        elif isinstance(event, QueueSlotLostEvent):
+            out.pop(UNREAD + event.sha, None)
     return out
 
 

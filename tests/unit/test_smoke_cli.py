@@ -9,6 +9,10 @@ import typer
 from fr.cli import app
 from typer.testing import CliRunner
 
+from tests.cli_tree import pinned
+
+pytestmark = pytest.mark.own_artifacts
+
 _ROOT = typer.main.get_command(app)
 COMMANDS = sorted(_ROOT.commands)  # type: ignore[attr-defined]
 
@@ -24,6 +28,7 @@ def test_every_top_level_command_answers_its_help(command: str) -> None:
 @pytest.mark.smoke
 def test_the_smoke_set_covers_every_top_level_command() -> None:
     assert len(COMMANDS) >= 30, COMMANDS
+    assert COMMANDS == sorted(e.path for e in pinned() if " " not in e.path)
 
 
 @pytest.mark.smoke
