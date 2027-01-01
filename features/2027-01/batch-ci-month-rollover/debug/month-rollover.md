@@ -20,3 +20,18 @@ Under a pinned January to February calendar the four gatebackfill tests still fa
 ### calendar-drift · finding [fixed] · Fixture and scenario identity followed the calendar
 
 The eight tests run under three pinned calendars (same month, January to February, December to January) and the queue world under 2026-12, 2027-01 and 2027-02. Red first in 17fd12330c, green in 3d2b2bec23. Every module using the fixture: 2298 passed on the real clock; with today moved to 2027-06, 3 failures in test_change_cmd come from the sweep itself: that test commits by the real clock, which the sweep did not move.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2027-01-01T09:17:46+00:00 state=open review_scope=out -->
+### d-r1 · finding [open] (reviewer: out of scope) · Month constants computed at import fail when a pytest session spans a UTC month end
+
+`tests/unit/test_placement_merged_archive.py` (`OWN_PLAN`, `A_ROOT`) and about a dozen modules this fix does not touch (among them test_artifact_view.py, test_closeout_quiet.py, test_placement_merged.py, test_view_bad_file_readers.py) call `feature_id_of` or `feature_path` at import, while the product names its feature when the test runs. A session collected before 00:00 UTC on the 1st and run after it compares two months. It is older than this fix and touches only a session that spans that minute; the next run is green.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2027-01-01T09:17:46+00:00 -->
+### review-1 · review · Independent review of 32a71dcada..3d2b2bec23 - no defect in the fix, one finding out of scope
+
+Read-only review by MonthRolloverReview: the fixed EPOCH against every age limit and fixed date, the calendar fixture's order, reach and undo, converted_id_of against the converter's `_month`, the scenario's run id and cursor path, and the follow-up declaration. Raised d-r1 (out of scope).
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2027-01-01T09:17:46+00:00 state=open resolves=d-r1 out_of_scope=true -->
+### d-r1-resolved · finding [out-of-scope] · resolves d-r1: Month constants computed at import fail when a pytest session spans a UTC month end
+
+Older than this fix, and only a session that spans a UTC month end meets it. It needs its own change over about a dozen modules.

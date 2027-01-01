@@ -3,7 +3,7 @@ run: 2027-01-batch-ci-month-rollover
 workflow: fr-debugging@2
 branch: fix/batch-ci-month-rollover
 started: '2027-01-01T08:16:01+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: a5fea56b851f91e821d5bf1de0fe0dc272eeb8795670abe4a82e060ac4c5fd7f
   review:
-    state: running
-    at: '2027-01-01T09:14:45+00:00'
+    state: done
+    at: '2027-01-01T09:17:51+00:00'
     units:
       step/review:
         attempts:
@@ -113,9 +113,18 @@ steps:
             predecessor: ef6713a4feebe6b729bf7683f37d3987e48c90694334f8de2dc706b847d9f1c5
             revision: 20cf68cbf433b2284ffe31125803127d14c8b7adb9f28476ee35cf060d8775da
             transitions: []
+            receipt: a9f56b4a1d0bf844d809af0876a3c3a25b57cf24bfc4b885dd53b4e29734cb47
+            results:
+              debug: c5238fb223de8f953843ef752d427f9117a2f5ed237e0edcfc111f3a752c9296
             journaled: 4
           harness: omp
           session: 2fc0efee-5ca2-470e-b3a8-367620485a37
+          returned: '2027-01-01T09:17:51+00:00'
+          outcome: done
+        evidence:
+          review: review-1
+          reviewer: MonthRolloverReview
+          findings: calendar-drift,d-r1
   deliver:
     state: pending
 execution:
