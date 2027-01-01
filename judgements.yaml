@@ -65007,6 +65007,26 @@ batches:
     head: 357edef2f322464ccd38b20a18a2d240757fa942
     patch_id: bc7f4c92e1a17d0b9a1062da29528dd19a27fdb5
     fragment: c7ea8450c4eb2bba34e6690efc4260d2214a3d1665b9f5ac21ecdfa1a6209438
+  - kind: handback_owed
+    at: '2027-01-01T15:08:14.991459Z'
+    pr: 2398
+    head: 357edef2f322464ccd38b20a18a2d240757fa942
+    reason: conflict
+    detail: 'eject omp-command-visibility: it conflicts in tests/unit/test_tripwire_scenario_files.py'
+    paths:
+    - tests/unit/test_tripwire_scenario_files.py
+    base: 258beaa5e00956a9c5ffa94dfe83a0780c243581
+    slots:
+    - 1
+    decision: handback
+  - kind: conflict
+    at: '2027-01-01T15:08:29.005731Z'
+    head: 357edef2f322464ccd38b20a18a2d240757fa942
+    paths:
+    - tests/unit/test_tripwire_scenario_files.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-omp-command-visibility
+    onto: 258beaa5e00956a9c5ffa94dfe83a0780c243581
 - id: custom-compute-budget
   title: 'S4-H: Declare custom concurrency and detect sustained CPU overuse'
   ids:
@@ -70935,6 +70955,21 @@ queues:
     paths:
     - tests/unit/test_tripwire_scenario_files.py
     onto: 258beaa5e00956a9c5ffa94dfe83a0780c243581
+  - kind: approval
+    at: '2027-01-01T15:07:31.783863Z'
+    entry:
+      pr: 2406
+      kind: operator
+    head: e0de00c7b1b3bb369c89c01afd72da4731158d23
+    patch_id: 79bf866d5dffcc49072879d326b4b63cf25351f1
+    fragment: none
+  - kind: queue_eject
+    at: '2027-01-01T15:08:19.928186Z'
+    entry:
+      batch: omp-command-visibility
+    reason: conflict
+    detail: 'eject omp-command-visibility: it conflicts in tests/unit/test_tripwire_scenario_files.py'
+    head: 357edef2f322464ccd38b20a18a2d240757fa942
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'

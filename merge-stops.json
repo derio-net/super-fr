@@ -6,6 +6,11 @@
       "reason": "PR #2384 (batch archived-worker-slots): it conflicts in packages/fr/src/fr/triage/shell.py",
       "at": "2026-12-31T15:10:28+00:00"
     },
+    "omp-command-visibility": {
+      "head": "357edef2f322464ccd38b20a18a2d240757fa942",
+      "reason": "PR #2398 (batch omp-command-visibility): it conflicts in tests/unit/test_tripwire_scenario_files.py",
+      "at": "2027-01-01T15:08:27+00:00"
+    },
     "tester-gate-auto-pass": {
       "head": "f296e85200e647ac8883484022485ae3c8a6931b",
       "reason": "PR #1771 (batch tester-gate-auto-pass): it conflicts in docs/explainers/fr-exit-gates.md",
