@@ -25,3 +25,8 @@ Read-only review by HostComputeReview: the stand-in's reach through nested fr, m
 ### merged-main · discovery · main was merged into this branch after its first review
 
 The branch's CI failed only the nine tests of super-fr#2402, whose fix (PR #2403) was not on main yet. Once it landed (1315580966), main was merged with no conflict (e0de00c7b1). This fix's own diff is unchanged: one file, tests/scenarios/host-compute.sh.
+
+<!-- fr:journal kind=review scope=debug id=review-2 created=2027-01-01T13:17:36+00:00 -->
+### review-2 · review · Independent review of 1315580966..e0de00c7b1 - no findings
+
+Read-only review by HostComputeReview2 at the merged head: the merge of main is the automatic one, the branch's diff is still the one script, and the stand-in, the other readings, the shell details and the follow-up declaration hold. Raised nothing.
