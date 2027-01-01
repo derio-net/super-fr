@@ -101,9 +101,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     count of CPUs for local tests and builds (spec `2026-12-batch-compute-admission`),
     `compute.json` under the same lock (`store.py`, shared by both ledgers): `compute.py` (pure:
     `decide_compute` and `compute_queue` share one walk), `parallel.py` (pure: the worker count
-    of a command line, and the line that fits a grant; the option grammars of `env`, `nice`,
-    `uv run` and `fr hosts run` are in `fr.command_prefix`, which `fr.run.telemetry` reads
-    too), `alive.py` (a hold ends only when no
+    of a command line, the line that fits a grant, `undeclared` (the line that tells a program
+    fr does not know how to declare its workers, spec `2027-01-batch-custom-compute-budget`) and
+    `cpus_filled` (whether a `fast_tier` puts `{cpus}` behind `fr hosts run --cpus`); the option
+    grammars of `env`, `nice`, `uv run` and `fr hosts run` are in `fr.command_prefix`, which
+    `fr.run.telemetry` reads too), `alive.py` (a hold ends only when no
     process has its lock file or its id), `compute_config.py` (`~/.config/fr/compute.yaml`) and
     `host_compute.py` (the `HostCompute` port; `ask_for`, `take` and `granted_env` are the one
     way a caller claims). `fr hosts run` becomes its command; `fr verification walk` and

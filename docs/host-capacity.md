@@ -198,6 +198,9 @@ other command asks for 1 CPU. Use `--cpus` to ask for another number:
 - `{cpus}` in the command becomes the number it was granted, as in
   `fr hosts run --cpus 2-6 -- ./build.sh --jobs {cpus}`. fr can then lower a single number too.
 
+A program that starts workers of its own needs this: see
+[Custom parallel work](#custom-parallel-work).
+
 One command gets at most `per_command`. fr refuses at once, with exit 2, what can never be granted:
 a single number above that limit for a command it does not know, or a lower number of a range
 (`2` in `2-6`) above it.
@@ -213,6 +216,77 @@ them once. There 1 free CPU is enough for a command whose number fr can lower.
 One limit is known: in a workspace without a container, `{cpus}` behind
 `fr hosts run -- fr isolation exec -- fr hosts run --cpus N --` is filled in by the outer
 `fr hosts run`, so a command that fr does not know is refused when `N` is above the outer grant.
+
+### Custom parallel work
+
+A browser sweep, a script with its own worker pool, or a build or test tool that fr does not know
+asks for 1 CPU, whatever it starts. fr cannot see its workers, so declare them when you start it.
+The examples have a budget of 9, and one command gets at most 5.
+
+**A range.** Give the least and the most it can use, and put `{cpus}` where the command takes its
+worker count. fr grants a number in the range and puts it in place of `{cpus}`:
+
+```console
+$ fr hosts run --cpus 1-6 -- node sweep.cjs pages '{cpus}'
+fr hosts run: cpu-edd59b3af5497579: asked 6, least 1: granted 5 of 9 CPUs; lowered: {cpus} -> 5
+```
+
+**A fixed number.** When the command always starts the same number of workers, give that number:
+`fr hosts run --cpus 4 -- node sweep.cjs pages 4`. It waits until 4 CPUs are free. A number above
+the most one command gets can never be granted, so fr refuses it at once with exit 2:
+
+```console
+$ fr hosts run --cpus 6 -- node sweep.cjs pages 6
+fr hosts run: refused: it needs at least 6 CPUs, above the most one command gets, 5 (`per_command` in /home/me/.config/fr/compute.yaml; now `per_command` in /home/me/.config/fr/compute.yaml): it would never be granted
+```
+
+**A serial script** does one thing at a time and needs no `--cpus`.
+
+**Side by side.** Two sweeps with a range share what is free. While the first holds 5, a second
+one gets the 4 that are left:
+
+```console
+$ fr hosts run --cpus 1-6 -- node sweep.cjs pages '{cpus}'
+fr hosts run: cpu-c532bd19be8bdef2: asked 6, least 1: granted 4 of 9 CPUs; lowered: {cpus} -> 4
+```
+
+A third one with `--cpus 4` then waits until one of them ends.
+
+**One inside another.** A sweep that a command started with `fr hosts run` starts in its turn
+takes its CPUs from that command's grant, and the host counts them once. In
+`fr hosts run --cpus 4 -- fr hosts run --cpus 1-6 -- node sweep.cjs pages '{cpus}'` the sweep
+gets 4. The outer `fr hosts run` leaves `{cpus}` behind the inner one as it is: the inner one
+fills it in.
+
+#### When fr tells you to declare
+
+A program that fr does not know, started without `--cpus`, runs on 1 CPU as before. fr then
+prints one more line after the grant:
+
+```console
+$ fr hosts run -- node sweep.cjs pages 6
+fr hosts run: cpu-365c2fe4ad51b942: asked 1, least 1: granted 1 of 9 CPUs
+fr hosts run: 1 CPU is reserved for node. If it works in parallel, stop it and declare that: `fr hosts run --cpus MIN-MAX -- …`, with `{cpus}` where it takes its worker count
+```
+
+The command runs all the same. fr does not take a number on the line (`6` here) for a worker
+count, asks nothing and refuses nothing. When the command works in parallel, stop it and start it
+again with a range and `{cpus}`.
+
+When a range is granted in part and no argument holds `{cpus}`, nothing on the command line
+follows the grant, and fr says so:
+
+```console
+$ fr hosts run --cpus 1-6 -- node sweep.cjs pages 6
+fr hosts run: cpu-65da477807540e4b: asked 6, least 1: granted 5 of 9 CPUs
+fr hosts run: node was granted 5 of the 6 CPUs asked, and nothing on its command line follows the grant: it must take its worker count from FR_COMPUTE_CPUS, or from `{cpus}` in an argument
+```
+
+That command runs too. It must then read its number from `FR_COMPUTE_CPUS`.
+
+fr prints neither line for `pytest`, `make`, `ninja` and `cargo`, for one number with `--cpus`,
+for a range granted whole, or for a command behind another `fr hosts run`, which speaks for its
+own command. The line names the program only, never an argument or a directory.
 
 ### Waiting
 
@@ -274,8 +348,11 @@ tests: ci              # CI is the proof of the full suite
 fast_tier: "fr hosts run -- uv run pytest -n 4 -q tests/unit"
 ```
 
-`{cpus}` cannot stand in `fast_tier`: fr refuses every placeholder there but `{base}`. You do not
-need it for a command that fr knows, because fr lowers the `-n 4` itself.
+`{cpus}` can stand in `fast_tier` behind a `fr hosts run` that has `--cpus`, as in
+`fast_tier: "fr hosts run --cpus 2-6 -- npx playwright test --workers='{cpus}'"`. fr leaves it in
+the brief as it is, and `fr hosts run` fills it in when the agent runs the command. fr refuses
+`{cpus}` anywhere else in `fast_tier`, and every placeholder but `{base}` and `{cpus}`. You do not
+need `{cpus}` for a command that fr knows, because fr lowers the `-n 4` itself.
 
 Where the file is depends on the placement of the repo:
 
@@ -360,8 +437,12 @@ aside once the commands it counts have ended.
 
 ### What is not counted
 
-- A command that was started without `fr hosts run`, except those that reserve by themselves.
-- A command that ignores its number and starts more workers.
+- A command that was started without `fr hosts run`, except those that reserve by themselves. fr
+  does not see it at all: it is in no holder's line of `fr hosts capacity`, and its workers use
+  CPUs beside the budget.
+- A command that ignores its number and starts more workers. This is also so for a program that
+  fr does not know, started without `--cpus`: fr tells how to declare its workers, but does not
+  see how many it starts.
 - A worker that closed the files it inherited and whose environment fr cannot read. That is so
   when the worker cleared its environment, when it is one of macOS's own programs (in `/bin` or
   `/usr/bin`), or when Linux protects the process. Its CPUs can be freed while it still runs.
