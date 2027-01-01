@@ -1,9 +1,0 @@
-schema_version: 16
-run: 2027-01-batch-roadmap-priority
-step: plan
-ticket: 594a1dc808d24bc0f3157cdd850a29af5fdecdedcbfbbbe7b4f4d55722beee00
-outcome: done
-journal: []
-emitted:
-  plan: /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2027-01/batch-roadmap-priority/plans/roadmap-priority
-evidence: {}
