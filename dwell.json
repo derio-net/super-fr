@@ -178,8 +178,8 @@
       "column": "pr-open",
       "column_since": "2026-12-31T07:27:57.661259Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-31T07:08:09.588790Z",
+      "wait": "queue",
+      "wait_since": "2027-01-01T02:32:49.907364Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -215,6 +215,13 @@
           "wait": "agent",
           "start": "2026-12-31T07:08:09.588790Z",
           "end": "2026-12-31T07:27:57.661259Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-31T07:27:57.661259Z",
+          "end": "2027-01-01T02:32:49.907364Z",
           "first_seen": false
         }
       ],
