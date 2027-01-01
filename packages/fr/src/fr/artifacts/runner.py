@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -82,6 +83,49 @@ IN_MEMORY: ContextVar[bool] = ContextVar("IN_MEMORY", default=False)
 features (a merged root, frozen at its stamp). A hop that refuses a LIVE artifact for what
 it must not write any more (gates-and-queue R29a: an environment over 29 characters) reads
 it here instead: the file is not being written, and it must stay readable."""
+
+_ONE_MIGRATION: ContextVar[dict[tuple[object, ...], object] | None] = ContextVar(
+    "fr_one_migration", default=None
+)
+
+
+@contextmanager
+def one_migration() -> Iterator[None]:
+    """Inside, a text is dated (`text_version`) and migrated (`migrate_text`) once, by the
+    registry this fr ships: both are functions of the kind, the suffix and the text, so a
+    reader that meets the same cursor at each place it looks pays for it once (#2354). A
+    refusal is kept too, and raised again; an `OSError` (the scratch copy could not be
+    written) is not: it is asked again. A scope inside another shares its answers."""
+    if _ONE_MIGRATION.get() is not None:
+        yield
+        return
+    token = _ONE_MIGRATION.set({})
+    try:
+        yield
+    finally:
+        _ONE_MIGRATION.reset(token)
+
+
+def _once[T](key: tuple[object, ...], compute: Callable[[], T]) -> T:
+    memo = _ONE_MIGRATION.get()
+    if memo is None:
+        return compute()
+    if key not in memo:
+        try:
+            memo[key] = compute()
+        except OSError:
+            raise
+        except Exception as e:  # noqa: BLE001 — a refusal of this text is its answer
+            memo[key] = _Refused(e)
+    found = memo[key]
+    if isinstance(found, _Refused):
+        raise found.error
+    return found  # type: ignore[return-value]
+
+
+@dataclass(frozen=True)
+class _Refused:
+    error: Exception
 
 
 def describe(e: BaseException) -> str:
@@ -1190,9 +1234,16 @@ def text_version(
     kind: str, text: str, *, suffix: str = ".yaml", registry: MigrationRegistry | None = None
 ) -> int:
     """The version *text* declares for *kind* (`PRE_FRAMEWORK_VERSION` when it declares none)."""
+    if registry is not None:
+        return _text_version(kind, text, suffix, registry)
+    return _once(
+        ("version", kind, suffix, text), lambda: _text_version(kind, text, suffix, MIGRATIONS)
+    )
+
+
+def _text_version(kind: str, text: str, suffix: str, reg: MigrationRegistry) -> int:
     import tempfile
 
-    reg = registry or MIGRATIONS
     with tempfile.TemporaryDirectory(prefix="fr-text-") as tmp:
         path = Path(tmp) / f"artifact{suffix}"
         path.write_text(text, encoding="utf-8", newline="")
@@ -1216,7 +1267,10 @@ def migrate_text(
     spec = reg.kind(kind)
     token = IN_MEMORY.set(True)
     try:
-        return _migrate_text(kind, text, suffix, reg, spec)
+        if registry is not None:
+            return _migrate_text(kind, text, suffix, reg, spec)
+        key = ("migrate", kind, suffix, text, MIGRATING_ROOT.get())
+        return _once(key, lambda: _migrate_text(kind, text, suffix, reg, spec))
     finally:
         IN_MEMORY.reset(token)
 

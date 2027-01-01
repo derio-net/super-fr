@@ -419,3 +419,23 @@ def test_debt_rows_are_listed_oldest_origin_first(repo: Path) -> None:
     _publish_at(repo, "2026-10-01T12:00:00+00:00")
     rows = compute(repo, forge=None, now=NOW, stale_days=14).acceptance.rows
     assert [r.id for r in rows] == ["old", "new"]
+
+
+def test_each_branch_name_is_checked_once_per_reading_and_each_name_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`_safe_branches` (l-tests-r6): one `check-ref-format` per name, a name git refuses is
+    refused each time it is asked, and a new reading asks git again."""
+    import subprocess as sp
+
+    from fr.debt import engine as eng
+
+    sp.run(["git", "init", "-q", str(tmp_path)], check=True)
+    asked: list[str] = []
+    real = eng._safe_branch
+    monkeypatch.setattr(eng, "_safe_branch", lambda root, b: (asked.append(b), real(root, b))[1])
+    safe = eng._safe_branches(tmp_path)
+    said = [safe(b) for b in ("feat/a", "feat/a", "feat/b", "bad..name", "bad..name", "-x")]
+    assert said == [True, True, True, False, False, False]
+    assert asked == ["feat/a", "feat/b", "bad..name", "-x"]
+    assert eng._safe_branches(tmp_path)("feat/a") and asked[-1] == "feat/a"

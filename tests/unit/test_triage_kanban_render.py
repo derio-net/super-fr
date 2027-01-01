@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fr.triage import kanban_render
-from fr.triage.components import TOKENS_CSS
+from fr.triage.components import TOKENS_CSS, Linker
 from fr.triage.kanban import Board, Card, EventRow, build_board, cutoff_hidden_waves
 from fr.triage.kanban_render import CSS, SCRIPT, render_board
 from fr.triage.wave_report import WaveReport
@@ -512,7 +512,7 @@ def test_hostile_titles_are_escaped_and_never_reach_the_script() -> None:
     page = _page(hostile=True)
     assert HOSTILE not in page
     assert html.escape(HOSTILE, quote=True) in page
-    assert page.count("<script") == 2
+    assert page.count("<script") == 3
     assert all("alert" not in s for s in re.findall(r"<script>(.*?)</script>", page, re.S))
     assert "<img" not in page
 
@@ -521,14 +521,16 @@ def test_non_https_urls_are_not_linked() -> None:
     board, _ = _board()
     card = next(c for col in board.columns for c in col.cards if c.batch.id == "r-run")
     evil = card.members[0].__class__("k#1", "t", "javascript:alert(1)", "backlog")
-    assert kanban_render._member(evil).count("href") == 0  # type: ignore[attr-defined]
+    assert kanban_render._member(evil, Linker({}, {})).count("href") == 0  # type: ignore[attr-defined]
 
 
 def test_the_script_element_is_the_module_constant() -> None:
+    from fr.triage.inspector import ADDRESS_SCRIPT
     from fr.triage.shell import SHELL_SCRIPT
 
     for page in (_page(), _page(hostile=True)):
-        assert re.findall(r"<script>(.*?)</script>", page, re.S) == [SCRIPT, SHELL_SCRIPT]
+        scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
+        assert scripts == [ADDRESS_SCRIPT, SCRIPT, SHELL_SCRIPT]
 
 
 def test_refresh_reaches_the_script_as_a_body_attribute() -> None:

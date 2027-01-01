@@ -360,7 +360,7 @@ def test_the_dispatch_brief_says_never_to_add_the_label() -> None:
 
 def test_the_conflict_brief_says_never_to_add_the_label() -> None:
     b, _, _ = _brief_inputs()
-    text = conflict_brief(b, pr=20, head="h", paths=["a.py"], branch="feat/batch-x",
+    text = conflict_brief(b, tests=None, pr=20, head="h", paths=["a.py"], branch="feat/batch-x",
                           base="origin/main", mirrors=[])  # fmt: skip
     assert NO_APPROVAL_LINE in text
 

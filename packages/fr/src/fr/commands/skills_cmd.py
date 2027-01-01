@@ -127,7 +127,7 @@ def _commands(app: typer.Typer) -> list[tuple[str, str]]:
 
 def skills() -> None:
     """Show the CLI surface and a summary of each skill."""
-    # Late import — avoids cycle: cli.py imports skills_cmd, and we need cli.app here.
+    # Late import: fr.cli loads this module when `fr skills` is read (#2354).
     from fr.cli import app
 
     typer.echo("Commands:")

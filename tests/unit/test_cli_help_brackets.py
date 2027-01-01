@@ -13,6 +13,10 @@ import typer.main
 from fr.cli import app
 from typer.testing import CliRunner
 
+from tests.cli_tree import pinned
+
+pytestmark = pytest.mark.own_artifacts
+
 _BOX = str.maketrans("", "", "│╭╮╰╯─")
 _BRACKET = re.compile(r"\[[^\[\]]*\]")
 
@@ -115,5 +119,7 @@ def test_every_fr_help_shows_its_bracketed_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)  # not this repo, whose `fr` worktree fr would make
+    # the walk reads every entry: groups load when read (#2354), and none may be passed over
+    assert sum(1 for _ in _walk(typer.main.get_command(app), ("fr",))) == len(pinned()) + 1
     problems = missing_spans(app)
     assert problems == [], "bracketed help text eaten by Rich markup:\n" + "\n".join(problems)

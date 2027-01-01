@@ -318,8 +318,11 @@ def test_a_collected_pr_shows_its_link_title_merge_date_and_the_issues_naming_it
     assert "Widget change 102" in row
     assert "2026-09-01 01:00 UTC" in row  # stamp_text of the PR's merged_at
     assert "not collected" not in row
-    # a plain details of the group's issues naming it: new-feature #3 and #11, each linked
-    detail = re.search(r"<details>(.*?)</details>", row, re.S)
+    # a plain details of the group's issues naming it: new-feature #3 and #11, each linked,
+    # with the id a history entry keeps it open by (spec 2026-12-batch-triage-interactions R9)
+    detail = re.search(
+        r'<details id="named-new-feature-example-org%2Fwidgets%23102">(.*?)</details>', row, re.S
+    )
     assert detail and "<summary>2</summary>" in detail.group(1)
     links = re.findall(r'<a href="([^"]+)"[^>]*>([^<]*)</a>', detail.group(1))
     assert links == [
@@ -490,6 +493,54 @@ def _page_with_prs(
     return (d / "origins.html").read_text(encoding="utf-8")
 
 
+def _details_without_id(page: str) -> list[str]:
+    """The opening tag of each `details` in *page*'s `main` that holds an inspectable link
+    and has no id; a `details` that is itself an item to inspect (an Issues row) opens in the
+    inspector, not in place, so it needs none."""
+    main = page[page.index("<main>") : page.index("</main>")]
+    out, stack = [], []
+    for m in re.finditer(r"<details\b[^>]*>|</details>|\sdata-inspect=", main):
+        tag = m.group(0)
+        if tag.startswith("<details"):
+            stack.append([tag, False])
+        elif tag == "</details>":
+            opened, holds = stack.pop()
+            itself = "data-inspect=" in opened
+            if holds and not itself and not re.search(r'\sid="[^"]+"', opened):
+                out.append(opened)
+        else:
+            for frame in stack:
+                frame[1] = True
+    return out
+
+
+def test_every_details_holding_an_inspectable_link_has_a_stable_unique_id_on_all_six_pages(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Review p1-r23 (spec 2026-12-batch-triage-interactions R9): the history entry keeps a
+    section open by its id, so a reload or a return keeps open every `details` around an
+    inspected issue only when each has one. Origins here holds its PR leaderboards' lists."""
+    from tests.unit.test_triage_history import _finished
+    from tests.unit.test_triage_history import _page as history
+    from tests.unit.test_triage_shell import six
+
+    pages = six()
+    pages["origins"] = _page_with_prs(monkeypatch, tmp_path)
+    pages["history"] = history(*_finished())
+    assert '<details id="named-new-feature-' in pages["origins"]
+    for key, page in pages.items():
+        assert _details_without_id(page) == [], key
+        main = page[page.index("<main>") : page.index("</main>")]
+        assert ' data-inspect="' in main, f"{key} has no key to inspect: it proves nothing"
+        ids = re.findall(r'<details\b[^>]*\sid="([^"]+)"', main)
+        assert len(ids) == len(set(ids)), key
+    (tmp_path / "again").mkdir()
+    again = _page_with_prs(monkeypatch, tmp_path / "again")
+    assert re.findall(r'<details id="(named-[^"]+)"', again) == re.findall(
+        r'<details id="(named-[^"]+)"', pages["origins"]
+    ), "the same ids from the same inputs"
+
+
 def _folds(section: str) -> list[tuple[str, str, str]]:
     """(category, count, body) of each group fold in the "Every issue" section."""
     return re.findall(
@@ -500,7 +551,7 @@ def _folds(section: str) -> list[tuple[str, str, str]]:
     )
 
 
-def test_every_issue_is_a_plain_section_with_a_state_filter_and_a_closed_fold_per_group(
+def test_every_issue_is_a_plain_section_with_a_closed_fold_per_group(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from fr.triage.origins import CATEGORIES
@@ -515,24 +566,27 @@ def test_every_issue_is_a_plain_section_with_a_state_filter_and_a_closed_fold_pe
     assert [n for _, n, _ in folds] == ["3", "2", "3", "3", "2", "2", "0"]
     assert not re.search(r'<details id="issue-group-[^>]*\bopen\b', section)
     for category, count, body in folds:
-        rows = re.findall(r'<tr data-category="([a-z-]+)"', body)
+        rows = re.findall(r'<tr data-key=[^>]*data-f-category="([a-z-]+)"', body)
         assert rows == [category] * int(count), category
     # the folds replace the category buttons
     assert 'data-filter="' not in page
 
 
-def test_the_state_filter_is_three_toggles_with_all_pressed_and_hidden_without_scripts(
+def test_the_bar_before_every_issue_filters_state_and_category_and_is_hidden_without_scripts(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    section = _section(_page(monkeypatch, tmp_path), "issue-table")
-    bar = re.search(r"<div[^>]*data-state-filter[^>]*>(.*?)</div>", section, re.S)
-    assert bar and re.search(
-        r"<div[^>]*\bhidden\b[^>]*data-state-filter|data-state-filter[^>]*\bhidden\b", section
-    )
-    buttons = re.findall(
-        r'<button[^>]*data-state="([a-z]+)"[^>]*aria-pressed="([a-z]+)"', bar.group(1)
-    )
-    assert buttons == [("open", "false"), ("closed", "false"), ("all", "true")]
+    from fr.triage.origins import CATEGORIES
+
+    page = _page(monkeypatch, tmp_path)
+    section = _section(page, "issue-table")
+    bar = re.search(r'<div class="fbar"[^>]*>.*?</ul></div>', page, re.S)
+    assert bar and " hidden>" in bar.group(0)[:200]
+    assert bar.end() <= page.index('<section id="issue-table">'), "before it, outside it"
+    dims = dict(re.findall(r'<li data-dim="([a-z]+)" data-name="[^"]+"><ul>(.*?)</ul>', bar[0]))
+    assert re.findall(r'data-value="([a-z]+)"', dims["state"]) == ["open", "closed"]
+    assert re.findall(r'data-value="([a-z-]+)"', dims["category"]) == [
+        *CATEGORIES, "unclassified",
+    ]  # fmt: skip
     # with scripts off every row shows
     assert not re.search(r"<tr (?![^>]*class=\"none\")[^>]*\bhidden\b", section)
 
@@ -540,8 +594,6 @@ def test_the_state_filter_is_three_toggles_with_all_pressed_and_hidden_without_s
 def test_each_group_table_holds_a_hidden_placeholder_the_filter_shows_when_no_row_does(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from fr.triage.origins import STATE_FILTER_SCRIPT
-
     section = _section(_page(monkeypatch, tmp_path), "issue-table")
     folds = [(c, b) for c, n, b in _folds(section) if n != "0"]
     assert len(folds) == 6
@@ -549,12 +601,10 @@ def test_each_group_table_holds_a_hidden_placeholder_the_filter_shows_when_no_ro
         placeholder = re.findall(r'<tr class="none"([^>]*)><td colspan="8">([^<]*)</td></tr>', body)
         assert len(placeholder) == 1, category
         attrs, text = placeholder[0]
-        assert "hidden" in attrs.split() and text == "No issue.", category
-        # inside the table body the script toggles, and not a data-state row the filter counts
+        assert attrs.split() == ["data-f-empty", "hidden"] and text == "No issue.", category
+        # inside the table body the bar toggles, and not an item the group counts
         assert body.index('class="none"') > body.index("<tbody>")
-        assert "data-state" not in attrs
-    # the script looks the placeholder up by the class the markup gives it
-    assert "tr.none" in STATE_FILTER_SCRIPT
+        assert "data-item" not in attrs
 
 
 def test_each_row_carries_its_state_for_the_filter_to_read(
@@ -563,7 +613,9 @@ def test_each_row_carries_its_state_for_the_filter_to_read(
     section = _section(_page(monkeypatch, tmp_path), "issue-table")
     states = {
         key: state
-        for state, key in re.findall(r'data-state="([a-z]+)" data-key="([^"]+)"', section)
+        for key, state in re.findall(
+            r'<tr [^>]*data-item="([^"]+)"[^>]*data-f-state="([a-z]+)"', section
+        )
     }
     assert len(states) == 15
     # by hand from ROWS: 3, 8, 11 and 13 are still open
@@ -572,16 +624,18 @@ def test_each_row_carries_its_state_for_the_filter_to_read(
     }  # fmt: skip
 
 
-def test_the_state_filter_script_is_the_one_script_beside_the_shared_page_script(
+def test_the_group_counts_and_the_bar_are_the_one_script_beside_the_shared_page_script(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from fr.triage import origins
     from fr.triage.components import PAGE_SCRIPT
+    from fr.triage.filters import FILTER_SCRIPT
 
     page = _page(monkeypatch, tmp_path)
-    assert page.count("<script") == 2, "the page's own script, then the shell's"
-    assert not hasattr(origins, "FILTER_SCRIPT")
-    assert f"<script>{origins.STATE_FILTER_SCRIPT}</script>" in page and PAGE_SCRIPT in page
+    assert page.count("<script") == 3, "the address script, the page's own, then the shell's"
+    assert not hasattr(origins, "STATE_FILTER_SCRIPT")
+    assert f"<script>{origins.GROUP_COUNT_SCRIPT}{FILTER_SCRIPT}</script>" in page
+    assert PAGE_SCRIPT in page
 
 
 def test_render_ends_in_a_conclusion_linking_each_cause_to_its_batch(
@@ -703,7 +757,7 @@ def test_render_escapes_untrusted_text(monkeypatch: pytest.MonkeyPatch, tmp_path
     (tmp_path / "origins.yaml").write_text(classification_yaml(), encoding="utf-8")
     assert _run(monkeypatch, "render", tmp_path).exit_code == 0
     page = (tmp_path / "origins.html").read_text(encoding="utf-8")
-    assert "<script>alert" not in page and page.count("<script") == 2
+    assert "<script>alert" not in page and page.count("<script") == 3
 
 
 def test_origins_classification_vocabulary_is_closed() -> None:

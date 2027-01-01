@@ -19,64 +19,34 @@ dry-run. Pass `--yes` to actually write changes.
 
 from __future__ import annotations
 
+import importlib
+from collections.abc import Iterator, MutableMapping
 from pathlib import Path
 from typing import Any
 
 import typer
+import typer.main
 from typer.core import TyperGroup
+from typer.models import TyperInfo
 
 from fr import __version__
 from fr.artifacts.trigger import ensure_artifacts_current
 from fr.binary_identity import current_identity
 from fr.binary_identity import enforce as enforce_binary_identity
-from fr.commands import dod_cmd as _dod_cmd  # noqa: F401 — `fr run dod` on run_app (R18)
-from fr.commands import run_ready_cmd as _run_ready_cmd  # noqa: F401 — `fr run ready`
-from fr.commands.acceptance_cmd import acceptance_app
-from fr.commands.apply_cmd import apply_command
-from fr.commands.archive_cmd import archive_command
-from fr.commands.change_cmd import change_app
-from fr.commands.closeout_cmd import closeout_app
-from fr.commands.cloud_cmd import cloud_app
-from fr.commands.debt_cmd import debt_app
-from fr.commands.docs_cmd import docs_app
-from fr.commands.epic_cmd import epic_app
-from fr.commands.gate_cmd import gate_app
-from fr.commands.harness_cmd import harness_app
-from fr.commands.hermes_cmd import hermes_app
-from fr.commands.hosts_cmd import hosts_app
-from fr.commands.init_cmd import init_app
-from fr.commands.isolation_cmd import isolation_app
-from fr.commands.journal_cmd import journal_app
-from fr.commands.lenses_cmd import lenses_app
-from fr.commands.migrate_cmd import migrate_app
-from fr.commands.models_cmd import models_app
-from fr.commands.ops_cmd import ops_app
-from fr.commands.pickup_cmd import pickup_command
-from fr.commands.placement_cmd import placement_app
-from fr.commands.plan_cmd import plan_app
-from fr.commands.pr_cmd import pr_app
-from fr.commands.push_cmd import push_cmd
-from fr.commands.release_cmd import release_app
-from fr.commands.repair_cmd import repair_command
-from fr.commands.repos_cmd import repos_app
-from fr.commands.run_cmd import run_app
-from fr.commands.services_cmd import services_command
-from fr.commands.settings_cmd import settings_app
-from fr.commands.skills_cmd import skills as skills_command
-from fr.commands.spec_cmd import spec_app
-from fr.commands.status_cmd import status_command
-from fr.commands.tester_cmd import tester_app
-from fr.commands.triage import triage_app
-from fr.commands.undispatch_cmd import undispatch_command
-from fr.commands.usage_cmd import usage_app
-from fr.commands.validate_cmd import validate_app
-from fr.commands.verification_cmd import verification_app
-from fr.commands.workflow_cmd import workflow_app
 
 
 class _FrGroup(TyperGroup):
     """The root group: opens the git answer cache's scope around each command and maps a
-    settings refusal from any subcommand to a clean exit 2."""
+    settings refusal from any subcommand to a clean exit 2. Its `commands` names every entry
+    from the start and loads an entry's module when the entry is read (#2354)."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.commands = _Commands()
+
+    def list_commands(self, ctx: Any) -> list[str]:
+        # TyperGroup's reads every entry for its names; the order is the same
+        return list(self.commands)
 
     def invoke(self, ctx: Any) -> Any:  # a click Context; fr never imports click
         from fr import git_cache
@@ -146,22 +116,6 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
-app.command(name="apply", help="Render + observe + diff + apply for a plan.")(apply_command)
-app.command(name="status")(status_command)
-app.command(
-    name="archive",
-    help="Move finished plans (and specs) to implemented/ under repo; under quiet and "
-    "stealth, --branch records a merged branch and moves nothing.",
-)(archive_command)
-app.command(name="undispatch", help="Close a plan's tracking Issues and null the fields.")(
-    undispatch_command
-)
-app.command(name="pickup", help="Output phase scope (markdown) for an agent.")(pickup_command)
-app.command(
-    name="repair",
-    help="Normalize stale plan/spec refs + strip dead plan-config keys (dry-run; --yes to write).",
-)(repair_command)
-
 
 def _acceptance_gate(ctx: typer.Context) -> None:
     # Only here has Click resolved the verb (including token normalization).
@@ -172,45 +126,112 @@ def _acceptance_gate(ctx: typer.Context) -> None:
     )
 
 
-app.add_typer(acceptance_app, name="acceptance", callback=_acceptance_gate)
-app.add_typer(plan_app, name="plan")
-app.add_typer(spec_app, name="spec")
-app.add_typer(migrate_app, name="migrate")
-app.add_typer(isolation_app, name="isolation")
-app.add_typer(init_app, name="init")
-app.add_typer(cloud_app, name="cloud")
-app.add_typer(repos_app, name="repos")
-app.add_typer(journal_app, name="journal")
-app.add_typer(models_app, name="models")
-app.add_typer(harness_app, name="harness")
-app.add_typer(hermes_app, name="hermes")
-app.add_typer(workflow_app, name="workflow")
-app.add_typer(verification_app, name="verification")
-app.add_typer(run_app, name="run")
-app.add_typer(validate_app, name="validate")
-app.add_typer(triage_app, name="triage")
-app.add_typer(usage_app, name="usage")
-app.add_typer(debt_app, name="debt")
-app.add_typer(settings_app, name="settings")
-app.add_typer(placement_app, name="placement")
-app.add_typer(docs_app, name="docs")
-app.add_typer(lenses_app, name="lenses")
-app.add_typer(hosts_app, name="hosts")
-app.add_typer(change_app, name="change")
-app.add_typer(epic_app, name="epic")
-app.add_typer(gate_app, name="gate")
-app.add_typer(ops_app, name="ops")
-app.add_typer(tester_app, name="tester")
-app.add_typer(release_app, name="release")
-app.add_typer(closeout_app, name="closeout")
-app.add_typer(pr_app, name="pr")
-app.command(name="push", help="Push this run's feature branch under the repo's git policy.")(
-    push_cmd
-)
-app.command(name="skills")(skills_command)
-app.command(name="services", help="Read-only: the resolved forge / ci / tracking services.")(
-    services_command
-)
+# Every root entry in the order `fr --help` lists it: its name, the module and attribute that
+# define it, and what `app.command` (a function) or `app.add_typer` (an app) is given for it.
+_ENTRIES: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
+    ("apply", "fr.commands.apply_cmd", "apply_command",
+     {"help": "Render + observe + diff + apply for a plan."}),
+    ("status", "fr.commands.status_cmd", "status_command", {}),
+    ("archive", "fr.commands.archive_cmd", "archive_command",
+     {"help": "Move finished plans (and specs) to implemented/ under repo; under quiet and "
+              "stealth, --branch records a merged branch and moves nothing."}),
+    ("undispatch", "fr.commands.undispatch_cmd", "undispatch_command",
+     {"help": "Close a plan's tracking Issues and null the fields."}),
+    ("pickup", "fr.commands.pickup_cmd", "pickup_command",
+     {"help": "Output phase scope (markdown) for an agent."}),
+    ("repair", "fr.commands.repair_cmd", "repair_command",
+     {"help": "Normalize stale plan/spec refs + strip dead plan-config keys (dry-run; --yes to "
+              "write)."}),
+    ("push", "fr.commands.push_cmd", "push_cmd",
+     {"help": "Push this run's feature branch under the repo's git policy."}),
+    ("skills", "fr.commands.skills_cmd", "skills", {}),
+    ("services", "fr.commands.services_cmd", "services_command",
+     {"help": "Read-only: the resolved forge / ci / tracking services."}),
+    ("acceptance", "fr.commands.acceptance_cmd", "acceptance_app", {"callback": _acceptance_gate}),
+    ("plan", "fr.commands.plan_cmd", "plan_app", {}),
+    ("spec", "fr.commands.spec_cmd", "spec_app", {}),
+    ("migrate", "fr.commands.migrate_cmd", "migrate_app", {}),
+    ("isolation", "fr.commands.isolation_cmd", "isolation_app", {}),
+    ("init", "fr.commands.init_cmd", "init_app", {}),
+    ("cloud", "fr.commands.cloud_cmd", "cloud_app", {}),
+    ("repos", "fr.commands.repos_cmd", "repos_app", {}),
+    ("journal", "fr.commands.journal_cmd", "journal_app", {}),
+    ("models", "fr.commands.models_cmd", "models_app", {}),
+    ("harness", "fr.commands.harness_cmd", "harness_app", {}),
+    ("hermes", "fr.commands.hermes_cmd", "hermes_app", {}),
+    ("workflow", "fr.commands.workflow_cmd", "workflow_app", {}),
+    ("verification", "fr.commands.verification_cmd", "verification_app", {}),
+    ("run", "fr.commands.run_cmd", "run_app", {}),
+    ("validate", "fr.commands.validate_cmd", "validate_app", {}),
+    ("triage", "fr.commands.triage", "triage_app", {}),
+    ("usage", "fr.commands.usage_cmd", "usage_app", {}),
+    ("debt", "fr.commands.debt_cmd", "debt_app", {}),
+    ("settings", "fr.commands.settings_cmd", "settings_app", {}),
+    ("placement", "fr.commands.placement_cmd", "placement_app", {}),
+    ("docs", "fr.commands.docs_cmd", "docs_app", {}),
+    ("lenses", "fr.commands.lenses_cmd", "lenses_app", {}),
+    ("hosts", "fr.commands.hosts_cmd", "hosts_app", {}),
+    ("change", "fr.commands.change_cmd", "change_app", {}),
+    ("epic", "fr.commands.epic_cmd", "epic_app", {}),
+    ("gate", "fr.commands.gate_cmd", "gate_app", {}),
+    ("ops", "fr.commands.ops_cmd", "ops_app", {}),
+    ("tester", "fr.commands.tester_cmd", "tester_app", {}),
+    ("release", "fr.commands.release_cmd", "release_app", {}),
+    ("closeout", "fr.commands.closeout_cmd", "closeout_app", {}),
+    ("pr", "fr.commands.pr_cmd", "pr_app", {}),
+)  # fmt: skip
+_BY_NAME = {entry[0]: entry for entry in _ENTRIES}
+# Modules that add commands to an entry's app when imported, loaded with it: `fr run dod` (R18)
+# and `fr run ready`.
+_EXTENDS: dict[str, tuple[str, ...]] = {
+    "run": ("fr.commands.dod_cmd", "fr.commands.run_ready_cmd"),
+}
+
+
+def _built(name: str) -> Any:
+    """The click command of the root entry *name*, made as `app.command` / `app.add_typer`
+    makes it."""
+    _, module, attr, given = _BY_NAME[name]
+    for extension in _EXTENDS.get(name, ()):
+        importlib.import_module(extension)
+    target = getattr(importlib.import_module(module), attr)
+    holder = typer.Typer()
+    if isinstance(target, typer.Typer):
+        holder.add_typer(target, name=name, **given)
+    else:
+        holder.command(name=name, **given)(target)
+    group = typer.main.get_group_from_info(
+        TyperInfo(holder),
+        pretty_exceptions_short=app.pretty_exceptions_short,
+        suggest_commands=app.suggest_commands,
+        rich_markup_mode=app.rich_markup_mode,
+    )
+    return group.commands[name]
+
+
+class _Commands(MutableMapping[str, Any]):
+    """The root group's commands: every name from the start, each built when first read."""
+
+    def __init__(self) -> None:
+        self._read: dict[str, Any] = dict.fromkeys(_BY_NAME)
+
+    def __getitem__(self, name: str) -> Any:
+        command = self._read[name]
+        if command is None:
+            command = self._read[name] = _built(name)
+        return command
+
+    def __setitem__(self, name: str, command: Any) -> None:
+        self._read[name] = command
+
+    def __delitem__(self, name: str) -> None:
+        del self._read[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._read)
+
+    def __len__(self) -> int:
+        return len(self._read)
 
 
 def _print_cloud_remedy() -> None:

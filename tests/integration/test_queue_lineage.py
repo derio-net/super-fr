@@ -121,7 +121,7 @@ def test_the_carry_brief_drops_the_dead_slot_commit(tmp_path: Path, slotted: boo
     w.push_to(3, {"d.txt": "delta, edited after the merge\n"})
     batch = Batch.model_validate({"id": "b3", "title": "change 3", "ids": ["super-fr#3"]})
     onto_ref = slot_ref(SCOPE, 1).removeprefix("refs/heads/") if slotted else "origin/main"
-    brief = carry_brief(batch, pr=3, head=w.head(3), reset=reset, carried=(one.sha,),
+    brief = carry_brief(batch, tests=None, pr=3, head=w.head(3), reset=reset, carried=(one.sha,),
                         onto=one.sha if slotted else w.main(), onto_ref=onto_ref,
                         branch=w.prs[3])  # fmt: skip
 
@@ -154,7 +154,7 @@ def test_the_carry_briefs_push_is_leased_on_the_head_it_names(  # l-security-r1
                    slots=(1,), scratch=w.scratch)  # fmt: skip
     _merge_into(w, 3, one.sha)
     batch = Batch.model_validate({"id": "b3", "title": "change 3", "ids": ["super-fr#3"]})
-    brief = carry_brief(batch, pr=3, head=w.head(3), reset=reset, carried=(one.sha,),
+    brief = carry_brief(batch, tests=None, pr=3, head=w.head(3), reset=reset, carried=(one.sha,),
                         onto=w.main(), onto_ref="origin/main", branch=w.prs[3])  # fmt: skip
     work, _ = _run_brief_steps(w, tmp_path, brief)
     (push,) = [re.findall(r"`([^`]+)`", ln)[0] for ln in brief.splitlines() if ln[:2] == "6."]

@@ -39,7 +39,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from fr.triage.components import REPORT_CSS, show_all, unique_id, when
+from fr.triage.components import REPORT_CSS, Linker, show_all, unique_id, when
 from fr.triage.definitions import (
     OTHER,
     Definitions,
@@ -56,7 +56,8 @@ from fr.triage.errors import TriageError
 from fr.triage.fragments import Resolved, splice
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Facts, Issue, Judgements
-from fr.triage.render import _safe_url, esc, plural, share
+from fr.triage.records import esc, forge_records, issue_title
+from fr.triage.render import plural, share
 from fr.triage.shell import Source, page_shell
 
 DASH = "—"
@@ -350,15 +351,11 @@ def _bar(label: str, m: Measure | None, scale: int) -> str:
     )
 
 
-def _issue_ref(issue: Issue) -> str:
-    """An issue's key, a link only when its url is https (the same rule as Overview's)."""
-    url = _safe_url(issue.url)
-    return f'<a href="{url}">{esc(issue.key)}</a>' if url else esc(issue.key)
-
-
-def _items(issues: Sequence[Issue]) -> str:
+def _items(issues: Sequence[Issue], linker: Linker) -> str:
     return "".join(
-        f'<li data-issue="{esc(i.key)}">{_issue_ref(i)} {esc(i.title)}</li>' for i in issues
+        f'<li data-issue="{esc(i.key)}">{linker.key_link(i.key, url=i.url)} '
+        f"{issue_title(i.title)}</li>"
+        for i in issues
     )
 
 
@@ -373,7 +370,7 @@ def _by_theme(issues: Sequence[Issue], judgements: Judgements) -> list[tuple[str
     return sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))
 
 
-def _other_issues(issues: Sequence[Issue], judgements: Judgements) -> str:
+def _other_issues(issues: Sequence[Issue], judgements: Judgements, linker: Linker) -> str:
     if not issues:
         return '<p class="quiet">No open issue is under Other.</p>'
     used: set[str] = set()
@@ -383,7 +380,7 @@ def _other_issues(issues: Sequence[Issue], judgements: Judgements) -> str:
         groups.append(
             f'<details class="theme" id="{esc(anchor)}" data-theme="{esc(label)}" '
             f'data-remember><summary>{esc(label)}<span class="count">{len(members)}</span>'
-            f"</summary><ul>{_items(members)}</ul></details>"
+            f"</summary><ul>{_items(members, linker)}</ul></details>"
         )
     return f'<p class="src">{plural(len(issues), "open issue")}, by theme</p>{"".join(groups)}'
 
@@ -411,7 +408,10 @@ def _other_files(measurement: Measurement | None) -> str:
 
 
 def _other_card(
-    issues: Sequence[Issue], judgements: Judgements, measurement: Measurement | None
+    issues: Sequence[Issue],
+    judgements: Judgements,
+    measurement: Measurement | None,
+    linker: Linker,
 ) -> str:
     """Other across the grid's width: its open issues by theme and the files no subsystem
     matches by directory. Left out only when there is no Other issue and a measurement
@@ -423,7 +423,7 @@ def _other_card(
         f'<article class="subsystem other" id="subsystem-other" data-subsystem="{OTHER}">'
         f'<h3>{OTHER}</h3><div class="other-parts">'
         f'<div class="other-issues"><h4>Open issues no subsystem takes</h4>'
-        f"{_other_issues(issues, judgements)}</div>"
+        f"{_other_issues(issues, judgements, linker)}</div>"
         f'<div class="other-files"><h4>Files no subsystem matches</h4>'
         f"{_other_files(measurement)}</div></div></article>"
     )
@@ -434,6 +434,7 @@ def _subsystems(
     judgements: Judgements,
     subsystems: Subsystems,
     measurement: Measurement | None,
+    linker: Linker,
 ) -> str:
     placed = _place(facts, judgements, subsystems)
     measured = measurement.subsystems if measurement else {}
@@ -450,9 +451,9 @@ def _subsystems(
             f'<article class="subsystem" id="subsystem-{esc(_slug(sub.name))}" '
             f'data-subsystem="{esc(sub.name)}"><h3>{esc(sub.name)}</h3>'
             f'{body}<p class="src">{plural(len(issues), "open issue")}</p>'
-            f"<ul>{_items(issues)}</ul></article>"
+            f"<ul>{_items(issues, linker)}</ul></article>"
         )
-    cards.append(_other_card(placed[OTHER], judgements, measurement))
+    cards.append(_other_card(placed[OTHER], judgements, measurement, linker))
     lede = (
         ""
         if subsystems.subsystems
@@ -703,11 +704,14 @@ def render_architecture(
     """The page: same inputs, same bytes. The generated sections and the authored fragments
     in the order *resolved* (the manifest) gives, a fragment exactly where it is listed;
     *rendered_at* is the moment the masthead states (triage-pages-ux R5). *measurement* is
-    None when nothing was measured; *defined* is whether there is a subsystems.yaml."""
+    None when nothing was measured; *defined* is whether there is a subsystems.yaml.
+    Each open issue's key opens it in the inspector (spec 2026-12-batch-triage-interactions
+    R2)."""
+    linker, records = forge_records(facts, judgements, issues_link="issues" in present)
     current = canonical(subsystems.subsystems) if defined else None
     generated = {
         "summary": lambda: _summary(facts, judgements, subsystems, measurement),
-        "subsystems": lambda: _subsystems(facts, judgements, subsystems, measurement),
+        "subsystems": lambda: _subsystems(facts, judgements, subsystems, measurement, linker),
         "size-table": lambda: _size_table(subsystems, measurement),
         "definition-changes": lambda: _definition_changes(record, current, measurement),
     }
@@ -725,4 +729,5 @@ def render_architecture(
         body="\n".join(splice(resolved, generated, undated=UNDATED)),
         notes=notes,
         css=CSS,
+        records=records,
     )

@@ -3,15 +3,21 @@
     python _fr_branch_says.py world <dir>       a made-up product whose `fr` is in the old layout
     python _fr_branch_says.py of <checkout>     the rows, the debt and the gates, as JSON
     python _fr_branch_says.py compare <a> <b>   every difference between two of those; exit 1
+    python _fr_branch_says.py newest-old <repo> <ref>   the newest first-parent commit of <ref>
+                                                in the old layout, or nothing
 
 The interpreter decides which fr answers: the candidate's, or the released one's. Nothing is
 compared as printed text, for the old fr and the new one word the same fact in their own way.
+`of` reads inside the caches every fr command opens, where the interpreter's fr has them.
 """
 
 from __future__ import annotations
 
+import contextlib
+import importlib
 import json
 import re
+import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -21,9 +27,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from tests.unit.old_answers import answers, world  # noqa: E402
 
+_COMMAND_CACHES = (("fr.git_cache", "scope"), ("fr.artifacts.clean_index", "one_reading"))
+
+
+@contextlib.contextmanager
+def _as_a_command_reads() -> Iterator[None]:
+    """The caches an fr command opens around its reads (`fr.cli._FrGroup.invoke`, and
+    `fr.placement.modes.running` for a command that only reads): the git answer cache and one
+    reading of the features per root. An fr too old for one of them reads without it."""
+    with contextlib.ExitStack() as caches:
+        for module, name in _COMMAND_CACHES:
+            try:
+                opener = getattr(importlib.import_module(module), name)
+            except ImportError, AttributeError:
+                continue
+            caches.enter_context(opener())
+        yield
+
 
 def said(root: Path) -> dict[str, Any]:
     """By old id: a converted branch is asked what each thing was called before."""
+    with _as_a_command_reads():
+        return _said(root)
+
+
+def _said(root: Path) -> dict[str, Any]:
     every = answers(root)
     debt = every["debt"]
     return {
@@ -94,9 +122,73 @@ def _without_ops_gates(gates: Any) -> Any:
     return {g: v for g, v in gates.items() if not _OPS_GATE.fullmatch(str(g))}
 
 
+_MONTH = re.compile(rb"[0-9]{4}-[0-9]{2}")
+
+
+def newest_old(repo: Path, ref: str) -> str | None:
+    """The newest commit on *ref*'s first-parent line whose `features/` names a directory of
+    the old layout (a name with `__`) and no month directory, or None. Three git processes
+    however long the history: the commits, each one's `features` tree, and those trees read
+    one by one from a single `cat-file --batch` until one matches."""
+
+    def git(*args: str, given: str = "") -> str:
+        return subprocess.run(
+            ["git", "-C", str(repo), *args], input=given, capture_output=True, text=True,
+            check=True,
+        ).stdout  # fmt: skip
+
+    commits = git("rev-list", "--first-parent", ref).split()
+    if not commits:
+        return None
+    found = git(
+        "cat-file", "--batch-check=%(objectname) %(objecttype)",
+        given="".join(f"{c}:features\n" for c in commits),
+    ).splitlines()  # fmt: skip
+    trees = [line.split()[0] if line.endswith(" tree") else None for line in found]
+    known: dict[str, bool] = {}
+    reader = subprocess.Popen(
+        ["git", "-C", str(repo), "cat-file", "--batch"], stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )  # fmt: skip
+    assert reader.stdin is not None and reader.stdout is not None
+    try:
+        for commit, tree in zip(commits, trees, strict=True):
+            if tree is None:
+                continue
+            if tree not in known:
+                reader.stdin.write(f"{tree}\n".encode())
+                reader.stdin.flush()
+                size = int(reader.stdout.readline().split()[2])
+                names = _tree_names(reader.stdout.read(size + 1)[:size], len(tree) // 2)
+                known[tree] = any(b"__" in n for n in names) and not any(
+                    _MONTH.fullmatch(n) for n in names
+                )
+            if known[tree]:
+                return commit
+        return None
+    finally:
+        reader.stdin.close()
+        reader.stdout.close()
+        if reader.wait() != 0:
+            raise subprocess.CalledProcessError(reader.returncode, reader.args)
+
+
+def _tree_names(raw: bytes, hash_size: int) -> list[bytes]:
+    """The entry names of a raw tree object: `<mode> <name>\\0<hash>` after one another."""
+    names, at = [], 0
+    while at < len(raw):
+        nul = raw.index(b"\0", at)
+        names.append(raw[raw.index(b" ", at) + 1 : nul])
+        at = nul + 1 + hash_size
+    return names
+
+
 def main(verb: str, *args: str) -> int:
     if verb == "world":
         world(Path(args[0]))
+        return 0
+    if verb == "newest-old":
+        print(newest_old(Path(args[0]), args[1]) or "")
         return 0
     if verb == "of":
         json.dump(said(Path(args[0]).resolve()), sys.stdout, sort_keys=True)

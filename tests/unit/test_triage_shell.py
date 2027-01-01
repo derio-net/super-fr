@@ -13,10 +13,11 @@ from importlib import resources
 from pathlib import Path
 
 import pytest
-from fr.triage.components import NAV_BLOCK, PAGES, strip_nav
+from fr.triage.components import NAV_BLOCK, PAGES
 from fr.triage.fragments import Entry, Resolved
 from fr.triage.model import Scope
 from fr.triage.origins import OriginsFacts
+from fr.triage.records import published_copy
 from fr.triage.shell import FONT_FILES, SHELL_CSS, Source, font_faces, page_shell
 from fr.triage.snapshot import Snapshot, take_snapshot
 
@@ -144,6 +145,7 @@ def six(
     from fr.triage.kanban import build_board
     from fr.triage.kanban_render import render_board
     from fr.triage.origins import Origins, render_origins
+    from fr.triage.records import forge_records
     from fr.triage.render import render_issues, render_overview
 
     from tests.unit.test_triage_architecture import _subsystems
@@ -154,12 +156,13 @@ def six(
     if collected is not None:
         f = f.model_copy(update={"collected_at": collected})
         origins = _origins_facts("Example-Org/Widgets", collected)
+    linker, records = forge_records(f, jd, issues_link="issues" in present)
     return {
         "overview": render_overview(f, jd, present=present, rendered_at=at),
         "issues": render_issues(f, jd, present=present, rendered_at=at),
         "batches": render_board(
             build_board(f, jd, {}, now=at), scope_args=["--repo", f.scope], rendered_at=at or AT,
-            refresh=0, notes=[], present=present,
+            refresh=0, notes=[], present=present, linker=linker, records=records,
         ),
         "origins": render_origins(
             origins, Origins(classified_at=date(2026, 12, 20)), present=present, scope=f.scope,
@@ -238,7 +241,7 @@ def test_no_renderer_writes_its_own_document(name: str) -> None:
 
 
 def test_the_published_batches_copy_keeps_a_bar_with_no_links() -> None:
-    copy = strip_nav(six()["batches"])
+    copy = published_copy(six()["batches"])
     bar = re.search(r'<div class="topbar">.*?</div></div>', copy)
     assert bar is not None and '<span class="scope">' in bar.group(0)
     assert "<a " not in bar.group(0) and "<nav" not in copy
@@ -490,6 +493,27 @@ def test_no_page_sizes_a_section_heading_apart_from_the_shell() -> None:
                 continue
             for tag in set(re.findall(r"\bh[23]\b", selector)):
                 assert size[1] == shell[tag], selector
+
+
+def test_focusing_or_typing_in_a_stuck_bar_does_not_scroll_the_page() -> None:
+    """A control of a bar stuck at the window's top lies in the scroll padding that keeps an
+    anchor below it: each such bar takes the padding back, or the browser scrolls to it."""
+    from fr.triage import architecture, history, kanban_render, origins, render
+    from fr.triage.filters import FILTER_CSS
+
+    padding = re.search(r"(?m)^html \{ scroll-padding-top: (calc\(.*\)); \}", SHELL_CSS)
+    back = re.search(
+        r"(?m)^:is\(([^)]*)\), :is\(\1\) \* \{\s*scroll-margin-top: calc\(-1 \* \((.*)\)\); \}",
+        SHELL_CSS,
+    )
+    assert padding and back and padding[1] == f"calc({back[2]})"
+    css = "\n".join(
+        (SHELL_CSS, FILTER_CSS, architecture.CSS, history.CSS, kanban_render.CSS, origins.CSS,
+         render.CSS)
+    )  # fmt: skip
+    stuck = set(re.findall(r"(?m)^([^{}\n]+) \{ position: sticky; top:", css))
+    assert ".fbar" in stuck and stuck == set(back[1].split(", "))
+    assert _rule(FILTER_CSS, "html:has(.fbar-q:focus)").strip() == "scroll-padding-top: 0;"
 
 
 def test_a_note_is_a_warning_or_information_and_a_text_is_a_warning() -> None:
