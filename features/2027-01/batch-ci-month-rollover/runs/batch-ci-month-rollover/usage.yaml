@@ -1,0 +1,70 @@
+schema_version: 3
+run: 2027-01-batch-ci-month-rollover
+captures:
+- host: h-c80a1eaa
+  harness: omp
+  mode: devcontainer
+  captured_at: '2027-01-01T09:14:27+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 2fc0efee-5ca2-470e-b3a8-367620485a37
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 27523
+        cache_write: 280440
+        cache_read: 6814282
+        output: 42054
+        usd: 4.5575484000000035
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 1.5447954971281703
+        turns: 17
+      other:
+        usd: 2.5040407236208595
+        turns: 45
+      paperwork:
+        usd: 0.5087121792509731
+        turns: 9
+    steps:
+      (outside run):
+        usd: 2.7498569980000305
+        turns: 28
+        input: 16572
+        cache_write: 221189
+        cache_read: 3156886
+        output: 23680
+      debug:
+        usd: 1.8076914019999724
+        turns: 25
+        input: 10951
+        cache_write: 59251
+        cache_read: 3657396
+        output: 18374
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 2.74985699800003
+          turns: 28
+          input: 16572
+          cache_write: 221189
+          cache_read: 3156886
+          output: 23680
+        debug:
+          usd: 1.8076914019999724
+          turns: 25
+          input: 10951
+          cache_write: 59251
+          cache_read: 3657396
+          output: 18374
+    units:
+      step/debug:
+        orchestrator:
+          usd: 1.6818272963095235
+          turns: 24
+          input: 10949
+          cache_write: 56368
+          cache_read: 3425472
+          output: 15991
