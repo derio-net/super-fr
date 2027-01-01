@@ -422,3 +422,19 @@ def test_the_published_copy_leaves_flow_and_the_view_control_out() -> None:
     assert 'class="party"' not in copy and 'class="stage-words"' not in copy
     assert '<section class="view" id="kanban"><h2>Kanban</h2>' in copy
     assert '<details class="card' in copy and "</html>" in copy
+
+
+def test_the_published_copy_leaves_the_activity_section_out() -> None:
+    """p1-r1: the driver's log, with its sessions' tabs and the commands that reach them, is
+    never handed out (spec 2027-01-batch-wave-operations R20)."""
+    from fr.triage.records import published_copy
+
+    planted = (
+        "2026-10-05T21:00:00Z wait wait: b (o/r#2) waits for your answer (question) 0m; "
+        'tab "planted-tab"; reach it: hc attach t-planted'
+    )
+    page = _page(_world(), activity=[planted])
+    assert "planted-tab" in page and 'id="activity"' in page
+    copy = published_copy(page)
+    assert "planted-tab" not in copy and "t-planted" not in copy
+    assert 'id="activity"' not in copy and "</html>" in copy
