@@ -1,4 +1,4 @@
-schema_version: 1
+schema_version: 2
 none: Only files under tests/ change, nothing is installed or deployed. The issue
   and the operator's batch brief expect no operational step and no post-merge walk;
   the tests and CI are the proof.
