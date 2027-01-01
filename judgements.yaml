@@ -65074,6 +65074,15 @@ batches:
     checks:
     - ci-ok
     delivered: session
+  - kind: conflict
+    at: '2027-01-01T17:46:14.086760Z'
+    head: e7865f87a2d89ac256624e0c9d87cf8697c871dc
+    paths:
+    - tests/unit/test_tripwire_scenario_files.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-omp-command-visibility
+    onto: 3cb55cf39c9fe7a6c34113901ba8c22d92b381c5
+    reissue: true
 - id: custom-compute-budget
   title: 'S4-H: Declare custom concurrency and detect sustained CPU overuse'
   ids:
