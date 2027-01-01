@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: fr hosts run tells custom parallel work how to declare its CPUs, and warns once when a command keeps using more CPUs than it was granted
