@@ -40,14 +40,6 @@ TOOL_VARIABLES = (
 """What a granted command gets the grant in: fr's own, then those that stop pytest-xdist,
 cargo, uv and Go from taking every CPU."""
 _JOBSERVER = ("--jobserver-auth", "--jobserver-fds")
-_HOSTS_RUN = re.compile(r"(?<![\w.-])fr\s+hosts\s+run(?=\s)")
-_DASHDASH = re.compile(r"\s--(?:\s|$)")
-_CPUS_OPTION = re.compile(r"(?:^|\s)--cpus(?:[\s=]|$)")
-_QUOTED = re.compile(r"""\\.|'[^']*(?:'|$)|"(?:\\.|[^"\\])*(?:"|$)|\$\([^()]*\)""")
-"""What the shell reads as part of one word: an escaped character, a quoted text, also one that
-is still open at the end, and a `$( )`."""
-_NEXT_COMMAND = re.compile(r"[;|]|(?<![<>&])&(?!>)")
-"""An operator that starts another command; `2>&1` and `&>` do not."""
 
 
 @dataclass(frozen=True)
@@ -405,27 +397,78 @@ def undeclared(
 
 
 def cpus_filled(command: str, mark: str = CPUS_WORD) -> bool:
-    """Whether every *mark* (where `{cpus}` stands) in the shell line *command* stands behind a
-    `fr hosts run`, and the nearest one before it has `--cpus` among its options and a ` -- `
-    between those options and the mark, and no operator after that starts another command
-    (spec 2027-01-batch-custom-compute-budget R4). An operator in quotes, escaped or in a
-    `$( )` starts none. This is a check of a repo's own setting, not a shell parser, and two rare
-    shapes are judged wrong: after a `fr hosts run` that stands itself in quotes or in a `$( )`, a
-    later `{cpus}` may pass, and its program then gets that text; a `$( )` in another one that
-    holds an operator is refused, and the command belongs in a script then."""
-    start = 0
-    while (at := command.find(mark, start)) != -1:
-        runs = list(_HOSTS_RUN.finditer(command, 0, at))
-        if not runs:
-            return False
-        between = command[runs[-1].end() : at]
-        dashes = _DASHDASH.search(between)
-        if dashes is None or not _CPUS_OPTION.search(between[: dashes.start()]):
-            return False
-        if _NEXT_COMMAND.search(_QUOTED.sub("", between[dashes.end() :])):
-            return False
-        start = at + len(mark)
+    """Whether a `fr hosts run` with `--cpus` fills in every *mark* (where `{cpus}` stands) of
+    the shell line *command* (spec 2027-01-batch-custom-compute-budget R4): the nearest one in
+    the mark's own simple command, or, for a mark in quotes, in the command the quoted text is
+    an argument of. One in another command, in closed quotes or in a `$( )` beside it fills in
+    nothing. Backquotes and comments are read as plain text."""
+    levels = [("", "")]  # what is open (a quote, `$(`, `(`) and its simple command so far
+    i = 0
+    while i < len(command):
+        if command.startswith(mark, i):
+            if not _fills(levels):
+                return False
+            i += len(mark)
+            _add(levels, "x")
+            continue
+        char = command[i]
+        quotes = [o for o, _ in levels[_group(levels) + 1 :]]
+        if char == "\\":
+            _add(levels, "x")
+            i += 1
+        elif char in "'\"" and char in quotes:
+            del levels[len(levels) - len(quotes) + quotes.index(char) :]
+            _add(levels, "x")
+        elif char in "'\"":
+            levels.append((char, ""))
+        elif command.startswith("$(", i) or char == "(":
+            levels.append(("$(" if char == "$" else "(", ""))
+            i += char == "$"
+        elif char == ")" and _group(levels):
+            opened = levels[_group(levels)][0]
+            del levels[_group(levels) :]
+            _add(levels, "x" if opened == "$(" else "\n")
+        elif char in ";|\n" or (
+            char == "&" and command[i - 1 : i] not in ("<", ">") and command[i + 1 : i + 2] != ">"
+        ):
+            _add(levels, "\n")
+        else:
+            _add(levels, char)
+        i += 1
     return True
+
+
+_Levels = list[tuple[str, str]]
+
+
+def _group(levels: _Levels) -> int:
+    """The index of the innermost open `$(` or `(`, 0 without one."""
+    return max((n for n, (opened, _) in enumerate(levels) if opened.endswith("(")), default=0)
+
+
+def _add(levels: _Levels, text: str) -> None:
+    """Add *text* to the innermost simple command; a newline starts the next one."""
+    opened, said = levels[-1]
+    levels[-1] = (opened, "" if text == "\n" else said + text)
+
+
+def _fills(levels: _Levels) -> bool:
+    """Whether the nearest `fr hosts run` around the next word has `--cpus` and ends its
+    options before it."""
+    for _, said in reversed(levels[_group(levels) :]):
+        words = f"{said}x".split()  # the word the mark is in comes last
+        runs = [
+            n
+            for n in range(len(words) - 2)
+            if os.path.basename(words[n]) == "fr" and words[n + 1 : n + 3] == ["hosts", "run"]
+        ]
+        if runs:
+            end = skip_options(words, runs[-1] + 3, HOSTS_RUN_VALUED)
+            options = words[runs[-1] + 3 : end]
+            return end < len(words) and any(
+                w == "--cpus" or w.startswith("--cpus=") for w in options
+            )
+    return False
 
 
 def _set(count: _Count, line: list[str], cpus: int) -> str:

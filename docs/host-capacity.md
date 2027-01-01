@@ -348,9 +348,9 @@ fast_tier: "fr hosts run -- uv run pytest -n 4 -q tests/unit"
 `fast_tier: "fr hosts run --cpus 2-6 -- npx playwright test --workers='{cpus}'"`. fr leaves it in
 the brief as it is, and `fr hosts run` fills it in when the agent runs the command. fr refuses a
 `{cpus}` that stands anywhere else: with no `fr hosts run` before it, in another command of the
-line, or when the nearest one before it has no `--cpus` or no ` -- ` after its options. It refuses
-every placeholder but `{base}` and `{cpus}` too. You do not need `{cpus}` for a command that fr
-knows, because fr lowers the `-n 4` itself.
+line, or when the nearest one before it has no `--cpus`. It refuses every placeholder
+but `{base}` and `{cpus}` too. You do not need `{cpus}` for a command that fr knows, because fr
+lowers the `-n 4` itself.
 
 Where the file is depends on the placement of the repo:
 

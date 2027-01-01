@@ -7,6 +7,7 @@ does, the `deliver` brief and each phase executor's brief carry
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -133,6 +134,11 @@ UNFILLED = "fills in {cpus}. Fix: start the command that takes it as `fr hosts r
         "fr hosts run --cpus 2 -- ./sweep.sh ';' \\; {cpus}",
         "fr hosts run --cpus 2 -- sh -c 'cd web; ./sweep.sh {cpus}'",
         "fr hosts run --cpus 2 -- ./sweep.sh 2>&1 {cpus}",
+        # review p1-r9: a `$( )` in another one, and a quote in a quote
+        'fr hosts run --cpus 1-6 -- ./sweep.sh $(cd "$(git rev-parse --show-toplevel)" && ls) '
+        "{cpus}",
+        """sh -c "cd web && fr hosts run --cpus 2 -- sh -c 'true; ./sweep.sh {cpus}'\"""",
+        "fr hosts run --cpus 2 ./sweep.sh {cpus}",  # `--` may be left out
         # review p1-r3: an escaped `{{cpus}}` is no placeholder, as before
         "fr hosts run -- uv run pytest -n '{{cpus}}'",
         "./tool --format '{{cpus}}'",
@@ -140,7 +146,9 @@ UNFILLED = "fills in {cpus}. Fix: start the command that takes it as `fr hosts r
 )
 def test_cpus_behind_fr_hosts_run_with_cpus_is_kept(tmp_path: Path, value: str) -> None:
     """Spec 2027-01-batch-custom-compute-budget R4."""
-    root = _with_ci_yaml(tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {value!r}\n")
+    root = _with_ci_yaml(
+        tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {json.dumps(value)}\n"
+    )
     assert declared_fast_tier(root) == value
 
 
@@ -152,13 +160,19 @@ def test_cpus_behind_fr_hosts_run_with_cpus_is_kept(tmp_path: Path, value: str) 
         ("./sweep.sh {cpus} && fr hosts run --cpus 2 -- true", UNFILLED),
         ("fr hosts run -- ./sweep.sh {cpus}", UNFILLED),
         ("fr hosts run --cpus {cpus} -- ./sweep.sh", UNFILLED),
-        ("fr hosts run --cpus 2 {cpus}", UNFILLED),
         # a later command of the same line: nothing fills it in
         ("fr hosts run --cpus 2 -- true; ./sweep.sh {cpus}", UNFILLED),
         ("(fr hosts run --cpus 2 -- true); ./sweep.sh {cpus}", UNFILLED),
         ("fr hosts run --cpus 2 -- true && ./sweep.sh {cpus}", UNFILLED),
         ("fr hosts run --cpus 2 -- true | ./sweep.sh {cpus}", UNFILLED),
         ("fr hosts run --cpus 2 -- true & ./sweep.sh {cpus}", UNFILLED),
+        # review p1-r9: it stands in quotes or in a `$( )` of its own
+        ("sh -c 'fr hosts run --cpus 2 -- true' && ./sweep.sh {cpus}", UNFILLED),
+        ("sh -c 'fr hosts run --cpus 2 -- true' {cpus}", UNFILLED),
+        ("echo $(fr hosts run --cpus 2 -- true) {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- ./sweep.sh $(echo {cpus})", UNFILLED),
+        # review p1-r10: the ` -- ` of another command
+        ("fr hosts run --cpus 2 ./build.sh && npm run sweep -- --workers={cpus}", UNFILLED),
         ("fr hosts run --cpus 2 -- fr hosts run -- ./sweep.sh {cpus}", UNFILLED),
         ("fr hosts run --cpus 2 -- ./sweep.sh {cpus!r}", "names 'cpus'. Fix: remove it"),
         ("fr hosts run --cpus 2 -- ./sweep.sh {cpus:>3}", "names 'cpus'. Fix: remove it"),
