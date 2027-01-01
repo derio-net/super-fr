@@ -211,7 +211,8 @@ def test_the_issues_folds_but_debt_and_the_origins_groups_carry_their_items() ->
     )
     assert {i for i, _ in issues} >= {"backlog-by-tier", "backlog-tier-unranked", "prs", "debt"}
     for id_, marked in issues:
-        assert bool(marked) == (not id_.startswith("debt")), id_
+        # A grouping's folds are remembered, never marked changed (2027-01 issue filters).
+        assert bool(marked) == (not id_.startswith(("debt", "group-"))), id_
     groups = re.findall(
         r'<details id="issue-group-[^"]+" class="fold" data-rev="', pages["origins"]
     )

@@ -6,10 +6,11 @@ constants, `html.escape` on every forge-sourced string.
 - **Built from the model.** `render` takes `fr.triage.model.Facts` and reads the
   derived `Issue.stage`; stage is never stored in `facts.json`, so a renderer
   reading raw JSON would find none (review r-p2-render-model).
-- **Rows are rendered here**, grouped by tier with Unranked first, carrying the
+- **Rows are rendered here**, every issue of the facts once, in the group of the list
+  `issue_list.issue_group` decides (spec 2027-01-batch-issue-filters R2), carrying the
   filter and sort keys as `data-*` attributes. The filter bar's script
-  (`filters.FILTER_SCRIPT`) only shows, hides and reorders them; the page is
-  complete with JavaScript off.
+  (`filters.FILTER_SCRIPT`) only shows, hides, moves and reorders them; the page is
+  complete with JavaScript off, both sides one under the other, grouped by tier.
 - **Untrusted text is inert.** Titles, bodies, labels and URLs come from anyone
   who can file an issue. Every one is escaped, and no facts text is ever placed
   inside a `<script>` element: every script is a constant.
@@ -20,9 +21,10 @@ constants, `html.escape` on every forge-sourced string.
 from __future__ import annotations
 
 import re
+import urllib.parse
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from functools import cache
+from functools import cache, partial
 from typing import TYPE_CHECKING
 
 from fr.acceptance.model import DEBT_STATUSES, LISTED_STATUSES
@@ -35,6 +37,7 @@ from fr.triage.components import (
     PILL_CSS,
     Linker,
     batch_href,
+    count_span,
     fold,
     page,
     show_all,
@@ -49,16 +52,43 @@ from fr.triage.epics import EpicRelationships, UnmetNeed
 from fr.triage.filters import (
     FILTER_CSS,
     FILTER_SCRIPT,
-    NOT_SET,
+    LEFT_LINE,
     Dimension,
-    View,
     filter_bar,
+    group_boxes,
     item_attrs,
     noting,
     place,
-    value_id,
+    side_switch,
 )
-from fr.triage.fragments import Entry, Resolved, moved_notes, splice
+from fr.triage.fragments import Entry, Resolved, moved_notes, renamed_notes, splice
+from fr.triage.issue_list import (
+    AWAITING,
+    DEBT,
+    DONE,
+    DUPLICATES,
+    ISSUE_SORTS,
+    ISSUE_VIEWS,
+    LIST,
+    OTHER,
+    PARKED,
+    PR_SORTS,
+    PR_STORE,
+    PR_VIEWS,
+    SIDES,
+    START,
+    UNRANKED,
+    issue_dims,
+    issue_group,
+    issue_groups,
+    issue_values,
+    order_attrs,
+    parking_reason,
+    pr_dims,
+    pr_groups,
+    repo_value,
+    tier_list,
+)
 from fr.triage.merge_stops import MergeStop
 from fr.triage.mergeability import conflicting
 from fr.triage.model import issue_key
@@ -75,13 +105,11 @@ from fr.triage.records import (
     pr_record,
     safe_url,
 )
-from fr.triage.sets import is_set_apart
+from fr.triage.sets import is_debt_digest, is_owed
 from fr.triage.shell import Source, page_shell
-from fr.triage.stage import IN_FLIGHT, STAGES
+from fr.triage.stage import IN_FLIGHT
 from fr.triage.views import (
-    CX_RANK,
     NEED_LABELS,
-    SEVERITY_RANK,
     UNWAVED,
     Need,
     batch_stages,
@@ -115,8 +143,6 @@ if TYPE_CHECKING:
     from fr.triage.snapshot import SnapshotDiff
 
 DASH = "—"
-DONE = frozenset({"closed", "merged"})
-UNTOUCHED = frozenset({"backlog", "blocked"})
 SEVERITIES = 4  # tiers past the fourth share the last severity colour
 
 CSS = (
@@ -144,6 +170,12 @@ details.row > summary::-webkit-details-marker { display: none; }
 .num { font-family: var(--mono); color: var(--muted); flex: 0 1 auto; min-width: 0;
   overflow-wrap: anywhere; }
 .title { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+/* A parked row's reason: the ranking's words, two lines at most; the inspector holds them all. */
+.why { flex: 1 1 100%; order: 10; min-width: 0; font-size: .88rem; color: var(--ink);
+  overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.why .by { color: var(--muted); }
+.why.none { color: var(--muted); font-style: italic; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .tag { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px;
   padding: 0 6px; }
@@ -162,6 +194,8 @@ details.row > summary::-webkit-details-marker { display: none; }
   border: 1px solid var(--live); }
 .tag.batch { color: var(--live); border-color: var(--live); }
 .tag.dupe { color: var(--muted); border-style: dashed; }
+.tag.dupe-of { color: var(--ink); border-style: dashed; overflow-wrap: anywhere; }
+.debt-list { margin: 4px 0 0; }
 .possible-duplicates p, .possible-duplicates li, .detail ul.dupes li { overflow-wrap: anywhere; }
 .possible-duplicates ul.dupes, .detail ul.dupes { margin: 4px 0 8px; padding-left: 20px; }
 .batches p { margin: 4px 0; font-size: .9rem; overflow-wrap: anywhere; }
@@ -234,56 +268,8 @@ MERGE_ORDER_SCRIPT = """
 })();
 """
 
-ISSUES_SORTS = (
-    ("priority", "priority"),
-    ("cheap", "cheapest first"),
-    ("oldest", "oldest"),
-    ("number", "number"),
-)
-"""The Issues page's four sort orders (R15), the first the default."""
-
-ISSUES_VIEWS = (
-    View("In flight", (("stage", tuple(s for s in STAGES if s in IN_FLIGHT)),)),
-    View("Untouched", (("stage", tuple(s for s in STAGES if s in UNTOUCHED)),)),
-    View("Verified", (("verified", ("yes",)),)),
-    View("XS and S", (("size", ("XS", "S")),)),
-    View("Done", (("stage", tuple(s for s in STAGES if s in DONE)),)),
-    View("Red CI", (("ci", ("fail",)),)),
-    View("Conflicts", (("conflicts", ("yes",)),)),
-)
-"""The Issues page's built-in views (R16): each selects what the chip of its name selected."""
-
-SIZES = tuple(s for s in CX_RANK if s != "-")
-SEVERITY_ORDER = tuple(sorted(SEVERITY_RANK, key=SEVERITY_RANK.__getitem__, reverse=True))
-CI_VALUES = (("pass", "passing"), ("pending", "pending"), ("fail", "failing"))
-
-ISSUES_ACTS = ("backlog", "awaiting-live", "prs")
 OVERVIEW_ACTS = ("waves", "other-waves", "batches")
-"""The sections the bar acts on (R15): it stands before the first one the page shows."""
-
-
-def _issues_dims(judgements: Judgements) -> tuple[Dimension, ...]:
-    """The Issues page's filters (R15): stage, tier, size, severity, theme and verified for
-    issues, CI and merge conflicts for pull requests."""
-    themes = sorted({j.theme for j in judgements.issues.values() if j.theme}, key=str.lower)
-    return (
-        Dimension("stage", "Stage", tuple((s, s) for s in STAGES)),
-        Dimension(
-            "tier", "Tier",
-            (
-                ("unranked", "unranked"),
-                *((str(t.n), f"Tier {t.n} · {t.title}") for t in sorted(
-                    judgements.tiers, key=lambda t: t.n
-                )),
-            ),
-        ),
-        Dimension("size", "Size", (*((s, s) for s in SIZES), NOT_SET)),
-        Dimension("severity", "Severity", (*((s, s) for s in SEVERITY_ORDER), NOT_SET)),
-        Dimension("theme", "Theme", (*((value_id(t), t) for t in themes), NOT_SET)),
-        Dimension("verified", "Verified", (("yes", "verified in code"), ("no", "not verified"))),
-        Dimension("ci", "CI", CI_VALUES),
-        Dimension("conflicts", "Merge conflicts", (("yes", "conflicts"), ("no", "no conflicts"))),
-    )  # fmt: skip
+"""The sections Overview's bar acts on (R15): it stands before the first one the page shows."""
 
 
 KINDS = ("defect", "feature", "parked", "unkinded")
@@ -302,14 +288,22 @@ waves, Since last report, All batches. The masthead and nav sit outside the mani
 first. The filter bar stands before the first of `OVERVIEW_ACTS` the page shows."""
 
 ISSUES_GENERATED = (
-    "possible-duplicates", "backlog", "features", "parked", "awaiting-live",
-    "closed-in-progress", "patterns", "debt", "prs",
+    "possible-duplicates", "backlog", "features", "closed-in-progress", "patterns", "debt",
+    "prs",
 )  # fmt: skip
-"""The Issues page's generated sections, the lists, in default order (R4). The filter bar
-stands before the first of `ISSUES_ACTS` the page shows."""
+"""The Issues page's generated sections, the lists, in default order (R4). Each side's bar
+stands directly before the section it filters: `backlog`, the issue list, and `prs`."""
 
-OVERVIEW_MOVED = dict.fromkeys(ISSUES_GENERATED, "issues")
-"""The sections an Overview manifest may name that the Issues page owns (page keys)."""
+ISSUES_RENAMED = {"parked": "backlog", "awaiting-live": "backlog"}
+"""The sections an Issues manifest may name that are now groups of the issue list (spec
+2027-01-batch-issue-filters R13): each reads as `backlog`."""
+
+ISSUES_RENAMED_AS = {"backlog": "a group of the issue list, `backlog`"}
+"""How the Issues page's notes name what a renamed section is now."""
+
+OVERVIEW_MOVED = dict.fromkeys((*ISSUES_GENERATED, *ISSUES_RENAMED), "issues")
+"""The sections an Overview manifest may name that the Issues page owns (page keys), the
+parked and awaiting-live sections it had included."""
 
 ISSUES_MOVED = dict.fromkeys(OVERVIEW_GENERATED, "overview")
 """The sections an Issues manifest may name that Overview owns (page keys)."""
@@ -400,6 +394,21 @@ def _sev_pill(severity: str | None) -> str:
     return f'<span class="tag sevtag sevtag-{sev}" data-severity="{sev}">{sev}</span>'
 
 
+REASON_BY = {"note": "Ranking's note:", "detail": "Ranking's detail:"}
+"""How a parked row names the words it shows (spec 2027-01-batch-issue-filters R6)."""
+
+
+def _reason(reason: tuple[str, str] | None) -> str:
+    """A parked row's line of why, in the ranking's words and named as its note or detail, or
+    that no reason was recorded (R6): inline text with no link, so no stop of `j` and `k`."""
+    if reason is None:
+        return ""
+    kind, text = reason
+    if kind == "none":
+        return '<span class="why none">No reason recorded</span>'
+    return f'<span class="why"><span class="by">{REASON_BY[kind]}</span> {inline(text)}</span>'
+
+
 def _row(
     issue: Issue,
     *,
@@ -407,40 +416,39 @@ def _row(
     order: int,
     show_repo: bool,
     record: str,
+    values: Mapping[str, Sequence[str]],
+    group: str,
     batches: Sequence[str] = (),
     duplicates: int = 0,
 ) -> str:
     """An issue's row (R4, R8): its summary, then its *record* (`records.issue_record`),
     which expands in place with scripts off and opens in the inspector with them (spec
     2026-12-batch-triage-interactions R1, R2). Its number is a link to the forge. It is an
-    item of the filter bar (R15): its stage, its tier or `unranked`, its size, severity and
-    theme or `not-set`, and whether it was verified."""
+    item of the Issues side's bar with its *values* (`issue_list.issue_values`), and carries
+    its *group* of the list as `data-list` (spec 2027-01-batch-issue-filters R2, R3). A parked
+    issue's summary says why, a judged duplicate's names its original, both as plain text."""
     stage = issue.stage
     cx = judgement.cx if judgement else "-"
     theme = judgement.theme if judgement else ""
     verified = bool(judgement and judgement.verified)
     filed = (issue.created_at or "")[:10]
     label = issue.key if show_repo else f"#{issue.number}"
-    severity = judgement.severity if judgement else None
+    reason = parking_reason(issue, judgement)
     attrs = {
         "data-key": issue.key,
-        "data-cxrank": str(CX_RANK[cx]),
+        **order_attrs(judgement, filed),
         "data-num": str(issue.number),
-        "data-filed": filed,
         "data-order": str(order),
         "data-done": "1" if stage in DONE else "0",
+        "data-list": group,
         "data-inspect": issue.key,
     }
-    values: dict[str, list[str]] = {
-        "stage": [stage],
-        "tier": [str(judgement.tier) if judgement else "unranked"],
-        "size": [cx if cx != "-" else NOT_SET[0]],
-        "severity": [severity or NOT_SET[0]],
-        "theme": [value_id(theme) if theme else NOT_SET[0]],
-        "verified": ["yes" if verified else "no"],
-    }
-    search = f"{issue.key} #{issue.number} {issue.title} {theme}"
+    search = " ".join(
+        t for t in (issue.key, f"#{issue.number}", issue.title, theme, reason and reason[1]) if t
+    )
     tags: list[str] = [_sev_pill(judgement.severity if judgement else None)]
+    if judgement and judgement.duplicate_of:
+        tags.append(f'<span class="tag dupe-of">duplicate of {esc(judgement.duplicate_of)}</span>')
     if theme:
         tags.append(f'<span class="tag">{esc(theme)}</span>')
     if filed:
@@ -458,7 +466,7 @@ def _row(
         f"<summary>{_num(label, issue.url, issue.key)}"
         f'<span class="title">{issue_title(issue.title)}</span>'
         f'<span class="tags">{"".join(tags)}</span>{cx_chip}'
-        f'<span class="pill stage-{stage}">{stage}</span></summary>'
+        f'<span class="pill stage-{stage}">{stage}</span>{_reason(reason)}</summary>'
         f"{record}</details>"
     )
 
@@ -474,31 +482,63 @@ def _num(label: str, url: str, key: str | None) -> str:
     return f'<a class="num" href="{href}" rel="noopener noreferrer"{mark}>{esc(label)}</a>'
 
 
-def _section(
-    tier: str, sev: str, title: str, desc: str, rows: list[str], keys: Sequence[str]
+def _group(
+    id_: str, sev: str, title: str, desc: str, rows: Sequence[str], keys: Sequence[str]
 ) -> str:
-    """One backlog tier as a nested closed fold (spec 2026-10-05-triage-pages-goal R2); *keys*
-    are its issues'."""
-    extra = " unranked" if tier == "unranked" else ""
-    body = (
-        _rows(rows, "issue of this tier")
-        if rows
-        else '<p class="empty">No issues in this tier.</p>'
-    )
+    """One group of the issue list as a nested closed fold (spec 2026-10-05-triage-pages-goal
+    R2, 2027-01-batch-issue-filters R2), its count the bar's; *keys* are its issues'."""
+    name = id_.removeprefix("backlog-tier-")
+    extra = " unranked" if id_ == UNRANKED else ""
+    body = _rows(rows) if rows else '<p class="empty">No issues in this tier.</p>'
     inner = (
-        f'<section class="tier {sev}{extra}" data-tier="{esc(tier)}">'
+        f'<section class="tier {sev}{extra}" data-tier="{esc(name)}">'
         f'<p class="tier-desc">{desc}</p>{body}</section>'
     )
-    return fold(f"backlog-tier-{tier}", title, len(rows), inner, items=keys)
+    return fold(id_, title, len(rows), inner, items=keys, counts="items")
 
 
-def _rows(rows: Sequence[str], what: str) -> str:
-    """A list of rows the bar's sort orders (`data-f-sort`), and the message that shows when
-    the filters hide every one (R14)."""
-    return (
-        f'<div class="rows" data-f-sort>{"".join(rows)}</div>'
-        f'<p class="empty" data-f-empty hidden>No {what} matches the filters.</p>'
-    )
+def _rows(rows: Sequence[str]) -> str:
+    """A list of rows the bar's sort orders and its groupings move (`data-f-sort`)."""
+    return f'<div class="rows" data-f-sort>{"".join(rows)}</div>'
+
+
+GROUPS = (
+    (
+        PARKED,
+        "sev-4",
+        "Parked",
+        "Open issues the ranking parked, each with the reason it "
+        "recorded in its own words, or none.",
+    ),
+    (
+        AWAITING,
+        "sev-3",
+        "Awaiting live",
+        "Merged, and a post-merge acceptance row still awaits "
+        "its live walk. Not ranked or proposed as work; the walk's close command frees each one.",
+    ),
+    (
+        DUPLICATES,
+        "sev-4",
+        "Duplicates",
+        "Issues the ranking judged a duplicate of another, which each names.",
+    ),
+    (
+        DEBT,
+        "sev-2",
+        "Debt",
+        "Open issues owed by a post-merge walk (<code>fr:owed</code>) and the debt reports.",
+    ),
+    (
+        OTHER,
+        "sev-4",
+        "Other",
+        "Closed issues the ranking never judged, open issues intake has "
+        "not admitted, and judged issues of a tier the ranking does not hold.",
+    ),
+)
+"""The groups of the issue list after the tiers, in R2's order, each written only when it
+holds an issue: id, colour, title and description (trusted HTML)."""
 
 
 def _pr_row(
@@ -507,11 +547,12 @@ def _pr_row(
     order: int,
     collected_at: str,
     linker: Linker,
+    several: bool = False,
 ) -> str:
     """Render an open PR with the forge's status, never an inferred status; the row opens in
     the inspector (spec 2026-12-batch-triage-interactions R2), marked on the row itself. It
-    is an item of the filter bar with its CI and whether it conflicts, and no issue value
-    (R15)."""
+    is an item of the Pull requests side's bar with its CI, whether it conflicts and, in a
+    scope of *several* repos, its repo (spec 2027-01-batch-issue-filters R7)."""
     ci_class, ci_symbol, ci_label = ci_of(pr)
     merge = pr.merge_state or "UNKNOWN"
     conflict = conflicting(pr.mergeable, merge)  # BLOCKED is branch protection (gh#1197)
@@ -521,12 +562,14 @@ def _pr_row(
         "data-key": key,
         "data-num": str(pr.number),
         "data-order": str(order),
-        "data-cxrank": "0",
-        "data-filed": "",
+        "data-filed": (pr.created_at or "")[:10],
+        "data-list": "prs",
         "data-inspect": key,
     }
     attr_s = " ".join(f'{k}="{esc(v)}"' for k, v in attrs.items())
     values = {"ci": [ci_class], "conflicts": ["yes" if conflict else "no"]}
+    if several:
+        values["repo"] = [repo_value(pr.repo)]
     search = f"{pr.repo} {pr.number} {pr.title}"
     return (
         f'<details class="row" {attr_s} {item_attrs(key, search, values)}>'
@@ -540,25 +583,29 @@ def _pr_row(
     )
 
 
-def _prs_section(
-    prs: list[PullRequest],
-    judgements: Judgements,
-    start: int,
-    collected_at: str,
-    linker: Linker,
-) -> str:
-    rows = []
-    for offset, pr in enumerate(prs):
-        key = issue_key(pr.repo, pr.number)
-        rows.append(_pr_row(pr, judgements.issues.get(key), start + offset, collected_at, linker))
-    body = _rows(rows, "pull request") if rows else '<p class="empty">No open pull requests.</p>'
+def _prs_section(facts: Facts, judgements: Judgements, collected_at: str, linker: Linker) -> str:
+    """The open pull requests, the list of the Pull requests side (spec
+    2027-01-batch-issue-filters R1, R3): as listed, then the hidden lists of its groupings."""
+    several = len(set(facts.repos)) > 1
+    rows = [
+        _pr_row(pr, judgements.issues.get(issue_key(pr.repo, pr.number)), n, collected_at,
+                linker, several)
+        for n, pr in enumerate(facts.prs, start=1)
+    ]  # fmt: skip
+    body = (
+        f'<div data-group="none" data-home>{_rows(rows)}</div>'
+        f"{group_boxes(pr_groups(facts.repos), pr_dims(facts.repos), ''.join(rows))}{LEFT_LINE}"
+        if rows
+        else '<p class="empty">No open pull requests.</p>'
+    )
     inner = (
         '<section class="prs"><p class="tier-desc">Open pull requests, with their '
         f"implementation anchor and delivery verdict.</p>{body}</section>"
     )
     return fold(
-        "prs", "PRs", len(prs), inner, heading="h2", items=[f"{p.repo}#{p.number}" for p in prs]
-    )
+        "prs", "PRs", len(rows), inner, heading="h2",
+        items=[f"{p.repo}#{p.number}" for p in facts.prs], counts="items",
+    )  # fmt: skip
 
 
 def _masthead(
@@ -699,6 +746,7 @@ def _batches(
     return fold(
         "batches", "All batches", len(judgements.batches), inner, heading="h2",
         items=[f"{b.id} {derive_batch_stage(b, facts)}" for b in judgements.batches],
+        counts="items",
     )  # fmt: skip
 
 
@@ -979,30 +1027,6 @@ def _features_table(judgements: Judgements, facts: Facts, linker: Linker | None 
     )  # fmt: skip
 
 
-def _parked(facts: Facts, judgements: Judgements, linker: Linker) -> str:
-    """Issues parked by kind, plus open duplicates, which leave the tier sections (R11).
-    An awaiting-live one shows in its own group only (spec §F, R18)."""
-    parked = [
-        i for i in facts.issues
-        if i.state == "open"
-        and not is_set_apart(i, facts)
-        and (j := judgements.issues.get(i.key))
-        and (j.kind == "parked" or j.duplicate_of)
-    ]  # fmt: skip
-    if not parked:
-        return ""
-    lis: list[str] = []
-    for i in parked:
-        dup = judgements.issues[i.key].duplicate_of
-        note = f" <em>duplicate of {linker.key_link(dup)}</em>" if dup else ""
-        lis.append(f"<li>{linker.key_link(i.key, url=i.url)} {issue_title(i.title)}{note}</li>")
-    items = "".join(lis)
-    return fold(
-        "parked", "Parked", len(parked), f"<ul>{items}</ul>", heading="h2",
-        items=[i.key for i in parked],
-    )  # fmt: skip
-
-
 WAVE_COUNTS = (
     ("merged", ("merged",)),
     ("merged with issues still open", ("partial",)),
@@ -1060,12 +1084,14 @@ def _wave_blocks(
     judgements: Judgements,
     linker: Linker | None,
 ) -> str:
-    """One block per wave, `wave-panel-<key>` (the id `wave_href` links), with its summary and
-    its batch table; the filter bar's message stays hidden until it hides every row."""
+    """One block per wave, `wave-panel-<key>` (the id `wave_href` links), with its batches'
+    count, its summary and its batch table; the filter bar's message stays hidden until it hides
+    every row."""
     empty = '<p class="quiet" data-f-empty hidden>No batch of this wave matches the filters.</p>'
     return "".join(
         f'<div class="wave" id="wave-panel-{esc(key)}" data-wave="{esc(key)}">'
-        f"<h3>{'No wave' if key == UNWAVED else f'Wave {esc(key)}'}</h3>"
+        f"<h3>{'No wave' if key == UNWAVED else f'Wave {esc(key)}'} "
+        f"{count_span(len(batches), 'items')}</h3>"
         f'<p class="wave-sum">{_wave_summary(batches, w)}</p>'
         f"{wave_table(batches, facts, judgements, linker=linker, items=True)}{empty}</div>"
         for key, batches in grouped.items()
@@ -1116,7 +1142,7 @@ def _waves_section(
     return fold(
         "waves", "Active waves", len(w.active) or None,
         f'<div class="decide waves">{head}{body}</div>', open_=True, heading="h2",
-        items=_wave_items(w.active, w),
+        items=_wave_items(w.active, w), counts="waves",
     )  # fmt: skip
 
 
@@ -1133,7 +1159,7 @@ def _other_waves_section(
     return fold(
         "other-waves", "Other unfinished waves", len(w.other) or None,
         f'<div class="decide waves">{body}</div>', heading="h2",
-        items=_wave_items(w.other, w),
+        items=_wave_items(w.other, w), counts="waves",
     )  # fmt: skip
 
 
@@ -1147,6 +1173,24 @@ def _moved(name: str, now: int, before: dict[str, int] | None) -> str:
     return f"{esc(name)} {was} → {now}" if was is not None and was != now else f"{esc(name)} {now}"
 
 
+def debt_href(repo: str, several: bool) -> str:
+    """The address that shows a repo's owed issues and debt report in the issue list (spec
+    2027-01-batch-issue-filters R8): the list, filtered by debt and, in a scope of *several*
+    repos, by the repo."""
+    only = f"&repo={urllib.parse.quote(repo_value(repo), safe='')}" if several else ""
+    return f"#{LIST}&debt=owed,report{only}"
+
+
+def _debt_list(facts: Facts, repo: str) -> str:
+    """The link that shows *repo*'s owed issues and debt report in the list, when it has any."""
+    n = sum(1 for i in facts.issues if i.repo == repo and (is_owed(i) or is_debt_digest(i, facts)))
+    if not n:
+        return ""
+    href = esc(debt_href(repo, len(set(facts.repos)) > 1))
+    what = "owed issue or debt report" if n == 1 else "owed issues and debt reports"
+    return f'<p class="debt-list"><a href="{href}">Show the {n} {what} in the list</a></p>'
+
+
 def _debt_repo(
     facts: Facts, repo: str, since: SnapshotDiff | None, show_note: list[bool], linker: Linker
 ) -> str:
@@ -1154,7 +1198,7 @@ def _debt_repo(
     ignored = "".join(
         f'<p class="quiet">untrusted digest ignored ({esc("#" + str(i.number))})</p>'
         for i in untrusted_for(facts, repo)
-    )
+    ) + _debt_list(facts, repo)
     if digest is None:
         return fold(f"debt-{_slug(repo)}", repo, None, '<p class="quiet">no report</p>' + ignored)
     link = linker.key_link(issue_key(repo, digest.number), f"#{digest.number}", digest.url)
@@ -1242,27 +1286,6 @@ def _debt_panel(facts: Facts, since: SnapshotDiff | None, linker: Linker) -> str
     )
 
 
-def _awaiting_live(
-    issues: list[Issue],
-    row: Callable[[Issue, Judgement | None], str],
-    judgements: Judgements,
-) -> str:
-    """The awaiting-live issues as a closed group of their own, out of every tier."""
-    if not issues:
-        return ""
-    rows = [row(i, judgements.issues.get(i.key)) for i in issues]
-    inner = (
-        '<section class="tier awaiting-live" data-tier="awaiting-live">'
-        '<p class="tier-desc">Merged, and a post-merge acceptance row still awaits its live '
-        "walk. Not ranked or proposed as work; the walk's close command frees each one.</p>"
-        f"{_rows(rows, 'issue awaiting its live walk')}</section>"
-    )
-    return fold(
-        "awaiting-live", "Awaiting live", len(issues), inner, heading="h2",
-        items=[i.key for i in issues],
-    )  # fmt: skip
-
-
 def _closed_in_progress(entries: Sequence[StaleInProgress], linker: Linker) -> str:
     """Closed issues still labelled `fr:in-progress` or `fr:claimed`, a collapsed group of their own
     (board-truth R2): absent when there are none."""
@@ -1303,9 +1326,6 @@ class _Sections:
     result: CheckResult
     builders: dict[str, Callable[[], str]]
     records: Records
-    rowed: list[str]
-    """The keys of the issues the page shows as rows, filled as the rows are built: their
-    record is in the row, so Issues embeds a template for every other issue (R5)."""
 
 
 def _sections(
@@ -1331,60 +1351,75 @@ def _sections(
     result = classify(facts, judgements)  # the one classification, shared below
     commands = {d.key: d.command for d in result.duplicates}
     linker, records = forge_records(facts, judgements, issues_link=issues_link, commands=commands)
-    by_key = {i.key: i for i in facts.issues}
     batches_by_key: dict[str, list[str]] = {}
     for b in judgements.batches:
         if derive_batch_stage(b, facts) not in {"cancelled", "obsolete"}:
             for key in b.ids:
                 batches_by_key.setdefault(key, []).append(b.id)
-    order = 0
     duplicates = duplicates_of(facts, judgements)
-    rowed: list[str] = []
-
-    def row(issue: Issue, judgement: Judgement | None) -> str:
-        nonlocal order
-        order += 1
-        rowed.append(issue.key)
-        return _row(
-            issue,
-            judgement=judgement,
-            order=order,
-            show_repo=show_repo,
-            record=records.row(issue.key),
-            batches=batches_by_key.get(issue.key, []),
-            duplicates=len(duplicates.get(issue.key, ())),
-        )
+    possible = {k for g in result.candidates for k in g.keys}
+    several = len(set(facts.repos)) > 1
 
     def backlog() -> str:
-        keys = [i.key for i in result.unranked]
-        folds = [
-            _section(
-                "unranked",
-                "sev-u",
-                UNRANKED_TITLE,
-                UNRANKED_DESC,
-                [row(i, None) for i in result.unranked],
-                keys,
-            )
-        ]
-        for pos, tier in enumerate(sorted(judgements.tiers, key=lambda t: t.n)):
-            tiered = [
-                (key, j)
-                for key, j in judgements.issues.items()
-                if j.tier == tier.n
-                and key in by_key
-                and not j.duplicate_of
-                and not is_set_apart(by_key[key], facts)
-            ]
-            rows = [row(by_key[key], j) for key, j in tiered]
-            keys += [key for key, _ in tiered]
-            sev = f"sev-{min(pos + 1, SEVERITIES)}"
-            title = f"Tier {tier.n} · {tier.title}"
-            desc = inline(tier.description, linker)
-            folds.append(_section(str(tier.n), sev, title, desc, rows, [k for k, _ in tiered]))
+        """The issue list (spec 2027-01-batch-issue-filters R2): every issue of the facts once,
+        in its group, the groups in R2's order, a tier's rows in the ranking's order; then the
+        hidden lists of its other groupings (R3)."""
+        tiers = sorted(judgements.tiers, key=lambda t: t.n)
+        held = {t.n for t in tiers}
+        grouped: dict[str, list[Issue]] = {}
+        for i in facts.issues:
+            grouped.setdefault(
+                issue_group(i, judgements.issues.get(i.key), facts, held), []
+            ).append(i)
+        ranked = {k: n for n, k in enumerate(judgements.issues)}
+        plan = [
+            (UNRANKED, "sev-u", UNRANKED_TITLE, UNRANKED_DESC),
+            *(
+                (tier_list(t.n), f"sev-{min(pos + 1, SEVERITIES)}", f"Tier {t.n} · {t.title}",
+                 inline(t.description, linker))
+                for pos, t in enumerate(tiers)
+            ),
+            *GROUPS,
+        ]  # fmt: skip
+        folds: list[str] = []
+        rows: list[str] = []
+        keys: list[str] = []
+        for group, sev, title, desc in plan:
+            members = grouped.get(group, [])
+            if group != UNRANKED and group.startswith("backlog-tier-"):
+                members = sorted(members, key=lambda i: ranked.get(i.key, 0))
+            elif group != UNRANKED and not members:
+                continue  # a group other than a tier and Unranked only when it holds an issue
+            made: list[str] = []
+            for i in members:
+                j = judgements.issues.get(i.key)
+                values = issue_values(
+                    i, j, facts, group=group, duplicates=i.key in duplicates,
+                    possible=i.key in possible, several=several,
+                )  # fmt: skip
+                made.append(
+                    _row(
+                        i,
+                        judgement=j,
+                        order=len(rows) + len(made) + 1,
+                        show_repo=show_repo,
+                        record=records.row(i.key),
+                        values=values,
+                        group=group,
+                        batches=batches_by_key.get(i.key, []),
+                        duplicates=len(duplicates.get(i.key, ())),
+                    )  # fmt: skip
+                )
+            folds.append(_group(group, sev, title, desc, made, [i.key for i in members]))
+            rows += made
+            keys += [i.key for i in members]
+        others = group_boxes(
+            issue_groups(facts.repos), issue_dims(judgements, facts.repos), "".join(rows)
+        )
         return fold(
-            "backlog-by-tier", "Backlog by tier", len(keys), "".join(folds),
-            heading="h2", items=keys,
+            LIST, "Issues", len(keys),
+            f'<div data-group="tier" data-home>{"".join(folds)}</div>{others}{LEFT_LINE}',
+            open_=True, heading="h2", items=keys, counts="items",
         )  # fmt: skip
 
     @cache
@@ -1413,14 +1448,34 @@ def _sections(
         "possible-duplicates": lambda: _possible_duplicates(result.candidates, linker),
         "backlog": backlog,
         "features": lambda: _features_table(judgements, facts, linker),
-        "parked": lambda: _parked(facts, judgements, linker),
-        "awaiting-live": lambda: _awaiting_live(result.awaiting_live, row, judgements),
         "closed-in-progress": lambda: _closed_in_progress(result.closed_in_progress, linker),
         "patterns": lambda: _patterns(judgements, linker),
         "debt": lambda: _debt_panel(facts, since, linker),
-        "prs": lambda: _prs_section(facts.prs, judgements, 1, facts.collected_at, linker),
+        "prs": lambda: _prs_section(facts, judgements, facts.collected_at, linker),
     }
-    return _Sections(result, builders, records, rowed)
+    return _Sections(result, builders, records)
+
+
+def _sided(facts: Facts, judgements: Judgements, name: str, build: Callable[[], str]) -> str:
+    """Issues' section *name* built, in the side it shows on (spec 2027-01-batch-issue-filters
+    R1): the open pull requests on theirs, every other on the issues'; the issue list and the
+    pull requests each after their side's bar."""
+    out = build()
+    if not out:
+        return ""
+    side = "prs" if name == "prs" else "issues"
+    bar = ""
+    if name == "backlog":
+        bar = filter_bar(
+            issue_dims(judgements, facts.repos), body=out, noun="issues", sorts=ISSUE_SORTS,
+            views=ISSUE_VIEWS, side=side, groups=issue_groups(facts.repos), start=START,
+        )  # fmt: skip
+    elif name == "prs":
+        bar = filter_bar(
+            pr_dims(facts.repos), body=out, noun="pull requests", sorts=PR_SORTS,
+            views=PR_VIEWS, side=side, store=PR_STORE, groups=pr_groups(facts.repos),
+        )  # fmt: skip
+    return f'{bar}<div data-side="{side}">{out}</div>'
 
 
 def _page(
@@ -1435,31 +1490,36 @@ def _page(
     rendered_at: Moment | None,
 ) -> str:
     overview = key == "overview"
-    owned = OVERVIEW_GENERATED if overview else ISSUES_GENERATED
-    builders, acted = noting(
-        {n: sections.builders[n] for n in owned}, OVERVIEW_ACTS if overview else ISSUES_ACTS
-    )
-    body = [s for s in splice(resolved, builders) if s]
-    # The filter bar (spec 2026-12-batch-triage-interactions R13-R16) over the items of the
-    # sections it acts on, before the first of them the page shows.
-    bar = (
-        filter_bar(OVERVIEW_DIMS, body="".join(acted), noun="batches")
-        if overview
-        else filter_bar(
-            _issues_dims(judgements), body="".join(acted), noun="items",
-            sorts=ISSUES_SORTS, views=ISSUES_VIEWS,
+    if overview:
+        builders, acted = noting(
+            {n: sections.builders[n] for n in OVERVIEW_GENERATED}, OVERVIEW_ACTS
         )
-    )  # fmt: skip
-    body = place(body, acted, bar)
-    counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved_notes(resolved)])
-    rowed = set(sections.rowed)
-    # Issues opens every issue of the facts (R5): a row's record is in the row, without the
-    # heading and the source line, which the page holds once; every other issue's record is
-    # in a template. Overview embeds the issues its links mark.
-    records, record_keys = sections.records, None
+        body = [s for s in splice(resolved, builders) if s]
+        # The filter bar (spec 2026-12-batch-triage-interactions R13-R16) over the items of
+        # the sections it acts on, before the first of them the page shows.
+        bar = filter_bar(OVERVIEW_DIMS, body="".join(acted), noun="batches")
+        body = place(body, acted, bar)
+        moved = moved_notes(resolved)
+    else:
+        # Two sides, each section in its own, the switch before every one of them (spec
+        # 2027-01-batch-issue-filters R1).
+        sided: dict[str, Callable[[], str]] = {
+            n: partial(_sided, facts, judgements, n, sections.builders[n]) for n in ISSUES_GENERATED
+        }
+        body = [s for s in splice(resolved, sided) if s]
+        filtered = {e.name for e in resolved.order} & {"backlog", "prs"}
+        bar = "bar" if filtered else ""
+        if len(filtered) == len(SIDES):
+            body = [side_switch(SIDES), *body]
+        moved = [*moved_notes(resolved), *renamed_notes(resolved, ISSUES_RENAMED_AS)]
+    counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved])
+    # Issues holds every issue of the facts in a row (R5), its record without the heading and
+    # the source line, which the page holds once. Overview embeds the issues its links mark.
+    records = sections.records
+    record_keys: list[str] | None = None
     if key == "issues":
         records = replace(records, lines=forge_sources(facts, judgements))
-        record_keys = [i.key for i in facts.issues if i.key not in rowed]
+        record_keys = []
     return page_shell(
         key,
         scope=facts.scope,

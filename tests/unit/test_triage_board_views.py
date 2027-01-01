@@ -87,14 +87,14 @@ def test_overview_is_ordered_needs_waves_next_then_the_closed_folds() -> None:
     assert at == sorted(at) and len(set(at)) == len(at)
 
 
-def test_the_issues_page_is_ordered_tiers_features_parked_patterns_then_prs() -> None:
+def test_the_issues_page_is_ordered_the_list_with_parked_in_it_features_patterns_then_prs() -> None:
     page = render_issues(*_with_pattern())
     at = _order(
         page,
         'class="mast"',
         'id="backlog-by-tier"',
-        'id="ranked-features"',
         'id="parked"',
+        'id="ranked-features"',
         'id="patterns"',
         'id="prs"',
     )
@@ -104,7 +104,7 @@ def test_the_issues_page_is_ordered_tiers_features_parked_patterns_then_prs() ->
 @pytest.mark.parametrize(
     ("render_page", "sids"),
     [
-        (render_issues, ("backlog-by-tier", "ranked-features", "parked", "patterns", "prs")),
+        (render_issues, ("ranked-features", "parked", "patterns", "prs")),
     ],
 )
 def test_the_issues_page_sections_are_closed_folds_with_their_count(
@@ -115,7 +115,10 @@ def test_the_issues_page_sections_are_closed_folds_with_their_count(
         m = re.search(rf'<details id="{sid}" class="fold"([^>]*)>(.*?)</summary>', page, re.S)
         assert m, sid
         assert "open" not in m.group(1), sid
-        assert re.search(r'<span class="count">\d+</span>', m.group(2)), sid
+        assert re.search(r'<span class="count"[^>]*>\d+</span>', m.group(2)), sid
+    listed = re.search(r'<details id="backlog-by-tier" class="fold"([^>]*)>(.*?)</summary>', page)
+    assert listed and listed.group(1).endswith(" open"), "the issue list is open from the start"
+    assert '<h2>Issues</h2> <span class="count" data-f-count="items">' in listed.group(2)
 
 
 def test_overview_opens_needs_waves_and_next_up_and_closes_the_rest() -> None:
@@ -149,7 +152,9 @@ def test_the_backlog_has_one_nested_fold_per_tier_and_unranked_with_the_filter_b
     start = page.index('<details id="backlog-by-tier"')
     end = page.index('id="ranked-features"')
     backlog = page[start:end]
-    assert page.count('class="fbar-q"') == 1 and page.index('class="fbar-q"') < start
+    assert page.count('class="fbar-q"') == 2, "a bar for each side"
+    bar = page[page.rindex('<div class="fbar"', 0, start) : start]
+    assert 'data-side="issues"' in bar and 'class="fbar-q"' in bar, "the issues' bar before it"
     ids = re.findall(r'<details id="(backlog-tier-[^"]+)" class="fold"', backlog)
     assert ids == ["backlog-tier-unranked", "backlog-tier-1", "backlog-tier-2"]
     assert '<details id="backlog-tier-1" class="fold" open' not in backlog
@@ -558,18 +563,22 @@ def test_a_wave_with_a_dispatched_batch_is_active_and_a_finished_one_is_in_neith
     assert _blocks(_section(page, "waves")) == ["4", "2"]
     assert _blocks(_section(page, "other-waves")) == ["3", "none"]
     assert 'id="wave-panel-1"' not in page
-    assert re.search(r'<h2>Active waves</h2> <span class="count">2</span>', page)
-    assert re.search(r'<h2>Other unfinished waves</h2> <span class="count">2</span>', page)
+    assert re.search(
+        r'<h2>Active waves</h2> <span class="count" data-f-count="waves">2</span>', page
+    )
+    assert re.search(
+        r'<h2>Other unfinished waves</h2> <span class="count" data-f-count="waves">2</span>', page
+    )
 
 
 def test_each_wave_block_has_its_heading_its_summary_and_its_table() -> None:
     page = render_overview(*_spread())
     block = re.search(r'<div class="wave" id="wave-panel-2" data-wave="2">.*?</table>', page, re.S)
     assert block
-    assert "<h3>Wave 2</h3>" in block.group(0)
+    assert '<h3>Wave 2 <span class="count" data-f-count="items">2</span></h3>' in block.group(0)
     assert '<p class="wave-sum">1 in flight, 1 waiting</p>' in block.group(0)
     assert block.group(0).count("<tr data-batch=") == 2
-    assert "<h3>No wave</h3>" in _section(page, "other-waves")
+    assert "<h3>No wave " in _section(page, "other-waves")
 
 
 def test_wave_counts_put_every_stage_in_one_group() -> None:

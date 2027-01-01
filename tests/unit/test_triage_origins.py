@@ -545,7 +545,7 @@ def _folds(section: str) -> list[tuple[str, str, str]]:
     """(category, count, body) of each group fold in the "Every issue" section."""
     return re.findall(
         r'<details id="issue-group-([a-z-]+)" class="fold"[^>]*><summary>[^<]*'
-        r'<span class="count">(\d+)</span></summary>(.*?)</details>',
+        r'<span class="count" data-f-count="items">(\d+)</span></summary>(.*?)</details>',
         section,
         re.S,
     )
@@ -624,9 +624,11 @@ def test_each_row_carries_its_state_for_the_filter_to_read(
     }  # fmt: skip
 
 
-def test_the_group_counts_and_the_bar_are_the_one_script_beside_the_shared_page_script(
+def test_the_bar_counts_the_groups_as_the_one_script_beside_the_shared_page_script(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """The shared bar's script writes the groups' counts (spec 2027-01-batch-issue-filters R9):
+    Origins has no counting script of its own."""
     from fr.triage import origins
     from fr.triage.components import PAGE_SCRIPT
     from fr.triage.filters import FILTER_SCRIPT
@@ -634,7 +636,8 @@ def test_the_group_counts_and_the_bar_are_the_one_script_beside_the_shared_page_
     page = _page(monkeypatch, tmp_path)
     assert page.count("<script") == 3, "the address script, the page's own, then the shell's"
     assert not hasattr(origins, "STATE_FILTER_SCRIPT")
-    assert f"<script>{origins.GROUP_COUNT_SCRIPT}{FILTER_SCRIPT}</script>" in page
+    assert not hasattr(origins, "GROUP_COUNT_SCRIPT")
+    assert f"<script>{FILTER_SCRIPT}</script>" in page
     assert PAGE_SCRIPT in page
 
 

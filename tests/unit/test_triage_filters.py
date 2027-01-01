@@ -20,7 +20,6 @@ from fr.triage.filters import (
     value_id,
 )
 from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_SCRIPT
-from fr.triage.origins import GROUP_COUNT_SCRIPT
 from fr.triage.render import MERGE_ORDER_SCRIPT
 
 from tests.unit.node_dom import DOM, needs_node, run_node
@@ -114,33 +113,45 @@ def test_issues_rows_carry_the_issue_values_and_pull_request_rows_only_theirs() 
     rows = _rows(render_issues(f, jd))
     prs = {issue_key(p.repo, p.number) for p in f.prs}
     assert prs and set(rows) >= prs
+    assert set(rows) == prs | {i.key for i in f.issues}, "every issue once, as a row"
     for key, row in rows.items():
         names = set(re.findall(r"data-f-([a-z]+)=", row))
         if key in prs:
             assert names == {"ci", "conflicts"}, key
         else:
-            assert names == {"stage", "tier", "size", "severity", "theme", "verified"}, key
+            assert names == {"state", "stage", "tier", "size", "severity", "theme", "kind",
+                             "parked", "duplicates", "debt", "verified"}, key  # fmt: skip
         assert 'data-search="' in row
     unranked = [r for r in rows.values() if 'data-f-tier="unranked"' in r]
     assert unranked
     for row in unranked:
-        for dim in ("size", "severity", "theme"):
+        for dim in ("size", "severity", "theme", "kind"):
             assert f'data-f-{dim}="not-set"' in row
         assert 'data-f-verified="no"' in row
 
 
-def test_the_built_in_views_of_issues_select_what_the_older_chips_did() -> None:
+def test_the_built_in_views_of_each_side_select_what_their_names_say() -> None:
+    """Spec 2027-01-batch-issue-filters R14: the issues' side and the pull requests' each have
+    their own, each selecting nothing else."""
     from fr.triage.render import render_issues
 
     from tests.unit.triage_board_fixtures import busy
 
     page = render_issues(*busy())
-    assert re.findall(r"<li data-view ([^>]*)>([^<]*)</li>", page) == [
+    issues, prs = page.split('aria-label="Filter the pull requests"', 1)
+    assert re.findall(r"<li data-view ([^>]*)>([^<]*)</li>", issues) == [
+        ('data-f-state="not-done"', "Not done"),
+        ('data-f-state="awaiting-live"', "Awaiting live"),
+        ('data-f-parked="reason no-reason"', "Parked"),
+        ('data-f-duplicates="judged"', "Duplicates"),
+        ('data-f-debt="owed report"', "Debt"),
+        ('data-f-state="done"', "Done"),
         ('data-f-stage="pr-ready pr-draft in-progress"', "In flight"),
         ('data-f-stage="blocked backlog"', "Untouched"),
         ('data-f-verified="yes"', "Verified"),
         ('data-f-size="XS S"', "XS and S"),
-        ('data-f-stage="closed merged"', "Done"),
+    ]
+    assert re.findall(r"<li data-view ([^>]*)>([^<]*)</li>", prs) == [
         ('data-f-ci="fail"', "Red CI"),
         ('data-f-conflicts="yes"', "Conflicts"),
     ]
@@ -168,18 +179,24 @@ def test_the_bar_offers_every_size_severity_and_kind_the_model_knows() -> None:
 
 
 def test_the_bar_stands_before_the_first_section_it_acts_on_outside_every_fold() -> None:
+    """On Issues, each side's bar stands directly before the section it filters, wherever the
+    manifest puts it (spec 2027-01-batch-issue-filters R1)."""
     from fr.triage.fragments import Entry, Resolved
     from fr.triage.render import render_issues, render_overview
 
     from tests.unit.triage_board_fixtures import busy
 
-    issues = render_issues(*busy())
-    assert issues.count('<div class="fbar"') == 1
-    bar_at = issues.index('<div class="fbar"')
-    assert bar_at < issues.index('<details id="backlog-by-tier"')
-    assert issues.index('<details id="possible-duplicates"') < bar_at
-    before = issues[:bar_at]
-    assert before.count("<details") == before.count("</details>"), "outside every fold"
+    for order in (("backlog", "prs"), ("prs", "backlog")):
+        issues = render_issues(*busy(), resolved=Resolved(order=[Entry(n) for n in order]))
+        assert issues.count('<div class="fbar"') == 2
+        for side, section in (("issues", "backlog-by-tier"), ("prs", "prs")):
+            at = issues.index(f'<div data-side="{side}"><details id="{section}"')
+            bar_at = issues.rindex('<div class="fbar"', 0, at)
+            assert f'data-side="{side}"' in issues[bar_at : issues.index(">", bar_at)]
+            assert issues.index('<div data-side="', bar_at) == at, "directly before it"
+            before = issues[:bar_at]
+            assert before.count("<details") == before.count("</details>"), "outside every fold"
+        assert issues.index('<div class="fsides"') < issues.index('<div class="fbar"')
     overview = render_overview(*busy())
     assert overview.index('<div class="fbar"') < overview.index('<details id="waves"')
     none = render_issues(*busy(), resolved=Resolved(order=[Entry("since"), Entry("patterns")]))
@@ -236,18 +253,25 @@ function load(opts) {
   const body = new El("body", { "data-scope": opts.scope || "o/r",
     "data-page": opts.page || "issues" }, [main].concat(opts.after || []));
   const p = openPage(body, opts.script || SCRIPT, Object.assign({ storage: memory() }, opts));
-  const bar = body.querySelector("div.fbar");
-  p.bar = bar;
+  // The bar the helpers act on: the first, or the one of the side `p.on` names.
+  p.bar = body.querySelector("div.fbar");
+  p.on = (side) => {
+    p.bar = body.querySelectorAll("div.fbar").find((b) => b.getAttribute("data-side") === side);
+    return p;
+  };
   p.storage = p.context.localStorage;
   p.shown = () => body.querySelectorAll("[data-item]").filter((n) => !n.hidden).map((n) => n.id)
     .sort();
-  p.count = () => bar.querySelector("span.fbar-count").textContent;
+  p.count = () => p.bar.querySelector("span.fbar-count").textContent;
   p.note = () => {
-    const n = bar.querySelector("p.fbar-note");
+    const n = p.bar.querySelector("p.fbar-note");
     return n.hidden ? "" : n.textContent;
   };
-  p.chips = () => bar.querySelectorAll("button.fbar-chip-edit").map((b) => b.textContent);
-  p.menu = () => body.querySelector("div.fbar-menu");
+  p.chips = () => p.bar.querySelectorAll("button.fbar-chip-edit").map((b) => b.textContent);
+  p.menu = () => {
+    const all = body.querySelectorAll("div.fbar-menu");
+    return all.find((m) => !m.hidden) || all[0];
+  };
   p.entries = () => p.menu().hidden ? [] : p.menu().querySelectorAll("button")
     .map((b) => b.textContent);
   p.pick = (text) => {
@@ -258,29 +282,34 @@ function load(opts) {
   };
   p.esc = () => p.key(p.document.activeElement || body, "Escape");
   p.add = (dim, values) => {
-    p.click(bar.querySelector("button.fbar-add"));
+    p.click(p.bar.querySelector("button.fbar-add"));
     p.pick(dim);
     values.forEach(p.pick);
     p.esc();
   };
-  p.edit = (dim) => p.click(bar.querySelectorAll("button.fbar-chip-edit")
+  p.edit = (dim) => p.click(p.bar.querySelectorAll("button.fbar-chip-edit")
     .find((b) => b.textContent.indexOf(dim + ":") === 0));
-  p.remove = (dim) => p.click(bar.querySelectorAll("button.fbar-chip-x")
+  p.remove = (dim) => p.click(p.bar.querySelectorAll("button.fbar-chip-x")
     .find((b) => b.getAttribute("aria-label") === "Remove the filter " + dim));
   p.search = (text) => {
-    const q = bar.querySelector("input.fbar-q");
+    const q = p.bar.querySelector("input.fbar-q");
     q.value = text;
     q.fire("input", { target: q });
     p.settle();
   };
   p.sortBy = (v) => {
-    const s = bar.querySelector("select.fbar-sort");
+    const s = p.bar.querySelector("select.fbar-sort");
+    s.value = v;
+    s.fire("change", { target: s });
+  };
+  p.groupBy = (v) => {
+    const s = p.bar.querySelector("select.fbar-group");
     s.value = v;
     s.fire("change", { target: s });
   };
   p.order = () => body.querySelector("div.rows").children.map((n) => n.id);
-  p.clear = () => p.click(bar.querySelector("button.fbar-clear"));
-  p.views = () => p.click(bar.querySelector("button.fbar-views"));
+  p.clear = () => p.click(p.bar.querySelector("button.fbar-clear"));
+  p.views = () => p.click(p.bar.querySelector("button.fbar-views"));
   p.save = (name) => {
     p.views();
     p.menu().querySelector("input").value = name;
@@ -401,21 +430,23 @@ assert.ok(p.get("plan").hidden, "no step shows, the plan goes");
     _node(
         """
 const group = '<section id="issue-table"><details id="issue-group-a" class="fold"><summary>a ' +
-  '<span class="count">2</span></summary><table><tbody>' +
+  '<span class="count" data-f-count="items">2</span></summary><table><tbody>' +
   '<tr id="o1" data-item="o1" data-search="o1" data-f-stage="merged"></tr>' +
   '<tr id="o2" data-item="o2" data-search="o2" data-f-stage="backlog"></tr>' +
   '<tr class="none" id="none-a" data-f-empty hidden></tr></tbody></table></details></section>';
 const o = load({ html: PAGE.replace('<h2 id="elsewhere">', group + '<h2 id="elsewhere">'),
   page: "origins" });
-const n = () => o.get("issue-group-a").querySelector("summary .count").textContent;
-assert.strictEqual(n(), "2");
+const count = () => o.get("issue-group-a").querySelector("summary .count");
+const n = () => count().textContent;
+assert.strictEqual(n(), "2", "the total alone while nothing filters");
 o.add("Stage", ["merged"]);
-assert.strictEqual(n(), "1");
+assert.strictEqual(count().firstChild.textContent, "2 (1)", "total (matching)");
+assert.strictEqual(count().querySelector("span.fbar-vh").textContent, "2 in all, 1 matching");
 o.clear(); o.add("Stage", ["in-progress"]);
-assert.strictEqual(n(), "0");
+assert.strictEqual(count().firstChild.textContent, "2 (0)");
 assert.ok(!o.get("none-a").hidden, "the group says so");
 """,
-        script=ADDRESS_SCRIPT + GROUP_COUNT_SCRIPT + FILTER_SCRIPT,
+        script=ADDRESS_SCRIPT + FILTER_SCRIPT,
     )
 
 

@@ -345,9 +345,14 @@ def moved_notes(resolved: Resolved) -> list[str]:
     ]
 
 
-def renamed_notes(resolved: Resolved) -> list[str]:
-    """One note per manifest entry that used a section's old name."""
-    return [f"manifest names `{old}`, now `{new}`" for old, new in resolved.renamed.items()]
+def renamed_notes(resolved: Resolved, as_: Mapping[str, str] | None = None) -> list[str]:
+    """One note per manifest entry that used a section's old name; *as_* words what a new name
+    is (by that name), which the note then says instead of the name."""
+    said = as_ or {}
+    return [
+        f"manifest names `{old}`, now {said.get(new, f'`{new}`')}"
+        for old, new in resolved.renamed.items()
+    ]
 
 
 def appended_notes(resolved: Resolved) -> list[str]:

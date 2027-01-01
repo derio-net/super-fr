@@ -346,9 +346,11 @@ FOLD_SCRIPT = """
       (d.classList.contains("fold") || d.hasAttribute("data-remember"));
   }
   var folds = Array.prototype.filter.call(document.querySelectorAll("details[id]"), kept);
+  // Read only while it and every `details` around it are open, and nothing around it is
+  // hidden (a grouping or a side that does not show).
   function shown(d) {
     for (var n = d; n; n = n.parentElement) {
-      if (n.tagName === "DETAILS" && !n.open) { return false; }
+      if ((n.tagName === "DETAILS" && !n.open) || n.hidden) { return false; }
     }
     return true;
   }
@@ -687,6 +689,7 @@ def fold(
     open_: bool = False,
     heading: str | None = None,
     items: Iterable[str] | None = None,
+    counts: str | None = None,
 ) -> str:
     """A section-level collapsible (triage-pages-ux R8): the title and, when known, an item
     count show on the summary line. It starts open when *open_*. *heading* (`h2`, `h3`)
@@ -694,16 +697,25 @@ def fold(
     *id_* a link target. *items* are the identities of what the section holds: `data-rev`
     is their `rev`, which `FOLD_SCRIPT` compares with the set the reader last saw (spec
     2026-12-batch-triage-shell R8); None, a fold that is remembered but never marked.
+    *counts* is what the filter bar's script counts in it, `items` or `waves`, as `total
+    (matching)` (spec 2027-01-batch-issue-filters R9); None, a count it leaves as written.
     *title* is escaped here; *body* is the caller's and must be safe."""
     if heading is not None and heading not in ("h2", "h3", "h4"):
         raise ValueError(f"a fold heading is h2, h3 or h4, not {heading!r}")
     label = _esc(title) if heading is None else f"<{heading}>{_esc(title)}</{heading}>"
-    n = "" if count is None else f' <span class="count">{count}</span>'
+    n = "" if count is None else f" {count_span(count, counts)}"
     mark = "" if items is None else f' data-rev="{rev(items)}"'
     return (
         f'<details id="{_esc(id_)}" class="fold"{mark}{" open" if open_ else ""}>'
         f"<summary>{label}{n}</summary>{body}</details>"
     )
+
+
+def count_span(count: int, counts: str | None = None) -> str:
+    """A heading's count: *count*, and, with *counts* (`items`, `waves`), the kind the filter
+    bar's script counts again as `total (matching)` (spec 2027-01-batch-issue-filters R9)."""
+    kind = "" if counts is None else f' data-f-count="{_esc(counts)}"'
+    return f'<span class="count"{kind}>{count}</span>'
 
 
 def unique_id(base: str, used: set[str]) -> str:
