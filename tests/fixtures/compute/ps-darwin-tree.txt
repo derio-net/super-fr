@@ -1,0 +1,7 @@
+    1     0 Sat Dec 26 20:05:23 2026     132:00.69 /sbin/launchd
+  433     1 Sat Dec 26 20:09:28 2026     1008:15.37 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer -daemon
+  544     1 Sat Dec 26 20:09:29 2026     1779:44.24 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+17309 63883 Fri Jan  1 23:49:34 2027       0:01.55 /opt/fr/venv/bin/python -c import subprocess,time,os; p=subprocess.Popen(["/bin/sleep","6"]); q=subprocess.Popen(["/bin/sh","-c","sleep 6; echo \"a b  c\""], env={"PATH":"/usr/bin:/bin","FR_COMPUTE_HOLD":"cpu-1111111111111111,cpu-2222222222222222"}); t=time.time(); \012while time.time()-t<1.5: pass\012time.sleep(4.5)                                  FR_COMPUTE_HOLD=cpu-1111111111111111 LC_ALL=C PATH=/usr/bin:/bin
+17888 17309 Fri Jan  1 23:49:45 2027       0:00.00 /bin/sleep 6
+17889 17309 Fri Jan  1 23:49:45 2027       0:00.01 /bin/sh -c sleep 6; echo "a b  c"
+17890 17889 Fri Jan  1 23:49:45 2027       0:00.00 sleep 6

@@ -1,0 +1,195 @@
+"""One reading of every process: pid, parent, start, CPU time and reservation ids (spec
+2027-01-batch-custom-compute-budget R6, R7).
+
+The macOS parser is held to `tests/fixtures/compute/ps-darwin-tree.txt`, the
+`ps -Eww -axo pid=,ppid=,lstart=,time=,command=` lines of seven processes captured once on
+macOS 27.2 in the C locale and UTC (the venv path replaced): launchd and two system daemons
+whose CPU time is over an hour and over a day, a Python that carries one id with its environment
+shown, and below it `/bin/sleep` and `/bin/sh` started with a chain of two ids that macOS hides,
+the shell's command holding spaces, and the shell's own `sleep`.
+
+The Linux reader is held to `tests/fixtures/compute/proc-linux/`, the `stat` and `environ` files
+and `/proc/stat` captured once in an Ubuntu 24.04 container (kernel 6.8, 100 ticks a second):
+`sh` as pid 1; a copy of `sleep` named `a b) (c` carrying one id; a shell carrying two that
+collected a busy child (49 ticks) and waits on its own `sleep`; and a `sleep` of another user
+whose `environ` could not be read, so it has none.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import time
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+import pytest
+from fr.capacity.cpu_time import parse_ps_tree, read_proc, read_tree
+from fr.capacity.host import SampleFailed
+from fr.capacity.model import Unread
+
+FIXTURES = Path(__file__).parents[1] / "fixtures" / "compute"
+PS = (FIXTURES / "ps-darwin-tree.txt").read_text()
+ONE = "cpu-1111111111111111"
+TWO = "cpu-2222222222222222"
+BOOT = 1798315852
+
+
+# -- macOS --------------------------------------------------------------------------------------
+
+
+def test_the_macos_lines_give_pid_parent_start_cpu_name_and_ids() -> None:
+    procs = parse_ps_tree(PS)
+    assert not isinstance(procs, Unread)
+    assert sorted(procs) == [1, 433, 544, 17309, 17888, 17889, 17890]
+    python = procs[17309]
+    assert (python.ppid, python.name, python.ids) == (63883, "python", (ONE,))
+    assert python.start == 1798847374.0  # Fri Jan  1 23:49:34 2027 UTC
+    assert python.cpu == pytest.approx(1.55)
+    assert procs[17889].ppid == 17309 and procs[17890].ppid == 17889
+    assert procs[17889].name == "sh"
+
+
+def test_macos_cpu_time_over_an_hour_and_a_day_is_read() -> None:
+    procs = parse_ps_tree(PS)
+    assert not isinstance(procs, Unread)
+    assert procs[1].cpu == pytest.approx(132 * 60 + 0.69)
+    assert procs[544].cpu == pytest.approx(1779 * 60 + 44.24)  # more than a day
+
+
+def test_an_environment_macos_hides_carries_no_id() -> None:
+    procs = parse_ps_tree(PS)
+    assert not isinstance(procs, Unread)
+    assert procs[17888].ids == () and procs[17889].ids == () and procs[17890].ids == ()
+
+
+def test_an_entry_cut_short_is_passed_over() -> None:
+    procs = parse_ps_tree(PS + "  777     1 Sat Dec 26 20:05\n")
+    assert not isinstance(procs, Unread)
+    assert 777 not in procs and 17309 in procs
+
+
+def test_an_empty_list_is_unread() -> None:
+    assert isinstance(parse_ps_tree("\n"), Unread)
+
+
+def _failing(exc: Exception) -> object:
+    def run(_argv: Sequence[str], _timeout: float, _env: Mapping[str, str]) -> str:
+        raise exc
+
+    return run
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        SampleFailed("`ps -Eww -axo pid=,ppid=,lstart=,time=,command=` exited 1: no"),
+        SampleFailed("`ps -Eww -axo pid=,ppid=,lstart=,time=,command=` did not answer within 10 s"),
+    ],
+)
+def test_a_failure_and_a_timeout_are_unread_with_the_reason(exc: Exception) -> None:
+    got = read_tree("darwin", _failing(exc))  # type: ignore[arg-type]
+    assert isinstance(got, Unread) and got.reason == str(exc)
+
+
+def test_ps_runs_in_the_c_locale_and_utc_without_frs_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, object] = {}
+
+    def run(argv: Sequence[str], _timeout: float, env: Mapping[str, str]) -> str:
+        seen.update(argv=list(argv), env=dict(env))
+        return PS
+
+    monkeypatch.setenv("FR_COMPUTE_HOLD", ONE)
+    monkeypatch.setenv("TZ", "Europe/Athens")
+    assert not isinstance(read_tree("darwin", run), Unread)
+    env = seen["env"]
+    assert isinstance(env, dict) and env["TZ"] == "UTC" and "FR_COMPUTE_HOLD" not in env
+    assert seen["argv"] == ["ps", "-Eww", "-axo", "pid=,ppid=,lstart=,time=,command="]
+
+
+def test_no_reason_holds_a_command_line_or_an_environment() -> None:
+    got = parse_ps_tree("garbage SECRET=token\n")
+    assert isinstance(got, Unread) and "SECRET" not in got.reason
+
+
+# -- Linux --------------------------------------------------------------------------------------
+
+
+def _proc(tmp_path: Path) -> Path:
+    proc = tmp_path / "proc"
+    shutil.copytree(FIXTURES / "proc-linux", proc)
+    return proc
+
+
+def test_the_linux_files_give_pid_parent_start_cpu_name_ids_and_collected_time(
+    tmp_path: Path,
+) -> None:
+    procs = read_proc(_proc(tmp_path), 100)
+    assert not isinstance(procs, Unread)
+    assert sorted(procs) == [1, 8, 9, 10, 13]
+    odd = procs[8]
+    assert (odd.name, odd.ppid, odd.ids) == ("a b) (c", 1, (ONE,))
+    assert odd.start == pytest.approx(BOOT + 53160611 / 100)
+    shell = procs[9]
+    assert shell.ids == (ONE, TWO) and shell.reaped == pytest.approx(0.49) and shell.cpu == 0
+    assert procs[13].ppid == 9 and procs[13].ids == (ONE, TWO)
+
+
+def test_an_environment_that_cannot_be_read_and_another_users_entry_are_kept(
+    tmp_path: Path,
+) -> None:
+    proc = _proc(tmp_path)
+    (proc / "13" / "environ").unlink()
+    (proc / "13" / "environ").mkdir()  # reading it fails, as a permission error does
+    procs = read_proc(proc, 100)
+    assert not isinstance(procs, Unread)
+    assert procs[10].ids == () and procs[10].name == "sleep"  # another user's, no environ
+    assert procs[13].ids == ()
+
+
+def test_a_process_gone_between_two_files_is_passed_over(tmp_path: Path) -> None:
+    proc = _proc(tmp_path)
+    (proc / "8" / "stat").unlink()
+    (proc / "77").mkdir()  # gone before its stat was read
+    procs = read_proc(proc, 100)
+    assert not isinstance(procs, Unread)
+    assert 8 not in procs and 77 not in procs and 9 in procs
+
+
+def test_linux_with_no_process_or_no_boot_time_is_unread(tmp_path: Path) -> None:
+    assert isinstance(read_proc(tmp_path / "missing", 100), Unread)
+    proc = _proc(tmp_path)
+    (proc / "stat").write_text("cpu 1 2 3\n")
+    got = read_proc(proc, 100)
+    assert isinstance(got, Unread) and "btime" in got.reason
+
+
+def test_another_platform_is_unread() -> None:
+    assert isinstance(read_tree("sunos5"), Unread)
+
+
+# -- a real reading ----------------------------------------------------------------------------
+
+
+def test_a_real_reading_finds_a_child_with_its_parent_start_and_cpu_time() -> None:
+    code = "import time\nt = time.process_time()\nwhile time.process_time() - t < 0.3: pass\n"
+    code += "print('busy', flush=True)\ntime.sleep(20)\n"
+    started = time.time()
+    child = subprocess.Popen(
+        [sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL
+    )
+    try:
+        assert child.stdout is not None and child.stdout.readline() == "busy\n"
+        procs = read_tree()
+        assert not isinstance(procs, Unread), procs
+        mine = procs[child.pid]
+        assert mine.ppid == os.getpid()
+        assert started - 2 <= mine.start <= time.time() + 1
+        assert 0.25 <= mine.cpu < 5
+    finally:
+        child.kill()
+        child.wait()
