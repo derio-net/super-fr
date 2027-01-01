@@ -41,9 +41,17 @@ rows:
     - spec:2026-12-batch-ci-reliability#R7
     - spec:2026-12-batch-ci-reliability#R8
     - spec:2026-12-batch-ci-reliability#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_convert_real_copy
+      - super-fr:tests/integration/test_scenarios.py#test_placement_stealth
+      - super-fr:tests/integration/test_scenarios.py#test_placement_quiet
+      - super-fr:tests/integration/test_scenarios.py#test_cutover_rehearsal
+    status: ci
+    notes: 'medians of three green CI runs each, seconds: before (runs 52752051283,
+      52843162631, 52889289214) real-copy 512, stealth 243, quiet 192, cutover 141;
+      after (run 53022663958, attempts 1-3) 263, 129, 121, 79. Real-copy is 49% less,
+      6 s over its target; the operator accepted that (spec journal, operator-real-copy-target)'
     verify: none
     issues:
     - derio-net/super-fr#2354
