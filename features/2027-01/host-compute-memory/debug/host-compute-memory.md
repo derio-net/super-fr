@@ -10,3 +10,8 @@ Queue run 53125657139, job test (3): the step that expects the CPU answer got th
 ### host-memory · root-cause · The scenario replaces the host's memory reading on macOS only
 
 host-compute.sh puts a stub `sysctl` on PATH under Darwin. On Linux fr reads /proc/meminfo, which nothing replaced, so the runner's own free memory decided every step that starts a command while another holds CPUs.
+
+<!-- fr:journal kind=finding scope=debug id=linux-memory created=2027-01-01T11:02:53+00:00 state=fixed -->
+### linux-memory · finding [fixed] · The scenario's memory reading is fixed on Linux too
+
+A sitecustomize on PYTHONPATH answers /proc/meminfo with $STUB_MEMORY percent, 60 unless set, and leaves every other read alone. The low-memory step, skipped on Linux until now, runs there and proves the stand-in is in force: red in 60f4c32284 (exit 0, expected 75). Green on Linux, on Linux with the outer reading at 14%, and on macOS. No product change.
