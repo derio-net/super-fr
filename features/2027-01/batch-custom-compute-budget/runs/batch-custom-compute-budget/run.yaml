@@ -129,7 +129,54 @@ steps:
           reviewer: SpecReviewS4H
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan:
-    state: pending
+    state: running
+    at: '2027-01-01T22:12:10+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2027-01-01T22:12:10+00:00'
+          ticket:
+            id: be4fce6c22daedaf4a64a1bf731377b31ed598a3e6af5401427b6fb7c14581d3
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-custom-compute-budget
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-custom-compute-budget
+            effect: agent
+            inputs:
+              spec: e41f8d9d788b3190ba366293e90468e4c8bc03531827e391c144158a5b2f1f62
+            product_head: 02d278ee39a346622a898e2b13fdbe159f0bbf18
+            code_tree: 63b339c701391233657e8b73f14d58ab4d583395b194450024e405f3b0795c02
+            changes: []
+            predecessor: 28b834aee3b378509a36c9844e914f689c1958d9e0aec1203823bfe000fd3169
+            revision: e1d429a1cc9a6caf0dcbf74fd9b3ae24c93abf607ebe369faffd2e91cc120715
+            transitions: []
+          harness: omp
+          session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
   plan-review:
     state: pending
   implement:
