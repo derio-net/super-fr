@@ -116,6 +116,7 @@ def test_a_fast_tier_that_is_not_a_command_with_only_base_is_refused(
 
 
 CPUS_TIER = "fr hosts run --cpus 1-6 -- npx playwright test --since {base} --workers='{cpus}'"
+UNFILLED = "fills in {cpus}. Fix: start the command that takes it as `fr hosts run --cpus MIN-MAX"
 
 
 @pytest.mark.parametrize(
@@ -126,6 +127,16 @@ CPUS_TIER = "fr hosts run --cpus 1-6 -- npx playwright test --since {base} --wor
         "cd web && fr hosts run --wait 60 --cpus 2-6 -- sh -c 'node sweep.cjs {cpus}' | tee log",
         # the nearest `fr hosts run` fills it in
         "fr hosts run -- fr hosts run --cpus 1-4 -- ./sweep.sh {cpus}",
+        # review p1-r2: what stands between ` -- ` and `{cpus}` does not matter
+        "fr hosts run --cpus 1-6 -- npx playwright test $(git diff --name-only {base}) "
+        "--workers='{cpus}'",
+        "fr hosts run --cpus 2 -- ./sweep.sh ';' \\; {cpus}",
+        # a later command of the same line too: its program gets the text `{cpus}`
+        "fr hosts run --cpus 2 -- true; ./sweep.sh {cpus}",
+        "(fr hosts run --cpus 2 -- true); ./sweep.sh {cpus}",
+        # review p1-r3: an escaped `{{cpus}}` is no placeholder, as before
+        "fr hosts run -- uv run pytest -n '{{cpus}}'",
+        "./tool --format '{{cpus}}'",
     ],
 )
 def test_cpus_behind_fr_hosts_run_with_cpus_is_kept(tmp_path: Path, value: str) -> None:
@@ -137,15 +148,16 @@ def test_cpus_behind_fr_hosts_run_with_cpus_is_kept(tmp_path: Path, value: str) 
 @pytest.mark.parametrize(
     ("value", "fix"),
     [
-        ("./sweep.sh {cpus}", "fr hosts run --cpus MIN-MAX --"),
-        ("./sweep.sh {cpus} && fr hosts run --cpus 2 -- true", "fr hosts run --cpus MIN-MAX --"),
-        ("fr hosts run -- ./sweep.sh {cpus}", "fr hosts run --cpus MIN-MAX --"),
-        ("fr hosts run --cpus 2 -- true; ./sweep.sh {cpus}", "fr hosts run --cpus MIN-MAX --"),
-        ("fr hosts run --cpus {cpus} -- ./sweep.sh", "fr hosts run --cpus MIN-MAX --"),
-        ("fr hosts run --cpus 2 -- fr hosts run -- ./sweep.sh {cpus}", "--cpus MIN-MAX"),
-        ("fr hosts run --cpus 2 -- ./sweep.sh {cpus!r}", "conversion or format spec"),
-        ("fr hosts run --cpus 2 -- ./sweep.sh {cpus:>3}", "conversion or format spec"),
-        ("fr hosts run --cpus 2 -- ./sweep.sh {workers}", "remove it"),
+        ("./sweep.sh {cpus}", UNFILLED),
+        ("./sweep.sh --grep=a#b {cpus}", UNFILLED),  # review p1-r2: `#` in a word is no comment
+        ("./sweep.sh {cpus} && fr hosts run --cpus 2 -- true", UNFILLED),
+        ("fr hosts run -- ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus {cpus} -- ./sweep.sh", UNFILLED),
+        ("fr hosts run --cpus 2 {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- fr hosts run -- ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- ./sweep.sh {cpus!r}", "names 'cpus'. Fix: remove it"),
+        ("fr hosts run --cpus 2 -- ./sweep.sh {cpus:>3}", "names 'cpus'. Fix: remove it"),
+        ("fr hosts run --cpus 2 -- ./sweep.sh {workers}", "names 'workers'. Fix: remove it"),
     ],
 )
 def test_cpus_anywhere_else_and_any_other_placeholder_are_refused_naming_the_fix(
@@ -165,6 +177,16 @@ def test_the_briefs_keep_cpus_and_fill_in_base(tmp_path: Path) -> None:
     assert "'{cpus}'" in want
     assert tests_brief(root, _executor_step()) == {"tests": {"mode": "ci", "fast_tier": want}}
     assert tests_brief(root, _deliver_step()) == {"tests": {"mode": "ci", "fast_tier": want}}
+
+
+def test_an_escaped_cpus_reaches_the_brief_as_before(tmp_path: Path) -> None:
+    """Review p1-r3: `{{cpus}}` is the text `{cpus}`, which `fr hosts run` fills in."""
+    from fr.run.brief import tests_brief
+
+    value = "fr hosts run -- uv run pytest -n '{{cpus}}' --since {base}"
+    root = _with_ci_yaml(tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {value!r}\n")
+    want = "fr hosts run -- uv run pytest -n '{cpus}' --since origin/main"
+    assert tests_brief(root, _executor_step()) == {"tests": {"mode": "ci", "fast_tier": want}}
 
 
 def test_a_fast_tier_without_tests_ci_is_refused(tmp_path: Path) -> None:

@@ -250,7 +250,8 @@ A third one with `--cpus 4` then waits until one of them ends.
 **One inside another.** A sweep that a command started with `fr hosts run` starts in its turn
 takes its CPUs from that command's grant, and the host counts them once. In
 `fr hosts run --cpus 4 -- fr hosts run --cpus 1-6 -- node sweep.cjs pages '{cpus}'` the sweep
-gets 4. The outer `fr hosts run` leaves `{cpus}` behind the inner one as it is: the inner one
+gets at most 4. The outer command may start with 2 or 3 when no more is free, and the sweep then
+gets that. The outer `fr hosts run` leaves `{cpus}` behind the inner one as it is: the inner one
 fills it in.
 
 #### When fr tells you to declare
@@ -345,9 +346,11 @@ fast_tier: "fr hosts run -- uv run pytest -n 4 -q tests/unit"
 
 `{cpus}` can stand in `fast_tier` behind a `fr hosts run` that has `--cpus`, as in
 `fast_tier: "fr hosts run --cpus 2-6 -- npx playwright test --workers='{cpus}'"`. fr leaves it in
-the brief as it is, and `fr hosts run` fills it in when the agent runs the command. fr refuses
-`{cpus}` anywhere else in `fast_tier`, and every placeholder but `{base}` and `{cpus}`. You do not
-need `{cpus}` for a command that fr knows, because fr lowers the `-n 4` itself.
+the brief as it is, and `fr hosts run` fills it in when the agent runs the command. fr refuses a
+`{cpus}` with no `fr hosts run` before it, or when the nearest one before it has no `--cpus` or
+no ` -- ` between its options and the `{cpus}`. It refuses every placeholder but `{base}` and
+`{cpus}` too. You do not need `{cpus}` for a command that fr knows, because fr lowers the `-n 4`
+itself.
 
 Where the file is depends on the placement of the repo:
 

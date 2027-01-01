@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import IO
 
 import pytest
 from fr.capacity.alive import lock_state, read_processes
@@ -741,15 +742,40 @@ def test_ctrl_c_reaches_a_container_command_once_with_every_stream_redirected(
 # -- a program whose workers fr does not read (spec 2027-01-batch-custom-compute-budget R1, R2) --
 
 
-def _node(tmp_path: Path) -> None:
+def _node(tmp_path: Path) -> list[str]:
     """A stand-in `node` that prints its arguments, runs until its input ends, and exits with
-    NODE_EXIT."""
+    NODE_EXIT; and `fr hosts run`, as the list returned and as `fr` on PATH, with the host's
+    memory read as 60% free, so that the host's own memory never makes a case wait (p1-r7)."""
     node = tmp_path / "bin" / "node"
     node.write_text(
         f"#!{PY}\nimport os, sys\nprint(' '.join(sys.argv[1:]), flush=True)\n"
         "sys.stdin.read()\nsys.exit(int(os.environ.get('NODE_EXIT', '0')))\n"
     )
     node.chmod(0o755)
+    steady = tmp_path / "steady_fr.py"
+    steady.write_text(
+        "import sys\nfrom fr.capacity import host_compute\n"
+        "host_compute.read_memory = lambda: 0.6\n"
+        "from fr.cli import app\napp(sys.argv[1:])\n"
+    )
+    shim = tmp_path / "bin" / "fr"
+    shim.write_text(f'#!/bin/sh\nexec {PY} {steady} "$@"\n')
+    shim.chmod(0o755)
+    return [PY, str(steady), "hosts", "run", "--wait", "20"]
+
+
+def _steady(fr: list[str], env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [*fr, *args], env=env, input="", capture_output=True, text=True, timeout=60
+    )
+
+
+def _line(stream: IO[str] | None, seconds: float = 30.0) -> str:
+    """The next line of *stream*, which must come within *seconds*."""
+    assert stream is not None
+    if not select.select([stream], [], [], seconds)[0]:
+        raise AssertionError(f"no line within {seconds:g} s")
+    return stream.readline()
 
 
 def _lines(stderr: str) -> list[str]:
@@ -759,8 +785,8 @@ def _lines(stderr: str) -> list[str]:
 def test_an_undeclared_program_is_told_after_the_grant_and_runs_as_it_is(
     env: dict[str, str], tmp_path: Path
 ) -> None:
-    _node(tmp_path)
-    done = _run({**env, "NODE_EXIT": "3"}, "--", "node", "sweep.cjs", "pages", "6", input="")
+    fr = _node(tmp_path)
+    done = _steady(fr, {**env, "NODE_EXIT": "3"}, "--", "node", "sweep.cjs", "pages", "6")
     assert done.returncode == 3, done.stderr
     assert done.stdout == "sweep.cjs pages 6\n"
     grant, told = _lines(done.stderr)
@@ -775,8 +801,8 @@ def test_an_undeclared_program_is_told_after_the_grant_and_runs_as_it_is(
 def test_a_range_granted_in_part_without_cpus_on_the_line_is_told_and_runs(
     env: dict[str, str], tmp_path: Path
 ) -> None:
-    _node(tmp_path)
-    done = _run(env, "--cpus", "1-6", "--", "node", "sweep.cjs", "pages", "6", input="")
+    fr = _node(tmp_path)
+    done = _steady(fr, env, "--cpus", "1-6", "--", "node", "sweep.cjs", "pages", "6")
     assert done.returncode == 0, done.stderr
     assert done.stdout == "sweep.cjs pages 6\n"
     grant, told = _lines(done.stderr)
@@ -787,20 +813,18 @@ def test_a_range_granted_in_part_without_cpus_on_the_line_is_told_and_runs(
 def test_a_declared_program_a_known_tool_and_an_inner_run_get_no_line(
     env: dict[str, str], tmp_path: Path
 ) -> None:
-    _node(tmp_path)
-    shim = tmp_path / "bin" / "fr"
-    shim.write_text(f'#!/bin/sh\nexec {PY} -m fr "$@"\n')
-    shim.chmod(0o755)
+    fr = _node(tmp_path)
     for args in (
         ("--cpus", "1-6", "--", "node", "sweep.cjs", "pages", "{cpus}"),
         ("--cpus", "2", "--", "node", "sweep.cjs", "pages", "2"),
         ("--", "pytest", "-n", "2"),
     ):
-        done = _run(env, *args, input="")
+        done = _steady(fr, env, *args)
         assert done.returncode == 0, done.stderr
         assert len(_lines(done.stderr)) == 1, done.stderr
     # one nested in a grant gets what is free there, and neither run prints the line
-    done = _run(
+    done = _steady(
+        fr,
         env,
         "--cpus",
         "3",
@@ -815,7 +839,6 @@ def test_a_declared_program_a_known_tool_and_an_inner_run_get_no_line(
         "sweep.cjs",
         "pages",
         "{cpus}",
-        input="",
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout == "sweep.cjs pages 3\n"
@@ -823,9 +846,9 @@ def test_a_declared_program_a_known_tool_and_an_inner_run_get_no_line(
     assert len(_lines(done.stderr)) == 2, done.stderr
 
 
-def _sweep(env: dict[str, str], *cpus: str) -> subprocess.Popen[str]:
+def _sweep(fr: list[str], env: dict[str, str], *cpus: str) -> subprocess.Popen[str]:
     return subprocess.Popen(
-        _fr(*cpus, "--", "node", "sweep.cjs", "pages", "{cpus}"),
+        [*fr, *cpus, "--", "node", "sweep.cjs", "pages", "{cpus}"],
         env=env,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -839,24 +862,22 @@ def test_elastic_sweeps_side_by_side_share_the_budget_and_a_fixed_one_waits(
 ) -> None:
     """Budget 9, one command at most 5: two `--cpus 1-6` sweeps get 5 and 4 in their argv, a
     `--cpus 4` waits until CPUs are free, and `--cpus 6` is refused at once."""
-    _node(tmp_path)
+    fr = _node(tmp_path)
     started: list[subprocess.Popen[str]] = []
     try:
         for want in ("5", "4"):
-            started.append(_sweep(env, "--cpus", "1-6"))
-            assert started[-1].stdout is not None
-            assert started[-1].stdout.readline() == f"sweep.cjs pages {want}\n"
-        fixed = _sweep(env, "--cpus", "4")
+            started.append(_sweep(fr, env, "--cpus", "1-6"))
+            assert _line(started[-1].stdout) == f"sweep.cjs pages {want}\n"
+        fixed = _sweep(fr, env, "--cpus", "4")
         started.append(fixed)
-        assert fixed.stderr is not None and "waiting: " in fixed.stderr.readline()
-        refused = _run(env, "--cpus", "6", "--", "node", "sweep.cjs", "pages", "6", input="")
+        assert "waiting: " in _line(fixed.stderr)
+        refused = _steady(fr, env, "--cpus", "6", "--", "node", "sweep.cjs", "pages", "6")
         assert refused.returncode == 2 and refused.stdout == "", refused.stderr
         first = started[0]
         assert first.stdin is not None
         first.stdin.close()
         assert first.wait(30) == 0
-        assert fixed.stdout is not None
-        assert fixed.stdout.readline() == "sweep.cjs pages 4\n"
+        assert _line(fixed.stdout) == "sweep.cjs pages 4\n"
     finally:
         for proc in started:
             proc.kill()

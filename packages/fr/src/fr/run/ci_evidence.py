@@ -498,8 +498,10 @@ def declared_fast_tier(repo_root: Path) -> str | None:
             f"{shape}; {value!r} names {', '.join(repr(b) for b in bad)}. Fix: remove it, or "
             "double a brace that is meant as itself ({{ or }})"
         )
-    command = value.format(base="", cpus=CPUS_WORD)
-    if CPUS_WORD in command and not cpus_filled(command):
+    mark = "\0cpus\0"  # where a real `{cpus}` stands; an escaped `{{cpus}}` is only text
+    if any(f == FAST_TIER_CPUS for f, _, _ in fields) and not cpus_filled(
+        value.format(base="", cpus=mark), mark
+    ):
         raise CiEvidenceRefused(
             f"{shape}; in {value!r} no `fr hosts run` with --cpus fills in {CPUS_WORD}. Fix: "
             f"start the command that takes it as `fr hosts run --cpus MIN-MAX -- <command with "

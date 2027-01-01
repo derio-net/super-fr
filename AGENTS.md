@@ -982,8 +982,9 @@ a non-empty `-m` or `-k`, explicit paths or a run from a subdirectory, `--lf`, `
 <reasons>` and then `fr-scope: advisory — not deliver evidence`, each on a line of its
 own, and fr refuses a `tests` log holding the second line at `deliver` and at a phase
 unit. A brief whose `fast_tier` needs a `{base}` git cannot name is refused, never blank. **This repo declares
-`tests: ci`** in `.fr/ci.yaml`, and names its fast tier there as `fast_tier` (`{base}`
-is the only placeholder; fr ships no fast tier, so a repo without the key gets
+`tests: ci`** in `.fr/ci.yaml`, and names its fast tier there as `fast_tier` (its
+placeholders are `{base}`, and `{cpus}` behind `fr hosts run --cpus`, which the brief keeps
+for `fr hosts run` to fill in; fr ships no fast tier, so a repo without the key gets
 `tests: {mode: ci}` alone). The `deliver` and phase executor briefs carry
 `tests: {mode: ci, fast_tier: ...}`; an executor runs the fast tier last instead of
 the full suite, and `deliver` uses `tests: ci` (a local `-m ""` log stays accepted).

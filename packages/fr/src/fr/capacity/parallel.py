@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import os
 import re
-import shlex
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
@@ -41,7 +40,9 @@ TOOL_VARIABLES = (
 """What a granted command gets the grant in: fr's own, then those that stop pytest-xdist,
 cargo, uv and Go from taking every CPU."""
 _JOBSERVER = ("--jobserver-auth", "--jobserver-fds")
-_SEPARATORS = frozenset({";", ";;", "&", "&&", "|", "||", "|&", "(", ")"})
+_HOSTS_RUN = re.compile(r"(?<![\w.-])fr\s+hosts\s+run(?=\s)")
+_DASHDASH = re.compile(r"\s--(?:\s|$)")
+_CPUS_OPTION = re.compile(r"(?:^|\s)--cpus(?:[\s=]|$)")
 
 
 @dataclass(frozen=True)
@@ -156,6 +157,9 @@ def command_word(argv: Sequence[str]) -> Word | None:
             after += argv[after : after + 1] == ["-"]  # `env -` is `env -i`
             if any(a.startswith(("-S", "--split-string")) for a in argv[i + 1 : after]):
                 return None  # its command is inside that one word
+            while after < len(argv) and "=" in argv[after]:  # env sets every such word
+                assigned[argv[after].partition("=")[0]] = after
+                after += 1
             i = after
         elif base == "nice":
             i = skip_options(argv, i + 1, NICE_VALUED)
@@ -371,11 +375,14 @@ def undeclared(
     parallel work; with a range granted in part and no `{cpus}` on the line, that nothing on
     the line follows the grant. A known tool, a fixed count, a whole grant and a command behind
     another `fr hosts run`, which speaks for its own, get none. The line names the program,
-    never an argument or a directory."""
+    never an argument or a directory; for a program that is a URL, which can carry a token,
+    it names the first word of the line."""
     word = command_word(argv)
     if said.tool is not None or (word is not None and word.wrapped):
         return None
-    program = word.name if word is not None else said.command
+    program = said.command
+    if word is not None and "://" not in argv[word.index]:
+        program = word.name
     if cpus is None:  # such a program asks for 1, and is granted it
         return (
             f"1 CPU is reserved for {program}. If it works in parallel, stop it and declare that: "
@@ -392,34 +399,23 @@ def undeclared(
     )
 
 
-def cpus_filled(command: str) -> bool:
-    """Whether `fr hosts run` fills in every `{cpus}` of the shell line *command*: each stands
-    behind the nearest `fr hosts run` of its own simple command, after that one's options, and
-    that one has `--cpus` (spec 2027-01-batch-custom-compute-budget R4). A line that cannot be
-    split fills in none."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    try:
-        words = list(lexer)
-    except ValueError:
-        return False
-    declared = False  # whether the nearest `fr hosts run` of this simple command has `--cpus`
-    i = 0
-    while i < len(words):
-        word = words[i]
-        if word in _SEPARATORS:
-            declared = False
-        elif os.path.basename(word) == "fr" and words[i + 1 : i + 3] == ["hosts", "run"]:
-            end = skip_options(words, i + 3, HOSTS_RUN_VALUED)
-            options = words[i + 3 : end]
-            if any(CPUS_WORD in w for w in options):
-                return False
-            declared = any(w == "--cpus" or w.startswith("--cpus=") for w in options)
-            i = end
-            continue
-        elif CPUS_WORD in word and not declared:
+def cpus_filled(command: str, mark: str = CPUS_WORD) -> bool:
+    """Whether every *mark* (where `{cpus}` stands) in the shell line *command* stands behind a
+    `fr hosts run`, and the nearest one before it has `--cpus` among its options and a ` -- `
+    between those options and the mark (spec 2027-01-batch-custom-compute-budget R4). It reads
+    the text, not the shell: an operator, a quote, a `#` or a `$( )` in between does not
+    matter, so a `{cpus}` in a later command of the same line passes too, and its program gets
+    the text `{cpus}`, which shows at once."""
+    start = 0
+    while (at := command.find(mark, start)) != -1:
+        runs = list(_HOSTS_RUN.finditer(command, 0, at))
+        if not runs:
             return False
-        i += 1
+        between = command[runs[-1].end() : at]
+        dashes = _DASHDASH.search(between)
+        if dashes is None or not _CPUS_OPTION.search(between[: dashes.start()]):
+            return False
+        start = at + len(mark)
     return True
 
 

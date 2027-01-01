@@ -332,11 +332,34 @@ def test_a_known_tool_a_fixed_count_a_whole_grant_or_an_inner_run_gets_no_line(
 
 
 @pytest.mark.parametrize("cpus", [None, (6, 1)])
+@pytest.mark.parametrize(
+    ("line", "program", "secrets"),
+    [
+        (
+            "/home/me/secret-dir/sweep --token=hunter2 /srv/private/pages 6",
+            "sweep",
+            ("hunter2", "token", "/home/me", "secret-dir", "/srv/private", "pages"),
+        ),
+        # review p1-r1: env takes any word with `=` as an assignment, not only a NAME=value
+        (
+            "env 'npm_config_//registry.npmjs.org/:_authToken=S3CRET' npm run sweep",
+            "npm",
+            ("S3CRET", "_authToken", "registry"),
+        ),
+        ("env -i MY-TOKEN=abc node x", "node", ("MY-TOKEN", "abc")),
+        # a program that is a URL: its query and fragment are never printed
+        (
+            "uv run 'https://raw.githubusercontent.com/o/r/main/sweep.py?token=T#frag'",
+            "uv",
+            ("token", "?", "#frag", "githubusercontent"),
+        ),
+    ],
+)
 def test_the_line_names_the_program_and_nothing_else_of_the_command(
-    cpus: tuple[int, int | None] | None,
+    cpus: tuple[int, int | None] | None, line: str, program: str, secrets: tuple[str, ...]
 ) -> None:
-    line = "/home/me/secret-dir/sweep --token=hunter2 /srv/private/pages 6"
     note = _note(line, cpus, 1)
-    assert note is not None and "sweep" in note
-    for word in ("hunter2", "token", "/home/me", "secret-dir", "/srv/private", "pages"):
+    assert note is not None
+    assert f"reserved for {program}." in note or note.startswith(f"{program} was granted")
+    for word in secrets:
         assert word not in note
