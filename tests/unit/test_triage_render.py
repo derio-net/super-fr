@@ -24,7 +24,8 @@ import yaml
 from fr.cli import app
 from fr.commands import triage_kanban_cmd
 from fr.triage.model import Facts, Judgements, load_facts, load_judgements
-from fr.triage.render import inline, render_issues, render_overview
+from fr.triage.records import inline
+from fr.triage.render import render_issues, render_overview
 from typer.testing import CliRunner
 
 from tests.unit.triage_fixtures import NOW, SUPER_FR, _super_fr_forge, forbidden_imports
@@ -123,7 +124,7 @@ def test_a_judged_issue_renders_in_its_own_tier_with_its_data_attributes(
     assert _section_of(page, "super-fr#529") == "1"
     assert _section_of(page, "super-fr#333") == "2"
     row = _row(page, "super-fr#529")
-    for attr in ('data-tier="1"', 'data-cx="S"', 'data-theme="isolation"', "data-stage="):
+    for attr in ('data-f-tier="1"', 'data-f-size="S"', 'data-f-theme="isolation"', "data-f-stage="):
         assert attr in row
 
 
@@ -134,9 +135,9 @@ def test_stage_comes_from_the_model_not_from_facts_json(tmp_path: Path) -> None:
 
     assert '"stage"' not in (tmp_path / "facts.json").read_text(encoding="utf-8")
     for issue in facts.issues:
-        assert f'data-stage="{issue.stage}"' in _row(page, issue.key)
-    assert 'data-stage="pr-draft"' in _row(page, "super-fr#529")
-    assert 'data-stage="blocked"' in _row(page, "super-fr#333")
+        assert f'data-f-stage="{issue.stage}"' in _row(page, issue.key)
+    assert 'data-f-stage="pr-draft"' in _row(page, "super-fr#529")
+    assert 'data-f-stage="blocked"' in _row(page, "super-fr#333")
 
 
 def test_hostile_facts_render_inert_and_never_inside_a_script(tmp_path: Path) -> None:
@@ -148,7 +149,7 @@ def test_hostile_facts_render_inert_and_never_inside_a_script(tmp_path: Path) ->
     assert "<img src=x" not in page and "<svg onload" not in page
     assert "<code>self_heal()</code>" in page and "<strong>fresh</strong>" in page
     scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", page, flags=re.S | re.I)
-    assert len(scripts) == 2, "the viewer's script, then the shell's"
+    assert len(scripts) == 3, "the address script, the viewer's, then the shell's"
     for needle in ("alert", "super-fr#", "Explainer", "isolation"):
         assert all(needle not in script for script in scripts)
 
@@ -697,7 +698,7 @@ def test_when_every_wave_is_finished_the_board_says_so_and_links_history() -> No
     assert "No active wave: every wave is finished" in sect
     assert 'href="history.html"' in sect
     assert _blocks(page) == []
-    assert 'id="closing-order"' in sect, "the kind toolbar stays"
+    assert 'class="tier-desc kind-counts"' in sect, "the kind counts stay"
 
 
 def test_a_board_fragment_survives_a_render(tmp_path: Path) -> None:
@@ -938,7 +939,13 @@ def test_possible_duplicates_lists_each_group_escaped_before_the_backlog() -> No
     assert 'href="https://github.com/derio-net/super-fr/issues/1"' in section
     assert "super-fr#1" in section and "super-fr#2" in section and "title 0.75" in section
     assert "<X>" not in section
-    assert page[m.end() :].lstrip().startswith('<details id="backlog-by-tier"')
+    after = page[m.end() :].lstrip()
+    assert after.startswith('<div class="fbar"'), "the filter bar stands before the backlog"
+    assert (
+        after[after.index("</ul></div>") + len("</ul></div>") :]
+        .lstrip()
+        .startswith('<details id="backlog-by-tier"')
+    )
 
 
 def test_a_large_candidate_group_lists_ten_pairs_then_a_count() -> None:
@@ -973,7 +980,8 @@ def test_the_board_with_duplicates_is_deterministic() -> None:
 def test_an_issue_row_with_a_withheld_title_shows_the_key_and_a_quiet_note() -> None:
     """2026-11-22-triage-hardening R1: a page never shows an ineligible issue's title."""
     from fr.triage.model import Issue
-    from fr.triage.render import TITLE_WITHHELD, _row, issue_title
+    from fr.triage.records import TITLE_WITHHELD, issue_title
+    from fr.triage.render import _row
 
     issue = Issue(
         repo="example-org/widgets",
@@ -982,7 +990,7 @@ def test_an_issue_row_with_a_withheld_title_shows_the_key_and_a_quiet_note() -> 
         state="open",
         url="https://github.com/example-org/widgets/issues/4",
     )
-    row = _row(issue, judgement=None, tier="", order=0, show_repo=True, patterns=[])
+    row = _row(issue, judgement=None, order=0, show_repo=True, record="")
     assert TITLE_WITHHELD in row and "widgets#4" in row
     assert issue_title("a <b>") == "a &lt;b&gt;"
 
@@ -990,41 +998,40 @@ def test_an_issue_row_with_a_withheld_title_shows_the_key_and_a_quiet_note() -> 
 # ------------------------------- the filter script without its bar (triage-hardening R13)
 
 
-def test_the_issues_filter_script_returns_early_when_the_filter_bar_is_absent() -> None:
+def test_a_page_without_the_filter_bar_carries_no_filter_script() -> None:
     from fr.triage.components import PAGE_SCRIPT
+    from fr.triage.filters import FILTER_SCRIPT
     from fr.triage.fragments import Entry, Resolved
-    from fr.triage.render import SCRIPT
 
     from tests.unit.triage_board_fixtures import busy
 
     page = render_issues(*busy(), resolved=Resolved(order=[Entry("since")]))
-
-    assert 'id="q"' not in page
-    guard = "if (!q || !sort) return;"
-    assert guard in SCRIPT
-    assert SCRIPT.index(guard) < SCRIPT.index("addEventListener")
-    assert SCRIPT in page and PAGE_SCRIPT in page
-    assert page.index(SCRIPT) < page.index(PAGE_SCRIPT), "the page's own script runs first"
+    assert 'class="fbar' not in page and FILTER_SCRIPT not in page
+    assert PAGE_SCRIPT in page
+    full = render_issues(*busy())
+    assert full.index(FILTER_SCRIPT) < full.index(PAGE_SCRIPT), "the page's own script runs first"
 
 
 @pytest.mark.skipif(
     shutil.which("node") is None and not os.environ.get("CI"),
     reason="node is not installed (CI always runs it: a missing node there fails)",
 )
-def test_the_issues_filter_script_runs_without_throwing_when_the_filter_bar_is_absent() -> None:
-    """R13, executed: a document with no `q`/`sort` element and whose every other DOM read
-    throws. The script must return before touching anything else."""
-    from fr.triage.render import SCRIPT
+def test_the_filter_script_runs_without_throwing_when_the_filter_bar_is_absent() -> None:
+    """R13, executed: a document with no bar and whose every other DOM read throws. The
+    script must return before touching anything else."""
+    from fr.triage.filters import FILTER_SCRIPT
 
     stub = (
         "function boom(){ throw new Error('touched the DOM past the guard'); }\n"
-        "var document = { getElementById: function(){ return null; },"
-        " querySelectorAll: boom, addEventListener: boom };\n"
+        "var frAddress = {}, frDom = {};"
+        " var document = { querySelector: function(){ return null; },"
+        " querySelectorAll: boom, addEventListener: boom, documentElement: null };\n"
         "var window = { addEventListener: boom }; var localStorage = { getItem: boom };\n"
     )
     done = subprocess.run(
-        ["node", "-e", stub + SCRIPT], capture_output=True, text=True, timeout=30, check=False
-    )
+        ["node", "-e", stub + FILTER_SCRIPT],
+        capture_output=True, text=True, timeout=30, check=False,
+    )  # fmt: skip
     assert done.returncode == 0, done.stderr
 
 

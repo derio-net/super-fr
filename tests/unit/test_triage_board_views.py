@@ -142,13 +142,14 @@ def test_the_issues_debt_section_is_a_closed_fold_with_a_heading() -> None:
     assert re.search(r'<details id="debt" class="fold"><summary><h2>Debt</h2>', page)
 
 
-def test_the_backlog_has_one_nested_fold_per_tier_and_unranked_with_the_filter_bar_inside() -> None:
+def test_the_backlog_has_one_nested_fold_per_tier_and_unranked_with_the_filter_bar_before_it() -> (
+    None
+):
     page = render_issues(*busy())
     start = page.index('<details id="backlog-by-tier"')
     end = page.index('id="ranked-features"')
     backlog = page[start:end]
-    assert backlog.index('id="q"') < backlog.index('data-tier="unranked"')
-    assert 'id="q"' not in page[:start] and 'id="q"' not in page[end:]
+    assert page.count('class="fbar-q"') == 1 and page.index('class="fbar-q"') < start
     ids = re.findall(r'<details id="(backlog-tier-[^"]+)" class="fold"', backlog)
     assert ids == ["backlog-tier-unranked", "backlog-tier-1", "backlog-tier-2"]
     assert '<details id="backlog-tier-1" class="fold" open' not in backlog
@@ -161,7 +162,7 @@ def test_everything_the_board_showed_before_is_still_there() -> None:
         assert needle in backlog, needle
     for needle in (
         'class="mast"',  # masthead and its counts
-        'id="q"',  # the filter bar
+        'class="fbar-q"',  # the filter bar
         'id="prs"',  # PRs
         'data-tier="unranked"',  # unranked
         'data-tier="1"',
@@ -630,55 +631,67 @@ def test_the_needs_you_count_on_a_wave_comes_from_the_rows_needs_you_now_shows()
     assert block and block.group(1).endswith("· 2 need you")  # b-draft's label, c-red's CI
 
 
-def test_no_active_wave_says_so_and_keeps_the_kind_toolbar() -> None:
+def test_no_active_wave_says_so_and_keeps_the_kind_counts() -> None:
     f = facts([issue(1), issue(2)])
     jd = judgements({"widgets#1": j(), "widgets#2": j()}, [batch("w", [1], wave=3)])
     sect = _section(render_overview(f, jd), "waves")
     assert "No active wave: no unfinished wave has a dispatched batch." in sect
-    assert 'id="closing-order"' in sect and 'role="toolbar"' in sect
+    assert 'class="tier-desc kind-counts"' in sect
     assert _blocks(sect) == []
 
 
-# The kind toolbar and both wave sections, opened once with `KIND_FILTER_SCRIPT`.
+# Overview's bar and both wave sections, as the page writes them, opened once with the
+# address script, Overview's listener and the bar's script.
 KIND_HARNESS = """
-const row = (kinds) => new El("tr", { "data-kinds": kinds });
-const empty = () => new El("p", { class: "quiet kinds-empty", hidden: "" });
-const wave = (key, kids) => new El("div", { class: "wave", id: "wave-panel-" + key },
-  [new El("table", {}, kids), empty()]);
-const button = (kind) => new El("button", { "data-kind": kind, "aria-pressed": "true" });
-const buttons = ["defect", "feature", "parked", "unkinded"].map(button);
-const body = new El("body", {}, [
-  new El("details", { id: "waves" }, [
-    new El("div", { id: "closing-order" }, [new El("div", { role: "toolbar" }, buttons)]),
-    wave("2", [row("defect"), row("feature")]),
-  ]),
-  new El("details", { id: "other-waves" }, [
-    wave("3", [row("defect")]), wave("none", [row("unkinded")]),
-  ]),
-]);
-const p = openPage(body, %s);
+const parts = %s;
+const body = new El("body", { "data-scope": "s", "data-page": "overview" },
+  [new El("main", {}, fromHtml(parts.join("")))]);
+const p = openPage(body, %s, { storage: { getItem: () => null, setItem() {} } });
+const menu = () => body.querySelector("div.fbar-menu");
+const pick = (text) => p.click(menu().querySelectorAll("button")
+  .find((b) => b.textContent === text));
 const wavePanel = (key) => p.get("wave-panel-" + key);
-const shown = (key) => wavePanel(key).querySelectorAll("tr").map((r) => !r.hidden);
-const said = (key) => !wavePanel(key).querySelector("p").hidden;
+const shown = (key) => wavePanel(key).querySelectorAll("tr[data-item]").map((r) => !r.hidden);
+const said = (key) => !wavePanel(key).querySelector("p[data-f-empty]").hidden;
+p.click(body.querySelector("button.fbar-add"));
+pick("Issue kind");
 """
 
 
 @needs_node
 def test_the_kind_filter_hides_rows_in_both_wave_sections_and_says_when_a_block_is_empty() -> None:
-    from fr.triage.render import KIND_FILTER_SCRIPT
+    from fr.triage.filters import FILTER_SCRIPT
+    from fr.triage.inspector import ADDRESS_SCRIPT
+    from fr.triage.render import MERGE_ORDER_SCRIPT
 
+    f = facts([issue(n) for n in range(1, 5)])
+    jd = judgements(
+        {"widgets#1": j(kind="defect"), "widgets#2": j(kind="feature"), "widgets#3": j(),
+         "widgets#4": j(kind="defect")},
+        [batch("a", [1, 2], wave=2, events=[dispatch("a")]), batch("b", [3], wave=2),
+         batch("c", [4], wave=3)],
+    )  # fmt: skip
+    page = render_overview(f, jd)
+    bar = re.search(r'<div class="fbar".*?</ul></div>', page, re.S)
+    assert bar is not None
+    parts = [bar.group(0), _section(page, "waves"), _section(page, "other-waves")]
     scenario = """
-assert.deepStrictEqual([shown("2"), shown("3"), shown("none")], [[true, true], [true], [true]]);
-p.click(buttons[0]);  // defect off
-assert.deepStrictEqual([shown("2"), shown("3"), shown("none")], [[false, true], [false], [true]]);
-assert.deepStrictEqual([said("2"), said("3"), said("none")], [false, true, false]);
-p.click(buttons[1]);  // feature off too
-assert.deepStrictEqual([said("2"), said("3")], [true, true]);
-p.click(buttons[0]);  // defect back on
+assert.deepStrictEqual([shown("2"), shown("3")], [[true, true], [true]]);
+pick("defect");  // only batches with a defect
 assert.deepStrictEqual([shown("2"), shown("3")], [[true, false], [true]]);
 assert.deepStrictEqual([said("2"), said("3")], [false, false]);
+pick("defect");
+pick("no kind");
+assert.deepStrictEqual([shown("2"), shown("3")], [[false, true], [false]]);
+assert.deepStrictEqual([said("2"), said("3")], [false, true], "an emptied block says so");
+pick("defect");  // either kind
+assert.deepStrictEqual([shown("2"), shown("3")], [[true, true], [true]]);
 """
-    run_node(DOM + KIND_HARNESS % json.dumps(KIND_FILTER_SCRIPT) + scenario)
+    script = ADDRESS_SCRIPT + MERGE_ORDER_SCRIPT + FILTER_SCRIPT
+    run_node(DOM + KIND_HARNESS % (json.dumps(parts), json.dumps(script)) + scenario)
+
+
+KINDS_ORDER = ("defect", "feature", "parked", "unkinded")
 
 
 # ------------------------------------------------- the page itself (R12), no patch
@@ -713,12 +726,12 @@ def test_render_stays_deterministic_and_escapes_new_text() -> None:
     assert "<script>alert(1)</script>" not in page
 
 
-def test_no_waves_says_so_and_keeps_the_toolbar() -> None:
+def test_no_waves_says_so_and_keeps_the_kind_counts() -> None:
     f = facts([issue(1)])
     page = render_overview(f, judgements({"widgets#1": j()}))
     sect = _section(page, "waves")
     assert "No active wave: no batch carries a <code>wave</code> yet." in sect
-    assert 'id="closing-order"' in sect
+    assert 'class="tier-desc kind-counts"' in sect
     assert "No other unfinished wave." in _section(page, "other-waves")
 
 
@@ -994,27 +1007,19 @@ def test_reasons_and_rationale_link_forge_references_outside_code() -> None:
 # ------------------------------------------------------------ the kind filter (R13)
 
 
-def test_the_closing_order_kinds_are_pressed_toggles_in_a_toolbar() -> None:
-    sect = _section(render_overview(*busy()), "closing-order")
-    assert 'role="toolbar"' in sect
-    buttons = re.findall(r"<button[^>]*>", sect)
-    assert len(buttons) == 4
-    assert all('aria-pressed="true"' in b and 'type="button"' in b for b in buttons)
-    assert [re.search(r'data-kind="([a-z]+)"', b).group(1) for b in buttons] == [  # type: ignore[union-attr]
+def test_the_open_issues_of_each_kind_are_a_line_of_text_in_active_waves() -> None:
+    """Spec 2026-12-batch-triage-interactions R15: the kind toolbar left for the filter bar;
+    its numbers, open issues and not the batches the bar shows, stay as text."""
+    sect = _section(render_overview(*busy()), "waves")
+    line = re.search(r'<p class="tier-desc kind-counts">(.*?)</p>', sect)
+    assert line is not None
+    assert re.findall(r'data-kind="([a-z]+)"', line.group(1)) == [
         "defect", "feature", "parked", "unkinded",
     ]  # fmt: skip
-
-
-def test_the_kind_toolbar_says_it_filters_both_wave_sections_and_what_its_numbers_count() -> None:
-    """Review p2-r4: the toolbar sits under Active waves but also filters Other unfinished
-    waves, and its numbers are open issues, not the batches it shows or hides."""
-    sect = _section(render_overview(*busy()), "closing-order")
-    heading = re.search(r"<h3>([^<]*)</h3>", sect)
-    assert heading and heading.group(1) == "Show batches by issue kind"
-    text = re.sub(r"<[^>]+>", "", sect)
-    assert "Active waves and Other unfinished waves" in text
-    assert "The numbers count open issues." in text
-    assert "Closing order" not in text
+    assert re.sub(r"<[^>]+>", "", line.group(1)) == (
+        "Open issues by kind: 7 defect, 2 feature, 1 parked, 1 unkinded."
+    )
+    assert "<button" not in line.group(1)
 
 
 def test_each_wave_row_names_its_kinds_and_each_block_holds_a_hidden_message() -> None:
@@ -1027,28 +1032,30 @@ def test_each_wave_row_names_its_kinds_and_each_block_holds_a_hidden_message() -
         ],
     )
     sect = _both_waves(render_overview(f, jd))
-    kinds = dict(re.findall(r'<tr data-batch="([^"]+)" data-kinds="([^"]*)"', sect))
+    kinds = dict(re.findall(r'<tr data-batch="([^"]+)" [^>]*data-f-kind="([^"]*)"', sect))
     assert kinds == {"a": "defect feature", "b": "unkinded"}
     blocks = re.findall(r'<div class="wave".*?</table></div>(.*?)</div>', sect, re.S)
     assert blocks and all(
-        b == '<p class="quiet kinds-empty" hidden>No batch of the selected kinds.</p>'
+        b == '<p class="quiet" data-f-empty hidden>No batch of this wave matches the filters.</p>'
         for b in blocks
     )
 
 
 def test_the_kind_filter_has_the_structure_its_script_acts_on() -> None:
-    from fr.triage.render import KIND_FILTER_SCRIPT
+    from fr.triage.filters import FILTER_SCRIPT
+    from fr.triage.render import MERGE_ORDER_SCRIPT
 
     page = render_overview(*busy())
-    assert KIND_FILTER_SCRIPT in page and KIND_FILTER_SCRIPT not in render_issues(*busy())
+    assert f"<script>{MERGE_ORDER_SCRIPT}{FILTER_SCRIPT}</script>" in page
+    assert MERGE_ORDER_SCRIPT not in render_issues(*busy())
     waves = _both_waves(page)
     closed = {"defect", "feature", "parked", "unkinded"}
-    kinds = re.findall(r'<tr data-batch="[^"]+" data-kinds="([^"]*)"', waves)
+    kinds = re.findall(r'<tr data-batch="[^"]+" [^>]*data-f-kind="([^"]*)"', waves)
     assert kinds and all(set(k.split(" ")) <= closed and k for k in kinds)
-    toolbar = _section(page, "closing-order")
-    assert re.findall(r'aria-pressed="([a-z]+)"', toolbar) == ["true"] * 4
-    # every block the script looks in, in both sections, holds rows and its message, hidden
+    bar = re.search(r'<li data-dim="kind" data-name="Issue kind"><ul>(.*?)</ul>', page)
+    assert bar and re.findall(r'data-value="([a-z]+)"', bar.group(1)) == list(KINDS_ORDER)
+    # every block the bar looks in, in both sections, holds rows and its message, hidden
     # to start with
-    blocks = re.findall(r'<div class="wave".*?<p class="quiet kinds-empty"([^>]*)>', waves, re.S)
+    blocks = re.findall(r'<div class="wave".*?<p class="quiet" data-f-empty([^>]*)>', waves, re.S)
     assert len(blocks) == len(_blocks(waves)) > 1 and all(" hidden" in p for p in blocks)
     assert waves.count("<tr data-batch=") == len(kinds)

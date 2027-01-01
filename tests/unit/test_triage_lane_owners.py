@@ -231,13 +231,14 @@ def test_the_owners_never_sit_inside_the_pill() -> None:
 def test_a_wait_with_a_role_outside_a_lane_column_names_no_owners() -> None:
     from dataclasses import replace
 
+    from fr.triage.components import Linker
     from fr.triage.kanban_render import _card
     from fr.triage.waits import Wait
 
     f, jd = _world({"reviewer": ["a"]})
     card = build_board(f, jd, {}).card("a")
     held = replace(card, column="pr-open", wait=Wait("you", "reviewer"))  # row 4's awaiting card
-    html = _card(held, SCOPE, owners={REPO: ("a",)})
+    html = _card(held, SCOPE, linker=Linker({}, {}), owners={REPO: ("a",)})
     assert "waits for you · reviewer" in html
     assert "wait-owners" not in html and "unassigned" not in html
 

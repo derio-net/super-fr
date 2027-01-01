@@ -392,7 +392,7 @@ def test_reopened_parent_keeps_both_history_windows_and_active_pr(with_active, f
             r'<details class="row"[^>]*data-key="product#1189"[^>]*>',
             render_issues(facts, judgements),
         )
-        assert row and f'data-stage="{issue.stage}"' in row[0]
+        assert row and f'data-f-stage="{issue.stage}"' in row[0]
 
 
 def test_partial_refresh_uses_fresh_state_in_both_directions_and_fails_closed():
@@ -664,7 +664,7 @@ def test_fresh_parent_state_updates_the_carried_leaf_row_and_settlement_both_way
         assert classify(previous, judged).settled == ([leaf] if state == "closed" else [])
         page = render_issues(previous, judged)
         row = page.split('data-key="product#11"', 1)[1].split(">", 1)[0]
-        assert f'data-stage="{stage}"' in row
+        assert f'data-f-stage="{stage}"' in row
 
 
 def test_reopened_carried_parent_is_not_settled_by_its_old_issue_state():
@@ -689,7 +689,7 @@ def test_reopened_carried_parent_is_not_settled_by_its_old_issue_state():
     assert parent.state == "open" and parent.closed_at is None and parent.stage == "backlog"
     assert not classify(fresh, judged).settled
     page = render_issues(fresh, judged)
-    assert 'data-stage="backlog"' in page.split('data-key="product#10"', 1)[1].split(">", 1)[0]
+    assert 'data-f-stage="backlog"' in page.split('data-key="product#10"', 1)[1].split(">", 1)[0]
 
 
 def test_ranked_parent_view_contributes_count_and_nested_backlink():

@@ -21,6 +21,7 @@ from fr.triage.components import (
     BOARD_CSS,
     COLUMN_SCRIPT,
     WAVE_REPORT_CSS,
+    Linker,
     board_column,
     stamp_text,
     when,
@@ -48,7 +49,8 @@ from fr.triage.kanban import (
     cutoff_hidden_waves,
 )
 from fr.triage.readiness import Readiness
-from fr.triage.render import _safe_url, epic_order_warning, esc, issue_title, noun
+from fr.triage.records import Records, esc, issue_title, safe_url
+from fr.triage.render import epic_order_warning, noun
 from fr.triage.shell import Source, page_shell
 from fr.triage.views import UNWAVED
 from fr.triage.waits import Role, Wait
@@ -151,7 +153,9 @@ button.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 # One constant script: the shared column toggles, copy buttons, the reload timer, and the
 # expanded cards and scroll position kept across a reload. Nothing from the facts reaches it;
 # the interval is read from `<body data-refresh>`. Every storage access is guarded (it throws
-# in private modes).
+# in private modes). A card the inspector opened only to show an issue carries
+# `data-revealed` and is not kept as opened until the reader uses it (spec
+# 2026-12-batch-triage-interactions R9).
 SCRIPT = (
     COLUMN_SCRIPT
     + """
@@ -165,9 +169,18 @@ SCRIPT = (
   }
   function cards() { return Array.prototype.slice.call(document.querySelectorAll("details.card")); }
   function save() {
-    var open = cards().filter(function (c) { return c.open; }).map(function (c) { return c.id; });
+    var open = cards().filter(function (c) {
+      return c.open && !c.hasAttribute("data-revealed");
+    }).map(function (c) { return c.id; });
     write({ open: open, y: window.scrollY });
   }
+  document.addEventListener("click", function (e) {
+    var s = e.target && e.target.closest ? e.target.closest("summary") : null;
+    var card = s ? s.parentElement : null;
+    if (card && card.tagName === "DETAILS" && card.classList.contains("card")) {
+      card.removeAttribute("data-revealed");
+    }
+  }, true);
   var scope = document.body.dataset.scope || "";
   // The wave cutoff (R18). The server decides which cards the cutoff hides, from the render
   // time (`kanban.cutoff_hidden_waves`), and marks each with `data-cutoff-hidden`; this
@@ -213,8 +226,10 @@ SCRIPT = (
     if (card && card.tagName === "DETAILS") { card.open = true; }
   });
   // The shell's script, which runs after this one, reopens the remembered blocks above the
-  // board; the position is restored once it has, and a hash link's target wins over it.
-  if (typeof saved.y === "number" && !location.hash) {
+  // board; the position is restored once it has, on a visit whose address names nothing. A
+  // return to the page restores the position the address script kept with its entry.
+  var named = frAddress.anchor() !== "" || frAddress.value("inspect") !== "";
+  if (typeof saved.y === "number" && !frAddress.returned && !named) {
     document.addEventListener("DOMContentLoaded", function () { window.scrollTo(0, saved.y); });
   }
   document.addEventListener("toggle", save, true);
@@ -273,7 +288,7 @@ def _stamp(text: str) -> str:
 
 
 def _link(text: str, url: str | None) -> str:
-    safe = _safe_url(url) if url else None
+    safe = safe_url(url) if url else None
     if safe is None:
         return esc(text)
     return f'<a href="{safe}" rel="noopener noreferrer">{esc(text)}</a>'
@@ -305,10 +320,9 @@ def _status(status: BoardStatus) -> str:
     return f'<span class="pill status-{status}">{STATUS_LABELS[status]}</span>'
 
 
-def _member(member: Member) -> str:
-    return (
-        f'<li>{_link(member.title, member.url)} <span class="pill">{esc(member.stage)}</span></li>'
-    )
+def _member(member: Member, linker: Linker) -> str:
+    link = linker.key_link(member.key, issue_title(member.title), member.url)
+    return f'<li>{link} <span class="pill">{esc(member.stage)}</span></li>'
 
 
 def _checks(checks: dict[str, int] | None) -> str:
@@ -429,12 +443,13 @@ def _pill_class(card: Card) -> str:
     return f"stage-{esc(card.pill or '')}"
 
 
-def _body(card: Card, scope_args: Sequence[str], collected_at: str = "") -> str:
+def _body(card: Card, scope_args: Sequence[str], collected_at: str, linker: Linker) -> str:
     bid = card.batch.id
     parts = []
     if card.readiness is not None:
         parts.append(_readiness(card.readiness, collected_at))
-    parts.append("<h4>Issues</h4><ul>" + "".join(_member(m) for m in card.members) + "</ul>")
+    members = "".join(_member(m, linker) for m in card.members)
+    parts.append(f"<h4>Issues</h4><ul>{members}</ul>")
     if card.epic_warnings:
         parts.append(epic_order_warning(card.epic_warnings))
     closed = [m.key for m in card.members if m.stage == "closed"]
@@ -506,6 +521,7 @@ def _card(
     card: Card,
     scope_args: Sequence[str],
     *,
+    linker: Linker,
     hidden: bool = False,
     collected_at: str = "",
     owners: Mapping[str, tuple[str, ...]] | None = None,
@@ -549,26 +565,27 @@ def _card(
         f'data-issues="{len(card.members)}" '
         f'data-wave="{"" if card.wave is None else card.wave}"'
         f"{' data-cutoff-hidden' if hidden else ''}>"
-        f"{summary}{_body(card, scope_args, collected_at)}</details>"
+        f"{summary}{_body(card, scope_args, collected_at, linker)}</details>"
     )
 
 
-def _held_item(h: HeldIssue) -> str:
+def _held_item(h: HeldIssue, linker: Linker) -> str:
     flag = ' <span class="pill flag">expired</span>' if h.expired else ""
     hint = '<br><span class="meta">' + esc(h.line) + "</span>" if h.expired else ""
+    link = linker.key_link(h.key, issue_title(h.title), h.url)
     return (
-        f'<li>{_link(h.title, h.url)} <span class="mono">{esc(h.key)}</span> · held by '
+        f'<li>{link} <span class="mono">{esc(h.key)}</span> · held by '
         f'<span class="mono">{esc(h.holder)}</span> for batch '
         f'<span class="mono">{esc(h.batch)}</span> · expires '
         f'<time datetime="{esc(h.expires.isoformat())}">{when(h.expires)}</time>{flag}{hint}</li>'
     )
 
 
-def _held(held: Sequence[HeldIssue]) -> str:
+def _held(held: Sequence[HeldIssue], linker: Linker) -> str:
     """The "Held elsewhere" group (R13): absent when no other scope holds an issue."""
     if not held:
         return ""
-    items = "".join(_held_item(h) for h in held)
+    items = "".join(_held_item(h, linker) for h in held)
     return (
         f'<section class="held" data-held="{len(held)}">'
         f'<h2>Held elsewhere <span class="count">{len(held)}</span></h2>'
@@ -712,12 +729,14 @@ def _gated_card(g: GatedCard, column: ColumnView) -> str:
 def _column(
     column: ColumnView,
     scope_args: Sequence[str],
+    linker: Linker,
     hidden_waves: frozenset[str] = frozenset(),
     collected_at: str = "",
     dwell: Mapping[str, str] | None = None,
 ) -> str:
     cards = "".join(
-        _card(c, scope_args, hidden=c.wave is not None and str(c.wave) in hidden_waves,
+        _card(c, scope_args, linker=linker,
+              hidden=c.wave is not None and str(c.wave) in hidden_waves,
               collected_at=collected_at, owners=column.owners,
               dwell=(dwell or {}).get(c.batch.id))
         for c in column.cards
@@ -756,6 +775,8 @@ def render_board(
     activity: Sequence[str] = (),
     dwell: Ledger | None = None,
     doing: Mapping[str, str] | None = None,
+    linker: Linker | None = None,
+    records: Records | None = None,
 ) -> str:
     """The board page: same inputs, same bytes. *budget* is the drive's last recorded forge
     budget (quota-pacing R14): the footer says what it was and how old the facts are, so a
@@ -766,7 +787,11 @@ def render_board(
     `write_board` observed at *rendered_at* (board-session-state R6, R7): each card's dwell
     line and the "Time per wave" section; None renders neither. *doing* is each batch in
     flight's facts with their ages (`activity.card_lines`, wait-alerts R1): they take the
-    place of its dwell line's `waits for …`, so a card shows one age per fact."""
+    place of its dwell line's `waits for …`, so a card shows one age per fact. *linker* and
+    *records* are `records.forge_records`' for the facts and judgements `write_board` holds
+    (spec 2026-12-batch-triage-interactions R2, R5): an issue key the linker marks opens in
+    the inspector; without them every issue key is a link to the forge."""
+    linker = linker or Linker({}, {})
     hidden_waves = cutoff_hidden_waves((c for col in board.columns for c in col.cards), rendered_at)
     doing = doing or {}
     lines = {}
@@ -786,7 +811,7 @@ def render_board(
             "</div>"
             '<div class="board wide">'
             + "".join(
-                _column(c, scope_args, hidden_waves, board.collected_at, lines)
+                _column(c, scope_args, linker, hidden_waves, board.collected_at, lines)
                 for c in board.columns
             )
             + "</div>"
@@ -809,7 +834,7 @@ def render_board(
         sources=[Source("forge facts", board.collected_at), Source("rendered", rendered_at)],
         command="fr triage batches",
         body=(
-            f"{_held(board.held)}\n{_queue_section(board)}\n"
+            f"{_held(board.held, linker)}\n{_queue_section(board)}\n"
             f"{_wave_time_section(dwell, board, rendered_at, hidden_waves)}\n"
             f"{body}\n{_activity(activity)}"
         ),
@@ -819,4 +844,5 @@ def render_board(
         script=SCRIPT,
         footer=quota,
         attrs={"data-refresh": str(max(0, int(refresh)))},
+        records=records,
     )

@@ -1,0 +1,5 @@
+reviewed: 2026-12-31
+pages:
+  docs/explainers/fr-audit.md: "still true after the issue inspector and the filter bar: the architecture page's command, inputs and generated sections are unchanged; only its issue links now open in the inspector, which the fr-triage page describes"
+  docs/explainers/fr-wave-driver.md: "still true after the fr-triage skill learned the inspector, its keys and the filter bar: the driver, its gates and its pages' columns are unchanged"
+  docs/reference/cli.md: "still true after the Batches publish copy dropped the inspector's templates and Origins learned which issues Issues can open: no command, option or help text changed"
