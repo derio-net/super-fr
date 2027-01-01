@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Rows triage-operations-flow, -owner, -ci, -gates, -summaries, -everywhere and -safe (spec
+# 2027-01-batch-wave-operations R1-R15, R19, R22-R25): the installed fr writes Operations from
+# the fixture state of fixtures/triage-operations.py (two repositories; wave 7 live with a
+# question open, CI running while the queue entry waits, a red PR, an entry in a train, a gate
+# before the merge, a batch with two issues a session works on, a session gone and one that
+# cannot be read; wave 6 with only gates left, a closed-out batch whose gate is open and a pass
+# label not counted; wave 5 finished; a merged PR a gate holds that is no batch's; a log of
+# repeated lines). Checked: each row's stage, party and time, the order and the counts, PR CI
+# apart from queue CI, the gates, the folded sections, the forwarding page, both old commands,
+# nothing loaded from the network, the same bytes from a second render and a published copy
+# without Flow. How the scripts behave in a browser is unit-tested under node and seen in the
+# browser evidence. A stub `gh` answers nothing, so no read reaches a forge.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/_common.sh"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+state="$work/state"
+mkdir -p "$work/bin"
+printf '#!/bin/sh\necho "gh: no forge in this scenario" >&2\nexit 1\n' > "$work/bin/gh"
+chmod +x "$work/bin/gh"
+export PATH="$work/bin:$PATH"
+scope=(--org example-org --dir "$state")
+
+"$(candidate_python)" "$here/fixtures/triage-operations.py" "$state" >/dev/null \
+  || fail "the fixture state"
+printf 'stale\n' > "$state/board.html"
+printf 'an older fr wrote this\n' > "$state/batches.html"
+printf 'publish: ["cp", "{board}", "%s/published.html"]\n' "$state" > "$state/scope.yaml"
+
+# --- the new name, the forwarding page, the old commands (R1, R2) -----------------------------
+run_fr out triage operations --publish "${scope[@]}"; require_exit 0 "$out"
+refuse_grep "is now" "$out" "the new name says no other"
+[ ! -e "$state/board.html" ] || fail "board.html is still there"
+forward="$(cat "$state/batches.html")"
+expect_grep 'location\.replace\("operations\.html" \+ location\.hash\)' "$forward" \
+  "batches.html forwards with the part after #"
+expect_grep '<a href="operations\.html">Operations</a>' "$forward" "and links plainly with scripts off"
+page="$(tr '\n' ' ' < "$state/operations.html")"
+refuse_grep 'href="batches\.html"' "$page" "no page links the forwarding page"
+for old in batches board; do
+  run_fr said triage "$old" "${scope[@]}"; require_exit 0 "$said"
+  expect_grep "fr triage $old is now fr triage operations" "$said" "fr triage $old says the new name"
+  expect_grep "operations\.html" "$said" "and writes Operations"
+done
+page="$(tr '\n' ' ' < "$state/operations.html")"
+
+text() { sed -E 's/<[^>]+>/ /g; s/&lt;/</g; s/&gt;/>/g; s/&quot;/"/g; s/&amp;/\&/g; s/ +/ /g'; }
+row() { printf '%s' "$page" | grep -o "<tr data-batch=\"$1\">.*" | sed 's#</tr>.*##'; }
+fold() { printf '%s' "$page" | grep -o "<details id=\"$1\" class=\"fold\"[^>]*><summary>.*" \
+  | sed 's#</summary>.*##'; }
+
+# --- Flow, then the Kanban (R3-R5) -------------------------------------------------------------
+flow_at="$(printf '%s' "$page" | grep -bo '<section class="view" id="flow"><h2>Flow</h2>' | cut -d: -f1)"
+kanban_at="$(printf '%s' "$page" | grep -bo '<section class="view" id="kanban"><h2>Kanban</h2>' | cut -d: -f1)"
+[ -n "$flow_at" ] && [ -n "$kanban_at" ] && [ "$flow_at" -lt "$kanban_at" ] \
+  || fail "Flow and then the Kanban, each with its heading"
+expect_grep '<div class="views" id="views"[^>]* hidden>' "$page" "the view control waits for its script"
+waves="$(printf '%s' "$page" | grep -o '<details id="flow-wave-[^"]*" class="fold"[^>]*>' | tr '\n' ' ')"
+expect_grep '^<details id="flow-wave-7" class="fold" data-rev="[0-9a-f]+" open> <details id="flow-wave-6" class="fold" data-rev="[0-9a-f]+"> $' \
+  "$waves" "the live wave first and open, the wave with only gates left after it and closed"
+expect_grep '1 finished wave: <a href="history\.html">History</a>' "$page" "the finished wave is one line"
+expect_grep '8 in flight · 4 wait for you' "$(fold flow-wave-7 | text)" "wave 7 counts its batches"
+expect_grep '3 merged · 3 wait for you' "$(fold flow-wave-6 | text)" "wave 6 counts its batches"
+
+# --- rows: stage, party, time (R7, R8, R10-R12, R19) ---------------------------------------------
+first="$(printf '%s' "$page" | grep -o '<tr data-batch="[^"]*">' | head -1)"
+[ "$first" = '<tr data-batch="w7-question">' ] || fail "the longest wait for you comes first: $first"
+r="$(row w7-question | text)"
+expect_grep 'Build: implement-phase' "$r" "a question's row names the run's step"
+expect_grep 'waits for your answer \(question\)' "$r" "the record's fact in its own words"
+expect_grep ' you [0-9]+d [0-9]+h, last seen 2026-12-30 12:30 UTC $' "$r" \
+  "you, since the wait started, with when its unread session was last seen"
+r="$(row w7-unread | text)"
+expect_grep 'step not read' "$r" "an unread step marks nothing passed"
+expect_grep ' not known unknown $' "$r" "a session that could not be read is not known, its time unknown"
+r="$(row w7-gone | text)"
+expect_grep 'session gone' "$r" "a gone session is said"
+expect_grep ' the driver unknown $' "$r" "the driver picks a gone session up"
+r="$(row w7-two | text)"
+[ "$(row w7-two | grep -o '<span class="pill">' | wc -l | tr -d ' ')" = 2 ] \
+  || fail "a batch with two issues names both with their stage"
+expect_grep ' the agent ' "$r" "a working session is the agent's"
+r="$(row w7-red)"
+expect_grep '<span class="sr">PR CI: failed</span>' "$r" "a red PR marks PR CI failed"
+refuse_grep '<span class="sr">Queue: failed</span>' "$r" "and its own red head does not fail the queue"
+refuse_grep 'the merge queue' "$(row w7-red | text)" "a red PR is never the merge queue's"
+
+# --- PR CI apart from queue CI (R9) ----------------------------------------------------------------
+r="$(row w7-ci)"
+expect_grep '<li class="pr-ci">PR CI <a href="https://github\.com/example-org/widgets/pull/102/checks"[^>]*>#102</a>: 3 passed, 0 failed, 2 running</li>' \
+  "$r" "PR CI names the PR, its counts and links its checks"
+expect_grep '<li class="queue-ci">queue CI: waiting: CI running</li>' "$r" "queue CI is its own entry"
+expect_grep 'CI, then you · reviewer' "$(printf '%s' "$r" | text)" "CI runs before the reviewer's turn"
+r="$(row w7-train)"
+expect_grep 'Queue: in train 999999999999 slot 1' "$(printf '%s' "$r" | text)" "an entry in a train is at Queue"
+expect_grep 'href="https://github\.com/example-org/widgets/commit/(c0ffee){6}c0ff/checks"' "$r" \
+  "queue CI links the combination's checks"
+expect_grep 'the results of a queue build are not on this page' "$r" "and says its results are elsewhere"
+
+# --- gates (R13) -------------------------------------------------------------------------------------
+expect_grep 'gate:ops-pre · you · devops (.* )?you · devops ' "$(row w7-pre | text)" \
+  "a gate before the merge is named with who passes it"
+r="$(row w6-closed | text)"
+expect_grep 'gate:ops-post@prod · you · devops gate:tester@prod · you · tester' "$r" \
+  "a closed-out batch whose gate is open stays a row, each environment apart"
+expect_grep 'gate:tester · you · tester · its pass label was not counted' "$(row w6-uncounted | text)" \
+  "a pass label not counted is never shown as passed"
+loose="$(printf '%s' "$page" | grep -o '<details id="flow-gated".*' | sed 's#</details>.*##')"
+expect_grep '<span class="count">1</span>' "$loose" "one merged PR a gate holds is no batch's"
+expect_grep 'example-org/gadgets#300' "$loose" "it is #300"
+refuse_grep '#20[0-9]' "$loose" "a batch's PR is never in it"
+
+# --- the sections in one line each (R14, R15) ----------------------------------------------------------
+q="$(fold queue)"
+refuse_grep ' open>' "$q" "the queue starts closed"
+expect_grep '1 in train' "$(printf '%s' "$q" | text)" "its line counts its entries by state"
+a="$(fold activity | text)"
+expect_grep 'Activity 33 lines: 4 whole, 3 folded' "$a" "the log folds its routine lines"
+activity="$(printf '%s' "$page" | grep -o '<details id="activity".*' | sed 's#</details>.*##')"
+expect_grep '<li class="folded">collect: 10 lines, ' "$activity" "a routine kind is one line with its number"
+expect_grep 'refusal the driver refused: &lt;b&gt;a reason&lt;/b&gt;' "$activity" "a refusal is whole, escaped"
+expect_grep 'fold-line">[0-9]+ waves?<' "$(fold wave-time)" "Time per wave is one closed line"
+
+# --- safe: nothing from the network, nothing from the facts in a script (R24) ------------------------
+refuse_grep '<(script|link|img|iframe)[^>]+(src|href)="https?:' "$page" "nothing loads from the network"
+refuse_grep '<script>[^<]*a reason' "$page" "no log text reaches a script"
+
+# --- the same inputs give the same bytes (but for the render time and the ages it measures) -------------
+same() {
+  sed -E 's/<span class="source">rendered <time[^>]*>[^<]*<\/time>//; s/[0-9]+d [0-9]+h|[0-9]+h [0-9]+m|≥?[0-9]+m//g' \
+    "$1"
+}
+cp "$state/operations.html" "$work/first.html"
+run_fr out triage operations "${scope[@]}"; require_exit 0 "$out"
+[ "$(same "$work/first.html")" = "$(same "$state/operations.html")" ] \
+  || fail "a second render of the same state wrote other bytes"
+
+# --- the published copy leaves Flow out until it is rendered without the sessions (R20) ------------------
+published="$(tr '\n' ' ' < "$state/published.html")"
+refuse_grep 'id="flow"|id="views"|class="party"' "$published" "the published copy carries no Flow"
+expect_grep '<section class="view" id="kanban">' "$published" "it keeps the Kanban"
+
+echo "ok: triage-operations"

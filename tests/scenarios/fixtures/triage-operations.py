@@ -72,6 +72,7 @@ issues = [
     issue(W, 6, "first of two"),
     issue(W, 7, "second of two"),
     issue(W, 8, "its session is gone"),
+    issue(W, 9, "its session cannot be read"),
     issue(G, 11, "tester after the merge", state="closed", prs=[
         pr(G, 201, "w6-tester", labels=["gate:tester"], passes_counted=[], **merged)]),
     issue(G, 12, "closed out, gate open", state="closed", prs=[
@@ -96,6 +97,7 @@ batches = [
     {"id": "w7-pre", "ids": ["widgets#5"], "events": [dispatch("w7-pre")]},
     {"id": "w7-two", "ids": ["widgets#6", "widgets#7"], "events": [dispatch("w7-two")]},
     {"id": "w7-gone", "ids": ["widgets#8"], "events": [dispatch("w7-gone")]},
+    {"id": "w7-unread", "ids": ["widgets#9"], "events": [dispatch("w7-unread", "nowhere")]},
     {"id": "w6-tester", "ids": ["gadgets#11"], "events": [dispatch("w6-tester"), CLOSEOUT]},
     {"id": "w6-closed", "ids": ["gadgets#12"], "events": [dispatch("w6-closed"), ARCHIVED]},
     {"id": "w6-uncounted", "ids": ["gadgets#13"], "events": [dispatch("w6-uncounted")]},
