@@ -1,0 +1,84 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2027-01-batch-custom-compute-budget
+repo: derio-net/super-fr
+rows:
+  - id: custom-work-declared
+    capability: Custom parallel work keeps to its share of the host's CPUs
+    acceptance: A custom parallel script started with a CPU range gets its worker count
+      from the grant, also beside another one; one with a fixed count waits or is refused;
+      an undeclared one runs on 1 CPU and is told how to declare its workers
+    origin:
+    - spec:2027-01-batch-custom-compute-budget#R1
+    - spec:2027-01-batch-custom-compute-budget#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/host-overuse.sh
+  - id: custom-work-briefed
+    capability: Custom parallel work keeps to its share of the host's CPUs
+    acceptance: Every agent brief tells how to start custom parallel work with declared
+      CPUs, and a repo's fast tests can pass the grant to a custom script
+    origin:
+    - spec:2027-01-batch-custom-compute-budget#R3
+    - spec:2027-01-batch-custom-compute-budget#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: overuse-measured
+    capability: Custom parallel work keeps to its share of the host's CPUs
+    acceptance: A command whose processes, at any depth, keep using more CPU than it
+      was granted is flagged and cleared when it recovers; a short peak, idle processes
+      and other work on the host are not flagged
+    origin:
+    - spec:2027-01-batch-custom-compute-budget#R5
+    - spec:2027-01-batch-custom-compute-budget#R6
+    - spec:2027-01-batch-custom-compute-budget#R7
+    - spec:2027-01-batch-custom-compute-budget#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/host-overuse.sh
+  - id: overuse-unknown
+    capability: Custom parallel work keeps to its share of the host's CPUs
+    acceptance: When the CPU use of a reservation cannot be measured, also for work
+      in a container, it is shown as unknown with the reason
+    origin:
+    - spec:2027-01-batch-custom-compute-budget#R9
+    - spec:2027-01-batch-custom-compute-budget#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/host-overuse.sh
+  - id: overuse-warned
+    capability: Custom parallel work keeps to its share of the host's CPUs
+    acceptance: The session that runs an overusing command gets one line in its output
+      with the CPUs granted and used and what to do, without arguments or directories,
+      and the command itself is never touched
+    origin:
+    - spec:2027-01-batch-custom-compute-budget#R10
+    - spec:2027-01-batch-custom-compute-budget#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/host-overuse.sh
+  - id: overuse-shown
+    capability: Custom parallel work keeps to its share of the host's CPUs
+    acceptance: The host's capacity view shows what each running command uses against
+      what it was granted, as text and as data
+    origin:
+    - spec:2027-01-batch-custom-compute-budget#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/host-overuse.sh

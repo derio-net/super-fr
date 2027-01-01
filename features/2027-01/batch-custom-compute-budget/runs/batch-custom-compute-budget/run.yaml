@@ -3,11 +3,14 @@ run: 2027-01-batch-custom-compute-budget
 workflow: fr-goal@2
 branch: feat/batch-custom-compute-budget
 started: '2027-01-01T08:16:18+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2027-01-01T08:16:44+00:00'
+    state: done
+    at: '2027-01-01T21:56:03+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: d555fe93303ab213eb3069327416c21e8e105535555b6d7a3d4cd095557b7a0b
             revision: 149ac0f21fff753749098248886eda8aa48fed92b1659342778d017e8342b08c
             transitions: []
+            receipt: 7ccbe98c9664628f29018280a6015388a33f09b966bd57fa84826c9ec0c55332
+            results: {}
           harness: omp
           session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+          returned: '2027-01-01T21:56:03+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:

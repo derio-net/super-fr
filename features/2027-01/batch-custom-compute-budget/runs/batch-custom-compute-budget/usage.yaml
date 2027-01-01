@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2027-01-batch-custom-compute-budget
+captures:
+- host: h-9dc65940
+  harness: omp
+  mode: devcontainer
+  captured_at: '2027-01-01T21:56:04+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+    unavailable: reader failed
