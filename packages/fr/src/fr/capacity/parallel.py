@@ -43,6 +43,11 @@ _JOBSERVER = ("--jobserver-auth", "--jobserver-fds")
 _HOSTS_RUN = re.compile(r"(?<![\w.-])fr\s+hosts\s+run(?=\s)")
 _DASHDASH = re.compile(r"\s--(?:\s|$)")
 _CPUS_OPTION = re.compile(r"(?:^|\s)--cpus(?:[\s=]|$)")
+_QUOTED = re.compile(r"""\\.|'[^']*(?:'|$)|"(?:\\.|[^"\\])*(?:"|$)|\$\([^()]*\)""")
+"""What the shell reads as part of one word: an escaped character, a quoted text, also one that
+is still open at the end, and a `$( )`."""
+_NEXT_COMMAND = re.compile(r"[;|]|(?<![<>&])&(?!>)")
+"""An operator that starts another command; `2>&1` and `&>` do not."""
 
 
 @dataclass(frozen=True)
@@ -402,10 +407,9 @@ def undeclared(
 def cpus_filled(command: str, mark: str = CPUS_WORD) -> bool:
     """Whether every *mark* (where `{cpus}` stands) in the shell line *command* stands behind a
     `fr hosts run`, and the nearest one before it has `--cpus` among its options and a ` -- `
-    between those options and the mark (spec 2027-01-batch-custom-compute-budget R4). It reads
-    the text, not the shell: an operator, a quote, a `#` or a `$( )` in between does not
-    matter, so a `{cpus}` in a later command of the same line passes too, and its program gets
-    the text `{cpus}`, which shows at once."""
+    between those options and the mark, and no operator after that starts another command
+    (spec 2027-01-batch-custom-compute-budget R4). An operator in quotes, escaped or in a
+    `$( )` starts none."""
     start = 0
     while (at := command.find(mark, start)) != -1:
         runs = list(_HOSTS_RUN.finditer(command, 0, at))
@@ -414,6 +418,8 @@ def cpus_filled(command: str, mark: str = CPUS_WORD) -> bool:
         between = command[runs[-1].end() : at]
         dashes = _DASHDASH.search(between)
         if dashes is None or not _CPUS_OPTION.search(between[: dashes.start()]):
+            return False
+        if _NEXT_COMMAND.search(_QUOTED.sub("", between[dashes.end() :])):
             return False
         start = at + len(mark)
     return True

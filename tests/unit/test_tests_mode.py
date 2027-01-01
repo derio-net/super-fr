@@ -127,13 +127,12 @@ UNFILLED = "fills in {cpus}. Fix: start the command that takes it as `fr hosts r
         "cd web && fr hosts run --wait 60 --cpus 2-6 -- sh -c 'node sweep.cjs {cpus}' | tee log",
         # the nearest `fr hosts run` fills it in
         "fr hosts run -- fr hosts run --cpus 1-4 -- ./sweep.sh {cpus}",
-        # review p1-r2: what stands between ` -- ` and `{cpus}` does not matter
+        # review p1-r2: a `$( )`, a quoted or escaped operator and a redirect start no command
         "fr hosts run --cpus 1-6 -- npx playwright test $(git diff --name-only {base}) "
         "--workers='{cpus}'",
         "fr hosts run --cpus 2 -- ./sweep.sh ';' \\; {cpus}",
-        # a later command of the same line too: its program gets the text `{cpus}`
-        "fr hosts run --cpus 2 -- true; ./sweep.sh {cpus}",
-        "(fr hosts run --cpus 2 -- true); ./sweep.sh {cpus}",
+        "fr hosts run --cpus 2 -- sh -c 'cd web; ./sweep.sh {cpus}'",
+        "fr hosts run --cpus 2 -- ./sweep.sh 2>&1 {cpus}",
         # review p1-r3: an escaped `{{cpus}}` is no placeholder, as before
         "fr hosts run -- uv run pytest -n '{{cpus}}'",
         "./tool --format '{{cpus}}'",
@@ -154,6 +153,12 @@ def test_cpus_behind_fr_hosts_run_with_cpus_is_kept(tmp_path: Path, value: str) 
         ("fr hosts run -- ./sweep.sh {cpus}", UNFILLED),
         ("fr hosts run --cpus {cpus} -- ./sweep.sh", UNFILLED),
         ("fr hosts run --cpus 2 {cpus}", UNFILLED),
+        # a later command of the same line: nothing fills it in
+        ("fr hosts run --cpus 2 -- true; ./sweep.sh {cpus}", UNFILLED),
+        ("(fr hosts run --cpus 2 -- true); ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- true && ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- true | ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- true & ./sweep.sh {cpus}", UNFILLED),
         ("fr hosts run --cpus 2 -- fr hosts run -- ./sweep.sh {cpus}", UNFILLED),
         ("fr hosts run --cpus 2 -- ./sweep.sh {cpus!r}", "names 'cpus'. Fix: remove it"),
         ("fr hosts run --cpus 2 -- ./sweep.sh {cpus:>3}", "names 'cpus'. Fix: remove it"),
