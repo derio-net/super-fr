@@ -35,3 +35,8 @@ Read-only review by MonthRolloverReview: the fixed EPOCH against every age limit
 ### d-r1-resolved · finding [out-of-scope] · resolves d-r1: Month constants computed at import fail when a pytest session spans a UTC month end
 
 Older than this fix, and only a session that spans a UTC month end meets it. It needs its own change over about a dozen modules.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved-2 created=2027-01-01T09:19:27+00:00 state=open resolves=d-r1 tracked_by=https://github.com/derio-net/super-fr/issues/2404 -->
+### d-r1-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2404] · resolves d-r1: Month constants computed at import fail when a pytest session spans a UTC month end
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2404.

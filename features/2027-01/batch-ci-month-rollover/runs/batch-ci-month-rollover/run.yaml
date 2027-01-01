@@ -175,12 +175,16 @@ steps:
             code_tree: 5a6923d7d6baa36fc529e0b225d80e0782b70400e433fda4165be0665e1aa0e5
             changes: []
             predecessor: e9e7b5ace507b4527683eba2f9436bdb89b1e01d86a335200f32aaa7d8454f9b
-            revision: 0d26f7dee5071abfe8847bfa74a0971095564a55db08fcb866021cbd83950a8d
+            revision: 174d31b88ca5a9f6400e8bfd1dc7df4f1ccbd711591d4e1c4fb7ed5cc3165199
             transitions:
             - predecessor: 713c8a8d1a583329315042ec66d67c71ea11e19992b155c16509751581b49f36
               event: evidence
               results:
                 pr: https://github.com/derio-net/super-fr/pull/2403
+            - predecessor: 0d26f7dee5071abfe8847bfa74a0971095564a55db08fcb866021cbd83950a8d
+              event: journal
+              results:
+                debug: 4d2ea4be75d1e4b0980cba70eaee913209598ab26e8698a5bd5cbd62d7f69d6b
           harness: omp
           session: 2fc0efee-5ca2-470e-b3a8-367620485a37
 execution:
