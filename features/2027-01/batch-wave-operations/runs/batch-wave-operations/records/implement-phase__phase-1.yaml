@@ -1,0 +1,127 @@
+schema_version: 16
+run: 2027-01-batch-wave-operations
+step: implement-phase
+item: phase/1
+ticket: dadcbe945a5ad5af2f0fc55a64f18d3efeeb8aff1fd5c754154e1d08d46efb77
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T4.S3, P1.T5.S1, P1.T5.S2]
+refactor:
+  P1.T5: "a scenario, its fixture builder and a browser pass: the code they found wrong was fixed under its own red test, and nothing of the two new files repeats the other"
+journal:
+  - kind: decision
+    id: published-name-kept
+    phase: 1
+    title: The copy handed to `publish` keeps the name batches.html, and leaves Flow out until phase 2
+    body: |
+      `components.published_name("operations")` is the first forwarded old name, so the
+      published address holds (R20). `records.published_copy` also strips the view control
+      and Flow, so the copy carries no party or age it did not carry before; phase 2 replaces
+      this with a copy rendered without the sessions.
+  - kind: decision
+    id: sections-as-folds
+    phase: 1
+    title: The four sections are folds built in kanban_render, their bodies keep their section classes
+    body: |
+      `held_section`, `queue_section`, `wave_time_section` and `activity_section` return a
+      `fold` with a summary line (`fold(line=...)`, new); the body keeps `<section
+      class="queue">` etc., so History and the existing tests read the same markup. The
+      queue's line is `queue_summary(board.queue_views)`, states nearest to landing first.
+  - kind: discovery
+    id: activity-order-400
+    phase: 1
+    title: The page reads the newest 400 log lines oldest first; digest folds routine kinds
+    body: |
+      `_activity_entries` reads `drive_log.SHOWN` (400) lines oldest first; `digest` folds
+      every line of one routine kind (collect, quiet pass, claim refresh, adopt, a queue line
+      repeating the one before for its repo) into one line at the place of its newest. A
+      routine kind met once is still a folded line ("1 line").
+  - kind: finding
+    id: fixture-pre-gate-party
+    phase: 1
+    review_scope: in
+    title: A PR in the DevOps lane read "you · reviewer" because the board's awaiting came first
+    body: |
+      The party table's reviewer row read `Card.awaiting` alone; the board's own wait names
+      the lane's person first (`wait_of` row 2), so "the board's awaiting" holds only when
+      nothing before it in the board's wait does (`not needs_you`). Code, not fixture.
+  - kind: finding
+    id: landed-gates-own-pr
+    phase: 1
+    review_scope: in
+    title: A landed batch's gates were read only from the collected gate-labelled list
+    body: |
+      `_landed_gates` found no gate when the batch's merged PR was not in `gated_prs` /
+      `passed_prs`; it now reads the batch's own PR with its counted labels too (R13).
+  - kind: finding
+    id: gated-card-padding
+    phase: 1
+    review_scope: in
+    title: A gated PR's Kanban card had no padding, its text cut at the bar (seen in the browser)
+    body: |
+      `div.card[data-gated-pr]` has no summary to pad it; a rule of its own now does.
+  - kind: discovery
+    id: browser-evidence
+    phase: 1
+    title: The browser pass ran over a copy of the live scope and the scenario's fixture
+    body: |
+      Chrome headless through `~/.cache/fr/scratch/operations-p1/shot.py` and
+      `run-shots.sh` (outside the repo) over file:// pages: the live copy rendered into
+      `after/` (original never written), the fixture of
+      tests/scenarios/fixtures/triage-operations.py in `fixture/`, a halted queue and a scope
+      with no wave in flight from `variants.py`. No page scrolled sideways (scrollWidth ==
+      clientWidth at 1440 and 390) and no script error was reported. Live shots are taken
+      below the masthead, so no local path of its notes is kept. Page size of the live
+      copy: 2,653,369 bytes before, 2,770,398 after.
+resolves:
+  - {id: fixture-pre-gate-party, state: fixed, body: "operations._awaited; test_a_gate_before_the_merge_is_devops_even_while_the_pr_awaits_its_approval"}
+  - {id: landed-gates-own-pr, state: fixed, body: "kanban._landed_gates; test_a_landed_batchs_gates_come_from_its_own_pr_also_outside_the_gated_list"}
+  - {id: gated-card-padding, state: fixed, body: ".card[data-gated-pr] padding; test_a_gated_pr_card_pads_its_own_content"}
+evidence: {}
+visual:
+  - row: triage-operations-flow
+    script: /Users/idermitzakis/.cache/fr/scratch/operations-p1/run-shots.sh
+    shots:
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/flow.png, shows: [flow]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/flow-dark.png, shows: [flow-dark]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/flow-phone.png, shows: [flow-phone]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/flow-phone-dark.png, shows: [flow-phone-dark]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/flow-beside-inspector.png, shows: [flow-beside-inspector]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/flow-scripts-off.png, shows: [flow-scripts-off]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/no-active-wave.png, shows: [no-active-wave]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/fixture-wave7.png, shows: [step-not-read, failed-stage]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/switch-view.png, shows: [switch-view]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/view-remembered.png, shows: [view-remembered]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/landed-line-opens.png, shows: [landed-line-opens]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/wave-stays-closed-after-reload.png, shows: [wave-stays-closed-after-reload]}
+  - row: triage-operations-owner
+    shots:
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/fixture-wave7.png, shows: [waits-for-your-answer, waits-for-agent, waits-for-ci-then-you, not-known, session-gone]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/flow.png, shows: [waits-for-agent, waits-for-batch]}
+  - row: triage-operations-ci
+    shots:
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/fixture-wave7.png, shows: [pr-ci-running, pr-ci-red, in-train, queue-waiting]}
+  - row: triage-operations-gates
+    shots:
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/fixture-wave7.png, shows: [gate-before-merge]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/gate-not-counted.png, shows: [gate-after-merge, gate-not-counted]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/fixture-loose-open.png, shows: [held-prs-in-no-batch]}
+  - row: triage-operations-summaries
+    shots:
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/sections-closed.png, shows: [sections-closed]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/queue-halted.png, shows: [queue-halted]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/open-queue-section.png, shows: [open-queue-section]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/open-activity.png, shows: [activity-open, open-activity]}
+  - row: triage-operations-everywhere
+    shots:
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/scripts-off.png, shows: [scripts-off]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/scripts-off-phone.png, shows: [scripts-off-phone]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/storage-blocked.png, shows: [storage-blocked]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/fixture-phone.png, shows: [phone, no-sideways-scroll]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/fixture-phone-dark.png, shows: [phone-dark]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/scripts-off-batch-link-reaches-card.png, shows: [scripts-off-batch-link-reaches-card]}
+  - row: triage-operations-safe
+    shots:
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/old-card-link.png, shows: [old batches.html#card link opens the Kanban card, gated card padded]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/old-column-link.png, shows: [old batches.html#col link opens the Kanban column]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/forwarding-page-scripts-off.png, shows: [forwarding page with scripts off]}
+      - {path: /Users/idermitzakis/.cache/fr/scratch/operations-p1/shots/switch-view-keyboard.png, shows: [the view chosen with the keyboard alone]}
