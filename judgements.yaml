@@ -65047,6 +65047,22 @@ batches:
     head: 3d2b2bec2319573f1612406cc2f72e72e6c13a50
     patch_id: 864c44a2e5e4e4ffd3cd8834f67f436d01fa34ce
     fragment: none
+  - kind: handback_owed
+    at: '2027-01-01T10:48:24.951175Z'
+    pr: 2403
+    head: 3d2b2bec2319573f1612406cc2f72e72e6c13a50
+    reason: red
+    detail: 'eject ci-month-rollover: combination 1cefe48d801b failed twice (ci-ok)'
+    checks:
+    - ci-ok
+    decision: wait
+  - kind: red_handback
+    at: '2027-01-01T10:48:40.404663Z'
+    pr: 2403
+    head: 3d2b2bec2319573f1612406cc2f72e72e6c13a50
+    checks:
+    - ci-ok
+    delivered: session
 features:
 - rank: 1
   title: "Triage experience"
@@ -70815,6 +70831,18 @@ queues:
     patch_id: 864c44a2e5e4e4ffd3cd8834f67f436d01fa34ce
     base: 32a71dcada3197c433ac13792fbdcfc63dd3914a
     parent: 32a71dcada3197c433ac13792fbdcfc63dd3914a
+  - kind: queue_eject
+    at: '2027-01-01T10:48:29.560286Z'
+    entry:
+      batch: ci-month-rollover
+    reason: red
+    detail: 'eject ci-month-rollover: combination 1cefe48d801b failed twice (ci-ok)'
+    head: 3d2b2bec2319573f1612406cc2f72e72e6c13a50
+    checks:
+    - ci-ok
+  - kind: train_end
+    at: '2027-01-01T10:48:45.055959Z'
+    detail: 'the train ends: landed nothing, handed back ci-month-rollover'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
