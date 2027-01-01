@@ -107,10 +107,26 @@ you; and the driver's order for what is next. Three start closed: the other unfi
 what changed since the last report, and all the batches. The page remembers in your browser each
 section you open or close, and marks a closed one `changed` when its contents differ from what
 you last saw. A long group or list shows its first rows and keeps the rest behind "Show all".
-`issues.html` holds the lists: the backlog by tier, ranked features,
-parked issues, debt and open pull requests. (`fr triage backlog` and `fr triage render` are old
-names of this command; each says so, then does the same, and a render deletes the old
-`backlog.html`.)
+`issues.html` holds the lists, on two sides: **Issues**, with the one list of every issue, the
+possible duplicates, ranked features, patterns and debt, and **Pull requests**, with the open
+pull requests. (`fr triage backlog` and `fr triage render` are old names of this command; each
+says so, then does the same, and a render deletes the old `backlog.html`.)
+
+### What does the issue list hold?
+
+Every issue of the forge facts is in the list exactly once, as a row that opens in the
+inspector, closed issues included. Grouped by tier, the default, its groups are Unranked, each
+tier, Parked, Awaiting live, Duplicates, Debt and Other, and an issue is in the first of these
+that applies: awaiting its live walk; debt (owed, `fr:owed`, or a debt report); judged a
+duplicate (the row names its original); parked while open; its tier; unranked while open and
+admitted; anything else. Unranked and every tier are always there; another group only when it
+holds an issue.
+
+A parked row says why in the ranking's own words: its note, else its detail, named as the
+ranking's note or detail, at most two lines in the row and whole in the inspector. With
+neither, the row says that no reason was recorded; fr never words or guesses one, and the
+search finds the reason's words. An issue has one state: Awaiting live, else Done (its stage is
+closed or merged), else Not done.
 
 ### How do you read an issue and filter a list?
 
@@ -148,41 +164,72 @@ sections you opened.
 | `j`, `k` | the next or previous issue the page shows; in the inspector while it is open |
 | `Enter` | open the issue in focus; again, move into the inspector |
 | `Esc` | close an open menu or the key list, then the inspector |
-| `/` | go to the search field |
+| `/` | go to the search field of the side or page that shows |
 | `?` | list the keys |
 
 The keys do nothing while you type in a field or hold a modifier key. The Keys button opens
 the same list, which can turn the letter and symbol keys off for every page.
 
-Issues, Overview and Origins have one filter bar: a search field, **Add filter**, a chip for
-each filter in use, **Views**, the sort on Issues, **Clear** and how many items it shows of
-how many. Where the bar is narrow, on a phone or beside the open inspector, the sort is in
-the Views menu. Values of one filter are alternatives; different filters all have to match. An
-item with no value for a filter matches none of its values, except "not set", which size,
-severity and theme offer. Issues filters the issues of the backlog and of Awaiting live by
-stage, tier, size, severity, theme and whether they were verified, and the pull requests by CI
-and merge conflicts; its other lists are neither filtered nor counted. Overview filters
+Issues, Overview and Origins each have a filter bar: a search field, **Add filter**, a chip for
+each filter in use, **Views**, on Issues **Group by** and the sort, **Clear** and how many
+items it shows of how many. Where the bar is narrow, on a phone or beside the open inspector,
+the grouping and the sort are in the Views menu. Values of one filter are alternatives;
+different filters all have to match. An item with no value for a filter matches none of its
+values, except "not set", which size, severity, theme, kind and tier offer. Overview filters
 the batches of its two wave sections and of All batches by the kinds of their issues and by
 their stage; the planned merge order follows the cards. Origins filters "Every issue" by
-state and category. Each item counts once, however often the page shows it.
+state and category.
 
-Once you change a filter, the address carries the filters, the search and the sort, so a
-copied address shows the same list: `issues.html#stage=pr-ready,in-progress&sort=cheap`, or
-`filter=none` when you cleared them. A filter or value the bar does not know is left out, and
-the bar says so; a value it knows that no item on the page holds selects nothing. The
-filters and the sort you used last come back on your next visit, per scope and page; the
-search does not. An address that carries filters wins for that visit and is not remembered
-until you change something. A link to a section, wave, batch or card that the filters hide
-clears them first, and the bar says so; a link that opens an issue in the inspector keeps
-them.
+Issues has two sides, and a switch above all its sections names both with their counts. One
+side shows at a time, each with its own bar: nothing set on one changes what the other shows,
+and each remembers its own filters, grouping and sort. The **Issues** side filters the list by
+state, stage, tier, size, severity, theme, kind, parked (with a reason, no reason recorded, not
+parked), duplicates (judged a duplicate, has judged duplicates, possible duplicate, none), debt
+(owed, debt report, none), whether it was verified and, in a scope of several repos, repo. The
+tier "unranked" is the Unranked group; an issue with no judgement in any other group has the
+tier "not set". It groups by tier, state, stage, theme, severity, size, kind, repo or not at
+all, every issue in one group, "not set" last, and sorts by priority, cheapest first, oldest,
+number, most severe or newest inside each group. It starts with the filter State: Not done or
+Awaiting live, a chip like any other, used only while neither the address nor your browser
+holds a choice: clear it and it stays cleared. A group no issue matches is left out, and the
+list says how many were. The **Pull requests** side filters the open pull requests by CI,
+merge conflicts and repo, groups them by CI, merge conflicts or repo, and sorts them as listed,
+oldest first or by number. The Debt section keeps its figures per repo, and each repo with an
+owed issue or a debt report has a link that shows exactly those in the list.
 
-**Views** saves the current filters, search and sort under a name, and applies, replaces or
-deletes a saved view. Views are kept in your browser per scope and page. Issues has built-in
-views that cannot be deleted: In flight, Untouched, Verified, XS and S, Done, Red CI and
-Conflicts. Where the browser keeps nothing, the inspector, the keys and the filters still
-work, nothing is remembered, and saving a view says why it cannot. With scripts off every
-page but History's Replay is complete: Issues rows open in place, keys are links to the forge,
-and there is no bar.
+Every count reads `total (matching)`, `147 (33)`: the total is every item, the number in
+brackets those that pass the search and the filters now, and while nothing filters a count is
+the total alone. It stands on the two sides of the switch, on the issue list and the pull
+requests, on each group, on Overview's Active waves and Other unfinished waves (which count
+waves, one matching when one of its batches does), each wave and All batches, and on Origins'
+groups. Each value in a filter's menu shows its own count the same way: how many items have
+it, and how many of those pass the search and the other filters, so you see what choosing it
+would show. Each item counts once per heading, however often the page shows it.
+
+Once you change a filter, the address carries the side (`show=prs` for the pull requests),
+the grouping (`group=theme`), the filters, the search and the sort, so a copied address shows
+the same list: `issues.html#stage=pr-ready,in-progress&sort=cheap`, or `filter=none` when you
+cleared them. A filter or value the bar does not know is left out, and the bar says so; a value
+it knows that no item on the page holds selects nothing. The filters, grouping and sort you
+used last come back on your next visit, per scope, page and side; the search does not. An
+address that carries a filter, a search or a sort wins for that visit, without the starting
+filter, and is not remembered until you change something. Addresses, views and remembered
+filters from before the two sides still work: one whose filters are all pull request filters
+opens, or is listed, on the Pull requests side, and one with no grouping groups by tier. A link
+to a section, tier, group, wave, batch or card turns to the side and the grouping that hold
+it and, when the filters hide it, clears them first, and the bar says so; a link that opens an
+issue in the inspector keeps them, and one that opens a pull request the page lists turns to
+its side.
+
+**Views** saves the current filters, search, sort and grouping under a name, and applies,
+replaces or deletes a saved view. Views are kept in your browser per scope, page and side. The
+Issues side has built-in views that cannot be deleted: Not done, Awaiting live, Parked,
+Duplicates, Debt, Done, In flight, Untouched, Verified and XS and S; the Pull requests side has
+Red CI and Conflicts. Where the browser keeps nothing, the inspector, the keys and the filters
+still work, nothing is remembered, and saving a view says why it cannot. With scripts off every
+page but History's Replay is complete: Issues shows both sides one under the other, grouped by
+tier, with the totals, its rows open in place, keys are links to the forge, and there is no
+switch, bar or Group by.
 
 When several judged issues share a subsystem, propose them as a batch:
 
@@ -750,7 +797,8 @@ Collect refuses a window wider than one page, and names a `--since` that the pag
 that date, so the page can show each one's title and merge date. Collect keeps a title only
 when the author is trusted. For any other author the page shows "title withheld". The "Every issue" section
 has one fold for each category below, each with its count, under the filter bar (by state
-and category); the filters update the counts. In the list of pull requests that left work
+and category); while a filter or the search is in use a count reads `total (matching)`. In the
+list of pull requests that left work
 behind, each row opens to the issues that name it. The PR list is read once per repo,
 newest created first. When it comes back full, collect warns: a PR created before the
 oldest one read but merged inside the window can lie beyond it, and then shows
