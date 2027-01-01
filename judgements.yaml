@@ -64824,6 +64824,13 @@ batches:
     head: 16f5a8fec314c5ee82db2dbfc642c9b1cae68513
     patch_id: 28c327498a8992fa2e6c4eba2c0db414ba8167d8
     fragment: a4016b11dacf32a0b54afdf9db9e701a2b577c8a25f55fc27702682b09e9f677
+  - kind: red_handback
+    at: '2027-01-01T15:28:44.150706Z'
+    pr: 2396
+    head: 16f5a8fec314c5ee82db2dbfc642c9b1cae68513
+    checks:
+    - ci-ok
+    delivered: session
 - id: compute-admission
   title: 'S4-G: Host-wide compute admission for tests and builds'
   ids:
