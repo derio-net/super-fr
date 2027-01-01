@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: The triage Issues page lists every issue once, grouped by tier or by state, stage, theme and more, on two sides for issues and pull requests that are searched, filtered and remembered apart; it starts at the work not done, says why each parked issue is parked, filters duplicates and debt, and every count reads total (matching)
