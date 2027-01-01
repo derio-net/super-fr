@@ -245,7 +245,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2027-01-01T22:18:01+00:00'
+    at: '2027-01-01T23:07:25+00:00'
     members:
     - implement-phase
     - review-phase
@@ -314,6 +314,63 @@ steps:
           outcome: done
         evidence:
           visual: none
+      phase/1/review-phase:
+        state: running
+        attempts:
+        - dispatched: '2027-01-01T23:07:25+00:00'
+          ticket:
+            id: b0706543414fbd7d601a526084db0a011ffd533e164b7758db79eb7bde62414e
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-custom-compute-budget
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-custom-compute-budget
+              plan: plan:2027-01-batch-custom-compute-budget--custom-compute-budget
+              journal:plan: journal:plan:2027-01-batch-custom-compute-budget--custom-compute-budget
+            effect: agent
+            inputs:
+              spec: eb21beacde16b54e84c8540fb5fb283c6b8ba217126cce3b8c9a572c77bdfdb2
+              plan: aafd8fbf02b9185c5986e149555c95d565d0fc2816fd82a40ddd8a16025481c7
+              journal:plan: 0bc6cd8074bd1f28dcbd1ce8f3f982e061199b2ab0593a017886b3ea4a28ca22
+            product_head: abcd414455f8ac44a26936c3552f18dffe0cd34d
+            code_tree: d7f117f9215fbdbbc3d4b8b9129bddf5bb1d48804d08f2cee3c68dd7ca12b7f8
+            changes: []
+            predecessor: 5dd26d0ce9e9c3765274a0ea198dbca4398b55559fdafeef644c884d0c624a85
+            revision: 54d4769d94bba3852a01dad877207dbc8840a7c4f95efd116a445866dd80d3fd
+            transitions: []
+            journaled: 7
+          harness: omp
+          session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
   journal-check:
     state: pending
   lens-review:
