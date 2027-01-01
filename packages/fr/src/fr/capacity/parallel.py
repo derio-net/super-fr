@@ -398,77 +398,70 @@ def undeclared(
 
 def cpus_filled(command: str, mark: str = CPUS_WORD) -> bool:
     """Whether a `fr hosts run` with `--cpus` fills in every *mark* (where `{cpus}` stands) of
-    the shell line *command* (spec 2027-01-batch-custom-compute-budget R4): the nearest one in
-    the mark's own simple command, or, for a mark in quotes, in the command the quoted text is
-    an argument of. One in another command, in closed quotes or in a `$( )` beside it fills in
-    nothing. Backquotes and comments are read as plain text."""
-    levels = [("", "")]  # what is open (a quote, `$(`, `(`) and its simple command so far
-    i = 0
+    the shell line *command* (spec 2027-01-batch-custom-compute-budget R4): the nearest one
+    before it in its own simple command. A quoted text is one argument of the command around it,
+    or a command itself (`sh -c '…'`). A `$( )` is a command of its own, except in double
+    quotes, where it is read as part of the argument. Backquotes, `${ }` and comments are read
+    as plain text."""
+    said, i = "", 0  # the simple command so far, with "x" for what was quoted or substituted
     while i < len(command):
+        char, pair = command[i], command[i : i + 2]
         if command.startswith(mark, i):
-            if not _fills(levels):
+            if not _fills(said):
                 return False
-            i += len(mark)
-            _add(levels, "x")
-            continue
-        char = command[i]
-        quotes = [o for o, _ in levels[_group(levels) + 1 :]]
-        if char == "\\":
-            _add(levels, "x")
-            i += 1
-        elif char in "'\"" and char in quotes:
-            del levels[len(levels) - len(quotes) + quotes.index(char) :]
-            _add(levels, "x")
+            said, i = said + "x", i + len(mark)
+        elif char == "\\":
+            said, i = said + ("" if pair == "\\\n" else "x"), i + 2
         elif char in "'\"":
-            levels.append((char, ""))
-        elif command.startswith("$(", i) or char == "(":
-            levels.append(("$(" if char == "$" else "(", ""))
-            i += char == "$"
-        elif char == ")" and _group(levels):
-            opened = levels[_group(levels)][0]
-            del levels[_group(levels) :]
-            _add(levels, "x" if opened == "$(" else "\n")
-        elif char in ";|\n" or (
-            char == "&" and command[i - 1 : i] not in ("<", ">") and command[i + 1 : i + 2] != ">"
-        ):
-            _add(levels, "\n")
+            end = _end(command, i + 1, char)
+            inner = command[i + 1 : end]
+            if mark in inner and not (_fills(said) or cpus_filled(inner, mark)):
+                return False
+            said, i = said + "x", end + 1
+        elif char == "(" or pair in ("$(", "<(", ">("):
+            start = i + (1 if char == "(" else 2)
+            end = _end(command, start, ")")
+            if not cpus_filled(command[start:end], mark):
+                return False
+            said, i = "" if char == "(" else said + "x", end + 1
+        elif char in ";|\n" or (char == "&" and pair != "&>" and said[-1:] not in ("<", ">")):
+            said, i = "", i + 1
         else:
-            _add(levels, char)
-        i += 1
+            said, i = said + char, i + 1
     return True
 
 
-_Levels = list[tuple[str, str]]
+def _end(text: str, i: int, closer: str) -> int:
+    """The index of the *closer* (a quote or `)`) of what was opened just before *i*, the end
+    of *text* without one."""
+    while i < len(text) and text[i] != closer:
+        if closer == "'":
+            i += 1
+        elif text[i] == "\\":
+            i += 2
+        elif text.startswith("$(", i):
+            i = _end(text, i + 2, ")") + 1
+        elif closer == ")" and text[i] in "'\"(":
+            i = _end(text, i + 1, ")" if text[i] == "(" else text[i]) + 1
+        else:
+            i += 1
+    return min(i, len(text))
 
 
-def _group(levels: _Levels) -> int:
-    """The index of the innermost open `$(` or `(`, 0 without one."""
-    return max((n for n, (opened, _) in enumerate(levels) if opened.endswith("(")), default=0)
-
-
-def _add(levels: _Levels, text: str) -> None:
-    """Add *text* to the innermost simple command; a newline starts the next one."""
-    opened, said = levels[-1]
-    levels[-1] = (opened, "" if text == "\n" else said + text)
-
-
-def _fills(levels: _Levels) -> bool:
-    """Whether the nearest `fr hosts run` around the next word has `--cpus` and ends its
-    options before it."""
-    for _, said in reversed(levels[_group(levels) :]):
-        words = f"{said}x".split()  # the word the mark is in comes last
-        runs = [
-            n
-            for n in range(len(words) - 2)
-            if os.path.basename(words[n]) == "fr" and words[n + 1 : n + 3] == ["hosts", "run"]
-        ]
-        if runs:
-            end = skip_options(words, runs[-1] + 3, HOSTS_RUN_VALUED)
-            options = words[runs[-1] + 3 : end]
-            return end < len(words) and any(
-                w == "--cpus" or w.startswith("--cpus=") for w in options
-            )
-    return False
+def _fills(said: str) -> bool:
+    """Whether the last `fr hosts run` of the simple command *said* has `--cpus` and ends its
+    options before the next word."""
+    words = f"{said}x".split()  # the word that holds the mark comes last
+    runs = [
+        n
+        for n in range(len(words) - 2)
+        if os.path.basename(words[n]) == "fr" and words[n + 1 : n + 3] == ["hosts", "run"]
+    ]
+    if not runs:
+        return False
+    end = skip_options(words, runs[-1] + 3, HOSTS_RUN_VALUED)
+    options = words[runs[-1] + 3 : end]
+    return end < len(words) and any(w == "--cpus" or w.startswith("--cpus=") for w in options)
 
 
 def _set(count: _Count, line: list[str], cpus: int) -> str:

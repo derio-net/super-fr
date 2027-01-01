@@ -139,6 +139,14 @@ UNFILLED = "fills in {cpus}. Fix: start the command that takes it as `fr hosts r
         "{cpus}",
         """sh -c "cd web && fr hosts run --cpus 2 -- sh -c 'true; ./sweep.sh {cpus}'\"""",
         "fr hosts run --cpus 2 ./sweep.sh {cpus}",  # `--` may be left out
+        # review p1-r11: a parenthesis in quotes groups nothing
+        "fr hosts run --cpus 2 -- sh -c '(cd web && ./sweep.sh {cpus})'",
+        "fr hosts run --cpus 2 -- node -e 'run({cpus})'",
+        "fr hosts run --cpus 2 -- ./sweep.sh --grep '(' {cpus}",
+        'fr hosts run --cpus 2 -- ./sweep.sh --grep "it\'s (" {cpus}',
+        # review p1-r13: a line that goes on
+        "fr hosts run \\\n  --cpus 2-6 -- ./sweep.sh {cpus}",
+        "fr hosts run --cpus 2 -- diff <(ls a) <(ls b) {cpus}",
         # review p1-r3: an escaped `{{cpus}}` is no placeholder, as before
         "fr hosts run -- uv run pytest -n '{{cpus}}'",
         "./tool --format '{{cpus}}'",
@@ -171,6 +179,10 @@ def test_cpus_behind_fr_hosts_run_with_cpus_is_kept(tmp_path: Path, value: str) 
         ("sh -c 'fr hosts run --cpus 2 -- true' {cpus}", UNFILLED),
         ("echo $(fr hosts run --cpus 2 -- true) {cpus}", UNFILLED),
         ("fr hosts run --cpus 2 -- ./sweep.sh $(echo {cpus})", UNFILLED),
+        ("(fr hosts run --cpus 2 -- true) {cpus}", UNFILLED),
+        # review p1-r12: a backslash in single quotes escapes nothing
+        ("fr hosts run --cpus 2 -- tr '\\' / && ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- true\n./sweep.sh {cpus}", UNFILLED),
         # review p1-r10: the ` -- ` of another command
         ("fr hosts run --cpus 2 ./build.sh && npm run sweep -- --workers={cpus}", UNFILLED),
         ("fr hosts run --cpus 2 -- fr hosts run -- ./sweep.sh {cpus}", UNFILLED),
@@ -182,7 +194,9 @@ def test_cpus_behind_fr_hosts_run_with_cpus_is_kept(tmp_path: Path, value: str) 
 def test_cpus_anywhere_else_and_any_other_placeholder_are_refused_naming_the_fix(
     tmp_path: Path, value: str, fix: str
 ) -> None:
-    root = _with_ci_yaml(tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {value!r}\n")
+    root = _with_ci_yaml(
+        tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {json.dumps(value)}\n"
+    )
     with pytest.raises(CiEvidenceRefused, match="fast_tier") as e:
         declared_fast_tier(root)
     assert fix in str(e.value)
