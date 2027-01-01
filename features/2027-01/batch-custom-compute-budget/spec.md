@@ -21,20 +21,20 @@ gets CPUs, in which order, and when they are free again stay as they are.
 
 | ID | Requirement |
 |----|-------------|
-| R1 | A command whose program fr does not know, started with `fr hosts run` without `--cpus`, still runs at once on 1 CPU. fr then prints one line on stderr: 1 CPU is reserved, and parallel work is declared with `--cpus MIN-MAX` and `{cpus}` where the command takes its worker count. fr does not read any number on such a line as a worker count, asks no question and refuses nothing. With `--cpus`, or for a tool fr knows, the line is not printed. |
+| R1 | A command whose program fr does not know, started with `fr hosts run` without `--cpus`, runs on 1 CPU as before, and waits for it like any other. fr then prints one line on stderr: 1 CPU is reserved, and parallel work is declared with `--cpus MIN-MAX` and `{cpus}` where the command takes its worker count. fr does not read any number on such a line as a worker count, asks no question and refuses nothing. With `--cpus`, or for a tool fr knows, the line is not printed. |
 | R2 | When `--cpus MIN-MAX` gives a program fr does not know less than MAX and no argument holds `{cpus}`, fr prints one line: nothing on the command line follows the grant, so the command must take its worker count from `FR_COMPUTE_CPUS` or from `{cpus}`. It runs all the same. |
 | R3 | The rule that fr puts in every brief about long commands also covers custom parallel work: a browser sweep, a script with its own worker pool or a custom build or test tool is started as `fr hosts run --cpus MIN-MAX -- <command with '{cpus}'>`, and one whose count is fixed as `--cpus N`, which waits or is refused. A serial script needs neither. |
 | R4 | A repo's `fast_tier` may hold `{cpus}` behind a `fr hosts run` that has `--cpus`; fr leaves it in the brief as it is, and `fr hosts run` fills it in. Anywhere else in `fast_tier`, and for every placeholder other than `{base}`, fr refuses as before. |
-| R5 | While a command that `fr hosts run` started holds CPUs of the host's own budget, one helper process of fr measures it. The helper reads the process list every 10 seconds, never again before the last reading is over, and spends at most one twentieth of its time on readings. It holds neither the lock nor the id of the reservation, so it never keeps a reservation alive. Its failure to start or to read changes nothing about the command. |
-| R6 | What belongs to the command is the process it runs in, every process that carries the reservation's id in its environment, and every process below one of these, browser processes included. A process once seen to belong stays so when its parent ends. One that carries only other reservations, and everything below it, does not belong. Each process counts once, so a reservation nested in another is measured in the outer one and has no helper. Processes outside the tree, the load of the host and the number of processes are never evidence. |
-| R7 | The measure is CPU time used between two readings, divided by the time between them, and never a count of processes. A process is the same one only when its id and its start time are the same, so a reused id starts from zero and the command's own id is trusted only when its process started before the grant. |
-| R8 | Use is over the grant when, over the last 60 seconds, the average is above the limit and at least three quarters of that time was above it too. The limit is the grant plus a quarter of it, and at least half a CPU above it. It is no longer over when the average of the last 60 seconds is back at or under the limit. So a short peak is no overuse, and neither are many idle processes. |
-| R9 | fr says `unknown`, with the reason, and never "no overuse", when it cannot measure: a reading failed or is missing, the last one is older than 45 seconds, the time between two is longer than 60 seconds, the command works in a container or started one that reserved with `--container`, or nothing measures the reservation. After a failed reading or a long gap the 60 seconds start again. Before the first 60 seconds are over the state is `measuring`. |
-| R10 | The first time use is over, the helper writes one line to the command's stderr: the reservation's id, the program and its recognised tool, the CPUs granted, the CPUs used, for how long, and what to do. When that use ends it writes one more line that says so. A later overuse of the same command is said again only 10 minutes after the last warning. No line holds an argument, a directory or a variable of the command. |
-| R11 | The helper writes only while the command's own process runs, and only when that can neither block the helper nor fail the command. Once that process has ended, the helper lets go of stderr at once, so a caller that reads the output to its end does not wait for it. It goes on measuring without a voice while other processes of the reservation live, and ends when none is left or the reservation is gone. |
-| R12 | `fr hosts capacity` shows for each holder what it uses: the CPUs used against the CPUs granted, over which time, and when it is over, since when and what to do. A nested holder names the outer one it is measured in. `--json` has the same under `use` in each hold, and every key it had keeps its meaning. |
+| R5 | One helper process of fr measures each command that `fr hosts run` started without `--container`, unless a reservation around it is being measured already. The helper reads the process list every 10 seconds, or less often, so that it never spends more than one twentieth of its time on readings. It never opens the reservation's lock file and carries no reservation's id in its environment or its arguments, so it neither keeps a reservation alive nor makes one look alive. When it does not start or cannot read, the command runs all the same. |
+| R6 | What belongs to the command is the process it runs in, every process that carries the reservation's id in its environment, and every process below one of these, whoever it runs as and whether or not its environment can be read, browser processes included. A process that belongs stays so when its parent ends. The ids a process carries are read each time and come first: one that carries only other reservations does not belong, nor does what is below it, also when it belonged before. Each process counts once, so a reservation nested in a measured one is measured there. Processes outside the tree, the load of the host and the number of processes are never evidence. |
+| R7 | The measure is CPU time used between two readings, divided by the time between them, and never a count of processes. The first reading, taken as the command starts, is only the base line. A process is the same one only when its id and its start time are the same. One that is new in the tree counts with all its CPU time only when it started after the last reading; otherwise that reading is its base line. On Linux the time of children that ended and were collected counts too, without what was counted of them before; macOS does not tell it. |
+| R8 | Use is over the grant when, over the last 60 seconds, the average is above the limit and at least three quarters of that time was above it too. The limit is the grant plus a quarter of it, and at least half a CPU above it. Use that is over ends when it was at or under the limit for 60 seconds without a break. So a short peak is no overuse, and neither are many idle processes. |
+| R9 | fr says `unknown`, with the reason, and never that use is within the grant, when it cannot measure: a reading failed, the time between two is longer than six times the usual one, the helper is gone or gave no reading for that long, the command was started with `--container`, a client of a container runtime (`docker`, `podman`, `nerdctl`) runs in it, a reservation with `--container` is nested in it, or nothing measures it. Use that is over although a container takes part is still over. After a failed reading or a long gap the 60 seconds start again, and the state stays `unknown` until they are full. A command younger than 60 seconds is `measuring`. |
+| R10 | The first time use is over, the helper writes one line to the command's stderr: the reservation's id, the program and its recognised tool, the CPUs granted, the CPUs used, for how long, and what to do. When that use ends it writes one more line that says so. A later overuse of the same command gets a line only when 10 minutes have passed since the last warning, and its end gets one only when it had one. `unknown` writes nothing and ends nothing: use that was over before it and after it is one overuse. No line holds an argument, a directory or a variable of the command. |
+| R11 | The helper writes only while the command's own process runs, and only when that can neither block the helper for more than a second nor change how the command's own writes behave; a line it cannot write is dropped. Once that process has ended, the helper lets go of stderr at once, so a caller that reads the output to its end does not wait for it. It goes on measuring without a voice while other processes of the reservation live, and ends when the reservation is gone or when two readings in a row show none of them. No helper outlives both. |
+| R12 | `fr hosts capacity` shows for each holder what it uses: the CPUs used against the CPUs granted, over which time, and when it is over, since when and what to do. A holder that is measured in an outer one names that one; one that nothing measures is `unknown`. `--json` has the same under `use` in each hold, and every key it had keeps its meaning. |
 | R13 | The measures of a reservation are in a file of their own beside its lock file, private to the user, which only its helper writes. `compute.json` and its version do not change, so an older fr on the host keeps counting CPUs. A file fr cannot read, or one a newer fr wrote, is `unknown`. The file goes when its reservation does. |
-| R14 | The operator page explains how to declare custom parallel work, with a range and with a fixed number, for commands that run side by side and for one inside another; what the warning means, its limit and its times; and what to do. It names what fr cannot see: a command started without `fr hosts run`, which is neither counted nor measured; work in a container; programs that reserve for themselves (`fr verification walk` and this repo's own pytest), which are shown as not measured; and processes that start and end between two readings, which make the measure too low, never too high. It says that fr only warns. |
+| R14 | The operator page explains how to declare custom parallel work, with a range and with a fixed number, for commands that run side by side and for one inside another; what the warning means, its limit and its times; and what to do. It names what fr cannot see: a command started without `fr hosts run`, which is neither counted nor measured; work in a container; programs that reserve for themselves (`fr verification walk` and this repo's own pytest), which are not measured themselves while a command that reserves inside them is; and processes that start and end between two readings, whose use is lost on macOS, and on Linux only when nobody in the command collects them. It says that the measure is a lowest value and that fr only warns. |
 
 ## Design
 
@@ -61,67 +61,82 @@ cli step or in a scenario's script reaches `fr hosts run` already.
 ### The helper
 
 `fr hosts run` starts it after the grant and just before it becomes the command, when the command
-has no `--container` and the hold draws from the host's budget. It is a fresh
+has no `--container` and no reservation in its chain has a live helper. It is a fresh
 `sys.executable -P -m fr.capacity.watch`, because a fork of a process that goes on as another
-program would leave fr's memory and descriptors in it. It gets the hold's id, the ledger's
-directory, the pid, the grant, the time of the grant and the command's name; its environment has no
-`FR_COMPUTE_*`; its input and output are `/dev/null`; it closes every other descriptor but stderr;
-and it runs in a session of its own, so a signal to the command's group does not end it. Its first
-act is a fork whose parent ends, and fr waits for that parent. So the command never has a child it
-did not start.
+program would leave fr's memory and descriptors in it. Its arguments are the hold's id, the ledger's
+directory, the pid, the grant, the command's name and the window; its environment has no
+`FR_COMPUTE_*`; its input and output are `/dev/null`; it closes every other descriptor but stderr
+and the pipe below; and it runs in a session of its own, so a signal to the command's group does not
+end it.
 
-The pid is the command's own, since `exec` keeps it. The helper waits for its end with `pidfd_open`
-on Linux and `kqueue` on macOS, where both see a process that ended but was not collected yet. When
-that event comes it points its stderr at `/dev/null` at once. A command that ends within its first
-10 seconds is never read.
+The start is a handshake. The helper first forks and the parent ends, and fr collects that parent,
+so the command never has a child it did not start. The helper then registers for the end of the pid,
+with `pidfd_open` on Linux and `kqueue` on macOS, where both see a process that ended but was not
+collected yet. Only then does it write one byte to the pipe. fr is still that pid while it waits for
+the byte, so the helper can never watch a stranger. fr waits at most 5 seconds and then goes on
+without one. A helper that cannot register, or finds the pipe closed, ends at once. In both cases
+the use is `unknown`. This takes a command about 0.3 s, once.
+
+When the pid ends, the helper points its stderr at `/dev/null` at once. An `exec` that fails ends
+the pid too, and its grant is freed as before.
 
 ```text
 fr hosts run                         helper
   claim: granted 1
-  start the helper ----------------> fork, the parent ends
-  exec node sweep.cjs                 wait for the end of <pid>, at most 10 s
-  |                                   read the process list: pid, parent, start, CPU time, id
-  |                                   belongs? -> CPU time used since the last reading
+  start the helper ----------------> fork, the parent ends; register for the end of <pid>
+  <------------ ready --------------
+  exec node sweep.cjs                 base line: pid, parent, start, CPU time, ids
+  |                                   every 10 s: who belongs, CPU time since the last reading
   |<--- one line on stderr ---------  over for 60 s
   |                                   write compute/<id>.use.json
   ends ---------------------------->  let go of stderr; end when nothing of the hold is left
 ```
 
-It ends when its reservation is no longer in `compute.json`, or when the lock is free and no process
-of the reservation is left. It frees nothing: that stays with S4-G's rules. It reads `compute.json`
-without the ledger's lock, as every write replaces the file whole.
+stderr is shared with the command, so the helper never changes its flags: `O_NONBLOCK` there would
+make the command's own writes fail. It writes a line of at most 512 bytes in one write, after `poll`
+said that there is room, and a timer interrupts a write that blocks all the same. It has one thread,
+so no write is under way when it lets go.
+
+It reads `compute.json` without the ledger's lock, as every write replaces the file whole, and
+never tests the reservation's lock, since even a test holds it for a moment. So it also ends when a
+lock file is missing. When `compute.json` cannot be read the use is `unknown`, and the helper ends
+when its tree is gone. It frees nothing: that stays with S4-G's rules.
 
 One helper costs about 40 to 50 MB of memory, as fr's package loads its models, and under 1% of one
-CPU at 1000 processes, where a reading takes up to 0.1 s. A host has as many helpers as commands
-that hold its budget: 9 at most on 12 CPUs, and 2 with two suites side by side.
+CPU at 1000 processes, where a reading takes up to 0.1 s. A host has at most as many helpers as
+commands that hold its budget: 9 on 12 CPUs, and 2 with two suites side by side.
 
 ### What is read, and who belongs
 
-`capacity/cpu_time.py` reads one list of the processes: on Linux `/proc/<pid>/stat` and
-`environ`, on macOS one `ps -Eww -axo pid=,ppid=,lstart=,time=,command=` in the C locale and UTC,
-with the same bounded runner as S4-G. Every entry has the pid, the parent's pid, the start time, the
-CPU time and the chain of ids, if it can be read. macOS hides the environment of its own programs
-(`/bin`, `/usr/bin`); these belong by their parent. The reader runs without the variables, so it
-never finds itself.
+`capacity/cpu_time.py` reads one list of all processes: on Linux `stat` and `environ` in
+`/proc/<pid>`, on macOS one `ps -Eww -axo pid=,ppid=,lstart=,time=,command=` in the C locale and
+UTC, with the same bounded runner as S4-G. Every entry has the pid, the parent's pid, the start
+time, the CPU time, the program's name and the chain of ids, if it can be read. It takes processes
+of every user, as a sandboxed browser process on Linux has its files in `/proc` owned by root. macOS
+hides the environment of its own programs (`/bin`, `/usr/bin`). Both belong by their parent. On
+Linux an entry also has the time of its collected children. macOS has no such number: `ps -S` gave
+the same time without them (measured on macOS 27).
 
 `capacity/use.py` is pure. `Tree` keeps who belongs from one reading to the next (R6, R7) and gives
-the CPU time used between them. A process that is new in the tree counts with all its CPU time,
-since it started after the last reading. `Usage` holds the readings of the last 60 seconds and gives
-the state of R8 and R9. Both take the time as an argument and never read a clock.
-
-The first reading of the command's own process is the base line: what fr itself used before the
-`exec` is not the command's.
+the CPU time used between them. From the growth of a parent's collected time it takes off what was
+last seen of its children that are gone, whether they belonged or not. `Usage` holds the readings of
+the last 60 seconds and gives the state and the lines of R8 to R10. Both take the time as an
+argument and never read a clock.
 
 `FR_COMPUTE_OVERUSE_SECONDS` shortens the 60 seconds, for tests and the scenario only: a whole
-number from 6 to 60, any other is ignored. Readings are then a sixth of it apart. It cannot make
-them longer, so it cannot silence a warning. The times of R9 shrink with it.
+number from 6 to 60, any other is ignored. `fr hosts run` reads it and gives it to the helper.
+Readings are a sixth of it apart unless the rule of one twentieth makes them rarer, and the other
+times follow the interval that was used. It cannot make them longer, so it cannot silence a warning.
 
 ### What is shown
 
 `capacity/use_file.py` holds the model of `compute/<id>.use.json` (closed-world, `version: 1`), its
-atomic write and its strict read. The states are `measuring`, `within`, `over` and `unknown`.
-`host_compute` adds the use of each hold to `ComputeSnapshot`, and its sweep removes a use file whose
-hold is gone, as it does with lock files. `hosts_compute_cmd` prints one line more per holder:
+atomic write and its strict read. It records the window and the interval, so that another process
+knows when it is too old. The helper holds a lock of its own, `compute/<id>.use.lock`, while it
+lives, so one that was killed reads as `unknown` at once; it opens it as S4-G opens its lock files.
+The name ends in `.lock`, and an older fr removes such a file only when nobody holds it. The states are `measuring`, `within`, `over` and `unknown`.
+`host_compute` adds the use of each hold to `ComputeSnapshot`, and its sweep removes the use
+files of a hold that is gone, as it does with its lock file, and leaves those of a live one. `hosts_compute_cmd` prints one line more per holder:
 
 ```text
   cpu-b0e1536c65ea6480  node  /home/me/app  asked 1, granted 1  4m  running: a process holds its lock
@@ -156,6 +171,8 @@ configuration, and measuring inside a container.
 ~   run/brief.py                    # and left as it is in the brief
 ~ docs/host-capacity.md             # the operator page
 + tests/scenarios/host-overuse.sh   # with fixtures/host-overuse.py
+~ tests/integration/test_scenarios.py  # runs the scenario in CI
+~ tests/conftest.py                 # drops FR_COMPUTE_OVERUSE_SECONDS for every test
 ```
 
 ```text
@@ -174,10 +191,10 @@ strategy: candidate
 gate: developer
 - custom-work-declared: candidate — R1, R2: `tests/scenarios/host-overuse.sh` runs the installed fr against a scratch ledger with a budget of 9. Two sweeps of a stand-in script start side by side with `--cpus 1-6` and `{cpus}`, and the scenario counts the workers each really starts. It also runs a fixed one that waits, a fixed one that is refused, an undeclared one, a serial one, one inside another, and one without `fr hosts run`, which the count does not show.
 - custom-work-briefed: none — R3, R4: tests in CI hold the text in every harness's rule and the `fast_tier` a brief carries.
-- overuse-measured: candidate — R5, R6, R7, R8: the same scenario, with the time shortened to 6 seconds, runs a job granted 1 CPU whose grandchildren keep 2 to 3 CPUs busy for some seconds, sees the warning, lets them go idle and sees it clear. Beside it run a job with a short peak, one with many idle children, and a busy process that reserved nothing; none is flagged. Reused ids, lost parents and the times are proven by tests with made-up readings.
-- overuse-unknown: candidate — R9, R13: the same scenario ends a helper and reads the state again, and shows a `--container` reservation; tests with made-up readings prove a failed reading, a long gap, a broken file and a newer one.
-- overuse-warned: candidate — R10, R11: the same scenario counts the lines on the command's stderr, checks that a secret argument and a directory are in none of them, and reads a piped command to its end while a process it left behind still runs.
-- overuse-shown: candidate — R12: the same scenario reads `fr hosts capacity`, as text and as `--json`, for a holder that is over, one that is not and one nested in another.
+- overuse-measured: candidate — R5, R6, R7, R8: the same scenario, with the time shortened to 6 seconds, runs a job granted 1 CPU whose grandchildren keep 3 processes busy, one job at a time so that they get the CPUs of a small runner. It checks the warning, compares the use shown with the CPU time the workers report themselves, lets them go idle and sees it clear. Then it runs a job with many idle children while a process that reserved nothing is busy; it is not flagged. It checks that no helper is left at the end. The limits, a short peak, reused ids, lost parents, a process seen late, another reservation in the tree, collected children and the rule of one twentieth are proven by tests with made-up readings and a made-up clock.
+- overuse-unknown: candidate — R9, R13: the same scenario kills a helper and reads `unknown` at once, and shows a `--container` reservation and a command that runs a stub `docker`. Tests with made-up readings prove a failed reading, a long gap, a broken file, a newer one, and that `compute.json` keeps its shape.
+- overuse-warned: candidate — R10, R11: the same scenario counts the lines on the command's stderr and checks that a secret argument and a directory are in none of them. It reads a piped command to its end while a process it left behind, with its own input and output closed, still runs. Tests prove a full pipe, a closed one and a helper that is not ready in time.
+- overuse-shown: candidate — R12: the same scenario reads `fr hosts capacity`, as text and as `--json`, for a holder that is over, one that is not, one nested in a measured one, and one nested in a program that reserved for itself.
 
 R14 has no row: `fr docs check` and the docs-accuracy review hold the page.
 

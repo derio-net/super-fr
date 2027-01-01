@@ -3,7 +3,7 @@ run: 2027-01-batch-custom-compute-budget
 workflow: fr-goal@2
 branch: feat/batch-custom-compute-budget
 started: '2027-01-01T08:16:18+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2027-01-01T21:56:03+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2027-01-01T21:56:44+00:00'
+    state: done
+    at: '2027-01-01T22:10:53+00:00'
     units:
       step/spec-review:
         attempts:
@@ -112,6 +112,9 @@ steps:
             - predecessor: 54692c8c4029aa9cd661ce98618db957a94e6961f39365869a0b8e9110af6012
               event: claim
               results: {}
+            receipt: a2e67e29ff6d2124ba8dd944c8d2d2e856a653e165e7644c17afff00eda5acb1
+            results:
+              spec: e41f8d9d788b3190ba366293e90468e4c8bc03531827e391c144158a5b2f1f62
           agent: SpecReviewS4H
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
@@ -119,6 +122,12 @@ steps:
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+          returned: '2027-01-01T22:10:22+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReviewS4H
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan:
     state: pending
   plan-review:
