@@ -995,17 +995,19 @@ def _landed_gates(
 ) -> Gates | None:
     """The post-merge gates that hold a landed batch's own PR, whatever its close-out state
     (spec 2027-01-batch-wave-operations R13): `gated_pr_lane` over the PR with its counted
-    labels (`Facts.gated_counted`), which says too when a pass label was not counted."""
+    labels, the collected gate-labelled copy (`Facts.gated_counted`) first, else its own,
+    which says too when a pass label was not counted."""
     if stage not in LANDED or pr is None or pr.state != "MERGED":
         return None
-    counted = held.get((pr.repo.lower(), pr.number))
-    if counted is None:
-        return None
-    verdict = gated_pr_lane(counted, in_batch=True)
+    source = held.get((pr.repo.lower(), pr.number))
+    if source is None:
+        labels = pr.gate_labels()
+        source = pr if labels is None else pr.model_copy(update={"labels": labels})
+    verdict = gated_pr_lane(source, in_batch=True)
     if verdict is None:
         return None
     return Gates(
-        verdict, tuple(sorted(held_gates(counted.labels or []))), tuple(uncounted_gates(counted))
+        verdict, tuple(sorted(held_gates(source.labels or []))), tuple(uncounted_gates(source))
     )
 
 
