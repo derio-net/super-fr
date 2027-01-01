@@ -10,3 +10,8 @@ On main 32a71dcada, `pytest` over test_artifact_root_rename, test_gatebackfill_q
 ### commit-month-only · ruled-out · Ruled out: renaming the expected ids to the commits' month is enough
 
 Under a pinned January to February calendar the four gatebackfill tests still failed: the converter takes a dated spec name first (`2026-12-01-widget`), then a journal's date, then the first commit (`join.py` `_month`). A sweep of every module using the fixture also showed 16 tests green today that would go red as the fixture's clock moved: 11 in test_converted_references (its merge is fixed at 2026-12-24) from about 3 January, and 5 with a literal `2026-12` in test_unconverted_read, test_ledger_gate_claims and test_straggler from 11 January.
+
+<!-- fr:journal kind=root-cause scope=debug id=one-clock created=2027-01-01T09:13:31+00:00 -->
+### one-clock · root-cause · A fixture's identity came from one clock and its expectations from another
+
+`placement_product.EPOCH` was ten days before the wall clock, so a converted feature took a month that moves, while the tests compared it with today's month (`feature_id_of`) or with literal dates. `_queue_evidence.sh` is the same mismatch the other way round: fr names the run by today's month and the script wrote `2026-12`. Fixed: EPOCH is a fixed day, a converted feature's expected id comes from the fixture's own date, a feature fr starts keeps today's month, and the script reads the run id and the cursor's path from fr.
