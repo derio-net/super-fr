@@ -3,7 +3,7 @@ run: 2027-01-batch-issue-filters
 workflow: fr-goal-light@2
 branch: feat/batch-issue-filters
 started: '2027-01-01T18:05:44+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -192,8 +192,11 @@ steps:
           reviewer: SpecPlanReviewer
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12
   plan-review:
-    state: running
-    at: '2027-01-01T21:59:02+00:00'
+    state: done
+    at: '2027-01-01T22:01:43+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
     units:
       step/plan-review:
         attempts:
@@ -238,6 +241,10 @@ steps:
             predecessor: c87e38f2b16a018157d6ac538f2f132c2d1b744d850ce25dab3d767dc83017c4
             revision: b0e3c55d0bb9375a7275b7ae0bf486df659043bcaa2c8fb94dcc431d4847de32
             transitions: []
+            receipt: 94442794ebc87a5d2f379d882bed97abf5ff74e8b4ed667975673365e97ed3bd
+            results: {}
+          returned: '2027-01-01T22:01:43+00:00'
+          outcome: done
   implement:
     state: pending
     members:
