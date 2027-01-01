@@ -64838,6 +64838,12 @@ batches:
     voided_at: caf138e6d384540747ed7e54d876a43f93f0f8dd
     patch_id: 28c327498a8992fa2e6c4eba2c0db414ba8167d8
     fragment: a4016b11dacf32a0b54afdf9db9e701a2b577c8a25f55fc27702682b09e9f677
+  - kind: approval
+    at: '2027-01-01T16:15:45.415676Z'
+    pr: 2396
+    head: caf138e6d384540747ed7e54d876a43f93f0f8dd
+    patch_id: 01567390bb40298f78ecd8f1742fa371aa25500b
+    fragment: a4016b11dacf32a0b54afdf9db9e701a2b577c8a25f55fc27702682b09e9f677
 - id: compute-admission
   title: 'S4-G: Host-wide compute admission for tests and builds'
   ids:
@@ -71038,6 +71044,28 @@ queues:
   - kind: train_end
     at: '2027-01-01T16:11:01.597926Z'
     detail: 'the train ends: landed operator#2406'
+  - kind: queue_merged
+    at: '2027-01-01T16:17:10.063003Z'
+    main: 530f92cf454d88db1227f87a25ddd78359821819
+  - kind: train_open
+    at: '2027-01-01T16:17:17.952218Z'
+    base: 530f92cf454d88db1227f87a25ddd78359821819
+    members:
+    - batch: ci-reliability
+  - kind: queue_built
+    at: '2027-01-01T16:18:15.878921Z'
+    slot: 1
+    sha: ad9f31a08f71e8ff090c9ec8fb579b50a9e15f09
+    entry:
+      batch: ci-reliability
+    head: caf138e6d384540747ed7e54d876a43f93f0f8dd
+    patch_id: 01567390bb40298f78ecd8f1742fa371aa25500b
+    base: 530f92cf454d88db1227f87a25ddd78359821819
+    parent: 530f92cf454d88db1227f87a25ddd78359821819
+    release:
+      sha: 653703a8c4bb4809473dcfd8c440e030720f9b2f
+      kind: rc
+      version: 11.22.0-rc.1
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
