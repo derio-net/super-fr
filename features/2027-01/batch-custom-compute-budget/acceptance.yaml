@@ -33,9 +33,12 @@ rows:
     origin:
     - spec:2027-01-batch-custom-compute-budget#R3
     - spec:2027-01-batch-custom-compute-budget#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_long_command_rule.py
+      - super-fr:tests/unit/test_tests_mode.py
+    status: ci
+    notes: every harness's rule, and the fast tier a brief carries
     verify: none
   - id: overuse-measured
     capability: Custom parallel work keeps to its share of the host's CPUs
