@@ -7,10 +7,10 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   percent-encoded, a list comma-separated. It marks every history entry it has seen
   (`history.state.fr`) and so tells a followed link or a typed address (an unmarked entry:
   it is marked, the current state is added after its anchor, and `fr:anchor` announces the
-  anchor), Back and Forward (a marked entry: only the inspected issue is taken from it, and
-  `fr:state` says so) and a change fr makes (`frAddress.write`) apart. On load it announces
-  the anchor once the page's scripts ran. The browser restores no scroll position, so a step
-  through the history moves nothing (the inspector closes by going back); the position is
+  anchor), Back and Forward (a marked entry: only the inspected item and the view are taken
+  from it, and `fr:state` says so) and a change fr makes (`frAddress.write`) apart. On load it
+  announces the anchor once the page's scripts ran. The browser restores no scroll position, so
+  a step through the history moves nothing (the inspector closes by going back); the position is
   kept in the entry's state while the page is alive (Chrome drops a write made while the page
   is left), with the sections that differ from the state the page loaded in, and a return to
   the page (a reload, or a step back to it from another page) restores those sections, then
@@ -89,6 +89,9 @@ var frAddress = (function () {
   function emit(type, detail) {
     document.dispatchEvent(new CustomEvent(type, { detail: detail }));
   }
+  // What an entry of the history owns: a step to it takes these from it (the inspected item
+  // and the view it showed, spec 2027-01-batch-wave-operations R3), and keeps every other name.
+  var OWN = ["inspect", "view"];
   var how = "navigate";
   try {
     var nav = performance.getEntriesByType("navigation")[0];
@@ -196,11 +199,14 @@ var frAddress = (function () {
     var state = history.state;
     var was = first(cur.pairs, "inspect");
     if (marked(state)) {
-      var others = cur.pairs.filter(function (p) { return p[0] !== "inspect"; });
-      var inspected = find(next.pairs, "inspect");
-      cur = { anchor: next.anchor, pairs: inspected ? [inspected].concat(others) : others };
+      var viewed = first(cur.pairs, "view");
+      var others = cur.pairs.filter(function (p) { return OWN.indexOf(p[0]) < 0; });
+      var taken = next.pairs.filter(function (p) { return OWN.indexOf(p[0]) >= 0; });
+      cur = { anchor: next.anchor, pairs: taken.concat(others) };
       put(state, false);
-      if (first(cur.pairs, "inspect") !== was) { emit("fr:state", { how: "history" }); }
+      if (first(cur.pairs, "inspect") !== was || first(cur.pairs, "view") !== viewed) {
+        emit("fr:state", { how: "history" });
+      }
       return;
     }
     // An address that names only an issue keeps the other names in force (the filters); one

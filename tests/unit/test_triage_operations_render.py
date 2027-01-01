@@ -213,7 +213,8 @@ function load(storage, opts) {
   const kanban = new El("section", { id: "kanban" }, [new El("h2"), col]);
   const body = new El("body", { "data-scope": "o/r", "data-page": "operations" },
     [control, flow, kanban]);
-  const p = openPage(body, SCRIPT, { hash: opts.hash, storage: storage, loaded: false });
+  const p = openPage(body, SCRIPT, { hash: opts.hash, storage: storage, loaded: false,
+    navigation: opts.navigation });
   card.scrollIntoView = function () { this.scrolled = true; this.kanbanShown = !kanban.hidden; };
   p.ready();
   p.flow = flow; p.kanban = kanban; p.card = card; p.control = control;
@@ -477,3 +478,95 @@ def test_a_release_on_hold_is_on_the_closed_queue_line_and_opens_it() -> None:
     view = QueueView("o/r", "a" * 40, (("b", "ready"),), release_hold="release 1.2 held: retry")
     line, open_ = queue_summary([view])
     assert line == "1 ready · release 1.2 held: retry" and open_
+
+
+@needs_node
+def test_the_view_a_link_opened_survives_inspecting_and_a_reload() -> None:
+    """p1-r4: the view a card's link opened is in the address, so inspecting an issue, the
+    reader's reload and the page's own keep it; nothing is remembered."""
+    _node("""
+const store = memory();
+for (const hash of ["#card-b1", "#card-b1&view=flow"]) {
+  let p = load(store, { hash: hash });
+  assert.strictEqual(p.shown(), "kanban", hash);
+  p.context.frAddress.write({ inspect: ["widgets#1"] }, "push");
+  assert.ok(/view=kanban/.test(p.location.hash), p.location.hash);
+  p = load(store, { hash: p.location.hash, navigation: "reload" });
+  assert.strictEqual(p.shown(), "kanban", "a reload keeps the view the link opened");
+}
+assert.ok(!(KEY in store.data), "nothing is remembered");
+""")
+
+
+@needs_node
+def test_back_returns_to_the_view_of_the_entry_it_returns_to() -> None:
+    """p1-r10: Flow chosen, a batch's name followed, Back: Flow again, and the address says so;
+    Forward: the Kanban."""
+    _node("""
+const store = memory();
+const p = load(store);
+p.click(p.flowBtn);
+p.go("#card-b1");
+assert.strictEqual(p.shown(), "kanban");
+p.back();
+assert.strictEqual(p.shown(), "flow");
+assert.ok(/view=flow/.test(p.location.hash), p.location.hash);
+p.forward();
+assert.strictEqual(p.shown(), "kanban");
+assert.ok(/view=kanban/.test(p.location.hash), p.location.hash);
+""")
+
+
+CUTOFF = """
+const SCRIPT = %s;
+function memory(seed) {
+  const data = Object.assign({}, seed || {});
+  return { data: data, getItem: (k) => (k in data ? data[k] : null),
+           setItem: (k, v) => { data[k] = String(v); } };
+}
+function load(storage, hash) {
+  // The cutoff has hidden the card, as its script does (the stub DOM reads no `:not`).
+  const card = new El("details",
+    { id: "card-old", class: "card", "data-cutoff-hidden": "", hidden: "" }, [new El("summary")]);
+  const toggle = new El("button", { class: "coltoggle", "aria-expanded": "false" });
+  const col = new El("section", { class: "col collapsed", "data-column": "done" },
+    [new El("h2", {}, [toggle]), new El("div", { id: "col-done", class: "col-body" }, [card])]);
+  const flowLink = new El("a", { href: "#card-old" });
+  const flow = new El("section", { id: "flow" }, [flowLink]);
+  const kanban = new El("section", { id: "kanban" }, [col]);
+  const control = new El("div", { id: "views", hidden: "" },
+    [new El("button", { "data-view": "flow" }), new El("button", { "data-view": "kanban" })]);
+  const body = new El("body", { "data-scope": "o/r", "data-page": "operations" },
+    [control, flow, kanban]);
+  const p = openPage(body, SCRIPT, { hash: hash, storage: storage });
+  p.card = card; p.col = col;
+  return p;
+}
+"""
+
+
+@needs_node
+def test_a_card_an_address_or_a_flow_row_names_shows_though_the_cutoff_hides_its_wave() -> None:
+    """p1-r3: for that visit the card and its column show; the cutoff and the column stay as
+    remembered."""
+    script = ADDRESS_SCRIPT + SCRIPT + FOLD_SCRIPT
+    run_node(
+        DOM
+        + CUTOFF % json.dumps(script)
+        + """
+const seed = { "fr-triage:o/r:col:done": "1", "fr-triage:o/r:cutoff": "1" };
+const store = memory(seed);
+let p = load(store, "");
+assert.strictEqual(p.card.hidden, true, "the cutoff hides an old wave's card");
+p = load(store, "#card-old");
+assert.strictEqual(p.card.hidden, false, "a link to it shows it");
+assert.ok(!p.col.classList.contains("collapsed"), "and the column that holds it");
+assert.ok(p.card.scrolled && p.card.open);
+p = load(store, "");
+assert.strictEqual(p.card.hidden, true);
+p.go("#card-old");
+assert.strictEqual(p.card.hidden, false, "a Flow row's link shows it too");
+assert.strictEqual(store.data["fr-triage:o/r:cutoff"], "1");
+assert.strictEqual(store.data["fr-triage:o/r:col:done"], "1");
+"""
+    )

@@ -92,10 +92,12 @@ CSS = KANBAN_CSS + GRID_CSS + FLOW_CSS
 
 # The view control (R3): the view the address names (`view=`), then the one remembered for the
 # scope, then Flow. An anchor the address announces (`fr:anchor`) shows the view that holds its
-# target for that visit, before the fold script (which runs after this one) opens what is
-# around it and scrolls; a link, a card or a column never changes what is remembered. Choosing
-# a view remembers it and writes it to the address. Every storage access is guarded; a
-# constant, which reads nothing from the page but ids and attributes fr writes.
+# target, before the fold script (which runs after this one) opens what is around it and
+# scrolls, and writes that view to the address, so inspecting, a reload and Back keep it
+# (R21); a link, a card or a column never changes what is remembered. A step through the
+# history (`fr:state`) shows the view of the entry it reaches. Choosing a view remembers it
+# and writes it to the address. Every storage access is guarded; a constant, which reads
+# nothing from the page but ids and attributes fr writes.
 VIEW_SCRIPT = """
 (function () {
   var control = document.getElementById("views");
@@ -141,11 +143,12 @@ VIEW_SCRIPT = """
   });
   document.addEventListener("fr:anchor", function (e) {
     var v = holder(e.detail && e.detail.id);
-    if (v) { show(v); }
+    if (!v) { return; }
+    show(v);
+    if (asked() !== v) { frAddress.write({ view: [v] }, "replace", true); }
   });
   document.addEventListener("fr:state", function () {
-    var v = asked();
-    if (v) { show(v); }
+    show(asked() || holder(frAddress.anchor()) || remembered() || "flow");
   });
 })();
 """

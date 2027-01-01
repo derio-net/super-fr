@@ -228,6 +228,22 @@ SCRIPT = (
     });
     applyCutoff();
   }
+  // A card or a column an anchor names (a link, an old address, a Flow row) is shown for that
+  // visit, before the fold script opens it and scrolls: the cutoff and the column's collapse
+  // are set aside for it, and nothing about either is stored (spec
+  // 2027-01-batch-wave-operations R2).
+  document.addEventListener("fr:anchor", function (e) {
+    var target = e.detail && e.detail.id ? document.getElementById(e.detail.id) : null;
+    if (!target || !target.closest) { return; }
+    var card = target.closest("details.card");
+    if (card) { card.hidden = false; }
+    var col = target.closest("section.col");
+    if (col && col.classList.contains("collapsed")) {
+      col.classList.remove("collapsed");
+      var toggle = col.querySelector("button.coltoggle");
+      if (toggle) { toggle.setAttribute("aria-expanded", "true"); }
+    }
+  });
   var saved = read();
   (saved.open || []).forEach(function (id) {
     var card = document.getElementById(id);
