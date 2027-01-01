@@ -152,6 +152,7 @@ def collect_relationships(
     carried: frozenset[str],
     ranked: Iterable[str],
     previous: Facts | None,
+    ranked_indexes: Mapping[str, EpicIndex] | None = None,
     config: Mapping[str, TriageConfig],
     viewer: str | None,
     read_seen_parent: Callable[[QualifiedIssue], dict[str, Any] | None],
@@ -222,6 +223,7 @@ def collect_relationships(
 
     # An operator-ranked parent is a bounded candidate even if all its children
     # are closed and no open issue would otherwise bring it into view.
+    ranked_parents: set[QualifiedIssue] = set()
     if ranked_keys := list(ranked):
         by_name: dict[str, list[str]] = defaultdict(list)
         for repo in scope:
@@ -229,7 +231,8 @@ def collect_relationships(
         for key in ranked_keys:
             name, _, number = key.partition("#")
             if len(matches := by_name.get(name, [])) == 1:
-                candidates.add(QualifiedIssue(matches[0], int(number)))
+                ranked_parents.add(QualifiedIssue(matches[0], int(number)))
+        candidates |= ranked_parents
     if not candidates:
         return RelationshipFacts({}, epics, {})
 
@@ -254,6 +257,12 @@ def collect_relationships(
         ingest(parent, record, individual=True)
         if (ancestor := backlinks.get(parent)) is not None and ancestor.repo in fresh_repos:
             pending.append(ancestor)
+    # A ranked epic whose view failed keeps its index from *ranked_indexes* (the previous
+    # facts'), so a ranking that names its chart still finds it (roadmap-priority R20); its
+    # state stays unknown.
+    for parent in ranked_parents - states.keys():
+        if (kept := (ranked_indexes or {}).get(str(parent))) is not None:
+            epics.setdefault(str(parent), kept)
 
     # Reconcile a qualified issue once, even when it is itself a parent, or
     # two fresh lists report it. No ordering of the reads can hide open work.

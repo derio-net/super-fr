@@ -1220,3 +1220,47 @@ def test_collect_passes_nothing_on_for_a_slug_two_indexes_carry(tmp_path, monkey
                    sub_issues={(REPO, 10): (), (REPO, 20): ()})  # fmt: skip
     (tmp_path / "facts.json").write_text(json.dumps(collect_facts(twice, SCOPE, now=NOW).to_json()))
     assert _collect_ranking(tmp_path, monkeypatch, _forge([]), "product:example") == []
+
+
+def test_one_failed_view_does_not_lose_a_closed_epic_ranked_by_its_chart(tmp_path, monkeypatch):
+    (tmp_path / "facts.json").write_text(json.dumps(_published_epic().to_json()))
+    closed = _raw(10, "CLOSED", body=_index(("S1", 11, []), ("S2", 12, [])))
+
+    def forge(fails: bool) -> FakeForge:
+        children = (_child(11, "closed"), _child(12, "closed"))
+        fake = _forge([], closed={(REPO, 10): closed}, sub_issues={(REPO, 10): children})
+        if fails:
+
+            def view_issue(*, repo: str, number: int) -> dict[str, Any]:
+                raise ForgeError("HTTP 502")
+
+            fake.view_issue = view_issue  # type: ignore[method-assign]
+        return fake
+
+    def facts() -> Facts:
+        return Facts.model_validate(json.loads((tmp_path / "facts.json").read_text()))
+
+    for fails in (False, True, False, False):
+        assert _collect_ranking(tmp_path, monkeypatch, forge(fails), "product:example") == [
+            "product#10"
+        ]
+        assert PARENT in facts().epics
+        if fails:
+            native = facts().native_parents().get(PARENT)
+            assert native is None or native.state == "unknown"
+    assert facts().native_parents()[PARENT].state == "closed"
+
+
+@pytest.mark.parametrize("read", [True, False])
+def test_a_group_always_places_its_own_ids(read: bool):
+    forge = _forge(
+        [_raw(10, nativeChildCount=2, body=_index(("S1", 11, []), ("S2", 12, []))),
+         _raw(11), _raw(12)],
+        sub_issues={(REPO, 10): (_child(11), _child(12)) if read else ForgeError("failed")},
+    )  # fmt: skip
+    facts = collect_facts(forge, SCOPE, now=NOW)
+    result = classify(facts, _judged(features=[{"rank": 1, "title": "G", "ids": ["product#10"]}]))
+    unplaced = {i.number for i in result.unplaced}
+    assert 10 not in unplaced
+    if read:
+        assert not {11, 12} & unplaced

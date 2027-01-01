@@ -513,10 +513,10 @@ def unplaced_issues(
     if judgements.features:
         relationships = relationships or EpicRelationships(facts, features=judgements.features)
         for feature in judgements.features:
+            placed.update(feature.ids)
             if (members := relationships.members(feature)) is not None:
-                if members.native is None:
-                    placed.update(members.keys)
-                else:
+                placed.update(members.keys)
+                if members.native is not None:
                     native.update(members.native.children)
     placed.update(k for k, j in judgements.issues.items() if j.kind == "parked" or j.duplicate_of)
     return [

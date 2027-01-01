@@ -1161,6 +1161,7 @@ def collect_facts_counted(
         refreshed=collected,
         carried=keep,
         ranked=ranked_epics,
+        ranked_indexes=previous.epics if previous is not None else {},
         previous=prior,
         config=config,
         viewer=viewer,
