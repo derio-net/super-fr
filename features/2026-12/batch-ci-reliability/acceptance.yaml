@@ -77,9 +77,15 @@ rows:
     - spec:2026-12-batch-ci-reliability#R17
     - spec:2026-12-batch-ci-reliability#R18
     - spec:2026-12-batch-ci-reliability#R19
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ci_timeout.py
+      int:
+      - super-fr:tests/integration/test_queue_timeouts.py
+      - super-fr:tests/integration/test_scenarios.py#test_queue_ci_timeouts
+    status: ci
+    notes: the verdict in unit tests, the queue's retries, restarts and holds against
+      a fake forge, and the scenario end to end on a disposable forge
     verify: candidate
     scenario: tests/scenarios/queue-ci-timeouts.sh
     issues:
