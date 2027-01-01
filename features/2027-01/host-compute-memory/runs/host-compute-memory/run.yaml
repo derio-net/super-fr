@@ -61,7 +61,61 @@ steps:
         evidence:
           followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
   review:
-    state: pending
+    state: running
+    at: '2027-01-01T13:15:36+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2027-01-01T13:15:36+00:00'
+          ticket:
+            id: 6717a684fe5bc9948b442f70bc37dbcfc60db27a4c75886b2f7647f050eba742
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-host-compute-memory
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2027-01-host-compute-memory--host-compute-memory
+              followup: followup:2027-01-host-compute-memory
+            effect: agent
+            inputs:
+              debug: 875b2cf38e1d9513fc1ab963c474be8369ed764ca3ffd9af746600caaa9add81
+              followup: 5c6cc8b4abcf9113e7c6b7cbf5d61dba6df797b8f907638509e9b37ead0155ab
+            product_head: e0de00c7b1b3bb369c89c01afd72da4731158d23
+            code_tree: 0e48f22c0a5b568cdf1a6188598f24a393a023122676439bd4c0c12e21360149
+            changes: []
+            predecessor: 9847c7ed557515ef5053ae19d4445dd9b8447fa0407f02ef88e8791b00775e17
+            revision: 12884ac55daac9ba6bec66c6f17780fbfff684c4280c300a848eb01ab0bbe550
+            transitions: []
+            journaled: 5
+          harness: omp
+          session: 2fc0efee-5ca2-470e-b3a8-367620485a37
   deliver:
     state: pending
 reshape_history:
