@@ -1652,3 +1652,38 @@ p.go("#group=size");
 same(p.chips(), ["Stage: backlog"], "a link too");
 assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "size");
 """)
+
+
+@needs_node
+def test_a_side_its_inspected_item_chose_stays_named_once_the_inspector_moves_on() -> None:
+    _sided(
+        """
+// A link to an issue in the record shown: the inspector follows it, with no turn of side.
+const follow = (p, key) => {
+  const a = new El("a", { href: "#inspect=" + encodeURIComponent(key), "data-inspect": key });
+  p.document.querySelector("aside.inspector div.insp-body").appendChild(a);
+  p.click(a);
+};
+const storage = memory();
+let p = load({ after: [], storage: storage, hash: "#inspect=widgets%2321" });
+same(pressed(p), ["prs"]);
+assert.ok(pairs(p).indexOf("show=prs") >= 0, "on load: " + pairs(p).join("&"));
+assert.ok(pairs(p).indexOf("inspect=widgets%2321") >= 0);
+same(p.at(), 0, "no step in the history");
+same(p.kept(PRS_KEY), null, "nothing remembered");
+same(p.on("prs").chips(), [], "no filter made up");
+follow(p, "widgets#1");
+same(pressed(p), ["prs"]);
+assert.ok(pairs(p).indexOf("inspect=widgets%231") >= 0 && pairs(p).indexOf("show=prs") >= 0,
+  pairs(p).join("&"));
+const again = load({ after: [], hash: p.location.hash });
+same(pressed(again), ["prs"], "a reload or a copy opens the same side");
+same(shownKeys(again), PULLS);
+p = load({ after: [] });
+p.go("#inspect=widgets%2321");
+same(pressed(p), ["prs"]);
+follow(p, "widgets#1");
+same(pressed(load({ after: [], hash: p.location.hash })), ["prs"], "after a followed link too");
+""",
+        WITH_INSPECTOR,
+    )

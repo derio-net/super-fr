@@ -1287,16 +1287,22 @@ FILTER_SCRIPT = """
     });
     return found;
   }
+  // The address names nothing but an inspected item.
+  function onlyItem() {
+    var names = A.names();
+    return names.length > 0 && names.every(function (n) { return n === "inspect"; });
+  }
   // The side an address opens (R12): the one `show` names, else the one its filters are all
   // of; one that names only an inspected item, the side that lists it; else the one its
-  // anchor is in. A side's own address names nothing else, so it never derives the other.
+  // anchor is in. A side other than the first that its item chose writes itself into the
+  // address, so the address still names it once the inspector shows another item.
   function addressed() {
     var named = side(A.value("show") || "");
     if (named) { return named; }
     var names = A.names();
     var filters = names.filter(function (n) { return OWN.indexOf(n) < 0; });
     if (filters.length) { return onlyOf(filters) || first; }
-    if (names.length && names.every(function (n) { return n === "inspect"; })) {
+    if (onlyItem()) {
       var found = lister(A.value("inspect"));
       if (found) { return found; }
     }
@@ -1390,7 +1396,9 @@ FILTER_SCRIPT = """
   });
   show(at);
   if (switcher) { switcher.hidden = false; }
+  var chosen = at !== first && onlyItem();
   sides.forEach(function (s) { s.arrange(); s.apply(); });
+  if (chosen) { at.address(true); }
 })();
 """
 """The filter bars' one script (R13-R19; spec 2027-01-batch-issue-filters R1-R16), the same on
