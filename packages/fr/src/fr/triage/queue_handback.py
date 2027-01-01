@@ -15,10 +15,12 @@ from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Literal
 
-from fr.settle.managed import MANAGED_SENTENCE, MERGE_TARGET_SENTENCE
+from fr.settle.managed import MANAGED_SENTENCE
 from fr.triage.model import Batch, ConflictEvent
+from fr.triage.recovery_tests import merge_check, red_check, target_sentence
 
 if TYPE_CHECKING:  # `fr.triage.wave_queue` imports this module: read at run time lazily
+    from fr.run.ci_evidence import SuitePolicy
     from fr.triage.wave_queue import Combo, QueueAction, QueueConfig, QueueSnapshot, Replay
 
 BriefMode = Literal["slot", "main"]
@@ -74,6 +76,7 @@ def renewal(batch: Batch) -> tuple[str, ...]:
 def conflict_brief(
     batch: Batch,
     *,
+    tests: SuitePolicy | None,
     pr: int | None,
     head: str,
     paths: Sequence[str],
@@ -90,7 +93,9 @@ def conflict_brief(
     With *onto* and an *onto_ref* under `fr-queue/` (spec 2026-11-24-wave-queue-gaps R1),
     step 2 fetches that slot and merges that sha, the commit `main` becomes when the
     entries ahead land, and says to wait for a re-issued brief when the slot moved on.
-    Otherwise (*onto_ref* `origin/<default>`, or none) it merges *base*, as before."""
+    Otherwise (*onto_ref* `origin/<default>`, or none) it merges *base*, as before. Step 5's
+    checks and the shared sentence follow *tests*, the repo's test policy
+    (`fr.triage.recovery_tests`)."""
     from fr.triage.batch_dispatch import NO_APPROVAL_LINE, title_block
 
     where = f"PR #{pr}" if pr is not None else "its PR"
@@ -128,14 +133,42 @@ def conflict_brief(
             merge,
             f"3. Resolve the conflicted paths: {', '.join(paths)}.",
             regenerate,
-            "5. Run the test suite, and fix what the merge broke.",
+            f"5. {merge_check(tests)}",
             f"6. Commit the merge and `git push origin {branch}`. The driver merges the PR "
             "once its checks are green.",
             *renewal(batch),
             MANAGED_SENTENCE,
-            MERGE_TARGET_SENTENCE,
+            target_sentence(tests),
             NO_APPROVAL_LINE,
         ]
+    )
+
+
+def red_brief(
+    batch: Batch, *, tests: SuitePolicy | None, pr_url: str, head: str, checks: Sequence[str]
+) -> str:
+    """The red hand-back brief (merge-train-safety §C, R10): the PR, the failing sha and
+    the failing checks, what to do about it and what to leave alone, and the checks *tests*,
+    the repo's policy, asks for before the push."""
+    from fr.triage.batch_dispatch import NO_APPROVAL_LINE, title_block
+
+    named = ", ".join(checks) or "its checks"
+    return (
+        "\n".join(
+            [
+                f"Red CI on batch {batch.id}: {pr_url} is red at {head}; failing: {named}.",
+                *title_block(batch),
+                "Fix it on the PR's own branch: commit the fix and push. Do not force-push "
+                "and do not rebase: the PR's history stays as it is.",
+                *red_check(tests),
+                "Leave the PR's draft or ready state and its labels alone.",
+                *renewal(batch),
+                MANAGED_SENTENCE,
+                target_sentence(tests),
+                NO_APPROVAL_LINE,
+            ]
+        )
+        + "\n"
     )
 
 
@@ -411,6 +444,7 @@ def handback_onto(action: QueueAction, scope: str, default: str) -> tuple[str, s
 def carry_brief(
     batch: Batch,
     *,
+    tests: SuitePolicy | None,
     pr: int | None,
     head: str,
     reset: str,
@@ -423,11 +457,19 @@ def carry_brief(
     lead to `main`. Reset to *reset* (the newest hand-back head free of them), cherry-pick
     the branch's own commits since it, merge the stack target, push with a lease pinned to
     *head* (l-security-r1: a bare lease would pin the ref step 2 just fetched). The one
-    brief that allows a force-push."""
+    brief that allows a force-push. Its checks follow *tests*, as the conflict brief's."""
     from fr.triage.batch_dispatch import NO_APPROVAL_LINE, title_block
 
     where = f"PR #{pr}" if pr is not None else "its PR"
     dead = ", ".join(carried)
+    merge = (
+        f"5. `git merge {onto}` ({onto_ref}, the commit `main` becomes when the entries ahead land)"
+    )
+    merge += (
+        ", resolve what conflicts, and run the test suite."
+        if tests is None
+        else f", and resolve what conflicts. {merge_check(tests)}"
+    )
     return "\n".join(
         [
             f"Merge queue carry on batch {batch.id}: {where} on {branch}, at head {head}, "
@@ -445,8 +487,7 @@ def carry_brief(
             f"3. `git reset --hard {reset}`: the newest head the queue handed back that holds "
             "no such commit.",
             "4. Re-apply each commit step 2 listed, oldest first, with `git cherry-pick`.",
-            f"5. `git merge {onto}` ({onto_ref}, the commit `main` becomes when the entries "
-            "ahead land), resolve what conflicts, and run the test suite.",
+            merge,
             f"6. `git push --force-with-lease={branch}:{head} origin {branch}`: the lease is "
             f"the head this brief names, so the push replaces only that head. If the push is "
             "refused, the branch moved since the driver checked it: stop and wait for a "
@@ -454,7 +495,7 @@ def carry_brief(
             "it drops must not reach `main`.",
             *renewal(batch),
             MANAGED_SENTENCE,
-            MERGE_TARGET_SENTENCE,
+            target_sentence(tests),
             NO_APPROVAL_LINE,
         ]
     )

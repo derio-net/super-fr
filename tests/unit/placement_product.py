@@ -9,8 +9,8 @@ from __future__ import annotations
 import itertools
 import json
 import os
-import time
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,9 @@ from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
 REPO = "derio-net/widgets"
 ROW = "alpha-spins"
-EPOCH = int(time.time()) - 10 * 86400
+# Fixed, never read from the clock: a conversion names a feature by the month of its commits,
+# and the other dates a test holds (`old_branch.T0`, a literal id) do not move with today.
+EPOCH = int(datetime(2026, 12, 5, tzinfo=UTC).timestamp())
 _CLOCK = itertools.count(1)
 WALK = ["--walk", "walk.log", "--harness", "claude-code", "--model", "m", "--strategy", "live"]
 
@@ -45,6 +47,40 @@ def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     yield home
     stealth.reset_caches()
     clear_fold_cache()
+
+
+def _month_from_env() -> str:
+    from os import environ  # here, as `calendar` runs this code among another module's names
+
+    return environ["FAKE_MONTH"]
+
+
+@pytest.fixture(params=["same month", "next month", "next year"])
+def calendar(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fixture's commits and today, in one month and on both sides of a month's and of a
+    year's end. Use it through `usefixtures`, which runs it before the product is built."""
+    from fr.artifacts import clean_layout
+
+    born, today = {
+        "same month": ("2026-12-05", "2026-12"),
+        "next month": ("2027-01-28", "2027-02"),
+        "next year": ("2026-12-28", "2027-01"),
+    }[request.param]
+    epoch = int(datetime.fromisoformat(born).replace(tzinfo=UTC).timestamp())
+    monkeypatch.setattr(f"{__name__}.EPOCH", epoch)
+    monkeypatch.setenv("GIT_COMMITTER_DATE", f"{epoch} +0000")
+    monkeypatch.setenv("GIT_AUTHOR_DATE", f"{epoch} +0000")
+    # The function's code, not its name: `own.py` and a default argument hold the function
+    # itself. Only the month a new feature is named by moves, no other clock.
+    monkeypatch.setenv("FAKE_MONTH", today)
+    monkeypatch.setattr(clean_layout.month_of_today, "__code__", _month_from_env.__code__)
+
+
+def converted_id_of(name: str) -> str:
+    """The id a conversion gives the feature *name* of an old-layout `Product` that holds no
+    dated name and no journal: of the month of its commits, never of today's.
+    `settings_repo.feature_id_of` is a feature fr starts now."""
+    return f"{datetime.fromtimestamp(EPOCH, UTC):%Y-%m}-{name}"
 
 
 def _row(row_id: str, status: str = "not-implemented") -> dict[str, Any]:

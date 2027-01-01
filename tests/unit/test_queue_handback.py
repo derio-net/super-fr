@@ -165,7 +165,7 @@ def _brief(**over: object) -> str:
         "pr": 101, "head": "sha-101", "paths": ("src/a.py",), "branch": "feat/batch-b1",
         "base": "origin/main", "mirrors": (), **over,
     }  # fmt: skip
-    return conflict_brief(_batch(), **kw)  # type: ignore[arg-type]
+    return conflict_brief(_batch(), tests=None, **kw)  # type: ignore[arg-type]
 
 
 def test_the_slot_brief_fetches_the_slot_and_merges_its_sha() -> None:
@@ -196,9 +196,16 @@ def test_only_a_debug_batch_is_told_to_renew_its_review() -> None:
     for skill, told in (("debug", True), ("goal", False)):
         batch = _batch().model_copy(update={"skill": skill})
         conflict = conflict_brief(
-            batch, pr=1, head="h", paths=["a"], branch="b", base="origin/main", mirrors=[]
+            batch,
+            tests=None,
+            pr=1,
+            head="h",
+            paths=["a"],
+            branch="b",
+            base="origin/main",
+            mirrors=[],
         )
-        red = red_brief(batch, pr_url="u", head="h", checks=["c"])
+        red = red_brief(batch, tests=None, pr_url="u", head="h", checks=["c"])
         for text in (conflict, red):
             assert ("fr run reshape <run-id> --reopen-debug" in text) == told, text
 
@@ -227,7 +234,7 @@ def _carry(**over: object) -> str:
         "pr": 101, "head": H, "reset": "r" * 40, "carried": (S1,), "onto": BASE,
         "onto_ref": "origin/main", "branch": "feat/batch-b1", **over,
     }  # fmt: skip
-    return carry_brief(_batch(), **kw)  # type: ignore[arg-type]
+    return carry_brief(_batch(), tests=None, **kw)  # type: ignore[arg-type]
 
 
 def test_the_carry_brief_with_no_slot_fetches_the_bare_default_branch() -> None:  # p1-r3

@@ -592,6 +592,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "queue-ci-timeouts",
         "triage-origins-freshness",
         "triage-architecture-coverage",
+        "handback-test-policy",
     }
     assert on_disk == here
 
@@ -1068,6 +1069,14 @@ def test_merge_train_red_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("merge-train-red-recovery", installed, tmp_path)
 
 
+def test_handback_test_policy(installed: Path, tmp_path: Path) -> None:
+    """Rows handback-test-policy-brief and -unread (spec 2026-12-batch-handback-test-policy
+    R1-R7): the installed driver's conflict and red-CI briefs under `tests: ci` with and
+    without a fast tier and without `tests: ci`, and a policy it cannot read held over two
+    passes of one driver, then handed back once it reads again. The forge and herdr are fakes."""
+    _scenario("handback-test-policy", installed, tmp_path)
+
+
 def test_merge_train_queue(installed: Path, tmp_path: Path) -> None:
     _scenario("merge-train-queue", installed, tmp_path)
 
@@ -1365,6 +1374,50 @@ def test_queue_delivery_evidence(installed: Path, tmp_path: Path) -> None:
     landed by the driver, binds a local log across an advance, and keeps the current-base
     rule on a branch that is not a batch branch. The forge is a fake `gh`."""
     _scenario("queue-delivery-evidence", installed, tmp_path)
+
+
+# What queue-delivery-evidence.sh does before its first assertion: one world, whose commits are
+# dated in December 2026, and its run read back by the names the world gave it.
+QUEUE_WORLD = """
+here="$1"
+. "$here/_common.sh"
+. "$here/_queue_evidence.sh"
+export PATH="$here/fixtures/queue-delivery-evidence/bin:$PATH" FR_FORGE_API=rest
+export FR_ISOLATION_TARGET=worktree FR_HOST_ID=0123456789abcdef
+world "$2" batch-b1
+issue
+grep -qx "run: $RID" "$RUN_FILE" || fail "$RUN_FILE does not hold the run $RID"
+echo "run=$RID"
+"""
+# Runs in every python the scenario starts: the installed fr names a new feature by $FAKE_MONTH.
+# Only that month moves, so nothing else the scenario measures does.
+MONTH_SHIM = """
+import importlib.util, os
+def month():
+    import os
+    return os.environ["FAKE_MONTH"]
+if importlib.util.find_spec("fr") is not None:
+    from fr.artifacts.clean_layout import month_of_today
+    month_of_today.__code__ = month.__code__
+"""
+
+
+@pytest.mark.parametrize("month", ["2026-12", "2027-01", "2027-02"])
+def test_the_queue_world_names_the_run_fr_started(
+    installed: Path, tmp_path: Path, month: str
+) -> None:
+    """The month its commits are of, the next year's first, and an ordinary later one."""
+    (shim := tmp_path / "shim").mkdir()
+    (shim / "sitecustomize.py").write_text(MONTH_SHIM)
+    (top := tmp_path / "world").mkdir()
+    (cwd := tmp_path / "cwd").mkdir()
+    env = {**_env(installed), "PYTHONPATH": str(shim), "FAKE_MONTH": month}
+    done = subprocess.run(
+        ["bash", "-c", QUEUE_WORLD, "queue-world", str(SCENARIOS), str(top)],
+        cwd=cwd, env=env, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, f"{done.stdout[-1500:]}\n{done.stderr[-2500:]}"
+    assert done.stdout.splitlines()[-1] == f"run={month}-batch-b1"
 
 
 def test_triage_shell(installed: Path, tmp_path: Path) -> None:

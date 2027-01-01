@@ -112,6 +112,8 @@ class BoardReads:
     enforcement: Mapping[str, Enforcement] = field(default_factory=dict)
     # repo -> since when the driver could not read that, on the driver's own page
     enforcement_since: Mapping[str, datetime] = field(default_factory=dict)
+    # repo -> why its unread test policy holds its hand-backs, on the driver's own page
+    policy_unread: Mapping[str, str] = field(default_factory=dict)
 
     def counted(
         self, batch: str, verdict: ApprovalVerdict, *, listed: bool = False
@@ -353,7 +355,7 @@ def read_board(
     enforcement = _enforcement(queue, facts, forge_of, clone_of)
     return BoardReads(approvals, reruns, holds, notes.lines(), operators,
                       dict(told.refused_builds), found, scope, lives, enforcement,
-                      dict(told.enforcement_since))  # fmt: skip
+                      dict(told.enforcement_since), dict(told.policy_unread))  # fmt: skip
 
 
 def _enforcement(

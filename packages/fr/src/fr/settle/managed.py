@@ -16,11 +16,15 @@ MANAGED_SENTENCE: Final = (
 )
 """The one sentence every driver brief carries (R5)."""
 
-MERGE_TARGET_SENTENCE: Final = (
+_MERGE_ONLY_FOR_A_BLOCKER: Final = (
     "Merge the target branch into this PR only for a named blocker: a conflict, an upstream "
     "fix the PR needs, or an integration failure that needs a change in the PR. Being behind, "
     "stale base metadata or a normal landing is none: a merge changes the revision, which then "
-    "needs its own checks. If `deliver` refuses its proof because the base moved, fetch the "
+    "needs its own checks. "
+)
+
+MERGE_TARGET_SENTENCE: Final = (
+    _MERGE_ONLY_FOR_A_BLOCKER + "If `deliver` refuses its proof because the base moved, fetch the "
     "target and give it a full-suite log. `tests: ci` then counts only from a newer pull-request "
     "run that also reports the new base: a re-run keeps the merge it first tested, and the forge "
     "may go on reporting the old base after a push."
@@ -28,6 +32,16 @@ MERGE_TARGET_SENTENCE: Final = (
 """The text beside `MANAGED_SENTENCE` in every driver brief (the queue-delivery-evidence
 spec, R12). It reaches repos whose queue proves nothing (`queue.ci: none`) and runs under the
 current-base rule, so it promises no queue proof and names the way to fresh proof."""
+
+MERGE_TARGET_CI_SENTENCE: Final = (
+    _MERGE_ONLY_FOR_A_BLOCKER + "If `deliver` refuses its proof because the base moved, the "
+    "proof under `tests: ci` is a newer pull-request run that also reports the new base: a "
+    "re-run keeps the merge it first tested. Only if the forge keeps reporting the old base "
+    "after a push, fetch the target and give `deliver` a full-suite log."
+)
+"""`MERGE_TARGET_SENTENCE` in a recovery brief of a repo that declares `tests: ci` (super-fr#2391,
+the handback-test-policy spec, R7): the newer pull-request run first, and a local full-suite log
+only while the forge keeps reporting the old base. `deliver` accepts the same two proofs."""
 
 
 def is_batch_branch(branch: str) -> bool:

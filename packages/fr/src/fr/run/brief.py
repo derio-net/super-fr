@@ -809,40 +809,23 @@ def tests_brief(repo_root: Path, step: Step) -> dict[str, Any]:
     does a `fast_tier` whose default ref git cannot name: never a blank base. Under quiet
     and stealth both keys come from the configuration branch only when the forge protects
     it (`ci_evidence._at_tip`, review p3-r1): unprotected, this brief carries neither."""
-    from fr.git import GitRefusal, remote_default_ref
-    from fr.run.ci_evidence import CiEvidenceRefused, declared_fast_tier, declared_tests_mode
+    from fr.run.ci_evidence import CiEvidenceRefused, suite_policy
 
     if "tests" not in step.evidence and step.agent != PHASE_EXECUTOR_AGENT:
         return {}
     try:
-        mode = declared_tests_mode(repo_root)
-        template = declared_fast_tier(repo_root) if mode is not None else None
+        policy = suite_policy(repo_root)
     except CiEvidenceRefused as e:
+        # A `{base}` git cannot name is one too, never a blank base (l-errors-r1): the
+        # executor would run the tier against nothing and read its silence as green.
         raise RunRefusal(
             (Say(f"[red]{step.id}: refused — {escape(str(e))}[/red]", soft_wrap=True),)
         ) from e
-    if mode is None:
+    if policy is None:
         return {}
-    tests: dict[str, Any] = {"mode": mode}
-    if template is not None:
-        base = remote_default_ref(repo_root)
-        if not isinstance(base, str) or not base:
-            # Never a blank `{base}` (l-errors-r1): the executor would run the
-            # tier against nothing and read its silence as green.
-            why = base.reason if isinstance(base, GitRefusal) else "no remote default ref"
-            raise RunRefusal(
-                (
-                    Say(
-                        f"[red]{step.id}: refused — .fr/ci.yaml's fast_tier needs {{base}}, the "
-                        f"run's default ref, and git cannot name it: {escape(why)}. Fix: "
-                        "`git remote set-head <remote> --auto` (a remote with no HEAD), or "
-                        "`git config checkout.defaultRemote <remote>` (several remotes).[/red]",
-                        soft_wrap=True,
-                    ),
-                )
-            )
-        command = template.format(base=base)
-        tests["fast_tier"] = " ".join(command.split())
+    tests: dict[str, Any] = {"mode": policy.mode}
+    if policy.fast_tier is not None:
+        tests["fast_tier"] = policy.fast_tier
     return {"tests": tests}
 
 

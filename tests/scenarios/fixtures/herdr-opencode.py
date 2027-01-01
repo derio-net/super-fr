@@ -139,7 +139,14 @@ def launch() -> None:
 
     batch = Batch(id="scenario", title="scenario", ids=["alpha#1"])
     brief = conflict_brief(
-        batch, pr=1, head="abc", paths=["file.py"], branch=d.branch, base="origin/main", mirrors=[]
+        batch,
+        tests=None,
+        pr=1,
+        head="abc",
+        paths=["file.py"],
+        branch=d.branch,
+        base="origin/main",
+        mirrors=[],
     )
     current = managed.handback(d, brief)
     managed.conflict_current = lambda d: True
