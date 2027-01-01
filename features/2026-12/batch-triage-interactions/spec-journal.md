@@ -652,3 +652,10 @@ No scope can hold two repos of one name: `_group_scope` (triage_cmd.py) refuses 
 ### s11-resolved-2 · finding [refuted] · resolves s11: The inspect key still drops the owner, so the spec's "never mix" claim fails for repos with the same name under different owners (same as first-review-19)
 
 The same claim as first-review-19: a scope with two repos of one name is refused before any page is written; test_triage_records.py pins it (c9c4a84e77).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2027-01-01T17:29:57+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the pages are files a command writes, and the candidate walk and the browser evidence exercise them before the merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
