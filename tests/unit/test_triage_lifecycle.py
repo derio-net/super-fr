@@ -364,6 +364,21 @@ def test_a_sub_feature_with_no_issue(case: dict[str, Any], stage: str, said: str
     assert got.stage == stage and said in got.note and got.issue is None
 
 
+@pytest.mark.parametrize(("specs", "stage"), [((), "exploring"), ((ARCHIVED,), "closed")])
+def test_a_repo_named_with_capitals_finds_its_charts(
+    specs: tuple[SpecLink, ...], stage: str
+) -> None:
+    """p1-r1: the charts are keyed by the repo's own spelling, the chart reference by its
+    lower case; the lookup is case-blind."""
+    upper = "Team/Product"
+    facts = _facts(_issue(11, "open")).model_copy(
+        update={"repos": [upper], "scope": upper, "issues": [
+            _issue(11, "open").model_copy(update={"repo": upper})]}
+    )  # fmt: skip
+    charts = {upper: _demo((("S1", 11), ("S2", None)), specs=specs)[REPO]}
+    assert _sub(charts, facts).stage == stage
+
+
 def test_no_spec_is_read_for_a_scope_whose_sub_features_all_have_issues() -> None:
     reads: list[str] = []
     charts = _demo((("S1", 11), ("S2", 12)), reads=reads)

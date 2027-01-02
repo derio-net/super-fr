@@ -295,7 +295,8 @@ def _open(key: str, issue: Issue, parked: bool) -> Workstream:
 def _unissued(sid: str, ini: Initiative, charts: Mapping[str, RepoCharts]) -> Workstream:
     """A sub-feature with no issue (R1): Closed when its chart is recorded closed or an
     archived spec delivered it (`fr.epic.ready.delivered`, the rule its links use), Unknown
-    when its chart or the specs that could have delivered it cannot be read, else Exploring."""
+    when its chart or the specs that could have delivered it cannot be read, else Exploring.
+    *charts* are keyed by lower-case repo, as `ChartRef` names it."""
     if ini.chart_closed:
         return at(sid, None, "closed", "its chart is recorded closed")
     read = charts.get(ini.chart[0]) if ini.chart is not None else None
@@ -343,6 +344,7 @@ def workstreams(
     and Unknown in a loop of them. A closed member is read through `Initiative.merged`, the
     merged work the card's completion read."""
     issues = {QualifiedIssue(i.repo, i.number): i for i in facts.issues}
+    by_repo = {repo.lower(): read for repo, read in charts.items()}
     cards = {ini.issue: ini.anchor for ini in found if ini.issue is not None}
     by_anchor = {ini.anchor: ini for ini in found}
     nested = {
@@ -376,7 +378,7 @@ def workstreams(
         if ini.anchor not in done:
             merged = dict(ini.merged)
             streams = [stream(ini, m, merged) for m in ini.members]
-            streams += [_unissued(sid, ini, charts) for sid in ini.unissued]
+            streams += [_unissued(sid, ini, by_repo) for sid in ini.unissued]
             stage, phase = main_stage(
                 streams, complete=ini.listed_in_full, chart_closed=ini.chart_closed
             )
