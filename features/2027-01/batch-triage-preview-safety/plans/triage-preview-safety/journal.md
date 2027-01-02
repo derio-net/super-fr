@@ -333,3 +333,8 @@ The pointer was already dead at the merge base. Fix: drop it, or name where the 
 ### l-docs-accuracy-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2424] · resolves l-docs-accuracy-r7: the fr-triage skill's Privacy section says the state lives in the scope's workspace, but it lives in ~/.cache/fr/triage/<scope>/
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2424.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved-2 created=2027-01-02T16:55:32+00:00 state=open resolves=l-docs-accuracy-r8 tracked_by=https://github.com/derio-net/super-fr/issues/2425 -->
+### l-docs-accuracy-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2425] · resolves l-docs-accuracy-r8: AGENTS.md points to docs/triage/ and docs/triage/README.md, which do not exist in the repo
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2425.
