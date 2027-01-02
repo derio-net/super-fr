@@ -295,3 +295,166 @@ use.py was written pure and small; its one clean-up, the walk that decides who b
 ### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
 
 the two things said twice there (the id parsing that alive.py has too, and the name of the lock directory) were removed in the P2.T3.S4 refactor commit; nothing else was left to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-f2-reopen-1 created=2027-01-02T02:04:21+00:00 phase=2 state=open resolves=p2-f2 -->
+### p2-f2-reopen-1 · finding [open] · reopen p2-f2: this change's to fix (phase 2)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · On Linux the CPU time of a collected grandchild is counted twice when it and its parent end between two readings, so make -j4 within its grant is warned (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · "Started since the last reading" compares start times rounded down with a later wall clock, so new workers' CPU time is lost and a Linux clock step breaks the tree; absence from the last reading needs no clock (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · fr says within, and writes "back within its grant", about a window in which a container client ran, because only the last reading's blind reason counts (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · On Linux an uncollected zombie counts as a member, so the helper does not end when nothing of the command is left (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · A later overuse that begins within 10 minutes of the last warning is never told, even when it lasts for hours after that (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · A warning that was dropped counts as told, so "back within its grant" can appear without any warning before it (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · A nested holder is shown as measured in an outer one whose helper is dead, although nothing measures it (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · Three tests can fail on a slow or unlucky host: the pre-fork helper's environ, the fixed 30 s wait for helpers to end, and the 5 s limit of the slow-reading test (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · No test reaches the write timer, and the "one when back" loop test never lets use come back, so neither can fail for the reason it names (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r10 · finding [open] (reviewer: in scope) · A container client that ends between two readings leaves the time after its last sighting unmarked, so fr can still say within about a window in which it ran (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r11 · finding [open] (reviewer: in scope) · A delayed or repeated warning is written without checking the current window, so it can say "over its grant" with a use below the grant (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r12 · finding [open] (reviewer: in scope) · On Linux the tests' ps obeys COLUMNS=200 and cuts the helper's arguments, so _helpers finds none and end_helpers can silently kill nothing (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r13 · finding [open] (reviewer: in scope) · The new real-tree test needs three Python starts within a fixed 0.8 s, so it can fail on a loaded runner (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r14 · finding [open] (reviewer: in scope) · The real-tree test reads at the grandchild's first CPU tick and allows 3 ticks, so the double count of p2-r1 can pass it; wait for about 0.5 s of CPU time (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15 created=2027-01-02T02:04:21+00:00 phase=2 state=open review_scope=in -->
+### p2-r15 · finding [open] (reviewer: in scope) · On Linux a process whose main thread exited while other threads run also shows state Z, so the helper can end while the command still runs; check the thread count too (phase 2)
+
+See the review of phase 2 and its checks (ReviewPhase2, CheckPhase2).
+
+<!-- fr:journal kind=review scope=plan id=p2-review created=2027-01-02T02:04:21+00:00 phase=2 -->
+### p2-review · review · independent review of phase 2: 15 findings, all in scope and fixed (phase 2)
+
+Reviewer ReviewPhase2; fixes checked by ReviewPhase2 and by CheckPhase2, the last round clean. Findings: p2-r1, p2-r2, p2-r3, p2-r4, p2-r5, p2-r6, p2-r7, p2-r8, p2-r9, p2-r10, p2-r11, p2-r12, p2-r13, p2-r14, p2-r15.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: On Linux the CPU time of a collected grandchild is counted twice when it and its parent end between two readings, so make -j4 within its grant is warned (phase 2)
+
+The walk goes down through every gone process; make -j4 on 4 CPUs counts exactly 40 CPU seconds in 10 s.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: "Started since the last reading" compares start times rounded down with a later wall clock, so new workers' CPU time is lost and a Linux clock step breaks the tree; absence from the last reading needs no clock (phase 2)
+
+Absence from the last reading decides; no clock is left.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: fr says within, and writes "back within its grant", about a window in which a container client ran, because only the last reading's blind reason counts (phase 2)
+
+Each sample keeps its own reason.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: On Linux an uncollected zombie counts as a member, so the helper does not end when nothing of the command is left (phase 2)
+
+A zombie keeps its CPU time and is no process left.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: A later overuse that begins within 10 minutes of the last warning is never told, even when it lasts for hours after that (phase 2)
+
+Checked at every reading.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: A warning that was dropped counts as told, so "back within its grant" can appear without any warning before it (phase 2)
+
+A warning counts as told only when written.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: A nested holder is shown as measured in an outer one whose helper is dead, although nothing measures it (phase 2)
+
+Named only while the outer helper holds its lock.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: Three tests can fail on a slow or unlucky host: the pre-fork helper's environ, the fixed 30 s wait for helpers to end, and the 5 s limit of the slow-reading test (phase 2)
+
+Waits follow the recorded intervals; teardown ends what a test left.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: No test reaches the write timer, and the "one when back" loop test never lets use come back, so neither can fail for the reason it names (phase 2)
+
+Both are tested for the reason they name.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r10 -->
+### p2-r10-resolved · finding [fixed] · resolves p2-r10: A container client that ends between two readings leaves the time after its last sighting unmarked, so fr can still say within about a window in which it ran (phase 2)
+
+A sample takes the reason of either end.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r11 -->
+### p2-r11-resolved · finding [fixed] · resolves p2-r11: A delayed or repeated warning is written without checking the current window, so it can say "over its grant" with a use below the grant (phase 2)
+
+Written only while the window still shows it; use that is ending has its own text.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r12 -->
+### p2-r12-resolved · finding [fixed] · resolves p2-r12: On Linux the tests' ps obeys COLUMNS=200 and cuts the helper's arguments, so _helpers finds none and end_helpers can silently kill nothing (phase 2)
+
+ps -axww, and a helper that stays fails the teardown.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r13 -->
+### p2-r13-resolved · finding [fixed] · resolves p2-r13: The new real-tree test needs three Python starts within a fixed 0.8 s, so it can fail on a loaded runner (phase 2)
+
+Reads until the grandchild works, with a bound.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r14 -->
+### p2-r14-resolved · finding [fixed] · resolves p2-r14: The real-tree test reads at the grandchild's first CPU tick and allows 3 ticks, so the double count of p2-r1 can pass it; wait for about 0.5 s of CPU time (phase 2)
+
+Waits for half a second of CPU time.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15-resolved created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-r15 -->
+### p2-r15-resolved · finding [fixed] · resolves p2-r15: On Linux a process whose main thread exited while other threads run also shows state Z, so the helper can end while the command still runs; check the thread count too (phase 2)
+
+The thread count is checked too.
+
+<!-- fr:journal kind=finding scope=plan id=p2-f2-resolved-2 created=2027-01-02T02:04:21+00:00 phase=2 state=fixed resolves=p2-f2 -->
+### p2-f2-resolved-2 · finding [fixed] · resolves p2-f2: A helper killed in the middle of a write leaves its temporary file in compute/ (phase 2)
+
+Caused by this change after all: the sweep removes the temporary file of a hold that is gone (host_compute._sweep, pinned by tests/unit/test_use_file.py).

@@ -3,7 +3,7 @@ run: 2027-01-batch-custom-compute-budget
 workflow: fr-goal@2
 branch: feat/batch-custom-compute-budget
 started: '2027-01-01T08:16:18+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -244,8 +244,8 @@ steps:
           returned: '2027-01-01T22:17:47+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2027-01-02T01:04:30+00:00'
+    state: done
+    at: '2027-01-02T02:05:07+00:00'
     members:
     - implement-phase
     - review-phase
@@ -551,7 +551,7 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-02T01:04:30+00:00'
           ticket:
@@ -602,7 +602,7 @@ steps:
             code_tree: d01acb62b6cdd4a769a0db31f10ca23f32d20b120890d2e7c9ea57071038c5d0
             changes: []
             predecessor: 55dd41f3064d630e8b5a46438a7dd5de2e2d52f57f48b31553f215f7e0ed5b00
-            revision: 2296743cd1d68aa140f8a033fe268d64e177349708c9c88af639904171052ca4
+            revision: 5d0b38fddeaaade829b46884e24a7e021d685544c2b3c9e14369e84812bf2fdb
             transitions:
             - predecessor: c014bea0103522a914ad92b54ed16487ef6d4642a47e34abcc799d61b65538fa
               event: claim
@@ -644,10 +644,27 @@ steps:
                 findings: p2-r14,p2-r15
                 opened: '2027-01-02T02:01:46.637670+00:00'
                 session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+            - predecessor: 2296743cd1d68aa140f8a033fe268d64e177349708c9c88af639904171052ca4
+              event: fix-checked
+              results:
+                round: '2'
+                checker: CheckPhase2
+                answers: p2-r14=fixed,p2-r15=fixed
+            receipt: 71c9ee0271e4219907f90e3a347b7b72e72f5751d077fcca465a857f5e1fbc68
+            results:
+              journal:plan: 7d8acc0a84c3100eaf163e971c17c9af14f54c0b0e3e34507a92fa95b969d51a
             journaled: 48
           agent: ReviewPhase2
           harness: omp
           session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+          returned: '2027-01-02T02:05:05+00:00'
+          outcome: done
+        evidence:
+          review: p2-review
+          reviewer: ReviewPhase2
+          visual: none
+          findings: p2-f1,p2-f2,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15
+          fix_checks: 1:CheckPhase2:eb2bb293c4da..70034c317f2d;2:CheckPhase2:70034c317f2d..a55ae227d89c
   journal-check:
     state: pending
   lens-review:
