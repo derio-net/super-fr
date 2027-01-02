@@ -584,6 +584,17 @@ def test_a_card_whose_links_come_from_its_index_says_links_may_be_missing() -> N
     assert "waits on nothing that is recorded" not in unread
 
 
+def test_a_card_whose_chart_cannot_be_read_never_says_it_waits_on_nothing() -> None:
+    """Found in the browser walk: a chart that cannot be read, which another chart's row names,
+    said it waited on nothing recorded beside the link that waits on it: unread read as none."""
+    got = scope(fleet(observe="no front matter\n"), OPEN)
+    card = _text(_card(got.page(), "initiative-product-observe"))
+    assert "Its links were not read: chart observe cannot be read" in card
+    assert "waits on nothing that is recorded" not in card
+    assert "Waits on Not known: its links were not read." in card
+    assert "Waiting on this" in card, "what waits on it was read, from the other chart"
+
+
 def test_the_dependency_filter_values_are_on_the_card_and_its_lifecycle_row() -> None:
     page = _cards().page()
     card = re.search(r'<article class="init" id="initiative-product-triage" ([^>]*)>', page)

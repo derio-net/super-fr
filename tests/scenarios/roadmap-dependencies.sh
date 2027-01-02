@@ -169,6 +169,10 @@ expect_grep '<span class="pill link-satisfied">satisfied</span>.*legacy#S1.*rest
 expect_grep '<span class="pill link-blocking">blocking</span>.*href="#initiative-widgets-'"$SECRET"'"' \
   "$(row link-triage-l8)" "a prerequisite in a chart nobody ranked or published links to its card"
 expect_grep 'declared in the chart.{1,6}s Needs column' "$(row link-triage-s2-s1)" "a Needs within the chart"
+broken="$(card initiative-widgets-broken)"
+expect_grep 'Its links were not read: chart broken cannot be read' "$broken" \
+  "a chart that cannot be read says its links were not read"
+refuse_grep 'waits on nothing that is recorded' "$broken" "and never that it waits on nothing"
 shown="${waits%%<details id=\"initiative-widgets-triage-satisfied\"*}"
 folded="${waits#*<details id=\"initiative-widgets-triage-satisfied\"}"
 order="$(grep -o '<li id="link-[a-z0-9-]*"' <<< "$shown" | sed 's#.*id="##; s#"##' | tr '\n' ' ')"

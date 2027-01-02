@@ -38,6 +38,7 @@ details.ws .ws-group ul { list-style: none; padding-left: 0; margin: 0 0 4px; ma
 .deps li { overflow-wrap: anywhere; padding: 2px 0; }
 .deps li:target { outline: 2px solid var(--accent); outline-offset: 2px; }
 .deps .ev { display: block; color: var(--muted); font-size: .85rem; }
+.deps .tag { white-space: nowrap; }
 .pill.link-blocking { background: var(--sev-1); }
 .pill.link-unknown { background: var(--sev-2); }
 .pill.link-satisfied { background: var(--accent); }
@@ -284,8 +285,11 @@ def dependencies(
     out.append("<h5>Waits on</h5>")
     out.append(
         _state_list(rows, done, f"{anchor}-satisfied", "prerequisites")
-        or "<p>It waits on nothing that is recorded.</p>"
-    )
+        or (
+            "<p>Not known: its links were not read.</p>" if card.unread
+            else "<p>It waits on nothing that is recorded.</p>"
+        )
+    )  # fmt: skip
     if card.suggested:
         out.append(
             '<h5>Suggested</h5><p class="quiet">Suggestions: they never block, and nothing '
