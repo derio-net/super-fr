@@ -30,3 +30,20 @@ amendments:
       plan chose stored timings from successful fr-queue slot-1 run 53179367316 attempt
       1, landed commit 7ac4f7d476531c5a6968a3852100051dd4934fe2, age 9 h 3 min, 39320
       tests, not the committed fallback. Operator confirmed the notice.'
+  - row: ci-timings-handoff
+    op: set-status
+    base: 0
+    status: walked
+    notes: walked in the Tester gate of run 2026-12-batch-ci-reliability
+    walk:
+      strategy: candidate
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2027-01-02T08:08:31Z'
+      evidence: https://github.com/derio-net/super-fr/actions/runs/53242632365/job/164881491886
+        post-merge shard 9 passed test_ci_timings_handoff (17.36s), including refusal
+        of incomplete, foreign and older inputs. All ten shards passed including test_shard_timings.py.
+        Plan 164881389134 selected stored timings from green queue run 53179367316 at
+        7ac4f7d47653, age 9h03m.
+    why: walked in the Tester gate of run 2026-12-batch-ci-reliability
