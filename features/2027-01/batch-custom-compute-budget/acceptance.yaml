@@ -107,8 +107,13 @@ rows:
       what it was granted, as text and as data
     origin:
     - spec:2027-01-batch-custom-compute-budget#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hosts_capacity_cmd.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_overuse
+    status: ci
+    notes: text and --json use for over, within, measuring, nested and unmeasured holders;
+      the scenario reads both
     verify: candidate
     scenario: tests/scenarios/host-overuse.sh
