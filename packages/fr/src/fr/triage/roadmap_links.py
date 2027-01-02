@@ -435,8 +435,10 @@ class _Builder:
         place = (base, owner, id(chart), id(index))
         if place not in self.homes:
             if chart is not None:
-                subs = {sid: sub.issue for sid in holds(chart, None)
-                        if (sub := chart.child(sid)) is not None}  # fmt: skip
+                first: dict[str, SubFeature] = {}
+                for sub in chart.epic.sub_features:  # the first of a repeated id, as `Chart.child`
+                    first.setdefault(sub.id, sub)
+                subs = {sid: first[sid].issue for sid in holds(chart, None) if sid in first}
             else:
                 subs = {r.id: r.issue for r in index.sub_features} if index is not None else {}
             self.homes[place] = _Home(repo, base, sep, slug, chart, index, owner, subs)

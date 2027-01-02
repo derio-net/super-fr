@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -13,7 +14,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from fr.epic.links import UNREAD_SPECS, Charts, charts_from, held
+from fr.epic.links import UNREAD_SPECS, Chart, Charts, charts_from, held
+from fr.epic.model import SubFeature
 from fr.epic.speclink import SpecLink, UnreadSpec
 from fr.triage.charts import NO_CLONE, RepoCharts
 from fr.triage.epics import EpicRelationships, FactStates
@@ -1116,18 +1118,39 @@ class _Counted(tuple):  # type: ignore[type-arg]
 
 
 @pytest.mark.parametrize("n", [400, 800])
-def test_a_large_chart_is_read_through_a_bounded_number_of_times(n: int) -> None:
-    """A chart of *n* children, each needing the one before: its table is read through a fixed
-    number of times, whatever *n*, so the links of the page grow linearly with it."""
+def test_a_large_chart_is_read_through_a_bounded_number_of_times(
+    n: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A chart of *n* children, each needing the one before: Roadmap reads its table through a
+    fixed number of times, whatever *n*. `Chart.child` scans the table, so each time Roadmap asks
+    it counts as a read; `fr.epic.links` asking it for the state of each link does not count,
+    as that is how `fr epic links` reads a chart."""
     rows = "".join(f"| S{k} | p{k} | #{k} | {f'S{k - 1}' if k > 1 else ''} | x |\n"
                    for k in range(1, n + 1))  # fmt: skip
     start, end = EPIC.index("| S1 | first |"), EPIC.index("\n## Open questions")
     got = scope({"big": EPIC[:start] + rows + EPIC[end:]}, {k: "open" for k in range(1, n + 1)})
     chart_ = got.charts[REPO].charts.charts["big"]  # type: ignore[union-attr]
+    by_id = {sub.id: sub for sub in reversed(chart_.epic.sub_features)}  # the first of an id
     epic = replace(chart_.epic, sub_features=_Counted(chart_.epic.sub_features))
     object.__setattr__(chart_, "epic", epic)
-    chart_.__dict__.pop("_children", None)
+
+    def child(self: Chart, sid: str | None) -> SubFeature | None:
+        if sys._getframe(1).f_globals["__name__"] != "fr.epic.links":
+            _Counted.reads += 1  # a scan of the table, asked by Roadmap
+        return by_id.get(sid or "") if self is chart_ else None
+
+    monkeypatch.setattr(Chart, "child", child)
     _Counted.reads = 0
     links = dependencies(got.found, got.facts, got.charts, got.lifecycles)
     assert len(links.deps) == n - 1
     assert _Counted.reads <= 8, _Counted.reads
+
+
+def test_a_repeated_child_is_its_first_as_the_chart_answers() -> None:
+    """A chart that repeats an id (the validator refuses it, the reader does not): the end is the
+    first of them, the child `Chart.child` judges its state by."""
+    text = chart(s1="#1", s2="#2", needs=False).replace("| S2 | second |", "| S1 | second |")
+    texts = {"a": text, "b": _one(_rows("needs | S1 | epic:a#S1 | x | D1"), s1="#5")}
+    got = scope(texts, {1: "closed", 2: "open", 5: "open"})
+    dep = got.dep("b#L1")
+    assert dep.prerequisite.keys == (f"{REPO}#1",) and dep.state == "satisfied"

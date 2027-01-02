@@ -76,16 +76,7 @@ class Chart:
     file: str
 
     def child(self, sid: str | None) -> SubFeature | None:
-        return self._children.get(sid) if sid is not None else None
-
-    @cached_property
-    def _children(self) -> dict[str, SubFeature]:
-        """Each child by id, the first of a repeated one: read once, so a reader that asks
-        about every child of a large chart takes time linear in it."""
-        found: dict[str, SubFeature] = {}
-        for sub in self.epic.sub_features:
-            found.setdefault(sub.id, sub)
-        return found
+        return next((s for s in self.epic.sub_features if s.id == sid), None)
 
     @property
     def overview(self) -> str | None:
