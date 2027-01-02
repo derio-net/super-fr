@@ -69,9 +69,16 @@ rows:
     origin:
     - spec:2027-01-batch-custom-compute-budget#R9
     - spec:2027-01-batch-custom-compute-budget#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_use_file.py
+      - super-fr:tests/unit/test_compute_use.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_overuse
+    status: ci
+    notes: a failed reading, a long gap, a broken, newer or old file and a free helper
+      lock are unknown; the scenario kills a helper and shows a --container one and
+      a stub docker
     verify: candidate
     scenario: tests/scenarios/host-overuse.sh
   - id: overuse-warned
