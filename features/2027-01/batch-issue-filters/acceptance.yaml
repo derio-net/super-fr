@@ -249,9 +249,13 @@ rows:
       the parking reason, the debt filter and the counts
     origin:
     - spec:2027-01-batch-issue-filters#R17
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_opencode_skills_sync.py
+      - super-fr:tests/unit/test_triage_skill_docs.py#test_fr_triage_skill_documents_pages_and_history
+    status: ci
+    notes: Shipped by super-fr#2409. fr docs check runs in CI on the guides; the mirror
+      tripwires pin the skill's copies.
     verify: none
 amendments:
   - row: triage-dedupe-board
