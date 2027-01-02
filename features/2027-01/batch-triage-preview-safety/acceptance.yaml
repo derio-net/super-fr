@@ -35,9 +35,15 @@ rows:
     origin:
     - spec:2027-01-batch-triage-preview-safety#R5
     - spec:2027-01-batch-triage-preview-safety#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_writer_acts.py#test_an_acting_command_in_a_copy_exits_2_naming_the_writer_command
+      - super-fr:tests/unit/test_triage_state_ref_sync.py#test_direct_pushes_and_fetches_from_a_copy_raise_and_move_nothing
+      - super-fr:tests/unit/test_triage_driver_pass.py#test_a_pass_into_an_empty_directory_confirms_it_and_a_copy_of_it_is_refused
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_preview_copy
+    status: ci
+    notes: unit tests and the triage-preview-copy scenario over the installed build
     verify: candidate
     scenario: tests/scenarios/triage-preview-copy.sh
   - id: triage-confirmed-writer-publishes
