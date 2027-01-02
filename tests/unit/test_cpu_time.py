@@ -2,11 +2,12 @@
 2027-01-batch-custom-compute-budget R6, R7).
 
 The macOS parser is held to `tests/fixtures/compute/ps-darwin-tree.txt`, the
-`ps -Eww -axo pid=,ppid=,lstart=,time=,command=` lines of seven processes captured once on
-macOS 27.2 in the C locale and UTC (the venv path replaced): launchd and two system daemons
-whose CPU time is over an hour and over a day, a Python that carries one id with its environment
-shown, and below it `/bin/sleep` and `/bin/sh` started with a chain of two ids that macOS hides,
-the shell's command holding spaces, and the shell's own `sleep`.
+`ps -Eww -axo pid=,ppid=,uid=,lstart=,time=,command=` lines of nine processes captured once on
+macOS 27.2 in the C locale and UTC (the venv path replaced), by the user 502: launchd and three
+system daemons, whose CPU time is over an hour and over a day, a Python that carries one id with
+its environment shown, and below it `/bin/sleep` and `/bin/sh` started with a chain of two ids
+that macOS hides, the shell's command holding spaces, the shell's own `sleep`, and a child that
+ended and was not collected.
 
 The Linux reader is held to `tests/fixtures/compute/proc-linux/`, the `stat` and `environ` files
 captured once in an Ubuntu 24.04 container (kernel 6.8, 100 ticks a second):
@@ -33,6 +34,7 @@ from fr.capacity.use import Proc, Tree
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "compute"
 PS = (FIXTURES / "ps-darwin-tree.txt").read_text()
+ME = 502
 ONE = "cpu-1111111111111111"
 TWO = "cpu-2222222222222222"
 
@@ -41,38 +43,58 @@ TWO = "cpu-2222222222222222"
 
 
 def test_the_macos_lines_give_pid_parent_start_cpu_name_and_ids() -> None:
-    procs = parse_ps_tree(PS)
+    procs = parse_ps_tree(PS, ME)
     assert not isinstance(procs, Unread)
-    assert sorted(procs) == [1, 433, 544, 17309, 17888, 17889, 17890]
-    python = procs[17309]
-    assert (python.ppid, python.name, python.ids) == (63883, "python", (ONE,))
-    assert python.start == 1798847374.0  # Fri Jan  1 23:49:34 2027 UTC
-    assert python.cpu == pytest.approx(1.55)
-    assert procs[17889].ppid == 17309 and procs[17890].ppid == 17889
-    assert procs[17889].name == "sh"
+    assert sorted(procs) == [1, 433, 544, 1570, 90203, 90204, 90205, 90206, 90207]
+    python = procs[90203]
+    assert (python.ppid, python.name, python.ids) == (90200, "python", (ONE,))
+    assert python.start == 1798856408.0  # Sat Jan  2 02:20:08 2027 UTC
+    assert python.cpu == pytest.approx(1.52)
+    assert procs[90205].ppid == 90203 and procs[90207].ppid == 90205
+    assert procs[90205].name == "sh"
 
 
 def test_macos_cpu_time_over_an_hour_and_a_day_is_read() -> None:
-    procs = parse_ps_tree(PS)
+    procs = parse_ps_tree(PS, ME)
     assert not isinstance(procs, Unread)
-    assert procs[1].cpu == pytest.approx(132 * 60 + 0.69)
-    assert procs[544].cpu == pytest.approx(1779 * 60 + 44.24)  # more than a day
+    assert procs[1].cpu == pytest.approx(134 * 60 + 40.16)
+    assert procs[544].cpu == pytest.approx(1822 * 60 + 20.40)  # more than a day
 
 
 def test_an_environment_macos_hides_carries_no_id() -> None:
-    procs = parse_ps_tree(PS)
+    procs = parse_ps_tree(PS, ME)
     assert not isinstance(procs, Unread)
-    assert procs[17888].ids == () and procs[17889].ids == () and procs[17890].ids == ()
+    assert procs[90204].ids == () and procs[90205].ids == () and procs[90207].ids == ()
+
+
+def test_a_macos_zombie_is_read_as_ended() -> None:
+    """l-errors-r3: `ps` lists a child that ended and was not collected as `<defunct>`."""
+    procs = parse_ps_tree(PS, ME)
+    assert not isinstance(procs, Unread)
+    assert [p.pid for p in procs.values() if p.ended] == [90206]
+    assert procs[90206].ppid == 90203
+
+
+def test_an_id_on_another_users_macos_line_is_ignored_and_it_belongs_by_its_parent() -> None:
+    """l-security-r2: `ps` shows every user's arguments, and anyone can write an id there."""
+    other = f"777 {{}} 501 Sat Jan  2 02:20:09 2027 0:09.00 sh -c : FR_COMPUTE_HOLD={ONE}\n"
+    for parent, belongs in ((1, False), (90203, True)):
+        procs = parse_ps_tree(PS + other.format(parent), ME)
+        assert not isinstance(procs, Unread)
+        assert procs[777].ids == () and procs[90203].ids == (ONE,)
+        seen = Tree(ONE, 90203, -1)
+        seen.step({pid: p for pid, p in procs.items() if pid != 777})
+        assert (seen.step(procs).cpu == pytest.approx(9.0)) is belongs
 
 
 def test_an_entry_cut_short_is_passed_over() -> None:
-    procs = parse_ps_tree(PS + "  777     1 Sat Dec 26 20:05\n")
+    procs = parse_ps_tree(PS + "  777     1   502 Sat Dec 26 20:05\n", ME)
     assert not isinstance(procs, Unread)
-    assert 777 not in procs and 17309 in procs
+    assert 777 not in procs and 90203 in procs
 
 
 def test_an_empty_list_is_unread() -> None:
-    assert isinstance(parse_ps_tree("\n"), Unread)
+    assert isinstance(parse_ps_tree("\n", ME), Unread)
 
 
 def _failing(exc: Exception) -> object:
@@ -85,8 +107,8 @@ def _failing(exc: Exception) -> object:
 @pytest.mark.parametrize(
     "exc",
     [
-        SampleFailed("`ps -Eww -axo pid=,ppid=,lstart=,time=,command=` exited 1: no"),
-        SampleFailed("`ps -Eww -axo pid=,ppid=,lstart=,time=,command=` did not answer within 10 s"),
+        SampleFailed("`ps -Eww -axo pid=,ppid=` exited 1: no"),
+        SampleFailed("`ps -Eww -axo pid=,ppid=` did not answer within 10 s"),
     ],
 )
 def test_a_failure_and_a_timeout_are_unread_with_the_reason(exc: Exception) -> None:
@@ -108,11 +130,11 @@ def test_ps_runs_in_the_c_locale_and_utc_without_frs_variables(
     assert not isinstance(read_tree("darwin", run), Unread)
     env = seen["env"]
     assert isinstance(env, dict) and env["TZ"] == "UTC" and "FR_COMPUTE_HOLD" not in env
-    assert seen["argv"] == ["ps", "-Eww", "-axo", "pid=,ppid=,lstart=,time=,command="]
+    assert seen["argv"] == ["ps", "-Eww", "-axo", "pid=,ppid=,uid=,lstart=,time=,command="]
 
 
 def test_no_reason_holds_a_command_line_or_an_environment() -> None:
-    got = parse_ps_tree("garbage SECRET=token\n")
+    got = parse_ps_tree("garbage SECRET=token\n", ME)
     assert isinstance(got, Unread) and "SECRET" not in got.reason
 
 
@@ -241,10 +263,10 @@ def _while_busy(outer: int, seconds: float = 30.0) -> dict[int, Proc]:
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="collected time is Linux's")
-def test_a_real_tree_is_measured_no_higher_than_what_it_used() -> None:
+def test_a_real_tree_is_measured_as_what_it_used() -> None:
     """p2-r1: outer -> middle -> a child busy for about 1.2 s. The middle one and its child end
-    between two readings and the outer one collects both: what is measured is not above what
-    the processes used, plus one clock tick each."""
+    between two readings and the outer one collects both: what is measured is what the processes
+    used, give or take the clock ticks."""
     tick = 1 / os.sysconf("SC_CLK_TCK")
     outer = subprocess.Popen(
         [sys.executable, "-c", _OUTER], stdout=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL
@@ -269,4 +291,4 @@ def test_a_real_tree_is_measured_no_higher_than_what_it_used() -> None:
     root = end[outer.pid]
     used = root.cpu + root.reaped - sum(p.cpu + p.reaped for p in seen_then)
     assert used >= 1.0
-    assert measured <= used + 3 * tick, (measured, used)
+    assert used - 0.1 <= measured <= used + 3 * tick, (measured, used)
