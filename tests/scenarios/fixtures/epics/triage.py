@@ -4,9 +4,11 @@ Pass a new directory to retain the two PR windows' HTML and the covered case.
 """
 
 import base64
+import contextlib
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -158,8 +160,23 @@ def run(state, command, *args):
     return result.stdout
 
 
+def chart_clone(path):
+    """A clone of REPO whose fetched default branch holds no chart, for Roadmap to read."""
+    path.mkdir()
+    who = ("-c", "user.name=f", "-c", "user.email=f@example.com", "-c", "commit.gpgsign=false")
+    for args in (
+        ("init", "-q", "-b", "main"),
+        (*who, "commit", "-q", "--allow-empty", "-m", "main"),
+        ("remote", "add", "origin", f"https://github.com/{REPO}.git"),
+        ("update-ref", "refs/remotes/origin/main", "HEAD"),
+        ("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"),
+    ):
+        subprocess.run(["git", *args], cwd=path, check=True)
+
+
 def render(state):
-    run(state, "overview")
+    with contextlib.chdir(state.parent / "clone"):
+        run(state, "overview")
     run(state, "batches", "--refresh", "0")
     names = ("issues.html", "overview.html", "batches.html", "roadmap.html")
     return ((state / name).read_text() for name in names)
@@ -181,6 +198,7 @@ def main(root):
         GIT_CEILING_DIRECTORIES=str(root.parent),
     )
     os.chdir(root)  # no product checkout, no real scope or placement state
+    chart_clone(root / "clone")
     forge = OfflineForge()
     triage_cmd.make_forge = lambda: forge
     triage_cmd.make_visibility_client = lambda: forge
@@ -235,7 +253,7 @@ def main(root):
         native_group, counts = card(roadmap, "Payment children")
         assert "payments#1193" in native_group and counts == "1 closed, 3 open"
         assert card(roadmap, "Unavailable group")[1] == "child list not collected"
-        # an open epic with no children
+        # an open epic with no children, its repo's charts read
         assert 'class="pill prog-awaiting-design"' in card(roadmap, "Known empty group")[0]
         unknown, counts = card(roadmap, "Unknown state group")
         assert "payments#1306" in unknown and counts == "1 unknown"

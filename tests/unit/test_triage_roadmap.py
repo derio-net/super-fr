@@ -537,6 +537,16 @@ def test_a_closed_epic_whose_chart_branch_was_not_read_is_unknown(
         assert got.unknown == ("the charts of team/product were not read: no clone of it here",)
 
 
+def test_an_open_epic_with_nothing_listed_is_unknown_when_its_chart_branch_was_not_read() -> None:
+    facts = _facts(_issue(10), parents={10: _native("open", {})}, epics={10: _index("demo")})
+    rows = (("S1", None), ("S2", None))
+    read = _charts({"demo": _chart(f"{REPO}#10", rows)})
+    assert _one(initiatives(facts, _judged(), read)).progress == "open"
+    got = _one(initiatives(facts, _judged(), {REPO: RepoCharts(unread="no clone of it here")}))
+    assert got.progress == "unknown" and got.notes == ()
+    assert got.unknown == ("the charts of team/product were not read: no clone of it here",)
+
+
 @pytest.mark.parametrize("epic_state", ["open", "closed"])
 def test_an_epic_with_a_known_open_issue_stays_open_beside_an_unread_chart_branch(
     epic_state: str,

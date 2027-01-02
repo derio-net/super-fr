@@ -276,9 +276,11 @@ class _Builder:
         if draft.issue is not None and draft.chart is not None:
             missing = rel.missing(draft.chart)
             if missing is not None and missing[0] == "branch":
-                # Only the chart could still say whether all of it is delivered.
+                # Only the chart could still say whether all of it is delivered, or whether
+                # an open epic has anything in it yet.
                 done = epic_state == "closed" and all(m.state == "closed" for m in members)
-                (unknown if done else notes).append(missing[1])
+                bare = epic_state == "open" and not members and not unissued
+                (unknown if done or bare else notes).append(missing[1])
         return _Built(
             tuple(members), listed_in_full, epic_state, tuple(unissued),
             tuple(dict.fromkeys(unknown)), tuple(notes),

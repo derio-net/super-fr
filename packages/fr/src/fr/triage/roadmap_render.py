@@ -208,6 +208,8 @@ class _Card:
         if not ini.listed_in_full and (ini.issue is not None or ini.progress == "unknown"):
             what = "child list" if ini.issue is not None else "sub-features"
             return f"{what} not collected" + (f"; listed: {text}" if text else "")
+        if not text and ini.progress == "unknown":
+            return "no issue and no sub-feature known"
         return text or "no issue and no sub-feature"
 
     def of(self, ini: Initiative) -> str:

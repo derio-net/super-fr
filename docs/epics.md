@@ -451,8 +451,8 @@ and attach to the same parent; review and approve it as usual.
 After collection, `fr triage check` lists the parent under open epics without a feature,
 never among parents whose children are all closed. Roadmap shows it as `awaiting design`,
 ranked or not, while the epic is open, fully read and childless, and neither its index nor
-its chart lists a sub-feature. Publishing the parent ranks nothing and makes nothing ready; it
-creates no batch and no run. Ranking it is a judgement of its own.
+its chart lists a sub-feature. Where the charts were not read it is unknown. Publishing the
+parent ranks nothing and makes nothing ready; it creates no batch and no run. Ranking it is a judgement of its own.
 
 Keeping the chart unpublished is a choice too: an overview or an early exploration can stay
 a chart only. That does not make it private: under quiet, everyone who can read the
@@ -526,8 +526,8 @@ epic index. The group follows the parent's children, including children not
 yet charted. It never writes that list back into the feature. An unavailable
 parent or child list shows `child list not collected`, not a confirmed empty group. An open
 parent whose child list was read in full and is empty shows `awaiting design`, unless its
-index or its chart lists sub-features. A Roadmap card also lists and counts the issues its
-index or chart names; `check` and Next up use the native children alone.
+index or its chart lists sub-features. Where the charts were not read, it is unknown. A
+Roadmap card also lists and counts the issues its index or chart names; `check` and Next up use the native children alone.
 When membership is known but a child's state is not, the card lists the
 child and counts it as `unknown` separately from the open children.
 Recollect after upgrading from facts older than schema 26.

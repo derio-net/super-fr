@@ -267,12 +267,14 @@ def test_no_page_says_done_or_verified() -> None:
 
 def test_an_epic_with_nothing_yet_awaits_design_and_an_empty_group_says_so() -> None:
     facts = _facts(_issue(10), parents={10: _native("open", {})}, epics={10: _index("demo")})
-    page = _page(facts, _judged({"epic": "product#10", "title": "Empty epic"},
-                                {"title": "Nothing"}))  # fmt: skip
+    judged = _judged({"epic": "product#10", "title": "Empty epic"}, {"title": "Nothing"})
+    page = _page(facts, judged, _charts({}))
     epic = _card(page, "initiative-product-demo")
     assert 'data-f-progress="awaiting-design"' in epic and "awaiting design" in _text(epic)
     assert _counts(epic) == "no issue and no sub-feature", "the pill alone says it awaits design"
     assert "no issue and no sub-feature" in _text(_card(page, "initiative-nothing"))
+    unread = _card(_page(facts, judged), "initiative-product-demo")
+    assert _counts(unread) == "no issue and no sub-feature known"
 
 
 def test_a_child_list_not_read_in_full_is_not_collected_never_a_number() -> None:

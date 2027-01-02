@@ -420,9 +420,9 @@ recorded closed. One whose progress is unknown stays in the open sections.
 
 Charts are read from the clone the command runs in (or the driver's), at the last fetched commit
 of the branch that holds them. A repo whose charts were not read is a note at the top, never an
-empty list, and its published epics that would read as completed are unknown, because only the
-chart can confirm it: run the command in a clone of that repo. In a stealth repo run it in the
-stealth workspace. An ordinary clone is read as `repo`: its charts are missing and no note says
+empty list, and its published epics that would read as completed or as `awaiting design` are
+unknown, because only the chart can confirm it: run the command in a clone of that repo. In a
+stealth repo run it in the stealth workspace. An ordinary clone is read as `repo`: its charts are missing and no note says
 so. A file whose name is no epic slug is a note too. Like Overview and Issues, Roadmap says at
 the top which repos were skipped and which lists may have been cut. A chart nobody ranked or
 published shows on Roadmap only.
@@ -437,8 +437,8 @@ use `epic: "example-repo#1189"` in `features`, instead of `ids`, and for a chart
 not, `chart: "example-repo:<slug>"`: an entry names one of the three. Keep the rank, title, why
 and start. Membership comes from native children when the board is read. A Roadmap card also
 lists and counts the issues its index or chart names. An incomplete child list says `child
-list not collected`, not zero children. An open epic whose child list was read in full and is empty shows `awaiting design`,
-ranked or not, unless its index or its chart lists a sub-feature. Recollect if your facts
+list not collected`, not zero children. An open epic whose child list was read in full and is
+empty shows `awaiting design`, ranked or not, unless its index or its chart lists a sub-feature. Recollect if your facts
 predate schema 26.
 
 Two more keys of an entry need judgements schema 23. `assessed_at: 2026-12-30` is the day you
