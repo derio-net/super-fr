@@ -1,0 +1,5 @@
+reviewed: 2027-01-02
+pages:
+  docs/explainers/fr-wave-driver.md: "still true after the fr-triage skill described Roadmap's stages and views: the page describes the driver, not Roadmap"
+  docs/herdr-control-sessions.md: "still true after pr_gate_labels was split out of batch.dependency_labels with the same answers"
+  docs/reference/cli.md: "still true after fr triage overview renders Roadmap's stages and fr epic child reads Landed.charts with its specs as callables: no command, flag or output line changed"
