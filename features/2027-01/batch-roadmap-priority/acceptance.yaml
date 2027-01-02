@@ -52,9 +52,14 @@ rows:
     origin:
     - spec:2027-01-batch-roadmap-priority#R6
     - spec:2027-01-batch-roadmap-priority#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_a_tie_says_it_is_equally_important_and_listed_by_title_and_completed_do_not_count
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_why_and_start_show_and_their_absence_is_said
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_roadmap
+    status: ci
+    notes: unit tests and the triage-roadmap scenario
     verify: candidate
     visual:
       states:
