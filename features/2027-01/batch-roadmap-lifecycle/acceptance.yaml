@@ -159,6 +159,39 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+  - id: roadmap-dependencies-view
+    capability: triage pages
+    acceptance: Roadmap draws how initiatives and their workstreams depend on each other,
+      each link with its state, and names the bottlenecks and the links that need review
+    origin:
+    - spec:2027-01-batch-roadmap-lifecycle#R19
+    - spec:2027-01-batch-roadmap-lifecycle#R20
+    - spec:2027-01-batch-roadmap-lifecycle#R21
+    - spec:2027-01-batch-roadmap-lifecycle#R22
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - initiative-graph
+      - workstream-graph
+      - each-link-state
+      - cycle-named
+      - no-link-between-initiatives
+      - bottlenecks
+      - links-needing-review
+      - graph-filtered
+      - graph-dark
+      - graph-phone
+      - graph-scripts-off
+      interactions:
+      - switch-to-dependencies
+      - dependencies-address-opens-view
+      - node-opens-card
+      - open-workstream-graph
+      - graph-keyboard-only
+    scenario: tests/scenarios/roadmap-dependencies.sh
 amendments:
   - row: triage-roadmap-completed-unknown
     op: reword
