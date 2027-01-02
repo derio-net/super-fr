@@ -123,9 +123,19 @@ rows:
     - spec:2027-01-batch-roadmap-priority#R12
     - spec:2027-01-batch-roadmap-priority#R13
     - spec:2027-01-batch-roadmap-priority#R18
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_three_sections_in_order_and_only_completed_starts_closed
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_counts_say_closed_open_unknown_and_unissued_and_leave_out_zero
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_a_child_list_not_read_in_full_is_not_collected_never_a_number
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_an_epic_whose_children_are_all_closed_but_whose_issue_is_open_says_why_not_completed
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_unknown_progress_stays_open_and_says_what_is_unknown_and_why
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_unread_repos_and_charts_are_page_notes_with_their_reason
+      - super-fr:tests/unit/test_triage_roadmap_pages.py#test_a_clone_that_cannot_be_read_never_fails_the_page_write
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_roadmap
+    status: ci
+    notes: unit tests and the triage-roadmap scenario
     verify: candidate
     visual:
       states:
