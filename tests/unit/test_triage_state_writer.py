@@ -197,6 +197,57 @@ def test_a_default_directory_whose_base_names_another_scope_is_not_confirmed(sid
     assert not (default / WRITER_FILE).exists()
 
 
+def test_a_default_directory_whose_base_names_the_legacy_ref_confirms_itself(sid: str) -> None:
+    """An older default directory, last synced with `refs/fr/triage/<scope-id>`, is still
+    this scope's after the upgrade."""
+    from fr.triage.state_ref import legacy_ref_name
+
+    default = _state(legacy_state_dir(SCOPE))
+    base = {"sha": "a" * 40, "remote": "r", "ref": legacy_ref_name(sid)}
+    (default / BASE_FILE).write_text(json.dumps(base))
+
+    assert writer_refusal(SCOPE, default) is None
+    assert refusal(default, sid) is None
+
+
+def test_a_default_directory_whose_base_is_malformed_is_refused(sid: str) -> None:
+    default = _state(legacy_state_dir(SCOPE))
+    (default / BASE_FILE).write_text("{bad")
+
+    reason = writer_refusal(SCOPE, default)
+
+    assert reason is not None and f"its {BASE_FILE} is not valid" in reason
+    assert not (default / WRITER_FILE).exists()
+
+
+def test_a_record_that_cannot_be_written_is_a_reason(
+    sid: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import state_writer
+
+    def full(path: Path, text: str, **_: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(state_writer, "write_text_atomic", full)
+    default = _state(legacy_state_dir(SCOPE))
+
+    reason = writer_refusal(SCOPE, default)
+
+    assert reason is not None and "cannot be written" in reason and "No space left" in reason
+    assert not (default / WRITER_FILE).exists()
+
+
+def test_a_record_whose_path_goes_through_a_link_is_accepted(tmp_path: Path, sid: str) -> None:
+    """The record is compared with `os.path.samefile`, never as a string: another spelling
+    of the same directory still matches."""
+    state = _state(tmp_path / "state")
+    link = tmp_path / "link"
+    link.symlink_to(state)
+    (state / WRITER_FILE).write_text(json.dumps({"path": str(link), "scope": sid}))
+
+    assert refusal(state, sid) is None
+
+
 def test_a_default_directory_whose_base_cannot_be_read_says_so(sid: str) -> None:
     default = _state(legacy_state_dir(SCOPE))
     (default / BASE_FILE).mkdir()  # reading it fails whoever runs the test

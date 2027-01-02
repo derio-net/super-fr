@@ -299,7 +299,7 @@ def test_a_first_collect_in_an_unconfirmed_directory_pushes_nothing(
     assert (state / debug_cutover.PENDING).is_file()  # a cutover waits to be published
     assert not (state / "lease.yaml").exists()  # and no lease was taken to publish it
     assert _ref(origin) == ""
-    assert result.output.count("nothing was fetched or pushed") == 1
+    assert result.stderr.count("nothing was fetched or pushed") == 1  # R4: on stderr
     assert result.output.count("fr triage state writer") == 1
 
 

@@ -179,13 +179,48 @@ def test_replace_yes_first_moves_clone_held_state_and_goes_on(
     assert refusal(cache, scope_id(SCOPE)) is None
 
 
-def test_cancel_orphaned_writes_its_local_event_from_a_copy(tmp_path: Path) -> None:
-    """`batch cancel --orphaned --yes` writes only the local event, so it does not act."""
-    copy = _copy(tmp_path, state_repo=False)
+@pytest.mark.parametrize("state_repo", [True, False], ids=["state-repo", "local"])
+def test_cancel_orphaned_writes_its_local_event_from_a_copy(
+    tmp_path: Path, state_repo: bool
+) -> None:
+    """`batch cancel --orphaned --yes` writes only the local event, so it does not act: it
+    retires a batch whose repo left the scope in a copy too, and reaches no forge."""
+    from fr.triage.model import load_judgements
 
-    result = _run(["batch", "cancel", "e-next", "--orphaned", "--yes"], copy, tmp_path)
+    from tests.unit.test_triage_left_scope_verbs import _state as left_scope_state
 
+    ws = tmp_path / "live"
+    _git(tmp_path, "init", "--quiet", str(ws))
+    live = confirm_writer(ws / "state", SCOPE)
+    left_scope_state(live, ["example-org/other-only"])  # batch `a` holds other#1
+    if state_repo:
+        (live / "scope-durable.yaml").write_text(f"state_repo: {SCOPE.target}\n")
+    shutil.copytree(ws, tmp_path / "copy", symlinks=True)
+    copy = tmp_path / "copy" / "state"
+
+    result = _run(["batch", "cancel", "a", "--orphaned", "--yes"], copy, tmp_path)
+
+    assert result.exit_code == 0, result.output
     assert REFUSED not in " ".join(result.output.split()), result.output
+    events = load_judgements(copy / "judgements.yaml").batches[0].events
+    assert [e.kind for e in events] == ["dispatch", "cancel"]
+    assert [e.kind for e in load_judgements(live / "judgements.yaml").batches[0].events] == [
+        "dispatch"
+    ]
+
+
+def test_check_json_in_a_copy_keeps_stdout_json_and_says_the_notice_once_on_stderr(
+    tmp_path: Path,
+) -> None:
+    """R4: the notice is on stderr, so a copy's `check --json` stays machine-readable."""
+    copy = _copy(tmp_path, state_repo=True)
+
+    result = _run(["check", "--json"], copy, tmp_path)
+
+    assert result.exit_code == 0, result.output
+    assert isinstance(json.loads(result.stdout), dict), result.stdout
+    assert result.stderr.count("nothing was fetched or pushed") == 1, result.stderr
+    assert "fr triage state writer" in " ".join(result.stderr.split())
 
 
 def test_drive_failures_without_file_reads_the_ledger_from_a_copy(tmp_path: Path) -> None:

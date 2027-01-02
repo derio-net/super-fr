@@ -1002,3 +1002,31 @@ def test_a_pass_into_an_empty_directory_with_a_stale_record_confirms_it(
     assert result.exit_code == 0, result.output
     assert refusal(state, scope_id(SCOPE)) is None
     assert load_judgements(state / "judgements.yaml").batches[0].id == "b1"
+
+
+def test_a_pass_whose_record_cannot_be_written_exits_2_with_the_reason(
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runners: Runners,
+    clock: list[Any],
+    remote: Path,
+    visibility: _Private,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fr.triage import state_writer
+
+    def full(path: Path, text: str, **_: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(state_writer, "write_text_atomic", full)
+    _, empty = _workspace(tmp_path, "b")
+    before = _ref(remote)
+
+    result = _pass(empty, tmp_path / "outbox.json", "--state-repo", REPO)
+
+    assert result.exit_code == 2, result.output
+    assert isinstance(result.exception, SystemExit)  # a reason, never a traceback
+    assert "No space left on device" in result.output
+    assert not (empty / state_writer.WRITER_FILE).exists()
+    assert _ref(remote) == before

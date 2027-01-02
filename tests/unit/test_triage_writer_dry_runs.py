@@ -10,6 +10,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -77,6 +78,8 @@ def _drive(live: Path, c: Ctx) -> None:
     c.world.pr(101, "feat/batch-b1", [1])
     drive_state(live, c.world, _batch("b1", 1, events=_dispatch_event("b1")), _batch("b2", 2))
     c.writes.append(lambda: [x for x in c.world.calls if x.startswith(_WORLD_WRITES)])
+    comments = deepcopy(c.world.comments)  # claim markers and withdrawals are comments
+    c.writes.append(lambda: [] if c.world.comments == comments else ["a comment was added"])
 
 
 def _claimed(live: Path, c: Ctx) -> None:
@@ -144,7 +147,9 @@ def _adopting(live: Path, c: Ctx) -> None:
     c.mp.setattr(triage_batch_cmd, "make_checkout", lambda path: checkout)
     c.mp.setattr(triage_batch_cmd, "load_runner", lambda name: runner)
     c.mp.setattr(batch_adopt, "rename_branch", FakeRename(checkout))
-    c.writes.append(lambda: [*runner.adopted, *runner.messages, *checkout.published])
+    c.writes.append(
+        lambda: [*runner.adopted, *runner.messages, *runner.dispatched, *checkout.published]
+    )
 
 
 def _replacing(live: Path, c: Ctx) -> None:
@@ -184,6 +189,9 @@ class Case:
     setup: Callable[[Path, Ctx], None]
     exit: int
     plan: str
+    local: bool = False
+    """The command writes judgements.yaml whatever its options (`batch create` and `edit`:
+    their `--yes` asks only for the claims); every other dry run leaves it byte for byte."""
 
 
 CASES: dict[str, Case] = {
@@ -192,12 +200,14 @@ CASES: dict[str, Case] = {
         _lifecycle,
         0,
         "claim super-fr#420 for f-new",
+        local=True,
     ),
     "batch edit": Case(
         ("batch", "edit", "lifecycle", "--wave", "1"),
         _lifecycle,
         0,
         "claim super-fr#577 for lifecycle",
+        local=True,
     ),
     "batch cancel": Case(("batch", "cancel", "b1"), _drive, 0, "cancel batch b1"),
     "batch dispatch": Case(("batch", "dispatch", "b2"), _drive, 0, "dispatch batch b2 as"),
@@ -266,6 +276,7 @@ def test_the_dry_run_in_a_copy_prints_the_plan_and_writes_nothing(
     (live / "scope-durable.yaml").write_text(f"state_repo: {REPO}\n")
     shutil.copytree(ws, tmp_path / "copy", symlinks=True)
     copy = tmp_path / "copy" / "state"
+    judged = (copy / "judgements.yaml").read_bytes()
     extra = ("--checkout", str(tmp_path / "clone2")) if name == "batch replace" else ()
 
     result = CliRunner().invoke(
@@ -277,3 +288,5 @@ def test_the_dry_run_in_a_copy_prints_the_plan_and_writes_nothing(
     assert result.exit_code == case.exit, result.output
     assert case.plan in flat, result.output
     assert [w for seen in c.writes for w in seen()] == [], result.output
+    assert runner.dispatched == [], result.output  # no runner session started
+    assert ((copy / "judgements.yaml").read_bytes() == judged) is not case.local, result.output
