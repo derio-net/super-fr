@@ -1,0 +1,139 @@
+schema_version: 16
+run: 2027-01-batch-roadmap-priority
+step: deliver
+ticket: 325e7e644a74fec7dc843c2c9bbae3aafd1ff948c501fbffe94956ae5da65016
+outcome: done
+emitted:
+  pr: https://github.com/derio-net/super-fr/pull/2411
+evidence:
+  tests: ci
+  walk: /Users/idermitzakis/.cache/fr/walks/2027-01-batch-roadmap-priority/20270102T032006Z.log
+visual:
+- row: triage-roadmap-one-card
+  script: /tmp/rm-shots-deliver/capture.py
+  shots:
+  - path: /tmp/rm-shots-deliver/shots/fx-1440-light-top.png
+    shows:
+    - roadmap
+  - path: /tmp/rm-shots-deliver/shots/live-1440-dark.png
+    shows:
+    - roadmap-dark
+  - path: /tmp/rm-shots-deliver/shots/live-390-light.png
+    shows:
+    - roadmap-phone
+  - path: /tmp/rm-shots-deliver/shots/fx-chart-without-issue.png
+    shows:
+    - chart-without-issue
+  - path: /tmp/rm-shots-deliver/shots/fx-ranked-twice.png
+    shows:
+    - ranked-twice
+    - shared-issues
+  - path: /tmp/rm-shots-deliver/shots/fx-part-of.png
+    shows:
+    - part-of-epic
+  - path: /tmp/rm-shots-deliver/shots/fx-empty.png
+    shows:
+    - roadmap-empty
+  - path: /tmp/rm-shots-deliver/shots/live-inspector.png
+    shows:
+    - open-issue-in-inspector
+  - path: /tmp/rm-shots-deliver/shots/live-follow-shared-link.png
+    shows:
+    - follow-shared-initiative-link
+- row: triage-roadmap-rank
+  script: /tmp/rm-shots-deliver/capture.py
+  shots:
+  - path: /tmp/rm-shots-deliver/shots/fx-1440-light-top.png
+    shows:
+    - tied-rank
+  - path: /tmp/rm-shots-deliver/shots/live-single-rank.png
+    shows:
+    - single-rank
+  - path: /tmp/rm-shots-deliver/shots/fx-no-date-no-reason.png
+    shows:
+    - no-reason
+  - path: /tmp/rm-shots-deliver/shots/fx-unranked.png
+    shows:
+    - unranked
+- row: triage-roadmap-assessment-age
+  script: /tmp/rm-shots-deliver/capture.py
+  shots:
+  - path: /tmp/rm-shots-deliver/shots/fx-assessed.png
+    shows:
+    - assessed-entry
+  - path: /tmp/rm-shots-deliver/shots/fx-no-date-no-reason.png
+    shows:
+    - entry-without-date
+  - path: /tmp/rm-shots-deliver/shots/fx-scripts-off-dates.png
+    shows:
+    - scripts-off-dates
+- row: triage-roadmap-parked
+  script: /tmp/rm-shots-deliver/capture.py
+  shots:
+  - path: /tmp/rm-shots-deliver/shots/fx-parked-by-reason.png
+    shows:
+    - parked-by-reason
+  - path: /tmp/rm-shots-deliver/shots/fx-parked-by-issues.png
+    shows:
+    - parked-by-issues
+  - path: /tmp/rm-shots-deliver/shots/live-epic-tracking-only-parent.png
+    shows:
+    - epic-with-tracking-only-parent
+- row: triage-roadmap-completed-unknown
+  script: /tmp/rm-shots-deliver/capture.py
+  shots:
+  - path: /tmp/rm-shots-deliver/shots/live-completed-closed.png
+    shows:
+    - completed-closed
+  - path: /tmp/rm-shots-deliver/shots/live-completed-open.png
+    shows:
+    - completed-open
+  - path: /tmp/rm-shots-deliver/shots/live-completed-after-reload.png
+    shows:
+    - completed-stays-open-after-reload
+  - path: /tmp/rm-shots-deliver/shots/fx-unknown-partial.png
+    shows:
+    - unknown-progress
+  - path: /tmp/rm-shots-deliver/shots/fx-awaiting-design.png
+    shows:
+    - awaiting-design
+  - path: /tmp/rm-shots-deliver/shots/fx-epic-open-children-closed.png
+    shows:
+    - epic-open-children-closed
+  - path: /tmp/rm-shots-deliver/shots/fx-charts-not-read.png
+    shows:
+    - charts-not-read
+- row: triage-roadmap-filter-links
+  script: /tmp/rm-shots-deliver/capture.py
+  shots:
+  - path: /tmp/rm-shots-deliver/shots/live-filtered-awaiting-design.png
+    shows:
+    - filtered-by-progress
+    - filter-hides-empty-rank
+  - path: /tmp/rm-shots-deliver/shots/live-parked-view.png
+    shows:
+    - parked-view
+  - path: /tmp/rm-shots-deliver/shots/live-nothing-matches.png
+    shows:
+    - nothing-matches
+  - path: /tmp/rm-shots-deliver/shots/live-more-than-five-open.png
+    shows:
+    - more-than-five-open-issues
+  - path: /tmp/rm-shots-deliver/shots/live-show-all-open.png
+    shows:
+    - show-all-issues
+  - path: /tmp/rm-shots-deliver/shots/live-scripts-off.png
+    shows:
+    - roadmap-scripts-off
+  - path: /tmp/rm-shots-deliver/shots/live-old-issues-address.png
+    shows:
+    - old-issues-address
+  - path: /tmp/rm-shots-deliver/shots/live-next-up-opened-card.png
+    shows:
+    - next-up-link-opens-card
+  - path: /tmp/rm-shots-deliver/shots/live-link-to-completed-card.png
+    shows:
+    - link-to-completed-card
+  - path: /tmp/rm-shots-deliver/shots/live-keyboard-only.png
+    shows:
+    - keyboard-only
