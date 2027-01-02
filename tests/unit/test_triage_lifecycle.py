@@ -16,9 +16,9 @@ from fr.triage.lifecycle import (
     Lifecycle,
     MergedWork,
     Workstream,
+    at,
     main_stage,
     merged_work,
-    stage_phase,
     workstreams,
 )
 from fr.triage.model import (
@@ -389,8 +389,7 @@ def test_a_sub_feature_of_a_chart_that_was_not_read_is_unknown() -> None:
 
 
 def _ws(stage: str, merged: str | None = None) -> Workstream:
-    return Workstream(f"k-{stage}-{merged}", None, stage, stage_phase(stage, merged),  # type: ignore[arg-type]
-                      merged=merged)  # type: ignore[arg-type]
+    return at(f"k-{stage}-{merged}", None, stage, merged=merged)  # type: ignore[arg-type]
 
 
 def _main(*streams: Workstream, complete: bool = True, closed: bool = False) -> str:

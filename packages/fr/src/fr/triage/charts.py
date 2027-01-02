@@ -25,11 +25,11 @@ from pathlib import Path
 
 from fr.artifacts.layout import repo_rels
 from fr.artifacts.view import ArtifactView, _cat, _ls
-from fr.epic.speclink import SpecLink, Specs, UnreadSpec, landed_specs
 from fr.epic.create import check_slug
 from fr.epic.intake import Landed, landed, landed_view
 from fr.epic.links import Charts
 from fr.epic.model import EpicError
+from fr.epic.speclink import SpecLink, Specs, UnreadSpec, landed_specs
 from fr.git import GitUnavailableError
 from fr.placement.merged import default_ref
 from fr.placement.view import PlacementView

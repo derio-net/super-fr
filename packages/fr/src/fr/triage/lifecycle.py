@@ -92,13 +92,13 @@ def merged_work(issue: Issue, facts: Facts, batches: Iterable[Batch]) -> MergedW
         if pr.state == "MERGED":
             found.setdefault((pr.repo.lower(), pr.number), pr)
     for batch in batches:
-        if issue.key not in batch.ids or (batch_repo(batch, facts) or "").lower() != (
-            issue.repo.lower()
+        if (
+            issue.key in batch.ids
+            and (batch_repo(batch, facts) or "").lower() == issue.repo.lower()
         ):
-            continue
-        pr = batch_pr(batch, facts)
-        if pr is not None and pr.state == "MERGED":
-            found.setdefault((pr.repo.lower(), pr.number), pr)
+            got = batch_pr(batch, facts)
+            if got is not None and got.state == "MERGED":
+                found.setdefault((got.repo.lower(), got.number), got)
     if not found:
         return MergedWork("none")
     prs = tuple(pr for _, pr in sorted(found.items()))
@@ -191,6 +191,18 @@ class Workstream:
     """The anchor of its own card, for an epic that has one (R6)."""
 
 
+def at(
+    key: str,
+    issue: QualifiedIssue | None,
+    stage: StageId,
+    note: str = "",
+    merged: MergedWhy | None = None,
+    parked: bool = False,
+) -> Workstream:
+    """A workstream at *stage*, its phase read from the table (`stage_phase`)."""
+    return Workstream(key, issue, stage, stage_phase(stage, merged), note, merged, parked)
+
+
 @dataclass(frozen=True)
 class Lifecycle:
     """How far one initiative is: its workstreams, whether its list of them was read in full,
@@ -223,7 +235,7 @@ def main_stage(
     for phase in ("under-way", "not-started"):
         held = [w.stage for w in streams if w.phase == phase]
         if held:
-            return min(held, key=ORDER.__getitem__), phase  # type: ignore[return-value]
+            return min(held, key=ORDER.__getitem__), phase
     if not complete or any(w.phase == "unknown" for w in streams):
         return "unknown", "unknown"
     if not streams:
@@ -240,14 +252,13 @@ def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> 
     repo = issue.repo
     if work.kind == "none":
         note = "closed, and no merged pull request of it is on record"
-        return Workstream(key, issue, "closed", "finished", note, parked=parked)
+        return at(key, issue, "closed", note, parked=parked)
     if work.kind == "passed":
         note = f"{', '.join(GATE_PREFIX + g for g in work.passed)} passed"
-        return Workstream(key, issue, "verified", "finished", note, parked=parked)
+        return at(key, issue, "verified", note, parked=parked)
     if work.kind == "owed":
         note = "; ".join(
-            f"{', '.join(gates)} {'is' if len(gates) == 1 else 'are'} still owed "
-            f"({_ref(pr, repo)})"
+            f"{', '.join(gates)} {'is' if len(gates) == 1 else 'are'} still owed ({_ref(pr, repo)})"
             for pr, gates in work.held
         )
     elif work.kind == "unrecorded":
@@ -255,30 +266,30 @@ def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> 
         note = f"{MERGED['unrecorded'][1]}: the gate labels of {told} cannot be told"
     else:
         note = MERGED["unasked"][1]
-    why: MergedWhy = work.kind  # type: ignore[assignment]
-    return Workstream(key, issue, "merged", stage_phase("merged", why), note, why, parked)
+    why: MergedWhy = work.kind
+    return at(key, issue, "merged", note, why, parked)
 
 
 def _open(key: str, issue: Issue, parked: bool) -> Workstream:
     """An open issue at its derived stage (`Issue.stage`), the label `fr:awaiting-live` first."""
     q = QualifiedIssue(issue.repo, issue.number)
     if FR_AWAITING_LIVE.name in issue.labels:
-        return Workstream(key, q, "merged", "under-way", MERGED["walk"][1], "walk", parked)
+        return at(key, q, "merged", MERGED["walk"][1], "walk", parked)
     stage = derive_stage(issue.model_copy(update={"state": "open"}), issue.prs)
     if stage == "merged":
-        return Workstream(key, q, "merged", "under-way", MERGED["open"][1], "open", parked)
+        return at(key, q, "merged", MERGED["open"][1], "open", parked)
     if stage == "pr-ready":
-        return Workstream(key, q, "in-review", "under-way", parked=parked)
+        return at(key, q, "in-review", parked=parked)
     if stage in ("blocked", "backlog"):
-        return Workstream(key, q, "planned", "not-started", parked=parked)
+        return at(key, q, "planned", parked=parked)
     drafts = [p for p in issue.prs if p.state == "OPEN" and p.is_draft]
     if any(p.cursor is not None and p.cursor.kind == "deliver-done" for p in drafts):
         note = "its draft's run has delivered"
-        return Workstream(key, q, "in-review", "under-way", note, parked=parked)
+        return at(key, q, "in-review", note, parked=parked)
     note = ""
     if any(p.cursor_read in ("unread", "no-clone") for p in drafts):
         note = "its pull request is a draft, and whether its run delivered was not read"
-    return Workstream(key, q, "building", "under-way", note, parked=parked)
+    return at(key, q, "building", note, parked=parked)
 
 
 def _unissued(sid: str, ini: Initiative, charts: Mapping[str, RepoCharts]) -> Workstream:
@@ -286,26 +297,24 @@ def _unissued(sid: str, ini: Initiative, charts: Mapping[str, RepoCharts]) -> Wo
     archived spec delivered it (`fr.epic.ready.delivered`, the rule its links use), Unknown
     when its chart or the specs that could have delivered it cannot be read, else Exploring."""
     if ini.chart_closed:
-        return Workstream(sid, None, "closed", "finished", "its chart is recorded closed")
+        return at(sid, None, "closed", "its chart is recorded closed")
     read = charts.get(ini.chart[0]) if ini.chart is not None else None
     chart = read.charts.charts.get(ini.chart[1]) if read and read.charts and ini.chart else None
     if read is None or read.charts is None or ini.chart is None or chart is None:
         note = "its chart was not read, so whether a spec delivered it is not known"
-        return Workstream(sid, None, "unknown", "unknown", note)
+        return at(sid, None, "unknown", note)
     sub = chart.child(sid)
     if sub is None:
         note = f"chart {ini.chart[1]} has no {sid}"
-        return Workstream(sid, None, "unknown", "unknown", note)
+        return at(sid, None, "unknown", note)
     specs = read.charts.specs_of(ini.chart[1])
     if delivered(sub, specs, OfflineIssues()):
-        names = ", ".join(
-            sorted(s.path.name for s in specs if s.sub_feature == sid and s.archived)
-        )
-        return Workstream(sid, None, "closed", "finished", f"delivered by archived spec {names}")
+        names = ", ".join(sorted(s.path.name for s in specs if s.sub_feature == sid and s.archived))
+        return at(sid, None, "closed", f"delivered by archived spec {names}")
     if read.charts.unread_specs:
         names = "; ".join(f"{u.name} ({u.why})" for u in read.charts.unread_specs)
-        return Workstream(sid, None, "unknown", "unknown", f"{UNREAD_SPECS}: {names}")
-    return Workstream(sid, None, "exploring", "not-started")
+        return at(sid, None, "unknown", f"{UNREAD_SPECS}: {names}")
+    return at(sid, None, "exploring")
 
 
 def _loops(edges: Mapping[str, set[str]]) -> set[tuple[str, str]]:
@@ -346,7 +355,7 @@ def workstreams(
         if m.issue is not None and (card := cards.get(m.issue)) is not None:
             if (ini.anchor, card) in loops:
                 note = "its card and this one are part of a loop of epics"
-                return Workstream(m.key, m.issue, "unknown", "unknown", note, parked=m.parked)
+                return at(m.key, m.issue, "unknown", note, parked=m.parked)
             inner = build(by_anchor[card])
             return Workstream(
                 m.key, m.issue, inner.stage, inner.phase, "the main stage of its own card",
@@ -354,13 +363,13 @@ def workstreams(
             )  # fmt: skip
         if m.state == "unknown" or m.issue is None:
             note = m.why or "its state is not known"
-            return Workstream(m.key, m.issue, "unknown", "unknown", note, parked=m.parked)
+            return at(m.key, m.issue, "unknown", note, parked=m.parked)
         if m.state == "closed":
             return _closed(m.key, m.issue, merged[m.key], m.parked)
         issue = issues.get(m.issue)
         if issue is None:
             note = "its pull requests and labels were not collected"
-            return Workstream(m.key, m.issue, "unknown", "unknown", note, parked=m.parked)
+            return at(m.key, m.issue, "unknown", note, parked=m.parked)
         return _open(m.key, issue, m.parked)
 
     def build(ini: Initiative) -> Lifecycle:
