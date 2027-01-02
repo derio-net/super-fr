@@ -65448,6 +65448,27 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: keep-findings
+  title: Keep findings across retries and interrupted reviews
+  ids:
+  - super-fr#2278
+  - super-fr#2282
+  - super-fr#2279
+  - super-fr#2394
+  - super-fr#2283
+  rationale: 'First in wave 41. Preserve earlier findings through a resend and an abandonment first (#2278,
+    #2282); then test a reissued review (#2279, #2394) and what close-out files (#2283). Preserve attempt
+    identity and every unresolved finding. Recheck each issue on current main first: one that is already
+    fixed gets evidence and no code. Cover every issue on its own, with a test that failed before. Fix
+    findings in scope; do not widen the work. Use targeted tests and the configured fast tier; the full
+    suite runs in CI. Never test against live triage state, real sessions or real waves. The draft PR
+    opens at deliver. Do not approve or merge.'
+  order: 1
+  wave: 41
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Preview triage without publishing or mixing scopes"
