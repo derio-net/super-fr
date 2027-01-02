@@ -250,7 +250,7 @@ def claim(text: str, card: Card, more: str = "") -> str:
     member of its group that cannot be identified. Of a card that identifies nothing, it is
     not known (`Card.unknown`)."""
     if card.unknown:
-        return f"Not known: {'; '.join(card.unknown)}{more}."
+        return f"Not known: {'; '.join(card.unknown)}."
     limits = ["which chart is its own is ambiguous"] if card.ambiguous else []
     if card.elsewhere:
         limits.append(f"not read: {'; '.join(card.elsewhere)}")
@@ -270,6 +270,9 @@ def waits_on_nothing(card: Card) -> str:
         return "Not known here: which chart is its own is ambiguous."
     return claim("It waits on nothing that is recorded", card)
 
+
+NO_ONE_WAITS = "No unfinished workstream of another initiative waits on its work"
+"""The claim that nothing of another initiative waits on a card's work (R12, R13)."""
 
 OTHERS = "of other initiatives"
 """Whose workstreams the impact counts (R12, R19): never the card's own."""
@@ -295,11 +298,16 @@ def _impact(
         if m:
             text += esc(f"; {m} more may, through a link of unknown state")
         text += "."
+    elif card.unknown:  # "Not known" takes the subject: what may wait is a sentence of its own
+        text = esc(claim(NO_ONE_WAITS, card))
+        if m:
+            text += esc(
+                " 1 unfinished workstream of another initiative may wait on its work" if m == 1
+                else f" {m} unfinished workstreams {OTHERS} may wait on its work"
+            ) + ", through a link of unknown state."  # fmt: skip
     else:
-        more = f"; {m}{'' if card.unknown else ' more'} may, through a link of unknown state"
-        more = more if m else ""
-        text = esc(claim("No unfinished workstream of another initiative waits on its work", card,
-                         more))  # fmt: skip
+        more = f"; {m} more may, through a link of unknown state" if m else ""
+        text = esc(claim(NO_ONE_WAITS, card, more))
     own, may = impact.own, impact.own_unknown
     if own:
         text += esc(f" {own} of its own workstreams {'waits' if own == 1 else 'wait'} on others "

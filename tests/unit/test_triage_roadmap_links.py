@@ -39,11 +39,15 @@ from fr.triage.roadmap_links import (
     UNDISCLOSED,
     Card,
     Dep,
+    End,
     Graph,
+    Impact,
     Links,
+    Reached,
     dependencies,
 )
 from fr.triage.roadmap_render import render_roadmap
+from fr.triage.roadmap_sections import dependencies as render_dependencies
 
 from tests.unit.epic_helpers import EPIC, charted
 from tests.unit.node_dom import needs_node
@@ -1531,3 +1535,64 @@ def test_p2_r23_finished_is_asked_of_the_work_a_card_has_no_workstream_of(
     assert ([d.link for _, d in a.finished] == ["a#L1"]) == finished
     assert ("waiting" in a.values()) != finished
     assert bool(c.impact.waiting) != finished and ("waited-on" in c.values()) != finished
+
+
+MODES: dict[str, dict[str, tuple[str, ...]]] = {
+    "known": {},
+    "limited": {"elsewhere": ("chart x of team/product (why)",)},
+    "not known": {"unknown": ("its links were not collected",)},
+}
+"""Whether a card's claims of none are plain, limited by what was not read, or not known."""
+LINE_NONE = "No unfinished workstream of another initiative waits on its work"
+LINE_ONE = "1 unfinished workstream of another initiative waits on its work, 1 directly, of X"
+LINE_TWO = "2 unfinished workstreams of other initiatives wait on its work, 1 directly, of X"
+LINE_LIMIT = "; not read: chart x of team/product (why)."
+LINES = {
+    ("known", 0, 0): f"{LINE_NONE}.",
+    ("known", 0, 1): f"{LINE_NONE}; 1 more may, through a link of unknown state.",
+    ("known", 0, 2): f"{LINE_NONE}; 2 more may, through a link of unknown state.",
+    ("limited", 0, 0): f"{LINE_NONE} in the charts that were read{LINE_LIMIT}",
+    ("limited", 0, 1): f"{LINE_NONE} in the charts that were read; 1 more may, through a link of "
+    f"unknown state{LINE_LIMIT}",
+    ("limited", 0, 2): f"{LINE_NONE} in the charts that were read; 2 more may, through a link of "
+    f"unknown state{LINE_LIMIT}",
+    ("not known", 0, 0): "Not known: its links were not collected.",
+    ("not known", 0, 1): "Not known: its links were not collected. 1 unfinished workstream of "
+    "another initiative may wait on its work, through a link of unknown state.",
+    ("not known", 0, 2): "Not known: its links were not collected. 2 unfinished workstreams of "
+    "other initiatives may wait on its work, through a link of unknown state.",
+    **{
+        (mode, n, m): f"{LINE_ONE if n == 1 else LINE_TWO}"
+        + (f"; {m} more may, through a link of unknown state." if m else ".")
+        for mode in MODES for n in (1, 2) for m in (0, 1, 2)
+    },
+}  # fmt: skip
+"""The first part of a card's impact line, by its claims, what waits (0, 1, 2) and what may
+wait only through a link of unknown state (0, 1, 2): each a sentence that stands alone."""
+OWN_WORK = {
+    (0, 0): "",
+    (1, 0): " 1 of its own workstreams waits on others of its own.",
+    (0, 1): " 1 of its own workstreams may wait on others of its own, through a link of unknown "
+    "state.",
+    (2, 1): " 2 of its own workstreams wait on others of its own; 1 more may, through a link of "
+    "unknown state.",
+}
+"""What the line adds of its own work waiting on its own, known and through unknown links."""
+
+
+@pytest.mark.parametrize("own", list(OWN_WORK), ids=lambda o: f"own{o[0]}-may{o[1]}")
+@pytest.mark.parametrize(("mode", "n", "m"), list(LINES))
+def test_p2_r24_every_impact_sentence_stands_alone(
+    mode: str, n: int, m: int, own: tuple[int, int]
+) -> None:
+    ends = [End(f"k{i}", f"w{i}", (f"k{i}",)) for i in range(4)]
+    impact = Impact(
+        tuple(Reached(ends[i], i == 0) for i in range(n)),
+        tuple(Reached(ends[2 + i], True) for i in range(m)),
+        ("initiative-x",) if n else (), *own,
+    )  # fmt: skip
+    overview = (scope(fleet(), OPEN).links.deps[0],)  # a link, so the card shows the line
+    card = Card(impact=impact, overview=overview, **MODES[mode])  # type: ignore[arg-type]
+    page = render_dependencies(card, "a", lambda b: b, lambda e: e.label, lambda a: "X")
+    line = re.search(r'<p class="impact">(.*?)</p>', page, re.S)
+    assert line and _text(line[1]) == LINES[mode, n, m] + OWN_WORK[own]
