@@ -87,6 +87,9 @@ TOOLS = (
 _BY_PROGRAM = {p: t for t in TOOLS for p in t.programs}
 
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_ENV_UNREAD = re.compile(r"-[i0v]*S|--split-string|-[i0v]+[uCP]\Z")
+"""An option of `env` after which fr does not look for the command: one that holds it in its
+value, or a cluster whose last option takes the next word, as `-iu NAME`."""
 _PYTHON = re.compile(r"python[0-9.]*")
 _PY_VALUED = frozenset({"-X", "-W", "-Q"})
 
@@ -152,8 +155,8 @@ def command_word(argv: Sequence[str]) -> Word | None:
         elif base == "env":
             after = skip_options(argv, i + 1, ENV_VALUED)
             after += argv[after : after + 1] == ["-"]  # `env -` is `env -i`
-            if any(a.startswith(("-S", "--split-string")) for a in argv[i + 1 : after]):
-                return None  # its command is inside that one word
+            if any(_ENV_UNREAD.match(a) for a in argv[i + 1 : after]):
+                return found(i, base)
             while after < len(argv) and "=" in argv[after]:  # env sets every such word
                 assigned[argv[after].partition("=")[0]] = after
                 after += 1
@@ -405,13 +408,14 @@ def undeclared(
     )
 
 
-def cpus_filled(command: str, mark: str = CPUS_WORD) -> bool:
+def cpus_filled(command: str, mark: str) -> bool:
     """Whether a `fr hosts run` with `--cpus` fills in every *mark* (where `{cpus}` stands) of
     the shell line *command* (spec 2027-01-batch-custom-compute-budget R4): the nearest one
     before it in its own simple command. A quoted text is one argument of the command around it,
     or a command itself (`sh -c '…'`). A `$( )` is a command of its own, except in double
     quotes, where it is read as part of the argument. Backquotes, `${ }` and comments are read
-    as plain text."""
+    as plain text. `fr.ops.lint.simple_commands` does not fit: it reads a quoted operator that
+    stands alone, as in `find … -exec … ';'`, as a real one, which ends the command."""
     said, i = "", 0  # the simple command so far, with "x" for what was quoted or substituted
     while i < len(command):
         char, pair = command[i], command[i : i + 2]

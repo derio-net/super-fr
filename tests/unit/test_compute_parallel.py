@@ -6,7 +6,7 @@ from __future__ import annotations
 import shlex
 
 import pytest
-from fr.capacity.parallel import TOOL_VARIABLES, asked, fit, undeclared
+from fr.capacity.parallel import TOOL_VARIABLES, asked, fit, program, undeclared
 
 CPUS = 12
 
@@ -331,6 +331,33 @@ def test_a_known_tool_a_fixed_count_a_whole_grant_or_an_inner_run_gets_no_line(
     assert _note(line, cpus, granted) is None
 
 
+@pytest.mark.parametrize(
+    "line", ["env -i pytest -n 8", "env -iuHOME pytest -n 8", "env -iu HOME pytest -n 8"]
+)
+def test_env_with_clustered_options_is_read_only_when_its_command_is_sure(line: str) -> None:
+    """l-security-r1: a value joined to its cluster hides nothing, so that line is still read."""
+    argv = shlex.split(line)
+    sure = "-iu " not in line
+    said = asked(argv, {}, CPUS)
+    assert (said.tool, said.count) == (("pytest", 8) if sure else (None, 1))
+    assert fit(argv, {}, 3).argv[-1] == ("3" if sure else "8")
+
+
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        ("gmake -j4", "gmake (make)"),
+        ("uv run pytest -n 4", "pytest"),
+        ("python -m pytest", "pytest"),
+        ("py.test", "py.test (pytest)"),
+    ],
+)
+def test_a_known_tool_is_named_with_the_program_it_was_started_as(line: str, name: str) -> None:
+    """The name the helper's warning carries (R10)."""
+    argv = shlex.split(line)
+    assert program(argv, asked(argv, {}, CPUS)) == name
+
+
 @pytest.mark.parametrize("cpus", [None, (6, 1)])
 @pytest.mark.parametrize(
     ("line", "program", "secrets"),
@@ -347,6 +374,12 @@ def test_a_known_tool_a_fixed_count_a_whole_grant_or_an_inner_run_gets_no_line(
             ("S3CRET", "_authToken", "registry"),
         ),
         ("env -i MY-TOKEN=abc node x", "node", ("MY-TOKEN", "abc")),
+        # l-security-r1: in a cluster these options take the next word as alone
+        ("env -iS 'node sweep.cjs --token hunter2'", "env", ("sweep", "token", "hunter2")),
+        ("env -iS'node sweep.cjs --token hunter2'", "env", ("sweep", "token", "hunter2")),
+        ("env -iu GH_TOKEN node x", "env", ("GH_TOKEN",)),
+        ("env -0iC /srv/private node x", "env", ("srv", "private")),
+        ("env -vP /srv/private node x", "env", ("srv", "private")),
         # a program that is a URL: its query and fragment are never printed
         (
             "uv run 'https://raw.githubusercontent.com/o/r/main/sweep.py?token=T#frag'",
