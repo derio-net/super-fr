@@ -416,10 +416,13 @@ when the issue states were collected and the chart branch was committed. It coun
 closed, open and unknown, says what is unknown and why (with the reason collect recorded),
 names the issues it shares with another card and the epic it is part of, and lists its open issues first. An initiative is completed only
 on evidence: nothing of it open or unknown, no sub-feature without an issue unless its chart
-is recorded closed, and no merged work of it that still holds a post-merge gate (the card then
-says `Not completed:` and names the gate and the issue). An epic's own issue must be closed too,
-and a chart with no issue must be recorded closed. One whose progress is unknown stays in the
-open sections.
+is recorded closed, and no merged work of it, its epic's own issue's included, that still holds
+a post-merge gate (the card then says `Not completed:` and names the gate and the issue). An
+epic's own issue must be closed too, and a chart with no issue must be recorded closed. An epic
+nested in it (a member that is another initiative's own issue) must itself be completed: while
+it is not, the card names it; while its progress is unknown, so is this one's, and epics that
+nest each other in a loop are of unknown progress, as is whatever nests them. One whose progress
+is unknown stays in the open sections.
 
 #### Stages
 
@@ -432,9 +435,9 @@ workstream, and each workstream is at one stage. What proves each:
 | Planned | an open issue nobody started (its stage is `backlog` or `blocked`) |
 | Building | dispatched (`fr:in-progress`), or its pull request is a draft. A draft whose run cursor could not be read says that whether its run delivered was not read |
 | In review | its pull request is ready for review, or a draft whose run has delivered |
-| Merged | merged, and it says what it still waits for: a named post-merge gate still owed, its live walk (`fr:awaiting-live`), its issue still open, no post-merge check asked for, or that whether one was asked for is not recorded |
+| Merged | merged, and it says what it still waits for: a named post-merge gate still owed, its live walk (`fr:awaiting-live`), its issue still open (with any gate its merged work owes), no post-merge check asked for, or that whether one was asked for is not recorded (its labels cannot be told, or it is in a repo the scope does not collect, or the issue itself was not collected) |
 | Verified | closed, a post-merge gate of its merged pull request has a recorded pass that counts, and no gate is held |
-| Closed | no stage: closed with no merged pull request on record, or a sub-feature with no issue that an archived spec delivered (named) or whose chart is recorded closed |
+| Closed | no stage: closed with no merged pull request on record (an issue the facts do not hold says its pull requests were not collected), or a sub-feature with no issue that an archived spec delivered (named) or whose chart is recorded closed |
 | Unknown | no stage: its state is not known, with why (an issue not collected, a chart or the specs that could deliver it not read) |
 
 Merged is not Verified. A closed issue, a merge, or labels that were not read never read as
@@ -456,10 +459,13 @@ Each card shows its main stage beside its progress, how many workstreams are at 
 views of the same initiatives: **Priority**, the default, is the cards by rank; **Lifecycle**
 lists each initiative that is not completed once, under its main stage in the order above, with
 its rank, its breakdown, its workstreams and a link to its card, and the completed ones in a
-closed section of their own. `roadmap.html#lifecycle` opens Lifecycle, and **Expand all
-workstreams** opens every initiative's list at once without remembering it. With scripts off
-both views show, one after the other, and each list opens on its own. A view or an expanded list
-never changes how many initiatives are counted.
+closed section of their own. `roadmap.html#lifecycle` opens Lifecycle with the view switch in
+sight, and Back and Forward show the view their address names. **Expand all workstreams**
+opens every initiative's list at once without remembering it, and its label always says what a
+click does: **Collapse all workstreams** once every list is open; it leaves the lists of the
+closed Completed section alone unless they are the only ones, when it opens that section. With
+scripts off both views show, one after the other, and each list opens on its own. A view or an
+expanded list never changes how many initiatives are counted.
 
 Charts are read from the clone the command runs in (or the driver's), at the last fetched commit
 of the branch that holds them. A repo whose charts were not read is a note at the top, never an
