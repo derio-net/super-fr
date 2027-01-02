@@ -8,13 +8,33 @@ import os
 import signal
 import subprocess
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fr.capacity.alive import lock_state
 from fr.capacity.host_compute import Grant, HostCompute, ask_for, host_compute
+from fr.capacity.model import Hold
 
 SLACK = 30.0
 """Time a helper may take beyond three of its own recorded intervals to end by itself."""
+
+
+def a_hold(hold_id: str, parent: str | None = None, container: bool = False) -> Hold:
+    """A hold of one CPU as the ledger has it."""
+    return Hold(
+        id=hold_id,
+        parent=parent,
+        command="x",
+        tool=None,
+        directory="/w",
+        asked=1,
+        least=1,
+        granted=1,
+        jobs=1,
+        container=container,
+        own=False,
+        granted_at=datetime(2027, 1, 1, tzinfo=UTC),
+    )
 
 
 def held(cpus: int) -> tuple[HostCompute, Grant]:
@@ -61,7 +81,12 @@ def end_helpers(ledger: Path) -> None:
     if not _live(ledger):
         return
     # `ww`: procps cuts a line at $COLUMNS even into a pipe, and the suite sets it to 200
-    out = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True)
+    out = subprocess.run(
+        ["ps", "-axww", "-o", "pid=,command="],
+        capture_output=True,
+        text=True,
+        errors="replace",  # the arguments of any process of the host
+    )
     for line in out.stdout.splitlines():
         words = line.split()
         if "fr.capacity.watch" in words and str(ledger) in words:

@@ -11,8 +11,8 @@ started, every way out frees them: an error, a signal, a stderr that is closed.
 
 Just before it becomes the command it starts a helper that measures what the command uses and
 says so when that stays above the grant (spec 2027-01-batch-custom-compute-budget R5): not for a
-`--container` command, and not when a reservation around it is measured already. A helper that
-does not start changes nothing else.
+`--container` command, and not when a reservation around it is measured already. When the helper
+does not start, one line says why, and the command runs all the same.
 
 Exit codes before the command runs: 2 a wrong request, a refused one or a file that cannot be
 used; 75 a wait that ran out; 127 a command that cannot be found, 126 one that cannot be run;
@@ -214,17 +214,17 @@ class _Signals:
 
 def _measure(
     argv: list[str], env: dict[str, str], said: Asked, ask: ComputeAsk, grant: Grant
-) -> None:
-    """Start the helper of *grant*, unless a reservation around it is measured already. One
-    that cannot start leaves the command as it is."""
+) -> str | None:
+    """Start the helper of *grant*, unless a reservation around it is measured already; why it
+    did not start, if so."""
     root = ledger_dir()
     if measured(root, ask.chain):
-        return
+        return None
     try:
         most = read_budget().per_command
-    except CapacityError:  # `compute.yaml` was broken since the grant
-        return
-    start(
+    except CapacityError as exc:  # `compute.yaml` was broken since the grant
+        return str(exc)
+    return start(
         root,
         grant.hold.id,
         grant.hold.granted,
@@ -266,7 +266,9 @@ def _run(
             _say(note)
         run_env = {**fitted.env, **grant.env}
         if not container:
-            _measure(argv, env, said, ask, grant)
+            unmeasured = _measure(argv, env, said, ask, grant)
+            if unmeasured is not None:
+                _say(f"its CPU use is not measured: {unmeasured}")
             signals.become(path, fitted.argv, run_env)
         signals.start(path, fitted.argv, run_env, grant.fd)
     except BaseException:

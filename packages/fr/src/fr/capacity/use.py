@@ -64,12 +64,12 @@ Key = tuple[int, float]
 @dataclass(frozen=True)
 class Seen:
     """What one reading found of the tree: the CPU seconds used since the last reading (None
-    for the first, the base line), how many processes belong, and their names."""
+    for the first, the base line), how many of its processes still run (a zombie does not), and
+    the names of all of them."""
 
     cpu: float | None
-    members: int
+    running: int
     names: frozenset[str]
-    """How many processes of the tree still run (a zombie is none), and the names of all."""
 
 
 @dataclass(frozen=True)
@@ -308,8 +308,7 @@ class Usage:
         self._prev: float | None = None
         self._prev_blind: str | None = None  # what the last reading could not see
         self._samples: list[_Sample] = []  # since the last break
-        self._broken: str | None = None
-        self._failing: str | None = None
+        self._broken: str | None = None  # why the window started again, until it is full
         self._over_since: float | None = None
         self._warned_at: float | None = None
         self._told = False
@@ -318,12 +317,12 @@ class Usage:
         return sum(s.seconds for s in self._samples)
 
     def _blind(self) -> str | None:
-        """Why fr could not see all of the use in the window: the latest reason, if any."""
-        return next((s.blind for s in reversed(self._samples) if s.blind), None)
+        """Why fr could not see all of the use in the window, the base line included: the latest
+        reason, if any."""
+        return self._prev_blind or next((s.blind for s in reversed(self._samples) if s.blind), None)
 
     def failed(self, now: float, reason: str) -> None:
         """A reading at *now* failed: the window starts again with the next one."""
-        self._failing = reason
         self._samples.clear()
         self._broken = reason
         self._prev = self._prev_blind = None
@@ -341,7 +340,6 @@ class Usage:
         command uses now. The time since the last reading is marked with it, or with the last
         reading's: a container client seen at either end may have run for all of it. A line to
         write goes to *say*, which says whether it was written."""
-        self._failing = None
         prev, self._prev = self._prev, now
         mark, self._prev_blind = blind or self._prev_blind, blind
         if prev is None or cpu is None or now <= prev:
@@ -409,15 +407,12 @@ class Usage:
         return _line(f"{self._hold}: {self._name} is back within its grant: {used}")
 
     def use(self, now: float) -> Use:
-        """The state at *now*."""
-        if self._failing is not None:
-            return Use("unknown", self._failing)
+        """The state at *now*: what fr cannot see makes it `unknown` at any age, unless use is
+        over."""
+        if self._broken is not None:
+            return Use("unknown", f"{self._broken}; measuring again")
         covered = self._covered()
         used = self._average() if self._samples else None
-        if covered < self._window:
-            if self._broken is not None:
-                return Use("unknown", f"{self._broken}; measuring again")
-            return Use("measuring", used=used, seconds=covered)
         if self._over_since is not None:
             over_for = now - self._over_since
             ending = not self._shows_over()
@@ -425,4 +420,5 @@ class Usage:
         blind = self._blind()
         if blind is not None:
             return Use("unknown", blind, used=used, seconds=covered)
-        return Use("within", used=used, seconds=covered)
+        state: State = "measuring" if covered < self._window else "within"
+        return Use(state, used=used, seconds=covered)

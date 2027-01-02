@@ -418,7 +418,7 @@ class Cpus:
         fd = hold_use_lock(locks, item_id)
         assert fd is not None
         self.fds.append(fd)
-        write_use(locks, item_id, use, 60, 10.0, self.world.now)
+        write_use(locks, item_id, use, 10.0, self.world.now)
 
     def wait(self, item_id: str, asked: int, minutes: int, **kw: Any) -> None:
         self.waiters.append(

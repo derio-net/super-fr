@@ -68,7 +68,7 @@ from fr.capacity.model import (
 )
 from fr.capacity.parallel import tool_env
 from fr.capacity.store import LockBusy, LockUnconfirmed, Store
-from fr.capacity.use import Use, blind
+from fr.capacity.use import Use
 from fr.capacity.use_file import read_use, use_json, use_lock
 from fr.file_lock import (
     FileLockError,
@@ -454,9 +454,6 @@ class FileHostCompute:
                     return Use("unknown", f"the helper of {outer.id}, which measured it, is gone")
                 outer = by_id.get(outer.parent) if outer.parent else None
             return Use("unknown", "nothing measures it")
-        unseen = blind(frozenset(), hold.id, holds)
-        if unseen is not None and use.state != "over":
-            return Use("unknown", unseen)
         return use
 
     def _free(

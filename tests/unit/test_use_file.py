@@ -14,7 +14,15 @@ import pytest
 from fr.capacity.compute_config import Budget
 from fr.capacity.host_compute import FileHostCompute, _unlink_free, ask_for
 from fr.capacity.use import Use
-from fr.capacity.use_file import hold_use_lock, read_use, use_json, use_lock, write_use
+from fr.capacity.use_file import (
+    FAILED,
+    GONE,
+    hold_use_lock,
+    read_use,
+    use_json,
+    use_lock,
+    write_use,
+)
 
 T0 = datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
 ID = "cpu-00000000000000a1"
@@ -36,7 +44,7 @@ def held(locks: Path) -> Iterator[int]:
 
 
 def _write(locks: Path, use: Use, at: datetime = T0, interval: float = 10.0) -> None:
-    write_use(locks, ID, use, window=60, interval=interval, now=at)
+    write_use(locks, ID, use, interval=interval, now=at)
 
 
 def test_a_written_use_is_read_back_while_its_helper_lives(locks: Path, held: int) -> None:
@@ -73,7 +81,20 @@ def test_a_file_older_than_six_intervals_is_unknown(locks: Path, held: int) -> N
     _write(locks, Use("within", used=0.5, seconds=60), interval=10.0)
     assert read_use(locks, ID, T0 + timedelta(seconds=60)).state == "within"  # type: ignore[union-attr]
     got = read_use(locks, ID, T0 + timedelta(seconds=61))
-    assert got is not None and got.state == "unknown" and "1m" in got.reason
+    assert got is not None and got.state == "unknown"
+    assert got.reason == f"no reading was recorded for 1m in {use_json(locks, ID)}"
+
+
+def test_a_failure_the_helper_recorded_is_told_once_it_is_gone(locks: Path) -> None:
+    """l-errors-r2: other reasons of a helper that is gone are old, and only said to be gone."""
+    fd = hold_use_lock(locks, ID)
+    assert fd is not None
+    os.close(fd)
+    _write(locks, Use("unknown", f"{FAILED}: MemoryError"))
+    later = T0 + timedelta(hours=1)
+    assert read_use(locks, ID, later) == Use("unknown", f"{FAILED}: MemoryError")
+    _write(locks, Use("unknown", "docker runs in it"))
+    assert read_use(locks, ID, later) == Use("unknown", GONE)
 
 
 def test_a_free_lock_is_unknown_at_once(locks: Path) -> None:
@@ -89,9 +110,15 @@ def test_no_lock_and_no_file_is_none_nothing_measures_it(locks: Path) -> None:
     assert read_use(locks, ID, T0) is None
 
 
-def test_a_held_lock_and_no_file_yet_is_measuring(locks: Path, held: int) -> None:
-    got = read_use(locks, ID, T0)
-    assert got is not None and got.state == "measuring"
+def test_a_held_lock_and_no_file_is_measuring_for_six_intervals_then_unknown(
+    locks: Path, held: int
+) -> None:
+    """l-errors-r1: a helper on a full disk takes its lock and never writes its file."""
+    os.utime(use_lock(locks, ID), (T0.timestamp(), T0.timestamp()))
+    assert read_use(locks, ID, T0 + timedelta(seconds=60)) == Use("measuring")
+    got = read_use(locks, ID, T0 + timedelta(seconds=61))
+    assert got is not None and got.state == "unknown"
+    assert got.reason == f"no reading was recorded for 1m in {use_json(locks, ID)}"
 
 
 def test_one_helper_holds_the_lock_and_a_second_gets_none(locks: Path, held: int) -> None:
@@ -141,7 +168,7 @@ def test_each_holds_use_is_in_the_snapshot(tmp_path: Path) -> None:
     boxed, fd3 = _claim(cap, container=True)
     helper = hold_use_lock(tmp_path / "compute", measured)
     assert helper is not None
-    write_use(tmp_path / "compute", measured, Use("within", used=0.4, seconds=60), 60, 10.0, T0)
+    write_use(tmp_path / "compute", measured, Use("within", used=0.4, seconds=60), 10.0, T0)
     inner, fd4 = _claim(cap, chain=measured)
     try:
         snap = cap.look()
@@ -163,7 +190,7 @@ def test_a_nested_hold_whose_outer_helper_is_gone_is_not_said_to_be_measured(
     outer, fd1 = _claim(cap)
     helper = hold_use_lock(tmp_path / "compute", outer)
     assert helper is not None
-    write_use(tmp_path / "compute", outer, Use("within", used=0.4, seconds=60), 60, 10.0, T0)
+    write_use(tmp_path / "compute", outer, Use("within", used=0.4, seconds=60), 10.0, T0)
     inner, fd2 = _claim(cap, chain=outer)
     try:
         assert cap.look().use[inner].measured_in == outer
@@ -176,25 +203,6 @@ def test_a_nested_hold_whose_outer_helper_is_gone_is_not_said_to_be_measured(
         os.close(fd2)
 
 
-def test_a_hold_with_a_container_hold_nested_is_unknown_unless_over(tmp_path: Path) -> None:
-    now = [T0]
-    cap = _cap(tmp_path, now)
-    outer, fd1 = _claim(cap, cpus=4)
-    helper = hold_use_lock(tmp_path / "compute", outer)
-    assert helper is not None
-    boxed, fd2 = _claim(cap, chain=outer, container=True)
-    try:
-        write_use(tmp_path / "compute", outer, Use("within", used=0.4, seconds=60), 60, 10.0, T0)
-        got = cap.look().use[outer]
-        assert got.state == "unknown" and boxed in got.reason
-        over = Use("over", used=9.0, seconds=60, over_for=60)
-        write_use(tmp_path / "compute", outer, over, 60, 10.0, T0)
-        assert cap.look().use[outer].state == "over"
-    finally:
-        for fd in (fd1, fd2, helper):
-            os.close(fd)
-
-
 def test_the_sweep_removes_the_use_files_of_a_gone_hold_and_never_a_live_ones(
     tmp_path: Path,
 ) -> None:
@@ -204,9 +212,9 @@ def test_the_sweep_removes_the_use_files_of_a_gone_hold_and_never_a_live_ones(
     live, fd = _claim(cap)
     helper = hold_use_lock(locks, live)
     assert helper is not None
-    write_use(locks, live, Use("measuring"), 60, 10.0, T0)
+    write_use(locks, live, Use("measuring"), 10.0, T0)
     gone = "cpu-00000000000000ff"
-    write_use(locks, gone, Use("measuring"), 60, 10.0, T0)
+    write_use(locks, gone, Use("measuring"), 10.0, T0)
     use_lock(locks, gone).touch(mode=0o600)
     # what a helper killed between its write and its rename leaves, and one being written now
     stale = locks / f".{gone}.use.json.k2x9_a.fr-tmp"
@@ -235,7 +243,7 @@ def test_compute_json_keeps_its_shape(tmp_path: Path) -> None:
     assert helper is not None
     try:
         before = (tmp_path / "compute.json").read_bytes()
-        write_use(tmp_path / "compute", hold, Use("measuring"), 60, 10.0, T0)
+        write_use(tmp_path / "compute", hold, Use("measuring"), 10.0, T0)
         cap.settle()
         assert (tmp_path / "compute.json").read_bytes() == before
         data = json.loads(before)

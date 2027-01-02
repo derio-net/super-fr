@@ -86,8 +86,9 @@ def parse_ps(text: str) -> Processes | Unread:
     return found
 
 
-def _without_variables() -> dict[str, str]:
-    """This environment without fr's own variables, so the reader never finds itself."""
+def without_variables() -> dict[str, str]:
+    """This environment without fr's own variables, so that no process of fr's own which is
+    started with it is taken for a part of a reservation."""
     return {k: v for k, v in os.environ.items() if not k.startswith("FR_COMPUTE_")}
 
 
@@ -124,7 +125,7 @@ def read_processes(platform: str = sys.platform, run: RunPs = run_bounded) -> Pr
         return read_linux()
     if platform == "darwin":
         try:
-            return parse_ps(run(PS, PS_TIMEOUT, _without_variables()))
+            return parse_ps(run(PS, PS_TIMEOUT, without_variables()))
         except SampleFailed as exc:
             return Unread(reason=str(exc))
     return Unread(reason=f"processes cannot be read on {platform}")

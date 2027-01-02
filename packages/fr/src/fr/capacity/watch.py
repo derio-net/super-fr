@@ -6,7 +6,8 @@ module, whose first process forks and ends at once, and which fr collects, so th
 has a child it did not start. The helper then registers for the end of fr's pid (`pidfd_open` on
 Linux, by the system call itself where Python lacks it; `kqueue` on macOS), takes its own lock,
 and only then writes one byte to a pipe: fr is still that pid while it waits, so the helper
-never watches a stranger. fr waits at most 5 s.
+never watches a stranger. fr waits at most 5 s. A helper that cannot do this writes why instead,
+and fr says so and starts the command all the same.
 
     fr hosts run                         helper
       start ---------------------------> fork, the parent ends; register for the end of <pid>
@@ -15,13 +16,14 @@ never watches a stranger. fr waits at most 5 s.
                                           one line on stderr when use goes over, one when back
       ends ---------------------------->  let go of stderr; end when nothing of the hold is left
 
-The helper holds nothing of fr's but a copy of its stderr: not the reservation's lock, not its
-id. Its own stderr is `/dev/null`, so nothing Python prints reaches the command's, and nothing it
-starts inherits that copy. It never changes the flags of stderr, writes at most 512 bytes in one
-write when `poll` says there is room, under a timer, and drops a line it cannot write within a
-second. A second thread only waits for the end of the pid and then points the copy at
-`/dev/null`, whatever the readings do; a write under way then ends by its timer. It reads
-`compute.json` without the ledger's lock and frees nothing.
+The helper holds nothing of fr's but a copy of its stderr, and never the reservation's lock. The
+reservation's id comes through its stdin, so it is in neither its environment nor its arguments,
+which every user of the host can read. Its own stderr is `/dev/null`, so nothing Python prints
+reaches the command's, and nothing it starts inherits that copy. It never changes the flags of
+stderr, writes at most 512 bytes in one write when `poll` says there is room, under a timer, and
+drops a line it cannot write within a second. A second thread only waits for the end of the pid
+and then points the copy at `/dev/null`, whatever the readings do; a write under way then ends
+by its timer. It reads `compute.json` without the ledger's lock and frees nothing.
 """
 
 from __future__ import annotations
@@ -40,20 +42,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from fr.capacity.alive import lock_state
-from fr.capacity.cpu_time import Tree as Processes
+from fr.capacity.alive import lock_state, without_variables
 from fr.capacity.cpu_time import read_tree
 from fr.capacity.host_compute import LOCKS
 from fr.capacity.model import CapacityError, ComputeLedger, Hold, Unread
 from fr.capacity.store import Store
-from fr.capacity.use import READINGS, SHARE, Tree, Usage, Use, blind, safe_name
-from fr.capacity.use_file import hold_use_lock, use_json, use_lock, write_use
+from fr.capacity.use import READINGS, SHARE, Reading, Tree, Usage, Use, blind, safe_name
+from fr.capacity.use_file import FAILED, hold_use_lock, use_json, use_lock, write_use
 
 READY = b"\x01"
 READY_WAIT = 5.0
 WRITE_WAIT = 1.0
+UNREAD = 3
+"""Once the command's process ended, the helper ends after this many failed readings in a row."""
 
-Ended = Literal["gone", "no lock file", "nothing left"]
+Ended = Literal["gone", "no lock file", "nothing left", "nothing readable"]
 Holds = Callable[[], Sequence[Hold] | Unread | Ended]
 """The holds of the ledger, or why the helper ends: the reservation is gone, or its lock file
 is missing."""
@@ -67,48 +70,55 @@ def measured(root: Path, chain: Sequence[str]) -> bool:
     return any(lock_state(use_lock(root / LOCKS, i)) == "held" for i in chain)
 
 
-def start(root: Path, hold: str, granted: int, name: str, most: int, window: int) -> bool:
+def start(root: Path, hold: str, granted: int, name: str, most: int, window: int) -> str | None:
     """Start the helper of *hold* for this process, which is about to become its command, and
-    wait for it to be ready, at most 5 s; whether it is. *root* is the ledger's directory."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("FR_COMPUTE_")}
+    wait for it to be ready, at most 5 s; None when it is, else why not. *root* is the ledger's
+    directory."""
+    late = f"its helper was not ready within {READY_WAIT:g} s"
     shown = safe_name(name).replace("=", "?")
     deadline = time.monotonic() + READY_WAIT
+    fds: list[int] = []
     try:
         read, write = os.pipe()
-    except OSError:
-        return False
-    try:
+        fds += [read, write]
+        err = os.dup(2)
+        fds.append(err)
+        argv = [str(a) for a in (root, os.getpid(), granted, shown, most, window, write, err)]
+        child = subprocess.Popen(
+            [sys.executable, "-P", "-m", "fr.capacity.watch", *argv],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            pass_fds=(write, err),
+            start_new_session=True,
+            env=without_variables(),
+        )
+        os.close(fds.pop())
+        os.close(fds.pop())  # the helper's alone now: it reads as ended when the helper does
         try:
-            err = os.dup(2)
-        except OSError:
-            os.close(write)
-            return False
-        argv = [str(a) for a in (hold, root, os.getpid(), granted, shown, most, window)]
-        try:
-            child = subprocess.Popen(
-                [sys.executable, "-P", "-m", "fr.capacity.watch", *argv, str(write), str(err)],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                pass_fds=(write, err),
-                start_new_session=True,
-                env=env,
-            )
-        finally:
-            os.close(write)
-            os.close(err)
-        try:
-            child.wait(READY_WAIT)  # it forks and ends at once
+            child.communicate(hold.encode(), READY_WAIT)  # it forks and ends at once
         except subprocess.TimeoutExpired:
             child.kill()
-            child.wait()
-            return False
-        ready, _, _ = select.select([read], [], [], max(0.0, deadline - time.monotonic()))
-        return bool(ready) and os.read(read, 1) == READY
-    except OSError:
-        return False
+            child.communicate()
+            return late
+        poll = select.poll()  # `select` refuses a descriptor of 1024 or more
+        poll.register(read, select.POLLIN)
+        if not poll.poll(max(0.0, deadline - time.monotonic()) * 1000):
+            return late
+        said = os.read(read, 512)
+        if said == READY:
+            return None
+        return said.decode("utf-8", "replace") or "its helper ended before it was ready"
+    except OSError as exc:
+        return f"its helper cannot be started: {_why(exc)}"
     finally:
-        os.close(read)
+        for fd in fds:
+            os.close(fd)
+
+
+def _why(exc: OSError) -> str:
+    """What the system said, without the file it may name."""
+    return exc.strerror or type(exc).__name__
 
 
 # -- the helper ---------------------------------------------------------------------------------
@@ -139,10 +149,9 @@ def _pidfd_open(pid: int) -> int:
 
 class EndOf:
     """The end of process *pid*, seen also before its parent collects it. `OSError` when it
-    cannot be registered, or the process is gone already. One thread waits on it."""
+    cannot be registered, or the process is gone already."""
 
     def __init__(self, pid: int) -> None:
-        self._ended = False
         if sys.platform.startswith("linux"):
             self._fd = _pidfd_open(pid)
             self._kq: select.kqueue | None = None
@@ -157,15 +166,14 @@ class EndOf:
             )
             self._kq.control([event], 0, 0)
 
-    def wait(self, timeout: float | None) -> bool:
-        """Whether the process ended, waiting for it at most *timeout* seconds (None: until it
-        does)."""
-        if not self._ended:
-            if self._kq is not None:
-                self._ended = bool(self._kq.control(None, 1, timeout))
-            else:
-                self._ended = bool(select.select([self._fd], [], [], timeout)[0])
-        return self._ended
+    def wait(self) -> None:
+        """Wait until the process ended. Once: macOS tells it one time."""
+        if self._kq is not None:
+            self._kq.control(None, 1, None)
+        else:
+            poll = select.poll()
+            poll.register(self._fd, select.POLLIN)
+            poll.poll()
 
 
 class _Blocked(Exception):  # noqa: N818 - reads as what happened to the write
@@ -215,14 +223,15 @@ class Watch:
     most: int
     window: int
     own: int
-    read: Callable[[], Processes | Unread]
+    read: Callable[[], Reading | Unread]
     holds: Holds
     wait: Callable[[float], bool]
     """Waits at most that long for the command's end; whether it ended."""
     sleep: Callable[[float], None]
     clock: Callable[[], float]
     say: Callable[[str], bool]
-    """Writes a line to the command's stderr; whether it did."""
+    """Writes a line to the command's stderr; whether it did, which it never does once the
+    command's process ended."""
     record: Callable[[Use, float], None]
     """Writes the use, with the interval of the readings."""
 
@@ -231,7 +240,7 @@ class Watch:
         now = self.clock()
         usage = Usage(self.hold, self.name, self.granted, most=self.most, window=self.window)
         base = self.window / READINGS
-        interval, next_at, empty, ended = base, now, 0, False
+        interval, next_at, empty, unread, ended = base, now, 0, 0, False
         while True:
             pause = max(0.0, next_at - self.clock())
             if ended:
@@ -245,26 +254,25 @@ class Watch:
             if isinstance(holds, str):
                 return holds
             if isinstance(reading, Unread):
+                unread += ended
+                if unread >= UNREAD:
+                    return "nothing readable"
                 usage.failed(started, reading.reason)
             else:
+                unread = 0
                 seen = tree.step(reading)
-                empty = empty + 1 if seen.members == 0 else 0
+                empty = empty + 1 if seen.running == 0 else 0
                 if empty >= 2:
                     return "nothing left"
                 if isinstance(holds, Unread):
                     usage.failed(started, holds.reason)
                 else:
                     unseen = blind(seen.names, self.hold, holds)
-                    usage.read(started, seen.cpu, interval, self.say if not ended else _no, unseen)
+                    usage.read(started, seen.cpu, interval, self.say, unseen)
             # the one twentieth; while nothing is seen, the next reading confirms it at once
             interval = SHARE * cost if empty else max(base, SHARE * cost)
             self.record(usage.use(started), interval)
             next_at = started + interval
-
-
-def _no(_line: str) -> bool:
-    """A line after the command's end is never written."""
-    return False
 
 
 def _holds(root: Path, hold: str) -> Holds:
@@ -287,23 +295,27 @@ def _holds(root: Path, hold: str) -> Holds:
     return holds
 
 
-def _helper(argv: Sequence[str]) -> None:
-    hold, root_text, pid, granted, name, most, window, ready, err = argv
+def _helper(hold: str, argv: Sequence[str]) -> None:
+    root_text, pid, granted, name, most, window, ready, err = argv
     out = int(err)
     os.set_inheritable(out, False)  # nothing the helper starts holds the command's stderr
     root = Path(root_text)
     locks = root / LOCKS
     quiet = os.open(os.devnull, os.O_WRONLY)
-    end = EndOf(int(pid))
-    lock = hold_use_lock(locks, hold)
-    if lock is None:
+    try:
+        end = EndOf(int(pid))
+        why = None if hold_use_lock(locks, hold) is not None else "its helper cannot take its lock"
+    except OSError as exc:
+        why = f"its helper cannot watch for the command's end: {_why(exc)}"
+    if why is not None:
+        os.write(int(ready), why.encode())
         return
     ended = threading.Event()
 
     def let_go() -> None:
         # the write's timer must interrupt the main thread, so this one never takes it
         signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
-        end.wait(None)
+        end.wait()
         os.dup2(quiet, out, inheritable=False)
         ended.set()
 
@@ -318,7 +330,7 @@ def _helper(argv: Sequence[str]) -> None:
 
     def record(use: Use, interval: float) -> None:
         with contextlib.suppress(OSError):
-            write_use(locks, hold, use, int(window), interval, datetime.now(UTC))
+            write_use(locks, hold, use, interval, datetime.now(UTC))
 
     watch = Watch(
         hold=hold,
@@ -336,21 +348,26 @@ def _helper(argv: Sequence[str]) -> None:
         say=lambda line: say(line, out, ended),
         record=record,
     )
-    if watch.run() == "gone":
+    try:
+        over = watch.run()
+    except Exception as exc:  # noqa: BLE001 - its type, as its text may hold anything
+        record(Use("unknown", f"{FAILED}: {type(exc).__name__}"), watch.window / READINGS)
+        return
+    if over == "gone":
         for path in (use_json(locks, hold), use_lock(locks, hold)):
             with contextlib.suppress(OSError):
                 path.unlink()
 
 
 def main(argv: Sequence[str]) -> None:
-    """The helper's start: fork, and end the first process at once."""
+    """The helper's start: read the reservation's id, fork, and end the first process at once."""
+    hold = sys.stdin.read()
     if os.fork():
         os._exit(0)
     try:
-        _helper(argv)
-    except BaseException:  # noqa: BLE001, S110 - a helper that fails leaves the command alone
-        pass
-    os._exit(0)
+        _helper(hold, argv)
+    finally:  # a helper that fails leaves the command alone
+        os._exit(0)
 
 
 if __name__ == "__main__":

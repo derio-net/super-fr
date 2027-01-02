@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import pytest
-from fr.capacity.model import Hold
 from fr.capacity.use import (
     LINE_BYTES,
     Proc,
@@ -19,6 +18,8 @@ from fr.capacity.use import (
     safe_name,
     window_of,
 )
+
+from tests.unit.compute_helpers import a_hold
 
 ID = "cpu-00000000000000a1"
 OTHER = "cpu-00000000000000b2"
@@ -55,11 +56,11 @@ def _tree() -> Tree:
 def test_descendants_at_any_depth_belong_and_their_cpu_time_counts() -> None:
     tree = _tree()
     base = tree.step(_r(_p(1, 0), _p(ROOT, 50), _p(101, ROOT), _p(102, 101), _p(103, 102)))
-    assert base.cpu is None and base.members == 4
+    assert base.cpu is None and base.running == 4
     seen = tree.step(
         _r(_p(1, 0, 9), _p(ROOT, 50, 1), _p(101, ROOT, 2), _p(102, 101, 3), _p(103, 102, 4))
     )
-    assert seen.cpu == 10 and seen.members == 4  # pid 1 and the shell above are not counted
+    assert seen.cpu == 10 and seen.running == 4  # pid 1 and the shell above are not counted
 
 
 def test_a_carrier_of_the_id_belongs_without_a_known_parent() -> None:
@@ -72,14 +73,14 @@ def test_a_process_whose_environment_cannot_be_read_belongs_by_its_parent() -> N
     tree = _tree()
     tree.step(_r(_p(ROOT, 50), _p(101, ROOT), _p(500, 1)))
     seen = tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 3), _p(500, 1, 7)))
-    assert seen.cpu == 3 and seen.members == 2
+    assert seen.cpu == 3 and seen.running == 2
 
 
 def test_one_whose_parent_ended_stays() -> None:
     tree = _tree()
     tree.step(_r(_p(ROOT, 50), _p(101, ROOT), _p(102, 101)))
     seen = tree.step(_r(_p(102, 1, 4)))  # the command and the middle one are gone
-    assert seen.cpu == 4 and seen.members == 1
+    assert seen.cpu == 4 and seen.running == 1
 
 
 def test_a_reused_pid_starts_from_zero_and_one_not_below_the_command_is_not_counted() -> None:
@@ -92,7 +93,7 @@ def test_a_reused_pid_starts_from_zero_and_one_not_below_the_command_is_not_coun
             _p(102, 1, 3, start=15),  # a new process with the same pid, elsewhere
         ),
     )
-    assert seen.cpu == 2 and seen.members == 2
+    assert seen.cpu == 2 and seen.running == 2
 
 
 def test_a_carrier_of_only_another_reservation_and_what_is_below_it_do_not_belong() -> None:
@@ -101,21 +102,21 @@ def test_a_carrier_of_only_another_reservation_and_what_is_below_it_do_not_belon
     seen = tree.step(
         _r(_p(ROOT, 50, 1), _p(101, ROOT, 5, ids=(OTHER,)), _p(102, 101, 5), _p(103, 102, 5))
     )
-    assert seen.cpu == 1 and seen.members == 1  # also 102, which belonged before
+    assert seen.cpu == 1 and seen.running == 1  # also 102, which belonged before
 
 
 def test_a_nested_reservation_is_counted_once_in_the_outer_one() -> None:
     tree = _tree()
     tree.step(_r(_p(ROOT, 50, ids=(ID,)), _p(101, ROOT, ids=(ID, INNER))))
     seen = tree.step(_r(_p(ROOT, 50, 1, ids=(ID,)), _p(101, ROOT, 3, ids=(ID, INNER))))
-    assert seen.cpu == 4 and seen.members == 2
+    assert seen.cpu == 4 and seen.running == 2
 
 
 def test_the_helper_and_what_it_starts_never_belong() -> None:
     tree = _tree()
     tree.step(_r(_p(ROOT, 50), _p(OWN, ROOT), _p(OWN + 1, OWN)))
     seen = tree.step(_r(_p(ROOT, 50), _p(OWN, ROOT, 1), _p(OWN + 1, OWN, 1)))
-    assert seen.cpu == 0 and seen.members == 1
+    assert seen.cpu == 0 and seen.running == 1
 
 
 def test_the_command_belongs_by_itself_also_while_it_carries_only_an_outer_id() -> None:
@@ -191,7 +192,7 @@ def test_a_zombie_counts_its_time_but_is_no_process_left() -> None:
     tree = _tree()
     tree.step(_r(_p(ROOT, 50), _p(101, ROOT)))
     seen = tree.step(_r(_p(ROOT, 50, 1, ended=True), _p(101, ROOT, 2, ended=True)))
-    assert seen.cpu == 3 and seen.members == 0
+    assert seen.cpu == 3 and seen.running == 0
 
 
 def test_collected_childrens_time_counts_less_what_was_seen_of_those_gone() -> None:
@@ -321,8 +322,7 @@ def test_a_failed_reading_is_unknown_until_60_seconds_are_full_again() -> None:
     run = _Run()
     run.go(1, 1, 1, 1, 1, 1)
     run.fail()
-    use = run.usage.use(run.now)
-    assert use.state == "unknown" and "ps did not answer" in use.reason
+    assert run.usage.use(run.now) == Use("unknown", "ps did not answer; measuring again")
     run.go(1, 1, 1, 1, 1, 1)  # the first is the base line again
     assert run.state == "unknown"
     run.go(1)
@@ -356,6 +356,17 @@ def test_a_container_client_in_the_tree_is_unknown_unless_use_is_over() -> None:
     assert use.state == "unknown" and use.reason == "docker runs in it"
     run.go(3, 3, 3, 3, 3, 3, seen="docker runs in it")
     assert run.state == "over"
+
+
+def test_a_young_command_with_a_container_client_is_unknown_and_not_measuring() -> None:
+    """l-simplicity-r1: what fr cannot see comes before how long it has measured."""
+    run = _Run()
+    run.usage = Usage(ID, "sweep", 1, most=5, window=60)
+    run.usage.read(0.0, None, 10.0, run.say, "docker runs in it")
+    assert run.usage.use(0.0) == Use("unknown", "docker runs in it")
+    run.go(0.5, 0.5, seen="docker runs in it")
+    use = run.usage.use(run.now)
+    assert use.state == "unknown" and use.reason == "docker runs in it"
 
 
 def test_a_window_in_which_a_container_client_ran_is_never_within() -> None:
@@ -412,29 +423,12 @@ def test_an_overuse_that_ends_while_a_container_client_ran_is_not_said_to_be_wit
 
 
 def test_blind_names_a_container_client_and_a_nested_container_reservation() -> None:
-    from datetime import UTC, datetime
-
-    def hold(hold_id: str, parent: str | None, container: bool) -> Hold:
-        return Hold(
-            id=hold_id,
-            parent=parent,
-            command="x",
-            tool=None,
-            directory="/w",
-            asked=1,
-            least=1,
-            granted=1,
-            jobs=1,
-            container=container,
-            own=False,
-            granted_at=datetime(2027, 1, 1, tzinfo=UTC),
-        )
-
     assert "podman" in (blind(frozenset({"sh", "podman"}), ID, ()) or "")
-    deep = (hold(ID, None, False), hold(INNER, ID, False), hold(OTHER, INNER, True))
+    deep = (a_hold(ID), a_hold(INNER, ID), a_hold(OTHER, INNER, container=True))
     assert OTHER in (blind(frozenset({"sh"}), ID, deep) or "")
     assert blind(frozenset({"sh"}), ID, deep[:2]) is None
-    assert blind(frozenset({"sh"}), INNER, (hold(ID, None, True), hold(INNER, ID, False))) is None
+    around = (a_hold(ID, container=True), a_hold(INNER, ID))
+    assert blind(frozenset({"sh"}), INNER, around) is None
 
 
 # -- what is said (R10) -------------------------------------------------------------------------
