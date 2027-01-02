@@ -189,7 +189,52 @@ steps:
           returned: '2027-01-02T09:08:23+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2027-01-02T09:08:42+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2027-01-02T09:08:42+00:00'
+          ticket:
+            id: 6a4a3f1bdf13ee2018b8d977ca3c403f41f9696ebc0fca51f33043383e3f7b00
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-roadmap-lifecycle
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-roadmap-lifecycle
+              plan: plan:2027-01-batch-roadmap-lifecycle--roadmap-lifecycle
+            effect: command
+            inputs:
+              spec: 57bc55f05ce1eb1689a7347a1b62782370a7dab19c19dedac7242955d834006e
+              plan: 37653d42da97f019af591e5993dbdab239d3d0daca7a3b97bf34b55a9c243e1e
+            product_head: 376e3f6b83c761f93d59c70d3aae1273cfb63ca5
+            code_tree: 51f981cbac12bfd055c74c35fc6812f0cd86b34f22c78d1d626d780ebddc1d9a
+            changes: []
+            predecessor: 6fdc74dd6dc7dcbb85f04a1bddf3cd94f1d821a0cb1b1e6dc6a87ac63b70b9dc
+            revision: dd1a70ff85e181cb41e26c4470dc4e6b45cbf7b7b85eba15af5fbd34bac4c0f5
+            transitions: []
   implement:
     state: pending
     members:
