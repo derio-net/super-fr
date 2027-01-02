@@ -71402,6 +71402,14 @@ queues:
       sha: 1e001c8359de05962e75530b10f03f30e9a02930
       kind: final
       version: 11.24.0
+  - kind: queue_land
+    at: '2027-01-02T12:43:45.766825Z'
+    main: 1e001c8359de05962e75530b10f03f30e9a02930
+    entries:
+    - batch: issue-filters
+  - kind: train_end
+    at: '2027-01-02T12:43:53.123397Z'
+    detail: 'the train ends: landed issue-filters'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
