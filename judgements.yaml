@@ -65287,6 +65287,21 @@ batches:
     at: '2027-01-01T12:50:02.119344Z'
     keys:
     - super-fr#2402
+- id: triage-preview-safety
+  title: Keep copied triage previews off the live state branch
+  ids:
+  - super-fr#2417
+  rationale: 'Urgent wave 40 incident #2417. Protect state sync from copied preview directories, not only
+    one page. No host session scan. Preserve real custom writers, lease, privacy and compare-and-swap
+    behavior. All experiments, walks and renders must use synthetic fixtures isolated from the real home,
+    with disposable local remotes and no access to live scopes. Do not copy real scope data or run live
+    triage commands. Use scoped checks; full suite in CI. Draft at deliver only; do not approve or merge.'
+  order: 24
+  wave: 40
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Triage experience"
