@@ -78,8 +78,8 @@ fr <installed> installed, guards from <loaded>: /reload keep when convenient
 Type `/reload keep` when it suits you. omp then runs the new extension in the same session: the
 guards, the rules and the status line come from the installed release, and the notice goes. The
 session keeps its conversation, its prompt cache and its workspace binding. Plain `/reload` does
-the same and also gives the model the new system prompt and tool list at once. Neither reconnects
-MCP servers. Until a reload, a guard fixed in the new release does not apply to that session.
+the same and also gives the model the new system prompt and tool list at once. Until a reload, a
+guard fixed in the new release does not apply to that session.
 
 ### The move to the fixed directory
 
