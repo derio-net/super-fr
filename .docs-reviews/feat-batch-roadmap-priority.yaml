@@ -1,0 +1,5 @@
+reviewed: 2027-01-02
+pages:
+  docs/explainers/fr-audit.md: "The fr-audit skill now names Roadmap among the triage pages and the Architecture code only takes `plural` from another module; the page lists no triage pages, and what Architecture measures and records is unchanged."
+  docs/explainers/fr-brainstorming-and-plan.md: "fr-wayfinding now quotes `child list not collected`, the words Roadmap prints; the page quotes neither, and how a chart is made is unchanged."
+  docs/herdr-control-sessions.md: "The batch commands and the driver only take `plural` from another module, and a docstring names Roadmap; what the driver tells the operator and a session is unchanged."
