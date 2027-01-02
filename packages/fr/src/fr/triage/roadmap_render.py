@@ -6,8 +6,9 @@ A card shows first what a reader scans for (rank, title, progress, parking and c
 the reason for the rank and how to start, the assessment and the evidence on lines of their
 own, what is unknown and why, the issues it shares, the epic it is part of, and its issues:
 the open ones first, the closed ones behind a control. Every text from a chart, the ranking
-and the facts is escaped; only the ranking's `why` and `start` are marked up, as `inline`
-does. Same inputs, same bytes: the ages of the dates are the browser's (`AGE_SCRIPT`).
+and the facts is escaped; only the ranking's `why` and `start` and a parked issue's `detail`
+are marked up, as `inline` does. Same inputs, same bytes: the ages of the dates are the
+browser's (`AGE_SCRIPT`).
 """
 
 from __future__ import annotations
@@ -160,7 +161,8 @@ class _Card:
             f'<div class="init-facts">{"".join(facts)}</div></div>',
         ]  # fmt: skip
         search = [ini.title, *(f"{e.title} {e.why} {e.start}" for e in ini.entries)]
-        search += [m.key for m in ini.members]
+        for m in ini.members:
+            search += [m.key, self.titles.get(m.issue, "") if m.issue is not None else ""]
         if ini.chart is not None:
             search.append(ini.chart[1])
         if ini.issue is not None:
@@ -280,7 +282,7 @@ class _Card:
         if parking.issues:
             rows = "".join(
                 f"<li>{self.issue_link(m.issue, m.key) if m.issue else esc(m.key)} "
-                f"{esc(j.detail if (j := self.judgements.issues.get(m.key)) else '')}</li>"
+                f"{inline(self.judgements.issues[m.key].detail, self.linker)}</li>"
                 for m in parking.issues
             )
             out.append(

@@ -230,6 +230,18 @@ def test_parked_by_reason_and_by_issues_say_which_with_the_reason_or_the_detail(
     assert "initiative-issues" in _section(page, "ranked"), "parking hides no card"
 
 
+def test_a_parked_issue_s_detail_is_marked_up_as_the_reason_is() -> None:
+    facts, _ = _groups({"ids": ["product#1", "product#2"]})
+    page = _page(
+        facts,
+        _judged({"ids": ["product#1"], "title": "Issues"},
+                parked={1: "`gc()` is **off** until #2, <b>x</b>"}),
+    )  # fmt: skip
+    card = _card(page, "initiative-issues")
+    assert "<code>gc()</code> is <strong>off</strong>" in card
+    assert 'data-inspect="product#2">#2</a>, &lt;b&gt;x&lt;/b&gt;' in card
+
+
 # ------------------------------------------------------------------------- counts (R11)
 
 
@@ -499,6 +511,14 @@ def _filterable() -> str:
                 {"ids": ["product#3"], "title": "Old", "rank": 3}),
         charts,
     )  # fmt: skip
+
+
+def test_the_search_finds_the_title_of_every_issue_a_card_shows() -> None:
+    ids = ["product#1", "product#2"]
+    facts = _facts(_issue(1, title="Roadmap Lifecycle"), _issue(2, "closed", title="Gate stops"))
+    card = _card(_page(facts, _judged({"ids": ids, "title": "G"})), "initiative-g")
+    search = card.split('data-search="', 1)[1].split('"', 1)[0]
+    assert "roadmap lifecycle" in search and "gate stops" in search
 
 
 def _values(card: str) -> dict[str, str]:
