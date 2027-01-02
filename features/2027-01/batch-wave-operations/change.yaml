@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: The Batches page becomes Operations, with a Flow view that shows each wave's batches, their stage, what happens now and whom they wait for, the Kanban beside it, and each batch in the inspector with its summary, sessions, CI and timeline; old links and commands still work, and the published copy, still called batches.html, holds nothing observed from a session
