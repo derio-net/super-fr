@@ -64836,8 +64836,13 @@ batches:
   - super-fr#2319
   rationale: 'Deliver #2319 as the published triage-experience child S10 of #2309. Use epic child intake
     and the published decisions; build on the shared shell and earlier children. Compare measured waves
-    or periods, retain coverage and context on return and do not read missing values as zero. Verify in
-    a browser with realistic data and preserve existing links. Leave the PR draft; do not approve or merge.'
+    or periods, retain coverage and context on return and do not read missing values as zero. Before asking
+    design questions, open the operator''s mockups on the fr branch in epics/triage-experience/mockups/
+    (README.md is the index) in a browser: 18.svg (its Compare and Archive tabs) and 12.svg (wave progression).
+    They show intended density, hierarchy and layout, not exact pixels. Recorded operator decisions win;
+    ask the operator about a conflict that matters. Compare your page with them before delivery. Verify
+    in a browser with realistic data at desktop and phone width and preserve existing links. The draft
+    PR opens at deliver; do not approve or merge.'
   order: 14
   wave: 40
   after:
