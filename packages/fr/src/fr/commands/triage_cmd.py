@@ -751,15 +751,20 @@ def collect_into(
     )
     now_known = EpicRelationships(facts)  # an open epic's index can have come with this collect
     for feature, why in unresolved:
-        if now_known.resolve(feature).issue is not None:
+        found = now_known.resolve(feature)
+        if found.issue is not None:
             continue
-        name = (feature.chart or "").partition(":")[0]
-        repo = next((r for r in facts.repos if r.lower().endswith(f"/{name.lower()}")), name)
+        advice = "Correct or drop that entry."
+        if found.chart is not None:  # its repo is one of the scope
+            repo = next(r for r in facts.repos if r.lower() == found.chart[0])
+            advice = (
+                "Collect cannot read it once it is closed. Run `fr triage collect` in a clone of "
+                f"{repo} that has fetched its charts, or rank the entry by "
+                f'`epic: "{repo.partition("/")[2]}#<issue>"`'
+            )
         _say_err(
             f"warning: no epic issue is known for chart {feature.chart}, ranked as "
-            f'"{feature.title}": {why}. Collect cannot read it once it is closed. Run '
-            f"`fr triage collect` in a clone of {repo} that has fetched its charts, or rank the "
-            f'entry by `epic: "{name}#<issue>"`'
+            f'"{feature.title}": {"; ".join(found.problems) or why}. {advice}'
         )
     if scope.kind == "repo":
         try:

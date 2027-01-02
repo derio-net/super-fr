@@ -820,11 +820,11 @@ def test_fresh_parent_read_displaces_a_carried_parent_of_the_same_child():
     assert _parent_calls(forge) == [(older, 10), (newer, 10)]
 
 
-def _counts(
-    facts: Facts, judgements: Judgements, charts: dict[str, RepoCharts] | None = None
-) -> dict[str, str]:
-    """Each Roadmap card's counts line and its text, by the card's title."""
-    charts = charts or {}
+def _counts(facts: Facts, judgements: Judgements) -> dict[str, str]:
+    """Each Roadmap card's counts line and its text, by the card's title, where each repo's
+    charts were read and hold none."""
+    none = RepoCharts(Charts({}, {}, list, frozenset), "2026-12-30")
+    charts = dict.fromkeys(facts.repos, none)
     page = render_roadmap(facts, judgements, initiatives(facts, judgements, charts), charts)
     return {
         html.unescape(title): card
@@ -1153,8 +1153,7 @@ def test_a_closed_epic_with_no_child_does_not_await_design():
         {"rank": 1, "title": "Open", "epic": "product#30"},
         {"rank": 2, "title": "Closed", "epic": "product#34"},
     ]
-    read = {REPO: RepoCharts(Charts({}, {}, list, frozenset), "2026-12-30")}
-    cards = _counts(facts, _judged(features=features), read)
+    cards = _counts(facts, _judged(features=features))
     assert 'class="pill prog-awaiting-design"' in cards["Open"]
     assert _count_line(cards["Closed"]) == "no issue and no sub-feature"
     assert 'data-f-progress="completed"' in cards["Closed"]
@@ -1378,6 +1377,23 @@ def test_collect_says_which_ranked_chart_it_cannot_resolve_and_what_to_do(
     assert err.count("product:example") == 1
     assert "no clone of it here" in err
     assert "in a clone of team/product" in err and 'epic: "product#<issue>"' in err
+
+
+@pytest.mark.parametrize("clone", [False, True])
+def test_a_ranked_chart_of_no_repo_of_the_scope_says_so_and_names_no_clone(
+    tmp_path, monkeypatch, capsys, clone
+):
+    monkeypatch.chdir(_clone_with_chart(tmp_path, None) if clone else tmp_path)
+    forge = _closed_example()
+    forge.repos = [{"name": "product", "nameWithOwner": REPO}]
+    state = tmp_path / "state"
+    state.mkdir()
+    org = Scope(kind="org", target="team")
+    assert _collect_ranking(state, monkeypatch, forge, "prodct:example", scope=org) == []
+    err = " ".join(capsys.readouterr().err.split())
+    assert err.count("prodct:example") == 1
+    assert "`prodct` names no repo of the scope" in err
+    assert "team/prodct" not in err and "in a clone of" not in err
 
 
 def test_a_first_collect_that_reads_the_open_epic_says_nothing(tmp_path, monkeypatch, capsys):
