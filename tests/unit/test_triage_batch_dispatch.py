@@ -31,6 +31,7 @@ from fr_dispatch.work_item import WorkItem, run_item_id
 from typer.testing import CliRunner
 
 from tests.unit.fakes import FakeGhClient
+from tests.unit.triage_writer import confirm_writer
 
 REPO = "derio-net/super-fr"
 ITEM = f"{REPO}/run/batch-lifecycle"
@@ -96,7 +97,7 @@ def _facts(config: dict[str, Any] | None = None, **kw: Any) -> Facts:
 def _state(tmp_path: Path, facts: Facts | None = None, judgements: str = JUDGEMENTS) -> Path:
     (tmp_path / "judgements.yaml").write_text(judgements, encoding="utf-8")
     (tmp_path / "facts.json").write_text(json.dumps((facts or _facts()).to_json()), "utf-8")
-    return tmp_path
+    return confirm_writer(tmp_path, REPO)
 
 
 class FakeRunner:

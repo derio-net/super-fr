@@ -32,6 +32,7 @@ from typer.testing import CliRunner
 from tests.unit.fakes import FakeGhClient
 from tests.unit.test_triage_batch_dispatch import FakeRunner
 from tests.unit.test_triage_prerequisites import Origin, commit, git, origin
+from tests.unit.triage_writer import confirm_writer
 
 REPO = "derio-net/super-fr"
 BRANCH = "feat/batch-dep"
@@ -123,8 +124,7 @@ def world(
         monkeypatch.setenv(f"GIT_{who}_NAME", "t")
         monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@t")
     o = origin(tmp_path)
-    state = tmp_path / "state"
-    state.mkdir()
+    state = confirm_writer(tmp_path / "state", REPO)
     (state / "judgements.yaml").write_text(JUDGEMENTS, encoding="utf-8")
     (state / "facts.json").write_text(json.dumps(_facts().to_json()), encoding="utf-8")
     client = FakeGhClient()

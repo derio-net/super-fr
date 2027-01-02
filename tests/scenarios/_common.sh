@@ -40,6 +40,15 @@ run_fr() {
 
 require_exit() { [ "$RC" -eq "$1" ] || fail "expected exit $1, got $RC: $2"; }
 
+# confirm_writer <dir> <scope options...>: make <dir> its scope's confirmed triage state
+# directory (derio-net/super-fr#2417), as an operator does once for a custom --dir that syncs,
+# acts or publishes. <dir> must exist.
+confirm_writer() {
+  local __out
+  __out="$(fr triage state writer "${@:2}" --dir "$1" --yes 2>&1)" \
+    || fail "could not confirm $1 as the state directory: $__out"
+}
+
 command -v fr >/dev/null || fail "no fr on PATH"
 
 # ART: the artifact root, repo-relative, as fr itself answers it (`fr settings paths`), never

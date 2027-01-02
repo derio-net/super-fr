@@ -206,7 +206,7 @@ def queue_add_command(
     list, --preapproved only records the request: the driver approves the PR while it carries a
     `preapproved-fr` label that a login on the list added last. fr never adds that label to a PR."""
     scope = _scope(repo, org)
-    target, facts, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace, acts=True)
     owner_repo, number = _target(pr, facts)
     if why := facts.release_refusal(owner_repo):
         fail(f"{owner_repo}: {why}; nothing written")
@@ -404,7 +404,7 @@ def queue_remove_command(
     """Take a PR `queue add` put in out again (R11): the driver ejects it from a combination
     with reason `operator`, and a batch PR's preapproval ends."""
     scope = _scope(repo, org)
-    target, facts, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace, acts=True)
     owner_repo, number = _target(pr, facts)
     sid = scope_id(scope)
     if number not in added(judgements.queue_requests, owner_repo, sid):
@@ -449,7 +449,7 @@ def queue_retry_command(
     from fr.triage.queue_record import halted, queue_writer, timeout_holds
 
     scope = _scope(repo, org)
-    target, facts, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace, acts=yes)
     sid = scope_id(scope)
     halts = halted(list(judgements.queues), sid, queue_repo)
     holds = timeout_holds(list(judgements.queues), sid, partial(_entry_head, facts, judgements),
@@ -538,7 +538,7 @@ def queue_release_command(
     if version is not None and not _VERSION.match(version):
         fail(f"--version {version!r} is not X.Y.Z or X.Y.Z-rc.N", code=2)
     scope = _scope(repo, org)
-    target, facts, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace, acts=yes)
     sid = scope_id(scope)
     records = list(judgements.queues)
     names = queue_repos(records, sid, queue_repo)

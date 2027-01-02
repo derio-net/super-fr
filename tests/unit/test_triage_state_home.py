@@ -24,6 +24,8 @@ from fr.triage.scope_config import scope_id
 from fr.triage.state_ref import push_state, read_base, ref_name
 from typer.testing import CliRunner
 
+from tests.unit.triage_writer import confirm_writer
+
 pytestmark = pytest.mark.own_artifacts
 
 SCOPE = Scope(kind="repo", target="o/r")
@@ -144,8 +146,7 @@ def test_the_cache_syncs_with_a_state_repo_and_no_product_clone(
     monkeypatch.setattr(triage_cmd, "state_remote", lambda state_repo: str(origin))
     monkeypatch.setattr(triage_cmd, "make_visibility_client", lambda: _Private())
     # Another host pushed the scope's state first.
-    other = _clone(tmp_path, "other-host") / "s"
-    other.mkdir()
+    other = confirm_writer(_clone(tmp_path, "other-host") / "s", SCOPE)
     (other / "scope-durable.yaml").write_bytes(b"state_repo: o/r\n")
     (other / "judgements.yaml").write_bytes(JUDGED)
     first = push_state(
@@ -197,6 +198,26 @@ def test_a_clone_copy_moves_into_the_cache(
     err = capsys.readouterr().err
     assert str(copy) in err and str(cache) in err and "restart" in err
     assert "before the next fr command" in err
+
+
+def test_the_move_neither_carries_the_writer_record_nor_counts_it_as_state(
+    tmp_path: Path, cache: Path
+) -> None:
+    """gh#2417 R10: `.state-writer` names the directory it lies in, so it never moves; a
+    cache that holds only it and the repository is still empty, not state."""
+    from fr.triage.state_writer import WRITER_FILE, refusal
+
+    clone = _clone(tmp_path, "clone")
+    _old_copy(clone, {"judgements.yaml": JUDGED, WRITER_FILE: b'{"path": "x"}\n'})
+    state_home.ensure_repo(cache)
+    (cache / WRITER_FILE).write_text('{"path": "elsewhere", "scope": "s-00000000"}\n')
+
+    got = state_dir(SCOPE, workspace=clone)
+
+    assert got == cache
+    assert (cache / "judgements.yaml").read_bytes() == JUDGED
+    assert not (cache / WRITER_FILE).exists()  # the empty cache was replaced, not merged
+    assert refusal(cache, scope_id(SCOPE)) is not None
 
 
 def test_rule_1_a_live_driver_lock_refuses_the_move(tmp_path: Path, cache: Path) -> None:

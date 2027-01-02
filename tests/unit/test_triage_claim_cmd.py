@@ -16,6 +16,7 @@ from fr.triage.scope_config import scope_id
 from typer.testing import CliRunner
 
 from tests.unit.fakes import FakeGhClient
+from tests.unit.triage_writer import confirm_writer
 
 REPO = "derio-net/super-fr"
 NOW = datetime(2026, 9, 26, 12, 0, tzinfo=UTC)
@@ -121,6 +122,7 @@ def world(tmp_path: Path, me: str, monkeypatch: pytest.MonkeyPatch) -> tuple[Pat
     )
     (tmp_path / "facts.json").write_text(json.dumps(facts.to_json()), "utf-8")
     (tmp_path / "judgements.yaml").write_text(JUDGEMENTS, "utf-8")
+    confirm_writer(tmp_path, REPO)
     monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: client)
     monkeypatch.setattr(triage_claim_cmd, "_now", lambda: NOW)
     return tmp_path, client

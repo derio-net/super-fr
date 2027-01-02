@@ -26,6 +26,8 @@ from fr.triage.state_ref import (
     ref_name,
 )
 
+from tests.unit.triage_writer import confirm_writer
+
 SCOPE_ID = "s-0123abcd"
 
 
@@ -74,7 +76,7 @@ def _state(clone: Path) -> Path:
     state.mkdir(parents=True)
     _git(clone, "rev-parse", "--git-dir")  # it is a clone
     (clone / ".git" / "info" / "exclude").write_text(".fr/triage-state/\n")
-    return state
+    return confirm_writer(state, SCOPE_ID)
 
 
 EVERY = {

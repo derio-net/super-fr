@@ -816,14 +816,24 @@ def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> bool
     """Run the scope's configured `publish` command for *board* (R14); whether it worked, or
     there is none. A failure is one warning per distinct cause (*failures* remembers them; a
     success forgets) and never changes an exit code, and a broken scope.yaml is the same kind
-    of warning."""
+    of warning. Only the scope's confirmed state directory runs the command (gh#2417 R7): from
+    a copy the publish is withheld, with one such warning."""
+    from fr.triage.state_writer import writer_command, writer_refusal
+
+    cause: str | None
     try:
-        # The siblings are not published, so the copy handed over carries no nav (R10), and
-        # no inspector content: its issue keys are links to the forge (interactions R22).
-        with tempfile.TemporaryDirectory(prefix="fr-board-") as tmp:
-            copy = Path(tmp) / board.name
-            copy.write_text(published_copy(board.read_text(encoding="utf-8")), encoding="utf-8")
-            cause = publish_board(scope, load_scope_config(target), copy, cwd=board.parent)
+        config = load_scope_config(target)
+        reason = writer_refusal(scope, target) if config.publish else None
+        if reason is not None:
+            cause = f"{reason}; run `{writer_command(scope, target)}` if it is the live one"
+        else:
+            # The siblings are not published, so the copy handed over carries no nav (R10),
+            # and no inspector content: its issue keys are links to the forge (interactions R22).
+            with tempfile.TemporaryDirectory(prefix="fr-board-") as tmp:
+                copy = Path(tmp) / board.name
+                text = published_copy(board.read_text(encoding="utf-8"))
+                copy.write_text(text, encoding="utf-8")
+                cause = publish_board(scope, config, copy, cwd=board.parent)
     except (TriageError, OSError) as exc:
         cause = one_line(exc)
     if cause is None:

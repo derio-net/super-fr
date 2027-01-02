@@ -22,7 +22,7 @@ Everything lives in the scope's state directory, `~/.cache/fr/triage/<scope>/` (
 | `judgements.yaml` | **you**, plus `batch` verbs | tiers, rankings, `kind`, patterns, batches |
 | `overview.html`, `roadmap.html`, `issues.html`, `batches.html` | `fr triage overview`, `fr triage batches` | Overview, Roadmap and Issues (and the latest 30 snapshots); Batches (the Kanban) |
 
-Stages are derived by `check` and `render`, never stored. Never write facts yourself.
+Stages are derived by `check` and `render`, never stored. Never write facts yourself. **One writer.** Only the scope's confirmed state directory fetches and pushes the state branch, acts on the forge, runners, queue, claims or drive lease, and runs the `publish:` and `alert:` commands of `scope.yaml`. Its `.state-writer` names that same directory on disk, so a copy is never the writer. The default directory confirms itself; confirm a custom one once with `fr triage state writer --repo <r> --dir <dir> --yes` (without `--yes` it says whether it is, and why not). An existing custom `--dir` needs this once after the upgrade. To preview a page, copy the state directory and run `fr triage overview --dir <copy>`: the copy fetches, pushes and publishes nothing, says so once on stderr, and an acting command there exits 2. Never confirm a preview copy.
 
 ## The loop (a re-run of it is the sync)
 

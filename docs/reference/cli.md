@@ -256,6 +256,7 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage state push`: Push the scope's state to its ref, refs/heads/fr-triage/<scope-id>.
     - `fr triage state fetch`: Restore the scope's state from its ref, refs/heads/fr-triage/<scope-id>.
     - `fr triage state import`: Copy <dir>/<scope>/ back into the state directory.
+    - `fr triage state writer`: Whether the state directory is the scope's confirmed writer: the directory that syncs with the state branch, acts on the forge, and runs the publish and alert commands.
 - `fr usage`: What harness sessions and runs cost, split by activity and step (read-only).
   - `fr usage collect`: Normalize sessions into the usage cache (`$HOME/.cache/fr/usage/`).
   - `fr usage report`: Render collected usage (reading live any session not collected yet, or without a price).

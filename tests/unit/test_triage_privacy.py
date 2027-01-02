@@ -35,6 +35,7 @@ from typer.testing import CliRunner
 
 from tests.unit.fakes import FakeGhClient
 from tests.unit.github_rest_support import FixtureGh
+from tests.unit.triage_writer import confirm_writer
 
 OPEN_REPO = "derio-net/super-fr"
 SECRET = "example-org/secret"
@@ -92,7 +93,7 @@ def _state(
         (state / "facts.json").write_text(json.dumps((facts or _facts()).to_json()), "utf-8")
     if state_repo is not None:
         write_durable(state, ScopeDurable(state_repo=state_repo))
-    return state
+    return confirm_writer(state, SCOPE)
 
 
 @pytest.fixture
@@ -237,6 +238,7 @@ def _workspace(tmp_path: Path, origin: Path) -> Path:
 
 
 def _push(state: Path, origin: Path, state_repo: str, client: Any) -> str:
+    confirm_writer(state, SCOPE_ID)
     return push_state(
         state,
         str(origin),

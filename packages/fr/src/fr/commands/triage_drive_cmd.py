@@ -65,6 +65,7 @@ from fr.triage.lease import (
     lease_duration,
     load_lease,
 )
+from fr.triage.model import Scope
 from fr.triage.operation_lock import driver_state_lock, pass_state_lock
 from fr.triage.quota import is_rate_limited
 from fr.triage.scope_config import host_id, scope_id
@@ -159,7 +160,7 @@ def lease_take_command(
     """Take the scope's drive lease for this machine's driver, from whoever holds it (R9):
     the operator's take-over of a lease another driver left. Refuses without --yes."""
     scope = triage_cmd._scope(repo, org)
-    target = resolve_state_dir(scope, dir_override, workspace)
+    target = resolve_state_dir(scope, dir_override, workspace, acts=yes)
     identity = identity_for(as_)
     sid = scope_id(scope)
     try:
@@ -500,9 +501,10 @@ def drive_pass_command(
     target = resolve_state_dir(scope, dir_override, workspace, sync=False)
     held = _state_tree(target)
     try:  # 1. restore: the brief's state repo finds the ref before any local state exists
+        _confirm_if_empty(scope, target)  # fr fills an empty directory itself (gh#2417 R9)
         with driver_state_lock(target, say=_say_lock, what="state fetch"):  # R12
             sha = triage_cmd.fetch_now(scope, target, state_repo=state_repo)
-    except TriageError as exc:
+    except (TriageError, OSError) as exc:
         _fail(str(exc))
     if sha is not None and _state_tree(target) != held:  # a restore reads as one (gh#1100)
         console.print(
@@ -511,7 +513,7 @@ def drive_pass_command(
             soft_wrap=True,
         )
     # and push when it ends; the fetch and that push each hold the state-write lock (R12)
-    target = resolve_state_dir(scope, dir_override, workspace, locked=True)
+    target = resolve_state_dir(scope, dir_override, workspace, locked=True, acts=True)
     identity = identity_for("cloud")
     duration = lease_duration(interval, routine)
     now, sid = _now(), scope_id(scope)
@@ -649,6 +651,21 @@ def drive_pass_command(
         raise typer.Exit(code=code)
 
 
+def _confirm_if_empty(scope: Scope, target: Path) -> None:
+    """Confirm *target* as the scope's state directory when it holds no carried file and no
+    recorded base (gh#2417 R9): the pass fills it from the branch itself, so it is no copy.
+    A directory that does not exist yet is made first."""
+    from fr.triage.state_ref import BASE_FILE, ref_entries
+    from fr.triage.state_writer import WRITER_FILE, confirm
+
+    if os.path.lexists(target / WRITER_FILE) or os.path.lexists(target / BASE_FILE):
+        return
+    if target.exists() and ref_entries(target):
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    confirm(target, scope_id(scope))
+
+
 def _pass_failed(
     outbox: Path, driver: Any, target: Path, failure: DriverRefusal | TransientPassFailure
 ) -> None:
@@ -717,7 +734,7 @@ def drive_record_command(
     from fr.commands import triage_batch_cmd as batch
 
     scope = triage_cmd._scope(repo, org)
-    target = resolve_state_dir(scope, dir_override, workspace, sync=False)
+    target = resolve_state_dir(scope, dir_override, workspace, sync=False, acts=True)
     holder = holder_of(scope_id(scope), identity_for("cloud"))
     # §D, p4-r5: the same-host drive.lock, then the state-write lock (R12) over the ref's
     # fetch, the lease checks, the record and the push, as an import holds it.
@@ -868,7 +885,7 @@ def drive_failures_command(
     if yes and not file:
         _fail("--yes only applies with --file")
     scope = triage_cmd._scope(repo, org)
-    target = resolve_state_dir(scope, dir_override, workspace)
+    target = resolve_state_dir(scope, dir_override, workspace, acts=file and yes)
     try:
         ledger = load_ledger(target)
     except TriageError as exc:

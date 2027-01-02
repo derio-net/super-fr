@@ -20,6 +20,7 @@ from fr.triage.state_ref import push_state, read_base, ref_name, release_lease_r
 from fr.triage.wave_driver_reach import LeaseTerms
 
 from tests.unit.triage_driver_helpers import make_driver
+from tests.unit.triage_writer import confirm_writer
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -101,7 +102,7 @@ def _held(
     clone = tmp_path / "clone"
     _git(tmp_path, "clone", "--quiet", str(origin), str(clone))
     state = clone / ".fr" / "triage-state" / "scope"
-    state.mkdir(parents=True)
+    confirm_writer(state, sid)
     (clone / ".git" / "info" / "exclude").write_text(".fr/triage-state/\n")
     (state / "judgements.yaml").write_bytes(judgements)
     if holder is not None:

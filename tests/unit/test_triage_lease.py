@@ -32,6 +32,8 @@ from fr.triage.scope_config import scope_id
 from fr.triage.state_ref import StateRefConflict, fetch_state, push_state, read_base, ref_name
 from typer.testing import CliRunner
 
+from tests.unit.triage_writer import confirm_writer
+
 NOW = datetime(2026, 10, 8, 12, 0, tzinfo=UTC)
 SID = "s-0123abcd"
 HOST = driver_identity("host", "0123456789abcdef")
@@ -175,6 +177,7 @@ def _workspace(tmp_path: Path, name: str) -> Path:
 
 def _pusher(state: Path, remote: Path) -> Any:
     def push() -> str:
+        confirm_writer(state, SID)  # this runner's own state directory
         url = str(remote)
         return push_state(
             state,
@@ -262,6 +265,7 @@ def test_lease_take_without_yes_changes_nothing(scoped: Path) -> None:
 def test_lease_take_yes_takes_it_for_this_host(scoped: Path) -> None:
     sid = scope_id(Scope(kind="repo", target="o/r"))
     take_or_renew(scoped, OTHER, NOW, scope_id=sid)
+    confirm_writer(scoped, "o/r")
 
     result = _invoke("take", "--yes", "--repo", "o/r", "--dir", str(scoped))
 

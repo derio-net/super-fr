@@ -16,6 +16,7 @@ from fr.triage.scope_config import ScopeConfig, scope_id
 from typer.testing import CliRunner
 
 from tests.unit.fakes import FakeGhClient
+from tests.unit.triage_writer import confirm_writer
 
 REPO = "derio-net/super-fr"
 NOW = datetime(2026, 10, 14, 12, 0, tzinfo=UTC)
@@ -224,6 +225,7 @@ def world(tmp_path: Path, me: str, monkeypatch: pytest.MonkeyPatch) -> tuple[Pat
 
 
 def _run(tmp_path: Path, *args: str) -> tuple[int, str]:
+    confirm_writer(tmp_path, REPO)  # the scope's own state directory
     result = CliRunner().invoke(app, ["triage", *args, "--repo", REPO, "--dir", str(tmp_path)])
     return result.exit_code, result.output
 

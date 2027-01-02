@@ -63,6 +63,7 @@ from tests.unit.test_triage_batch_dispatch import (
     malformed_bindings,
 )
 from tests.unit.triage_driver_helpers import make_driver
+from tests.unit.triage_writer import confirm_writer
 
 REAL_CI_IS_NONE = ci_none.ci_is_none
 REAL_RECOLLECT = triage_batch_cmd.recollect
@@ -753,7 +754,7 @@ def _state(tmp_path: Path, world: World, *batches: str) -> Path:
         encoding="utf-8",
     )  # fmt: skip
     (tmp_path / "facts.json").write_text(json.dumps(world.facts().to_json()), "utf-8")
-    return tmp_path
+    return confirm_writer(tmp_path, REPO)
 
 
 def _drive(tmp_path: Path, *args: str) -> tuple[int, str]:

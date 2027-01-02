@@ -50,6 +50,7 @@ state="$world/state"
 # its own git repository, as a real one under ~/.cache/fr/triage is, and the scope's state ref
 # (in the scope repo, which collect names as its state repo) is the bare remote's.
 git init -q "$state" || fail "the state repository"
+confirm_writer "$state" --repo "$repo"
 git config --global url."$bare".insteadOf "https://github.com/$repo.git" || fail "insteadOf"
 cat > "$state/judgements.yaml" <<'EOF2'
 schema: 9

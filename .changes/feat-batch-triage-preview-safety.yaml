@@ -1,0 +1,2 @@
+bump: minor
+summary: "A copied triage state directory no longer fetches, pushes, publishes or acts: only the confirmed one does; an existing custom --dir needs `fr triage state writer --dir <dir> --yes` once"

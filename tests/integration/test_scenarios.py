@@ -533,6 +533,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "gate-pass-comment",
         "approval-shell-guard",
         "triage-board-truth",
+        "triage-preview-copy",
         "triage-issue-ref",
         "merge-train-red-recovery",
         "merge-train-queue",
@@ -1063,6 +1064,11 @@ def test_approval_shell_guard(installed: Path, tmp_path: Path) -> None:
 
 def test_triage_board_truth(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-board-truth", installed, tmp_path)
+
+
+def test_triage_preview_copy(installed: Path, tmp_path: Path) -> None:
+    """derio-net/super-fr#2417: a copy of the state directory moves nothing outside itself."""
+    _scenario("triage-preview-copy", installed, tmp_path)
 
 
 def test_triage_issue_ref(installed: Path, tmp_path: Path) -> None:

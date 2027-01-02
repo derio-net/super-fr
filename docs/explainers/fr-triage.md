@@ -279,6 +279,38 @@ is an orphan branch, `refs/heads/fr-triage/<scope-id>`, which fr fetches before 
 every change. `fr triage state export --to <dir>` and `import --from <dir>` copy it to and
 from a repo.
 
+**Only one directory writes the state branch.** A copy of the state directory carries
+everything the push checks, so fr needs to know which directory is the real one. That is
+the job of `.state-writer`, a small file that names the directory it lies in. Only a
+directory whose `.state-writer` names that same directory on disk is the scope's writer. A
+copy or a moved directory is not. The default directory confirms itself the first time
+it syncs, publishes or acts. Any other directory you confirm once:
+
+```sh
+fr triage state writer --repo <owner>/<repo> --dir <dir>          # is it the writer, and why not
+fr triage state writer --repo <owner>/<repo> --dir <dir> --yes    # confirm it
+```
+
+A directory that is not the writer fetches and pushes nothing. A command that only reads,
+renders or edits the local files still runs there and says so once on stderr. A command
+that writes the forge, a runner session, the queue, a claim or the drive lease stops with
+exit 2, and its dry run still prints the plan. The `publish:` and `alert:` commands of
+`scope.yaml` run only from the writer. `.state-writer` never rides on the state branch or in
+an export.
+
+To preview a page, copy the state directory and render from the copy. The copy does not
+touch the live branch, the live directory or the published page:
+
+```sh
+cp -R ~/.cache/fr/triage/<scope> /tmp/preview
+fr triage overview --repo <owner>/<repo> --dir /tmp/preview
+```
+
+Delete the copy when you are done, and never confirm it. **After you upgrade:** a custom
+`--dir` you already use is not the writer yet. Run `fr triage state writer --dir <dir>
+--yes` in it once, with its scope options, before its next sync or drive. A driver on
+such a directory stops, names this command, and goes on after it.
+
 The state directory is the source, and only an export writes the repo copy. Each export also
 writes `exported-files` there, a record of each file the repo copy then holds and its hash. If someone then
 edits, deletes or adds a file in the repo copy, the next export stops before it writes

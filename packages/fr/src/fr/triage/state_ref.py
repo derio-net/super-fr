@@ -24,6 +24,11 @@ deletion and REST ref writes; measured 2026-10-08, debug journal
 the base's ref, and so the first push creates the branch. The legacy ref is never
 deleted (the proxy would refuse that too).
 
+Only the scope's confirmed state directory writes the ref (`fr.triage.state_writer`,
+gh#2417): `push_state` refuses any other one and `release_lease_ref` releases nothing from
+it, so a copy of the directory, whose base would pass the compare-and-swap, moves nothing.
+`fetch_state` does not check: it changes only the directory it was given.
+
 Every git process starts in `fr.triage.gitseam`. The clone that holds the objects is
 the git toplevel of the state directory (it lives in the workspace, R4), or *repo*.
 
@@ -426,9 +431,16 @@ def push_state(
     First, the privacy guard (R8): *state_repo*'s visibility is read from the forge through
     *client* (`GET repos/{state_repo}`), and the push is refused (`PrivacyError`, nothing
     written) when it cannot be read, or when it is public and the state names a private
-    repo's issue."""
-    from fr.triage.privacy import guard_state
+    repo's issue.
 
+    Before anything, *state_dir* must be the scope's confirmed state directory
+    (`fr.triage.state_writer`, gh#2417 R5): a copy raises `StateWriterUnconfirmed`, whoever
+    calls."""
+    from fr.triage.privacy import guard_state
+    from fr.triage.state_writer import unconfirmed, writer_refusal
+
+    if (reason := writer_refusal(scope, state_dir, sid=scope_id)) is not None:
+        raise unconfirmed(scope, state_dir, reason)
     cwd = _repo(state_dir, repo)
     ref, shown = ref_name(scope_id), redact_url(remote_repo)
     parent = expected_old if expected_old and gitseam.has_commit(cwd, expected_old) else None
@@ -540,12 +552,17 @@ def release_lease_ref(
     hold, so it skips the privacy scan. "nothing": no usable base, or the base's lease is
     absent, unreadable or another holder's. "lost": the ref moved or is gone, or the remote
     refused; nothing on it changed. "unconfirmed": the connection failed (gh#1959). The
-    second element says why, "" when pushed (p2-r2)."""
+    second element says why, "" when pushed (p2-r2). A *state_dir* that is not the scope's
+    confirmed state directory (`fr.triage.state_writer`, gh#2417 R5) is "nothing" too,
+    with the reason: this never raises for it."""
     import yaml
     from pydantic import ValidationError
 
     from fr.triage.lease import LEASE_FILE, Lease, holder_of
+    from fr.triage.state_writer import refusal
 
+    if (reason := refusal(state_dir, scope_id)) is not None:
+        return "nothing", reason
     cwd = _repo(state_dir, repo)
     ref, shown = ref_name(scope_id), redact_url(remote_repo)
     if expected_old is None:

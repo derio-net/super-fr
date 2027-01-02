@@ -69,6 +69,7 @@ from fr.config.space import PRODUCT_TRIAGE_STATE
 from fr.triage import gitseam
 from fr.triage.drive_lock import DRIVE_LOCK, lock_holder, lock_text
 from fr.triage.errors import TriageError
+from fr.triage.state_writer import WRITER_FILE
 
 PRE_S1: Final = ".pre-s1"
 """The suffix an older cache copy is set aside under (rule 2)."""
@@ -393,26 +394,34 @@ def _hold_driver_lock(cache: Path) -> Callable[[], None]:
 # --- what the cache holds --------------------------------------------------------------
 
 
-def _lockish(name: str) -> bool:
-    return name == DRIVE_LOCK or name.startswith(f".{DRIVE_LOCK}") or name.endswith(".lock")
+def _host_only(name: str) -> bool:
+    """A top-level name that is this host's and never state: the locks, and `.state-writer`
+    (it names the directory it lies in, so a moved copy of it would confirm nothing)."""
+    return (
+        name == DRIVE_LOCK
+        or name.startswith(f".{DRIVE_LOCK}")
+        or name.endswith(".lock")
+        or name == WRITER_FILE
+    )
 
 
 def _kind(cache: Path) -> str:
-    """`empty` (absent, or only locks and a repository), `s1` (state an S1 fr keeps: a
-    repository holding files) or `older` (files and no repository: an fr below S1's)."""
+    """`empty` (absent, or only locks, `.state-writer` and a repository), `s1` (state an S1
+    fr keeps: a repository holding files) or `older` (files and no repository: an fr below
+    S1's)."""
     if not cache.is_dir():
         return "empty"
-    names = [p.name for p in cache.iterdir() if p.name != ".git" and not _lockish(p.name)]
+    names = [p.name for p in cache.iterdir() if p.name != ".git" and not _host_only(p.name)]
     if not names:
         return "empty"
     return "s1" if (cache / ".git").is_dir() else "older"
 
 
 class _Skip:
-    """What a move leaves out of a state directory: the repository, the locks, the worktree
-    scratch directories and every worktree registered under the copy (*rels*, relative to
-    it, any depth). With *generated*, `facts.json` and the pages too (rule 5 does not
-    compare them)."""
+    """What a move leaves out of a state directory: the repository, the locks and
+    `.state-writer` (`_host_only`), the worktree scratch directories and every worktree
+    registered under the copy (*rels*, relative to it, any depth). With *generated*,
+    `facts.json` and the pages too (rule 5 does not compare them)."""
 
     def __init__(self, rels: frozenset[str] = frozenset(), *, generated: bool = False) -> None:
         self.rels, self.generated = rels, generated
@@ -427,7 +436,7 @@ class _Skip:
 
     def __call__(self, rel: str) -> bool:
         top, _, rest = rel.partition("/")
-        if top == ".git" or (not rest and _lockish(top)) or top in SCRATCH_DIRS:
+        if top == ".git" or (not rest and _host_only(top)) or top in SCRATCH_DIRS:
             return True
         if self.generated and not rest and (top == "facts.json" or top.endswith(".html")):
             return True
@@ -435,7 +444,7 @@ class _Skip:
 
 
 def _keep_all(rel: str) -> bool:
-    return rel.partition("/")[0] == ".git" or ("/" not in rel and _lockish(rel))
+    return rel.partition("/")[0] == ".git" or ("/" not in rel and _host_only(rel))
 
 
 Inventory = dict[str, tuple[str, str]]

@@ -688,7 +688,7 @@ def batch_create_command(
     workspace: WorkspaceOpt = None,
 ) -> None:
     """Add a proposed batch of judged issues. With --wave, its claims are owed (R3)."""
-    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
+    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace, acts=yes)
     if not title or not issue:
         _fail("create needs --title and at least one --issue")
     doc: dict[str, object] = {"id": batch_id, "title": title, "ids": list(issue)}
@@ -754,7 +754,7 @@ def batch_edit_command(
         _fail("--no-wave and --wave contradict each other")
     if no_after and after is not None:
         _fail("--no-after and --after contradict each other")
-    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
+    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace, acts=yes)
     batch = _find(judgements.batches, batch_id)
     changes: dict[str, object] = {}
     for name, value in (
@@ -840,7 +840,9 @@ def batch_cancel_command(
 
     A batch never dispatched has nothing to withdraw: only this scope's claims are released. A
     member another scope holds is left to that scope. `--orphaned` writes only the event."""
-    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
+    target, facts, judgements = _load_state(
+        _scope(repo, org), dir_override, workspace, acts=yes and not orphaned
+    )
     batch = _find(judgements.batches, batch_id)
     stage = derive_batch_stage(batch, facts)
     if (why := orphan_refusal(batch, facts, orphaned=orphaned)) is not None:
@@ -1391,7 +1393,7 @@ def batch_replace_command(
     ):
         _fail("--reason, --harness and --model cannot be empty")
     scope = _scope(repo, org)
-    target = resolve_state_dir(scope, dir_override, workspace, sync=False, prepare=False)
+    target = resolve_state_dir(scope, dir_override, workspace, sync=False, prepare=False, acts=yes)
     if recover:
         from fr.triage.drive_lock import live_driver
 
@@ -1467,7 +1469,7 @@ def batch_dispatch_command(
     workspace: WorkspaceOpt = None,
 ) -> None:
     """Hand a batch to a runner as one fr-goal or fr-debugging run, and mark its issues taken."""
-    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
+    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace, acts=yes)
     batch = _find(judgements.batches, batch_id)
     try:
         dispatch_batch(
@@ -1739,7 +1741,7 @@ def batch_adopt_command(
         return
     if batch_id is None or tab is None or branch is None:
         _fail("give a batch, --tab and --branch (or --list)")
-    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
+    target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace, acts=yes)
     batch = _find(judgements.batches, batch_id)
     adopt_batch(
         target, facts, judgements, batch, tab=tab, branch=branch, to=to,
@@ -1817,7 +1819,7 @@ def batch_merge_command(
     if method is not None and method not in MERGE_METHODS:
         _fail(f"--method must be one of {', '.join(sorted(MERGE_METHODS))}, got {method!r}")
     scope = _scope(repo, org)
-    target, facts, judgements = _load_state(scope, dir_override, workspace, locked=yes)
+    target, facts, judgements = _load_state(scope, dir_override, workspace, locked=yes, acts=yes)
     queue = pr_open_queue(judgements.batches, facts, judgements.issues)
     if batch_ids:
         wanted = {b.lower() for b in batch_ids}
@@ -2442,7 +2444,7 @@ def batch_drive_command(
     if supervise and supervised_by is not None:
         _fail("--supervise and --supervised-by are exclusive: the second is the child's")
     scope = _scope(repo, org)
-    target = resolve_state_dir(scope, dir_override, workspace, locked=yes)  # R12
+    target = resolve_state_dir(scope, dir_override, workspace, locked=yes, acts=yes)  # R12
     if supervise:
         _supervise_drive(scope, target, repo=repo, org=org, dir_override=dir_override,
                          workspace=workspace, batch_ids=batch_ids, max_inflight=max_inflight,

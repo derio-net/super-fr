@@ -36,6 +36,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     checkout_fixture,
     world_fixture,
 )
+from tests.unit.triage_writer import confirm_writer
 
 SCOPE = Scope(kind="repo", target=REPO)
 HOST_ID = "0123456789abcdef"
@@ -894,3 +895,42 @@ def test_an_unenforced_lock_is_a_driver_refusal(
     with pytest.raises(DriverRefusal) as raised:
         triage_batch_cmd.one_pass(driver)  # type: ignore[arg-type]
     assert raised.value.cause == "state-lock" and driver.held == {}
+
+
+# ------------------------------------- the writer: an empty directory, a copy (gh#2417 R9)
+
+
+def test_a_pass_into_an_empty_directory_confirms_it_and_a_copy_of_it_is_refused(
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runners: Runners,
+    clock: list[Any],
+    remote: Path,
+    visibility: _Private,
+) -> None:
+    import shutil
+
+    from fr.triage.state_writer import refusal
+
+    _, seeded = _workspace(tmp_path, "a")
+    _world(world, seeded)
+    confirm_writer(seeded, SCOPE)
+    (seeded / "scope-durable.yaml").write_text(f"state_repo: {REPO}\n")
+    assert triage_cmd.push_now(SCOPE, seeded) is not None
+    ws, empty = _workspace(tmp_path, "b")
+
+    result = _pass(empty, tmp_path / "outbox.json", "--state-repo", REPO)
+
+    assert result.exit_code == 0, result.output
+    assert refusal(empty, scope_id(SCOPE)) is None
+    assert load_judgements(empty / "judgements.yaml").batches[0].id == "b1"
+    shutil.copytree(ws, tmp_path / "c", symlinks=True)
+    copy = tmp_path / "c" / empty.relative_to(ws)
+    before = _ref(remote)
+
+    refused = _pass(copy, tmp_path / "outbox2.json", "--state-repo", REPO)
+
+    assert refused.exit_code == 2, refused.output
+    assert "fr triage state writer" in " ".join(refused.output.split())
+    assert _ref(remote) == before
