@@ -36,7 +36,7 @@ from fr.triage.batch_drive_types import SAYS_NOTHING_TWICE, Action
 from fr.triage.batch_merge import MergeStopError
 from fr.triage.claim_sync import ClaimOp, SyncResult, execute, record_releases
 from fr.triage.claims import held_line
-from fr.triage.components import page
+from fr.triage.components import page, plural
 from fr.triage.drive_errors import DriverRefusal
 from fr.triage.errors import TriageError
 from fr.triage.fresh_sessions import (
@@ -62,7 +62,6 @@ from fr.triage.model import (
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
 from fr.triage.recovery_tests import PolicyUnreadError
-from fr.triage.render import plural
 from fr.triage.session_tabs import failure, show_pass
 from fr.triage.session_watch import publish_pass, summary_breakdown
 from fr.triage.wave_driver_ports import DriverState

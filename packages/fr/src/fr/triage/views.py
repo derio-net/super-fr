@@ -79,6 +79,7 @@ from fr.triage.batch_drive import (
 )
 from fr.triage.batch_drive_types import Action, LivePr, RerunVerdict
 from fr.triage.check import batch_awaits_live, classify, stale_dispatches
+from fr.triage.components import plural
 from fr.triage.drive_limits import Record
 from fr.triage.driver_record import DriverRecord, stopped, stopped_line
 from fr.triage.errors import TriageError
@@ -511,11 +512,10 @@ def gated_unread_needs(facts: Facts) -> list[Need]:
         else:
             out.append(Need("gated-unread", u.repo, u.describe(), None))
     for backend, repos in unsupported.items():
-        n = len(repos)
         out.append(
             Need("gated-unread", backend,
                  f"gate-labelled PRs not read: this forge ({backend}) cannot list PRs by label "
-                 f"({n} repo{'s' if n != 1 else ''}: {', '.join(sorted(repos))})", None)
+                 f"({plural(len(repos), 'repo')}: {', '.join(sorted(repos))})", None)
         )  # fmt: skip
     return out
 

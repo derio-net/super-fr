@@ -18,7 +18,7 @@ from datetime import datetime
 
 from fr.issue_relations import QualifiedIssue
 from fr.triage.charts import RepoCharts
-from fr.triage.components import PILL_CSS, REPORT_CSS, TAG_CSS, Linker, fold, show_all
+from fr.triage.components import PILL_CSS, REPORT_CSS, TAG_CSS, Linker, fold, plural, show_all
 from fr.triage.filters import FILTER_CSS, FILTER_SCRIPT, Dimension, View, filter_bar, item_attrs
 from fr.triage.model import Facts, Feature, Judgements, issue_key
 from fr.triage.page_notes import Note
@@ -115,10 +115,6 @@ def _sentence(text: str) -> str:
     return text if text.endswith((".", "!", "?")) else f"{text}."
 
 
-def _plural(n: int, word: str) -> str:
-    return f"{n} {word}" if n == 1 else f"{n} {word}s"
-
-
 def _repo_name(repo: str) -> str:
     return repo.rpartition("/")[2]
 
@@ -195,8 +191,7 @@ class _Card:
         states: Counter[str] = Counter(m.state for m in ini.members)
         parts = [f"{states[s]} {s}" for s in ("closed", "open", "unknown") if states[s]]
         if ini.unissued:
-            n = len(ini.unissued)
-            parts.append(f"{n} sub-feature{'' if n == 1 else 's'} with no issue yet")
+            parts.append(f"{plural(len(ini.unissued), 'sub-feature')} with no issue yet")
         text = ", ".join(parts)
         if not ini.listed_in_full and (ini.issue is not None or ini.progress == "unknown"):
             what = "child list" if ini.issue is not None else "sub-features"
@@ -223,7 +218,7 @@ class _Card:
             why.append(f"its epic issue {self.issue_link(ini.issue)} is still open")
         if ini.unissued and not ini.chart_closed:
             n = len(ini.unissued)
-            why.append(f"{n} sub-feature{' has' if n == 1 else 's have'} no issue yet")
+            why.append(f"{plural(n, 'sub-feature')} {'has' if n == 1 else 'have'} no issue yet")
         if ini.issue is None and ini.chart is not None and not ini.chart_closed:
             why.append("its chart is not recorded closed")
         return f'<p class="not-done">Not completed: {"; ".join(why)}.</p>' if why else ""
@@ -385,8 +380,7 @@ def _notes(charts: Mapping[str, RepoCharts]) -> list[Note]:
             text = f"The charts of {repo} were not read: {read.unread}."
             notes.append(Note(f"charts-{key}", "warning", text))
         elif read.charts is not None and read.charts.unread:
-            n = len(read.charts.unread)
-            text = f"{_plural(n, 'chart')} of {repo} cannot be read."
+            text = f"{plural(len(read.charts.unread), 'chart')} of {repo} cannot be read."
             details = tuple(f"{slug}: {why}" for slug, why in sorted(read.charts.unread.items()))
             notes.append(Note(f"charts-unread-{key}", "warning", text, details))
     return notes

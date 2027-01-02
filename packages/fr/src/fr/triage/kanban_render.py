@@ -23,6 +23,7 @@ from fr.triage.components import (
     WAVE_REPORT_CSS,
     Linker,
     board_column,
+    noun,
     stamp_text,
     when,
 )
@@ -50,7 +51,7 @@ from fr.triage.kanban import (
 )
 from fr.triage.readiness import Readiness
 from fr.triage.records import Records, esc, issue_title, safe_url
-from fr.triage.render import epic_order_warning, noun
+from fr.triage.render import epic_order_warning
 from fr.triage.shell import Source, page_shell
 from fr.triage.views import UNWAVED
 from fr.triage.waits import Role, Wait

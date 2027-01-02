@@ -66,7 +66,14 @@ from fr.triage.collect import (
     collect_facts_counted,
     read_declared_state_repo,
 )
-from fr.triage.components import fragment_dir, page, pages_present, refresh_navs, remove_legacy
+from fr.triage.components import (
+    fragment_dir,
+    page,
+    pages_present,
+    plural,
+    refresh_navs,
+    remove_legacy,
+)
 from fr.triage.drive_errors import fail_exit
 from fr.triage.driver_record import view_inputs
 from fr.triage.epics import ranked_epics
@@ -106,7 +113,6 @@ from fr.triage.render import (
     ISSUES_MOVED,
     OVERVIEW_GENERATED,
     OVERVIEW_MOVED,
-    plural,
     render_issues,
     render_overview,
 )

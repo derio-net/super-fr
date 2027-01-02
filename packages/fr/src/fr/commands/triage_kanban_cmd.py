@@ -72,6 +72,7 @@ from fr.triage.ci_rerun import RerunMemo
 from fr.triage.components import (
     page,
     pages_present,
+    plural,
     refresh_navs,
     remove_legacy,
     skew_banner,
@@ -92,7 +93,6 @@ from fr.triage.page_notes import Note, Unread
 from fr.triage.plan_overlap import card_lines, plan_overlap_report, source_for_clones
 from fr.triage.quota import budget_from_json
 from fr.triage.records import forge_records, published_copy
-from fr.triage.render import plural
 from fr.triage.scope_config import load_scope_config, publish_board, scope_id
 from fr.triage.session_watch import RunnerAccess, page_record, session_items
 from fr.triage.views import gated_unread_needs

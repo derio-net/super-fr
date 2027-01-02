@@ -685,6 +685,18 @@ def rev(items: Iterable[str]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
+def noun(n: int, word: str) -> str:
+    """*word* as a count of *n* needs it: `repo` for one, `repos` otherwise."""
+    if n == 1:
+        return word
+    return f"{word}es" if word.endswith(("ch", "sh", "s", "x")) else f"{word}s"
+
+
+def plural(n: int, word: str) -> str:
+    """`1 repo`, `2 repos` (review r-p3-copy)."""
+    return f"{n} {noun(n, word)}"
+
+
 def fold(
     id_: str,
     title: str,

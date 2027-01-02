@@ -171,6 +171,7 @@ from fr.triage.ci_none import ci_none_at as ci_none_at
 from fr.triage.claim_sync import ClaimEnv, ClaimOp, SyncResult, checkout_policy, execute
 from fr.triage.claims import Claim, expired, held_line, held_map, held_members, taken_keys
 from fr.triage.claims import stale as claim_stale
+from fr.triage.components import plural
 from fr.triage.drive_errors import (
     DriverRefusal,
     TransientPassFailure,
@@ -206,7 +207,6 @@ from fr.triage.privacy import VisibilityUnreadable, guard_write
 from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
 from fr.triage.queue_record import queue_writer  # noqa: F401  (a driver port)
 from fr.triage.readiness import merge_refusal
-from fr.triage.render import plural
 from fr.triage.replace_runner import continued_move, moved, replaced_sessions, runners_for
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
 from fr.triage.session_tabs import show_batch

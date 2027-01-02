@@ -568,7 +568,7 @@ def test_a_long_repo_label_can_wrap_instead_of_overflowing() -> None:
     ("n", "text"), [(0, "0 repos"), (1, "1 repo"), (2, "2 repos"), (37, "37 repos")]
 )
 def test_counts_pluralise(n: int, text: str) -> None:
-    from fr.triage.render import plural
+    from fr.triage.components import plural
 
     assert plural(n, "repo") == text
 

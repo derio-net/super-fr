@@ -37,7 +37,9 @@ from fr.triage.components import (
     Linker,
     batch_href,
     fold,
+    noun,
     page,
+    plural,
     show_all,
     skew_banner,
     stamp_text,
@@ -331,18 +333,6 @@ UNRANKED_DESC = (
     "These open issues carry no judgement, so the board "
     "cannot place them. Run the <code>fr-triage</code> skill to rank them."
 )
-
-
-def noun(n: int, word: str) -> str:
-    """*word* as a count of *n* needs it: `repo` for one, `repos` otherwise."""
-    if n == 1:
-        return word
-    return f"{word}es" if word.endswith(("ch", "sh", "s", "x")) else f"{word}s"
-
-
-def plural(n: int, word: str) -> str:
-    """`1 repo`, `2 repos` (review r-p3-copy)."""
-    return f"{n} {noun(n, word)}"
 
 
 def share(n: int, total: int) -> str:
