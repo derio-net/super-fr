@@ -1571,7 +1571,10 @@ def overview_command(
     open_: OpenOverviewOpt = False,
     matrix: MatrixOpt = None,
 ) -> None:
-    """Write the Overview and Issues pages from facts.json and judgements.yaml.
+    """Write the Overview, Roadmap and Issues pages from facts.json, judgements.yaml and the charts.
+
+    Roadmap reads the scope's charts from the clone this command runs in, at the last fetched
+    commit of the branch that holds them; it fetches nothing.
 
     Also stores a snapshot of what the board shows under `snapshots/` in the state
     directory (the latest 30 are kept; one identical to the latest is not stored);

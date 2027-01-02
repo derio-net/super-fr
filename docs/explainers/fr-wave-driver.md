@@ -1328,7 +1328,8 @@ same lines, with its trust rule where a batch has "delivered": the rule admitted
 why it did not.
 
 The driver keeps the other pages current too. After the Batches page, each pass that
-collected re-renders Overview, the Issues page and History. It also
+collected re-renders Overview, Roadmap (reading the charts from the clones it uses), the Issues
+page and History. It also
 renders Origins when `origins-facts.json` exists, and Architecture when `subsystems.yaml`
 exists. Each page states when it was rendered. Rendering Origins neither collects nor
 classifies, so its render date is always recent; the page also dates its defect facts, its
