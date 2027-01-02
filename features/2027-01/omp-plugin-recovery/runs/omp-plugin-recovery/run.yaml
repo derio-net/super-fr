@@ -420,11 +420,21 @@ steps:
             code_tree: 07a1c3b026fafd279f529e890aa37f1293d806cabc95ca7d951e155a28494bf1
             changes: []
             predecessor: 1a89dbbe2d211ac713cc0acc3f4daa87ce01fc9da857e46b8f883baf648d36c0
-            revision: a93a88c49ac7f0924f2facb791e6604930a98b73f9bcf454926fb11f247b4d05
+            revision: caef6e811896337d80601a12bddca23901d92dd477b6038f4b5dd8e1ba2e3d3f
             transitions:
             - predecessor: c3f10b524d1c9202097484ad91a42ab7ef7d596eed4a0c8bb8b9e92438b28cbf
               event: claim
               results: {}
+            - predecessor: a93a88c49ac7f0924f2facb791e6604930a98b73f9bcf454926fb11f247b4d05
+              event: fix-check
+              results:
+                round: '1'
+                from: e1941744d53fdc85da648b1dcb9e86615166b531
+                to: a1c46c8ff91cc1c5d950376748421ce9f939663d
+                tree: 2b9b94ef36f2bca6dce7466eb8116d91d99dcd8c9f5c54fd96f48ac9dae798db
+                findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
+                opened: '2027-01-02T16:15:45.571477+00:00'
+                session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
             journaled: 15
           agent: ReviewOmpUpgradeP1
           harness: omp
