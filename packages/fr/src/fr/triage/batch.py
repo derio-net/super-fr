@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import fnmatch
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cached_property
 from itertools import permutations
 from pathlib import Path
 from typing import Literal
@@ -322,7 +323,39 @@ class ForeignPr:
         return f"foreign:{self.pr.repo}#{self.pr.number}"
 
 
-def _branch_prs(batch: Batch, facts: Facts) -> list[PullRequest]:
+class PrIndex:
+    """What `batch_pr` and `pr_gate_labels` read of one *facts*, each part indexed on first
+    use: the issues by key, the collected PRs by (repo, head branch), the PRs of the
+    gate-labelled lists by (repo, number), and each batch's PR once asked. A reader that asks
+    about many batches and PRs of the same facts passes one, so its reads grow with the facts,
+    not with the batches times the PRs; the answers are the functions' own."""
+
+    def __init__(self, facts: Facts) -> None:
+        self.facts = facts
+        self._batch: dict[str, PullRequest | None] = {}
+
+    @cached_property
+    def issues(self) -> dict[str, Issue]:
+        return {i.key: i for i in self.facts.issues}
+
+    @cached_property
+    def branches(self) -> dict[tuple[str, str], list[PullRequest]]:
+        out: dict[tuple[str, str], list[PullRequest]] = defaultdict(list)
+        for p in self.facts.collected_prs():
+            out[(p.repo, p.head_ref)].append(p)
+        return out
+
+    @cached_property
+    def listed(self) -> dict[tuple[str, int], PullRequest]:
+        return gate_listed(self.facts)
+
+    def batch_pr(self, batch: Batch) -> PullRequest | None:
+        if batch.id not in self._batch:
+            self._batch[batch.id] = batch_pr(batch, self.facts, self)
+        return self._batch[batch.id]
+
+
+def _branch_prs(batch: Batch, facts: Facts, index: PrIndex | None = None) -> list[PullRequest]:
     """Every PR on the batch's dispatch branch, in its repo, opened at or after its
     LAST dispatch, whoever opened it. Candidates are the members' linked PRs, the
     unlinked open PRs and the head-branch lookups (`Facts.batch_prs`) — the last is
@@ -332,32 +365,37 @@ def _branch_prs(batch: Batch, facts: Facts) -> list[PullRequest]:
     repo = batch_repo(batch, facts)
     if event is None or start is None or repo is None:
         return []
-    pool = [p for issue in _members(batch, facts) for p in issue.prs]
-    pool += facts.collected_prs()
+    index = index or PrIndex(facts)
+    on = (repo, event.branch)
+    members = (index.issues[k] for k in batch.ids if k in index.issues)
+    pool = [p for issue in members for p in issue.prs if (p.repo, p.head_ref) == on]
+    pool += index.branches.get(on, [])
     seen: set[int] = set()
     out: list[PullRequest] = []
     for p in pool:
-        if p.repo == repo and p.head_ref == event.branch and of_dispatch(p, start):
-            if p.number not in seen:
-                seen.add(p.number)
-                out.append(p)
+        if of_dispatch(p, start) and p.number not in seen:
+            seen.add(p.number)
+            out.append(p)
     return out
 
 
-def _matched_pr(batch: Batch, facts: Facts) -> PullRequest | None:
+def _matched_pr(batch: Batch, facts: Facts, index: PrIndex | None = None) -> PullRequest | None:
     """The batch's PR: on its dispatch branch, in its repo, opened at or after
     its LAST dispatch, from the repo itself by an allowed author (gh#936);
     highest number wins."""
     allowed = allowed_authors(batch_repo(batch, facts) or "", facts)
     matches = [
-        p for p in _branch_prs(batch, facts) if distrust(p.author, p.cross_repo, allowed) is None
+        p
+        for p in _branch_prs(batch, facts, index)
+        if distrust(p.author, p.cross_repo, allowed) is None
     ]
     return max(matches, key=lambda p: p.number, default=None)
 
 
-def batch_pr(batch: Batch, facts: Facts) -> PullRequest | None:
-    """The attributed PR with its plan verdict for this batch."""
-    pr = _matched_pr(batch, facts)
+def batch_pr(batch: Batch, facts: Facts, index: PrIndex | None = None) -> PullRequest | None:
+    """The attributed PR with its plan verdict for this batch; *index*, one over *facts*
+    (`PrIndex`), for a reader that asks about many."""
+    pr = _matched_pr(batch, facts, index)
     # The placement is not reviewed. Only the attributed PR of a batch dispatched
     # for debugging can use its evidence, never a goal whose cursor calls itself debug.
     if pr is None or batch.skill != "debug" or pr.cursor is None:
@@ -614,16 +652,27 @@ def dependency_labels(dep: Batch, facts: Facts) -> list[str] | None:
     return None if pr is None else pr_gate_labels(pr, facts)
 
 
-def pr_gate_labels(pr: PullRequest, facts: Facts) -> list[str] | None:
+def gate_listed(facts: Facts) -> dict[tuple[str, int], PullRequest]:
+    """The PRs of `gated_prs` and `passed_prs` by (repo, number), the first copy winning."""
+    out: dict[tuple[str, int], PullRequest] = {}
+    for g in [*facts.gated_prs, *facts.passed_prs]:  # R8: their counted labels, None unread
+        out.setdefault((g.repo, g.number), g)
+    return out
+
+
+def pr_gate_labels(
+    pr: PullRequest, facts: Facts, listed: Mapping[tuple[str, int], PullRequest] | None = None
+) -> list[str] | None:
     """The labels of *pr* as collected, a pass label that does not count read as its hold
     (`PullRequest.gate_labels`); None when they cannot be told. A merged PR whose own labels
     were never read is told by `gated_prs` and `passed_prs` (the merged PRs of its repo that
     carry a gate or pass label): its labels there, else none held, unless that read failed for
-    its repo or returned its limit (a truncation, which may have cut this PR off)."""
+    its repo or returned its limit (a truncation, which may have cut this PR off). *listed*:
+    `gate_listed(facts)`, built once by a reader that asks about many PRs (`PrIndex`)."""
     if pr.labels is not None:
         return pr.gate_labels()
-    listed = [*facts.gated_prs, *facts.passed_prs]  # R8: their counted labels, None unread
-    gated = next((g for g in listed if (g.repo, g.number) == (pr.repo, pr.number)), None)
+    listed = gate_listed(facts) if listed is None else listed
+    gated = listed.get((pr.repo, pr.number))
     if gated is not None:
         return gated.gate_labels()
     if pr.state != "MERGED" or any(u.repo == pr.repo for u in facts.gated_unread):

@@ -699,6 +699,60 @@ def test_the_work_of_shares_and_part_of_grows_linearly(monkeypatch: pytest.Monke
     assert large <= 5 * small, (small, large)
 
 
+def test_the_merged_work_of_many_batches_reads_the_pull_requests_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """p1-r5: every closed member's batch pull request and gate labels come from one index of
+    the facts, so the pull requests read do not grow with the members times the batches."""
+    from fr.triage import batch as batch_mod
+
+    def reads(n: int) -> tuple[int, int]:
+        issues = [_issue(k, "closed") for k in range(1, n + 1)]
+        prs = [
+            _merged(100 + k, None).model_copy(update={
+                "head_ref": f"feat/batch-b{k}", "author": "operator", "cross_repo": False,
+                "created_at": "2026-12-20T10:00:00Z"})
+            for k in range(1, n + 1)
+        ]  # fmt: skip
+        facts = _facts(*issues).model_copy(
+            update={"batch_prs": prs, "gated_prs": [p.model_copy(update={"labels": []})
+                                                    for p in prs], "viewer": "operator"}
+        )  # fmt: skip
+        judged = Judgements.model_validate({
+            "schema": 23, "tiers": [{"n": 1, "title": "Now"}],
+            "issues": {f"product#{k}": {"tier": 1} for k in range(1, n + 1)},
+            "features": [
+                {"rank": 1, "title": "G", "ids": [f"product#{k}" for k in range(1, n + 1)]}],
+            "batches": [{"id": f"b{k}", "title": f"b{k}", "ids": [f"product#{k}"], "events": [
+                {"kind": "dispatch", "at": "2026-12-19T00:00:00Z", "runner": "r", "handle": "h",
+                 "branch": f"feat/batch-b{k}"}]} for k in range(1, n + 1)],
+        })  # fmt: skip
+        read, listed = 0, 0
+        real = Facts.collected_prs
+
+        def collected(self: Facts, repo: str | None = None) -> list[PullRequest]:
+            nonlocal read
+            got = real(self, repo)
+            read += len(got)
+            return got
+
+        def gate_listed(facts: Facts) -> Any:
+            nonlocal listed
+            listed += 1
+            return real_listed(facts)
+
+        real_listed = getattr(batch_mod, "gate_listed", lambda f: {})
+        with monkeypatch.context() as m:
+            m.setattr(Facts, "collected_prs", collected)
+            m.setattr(batch_mod, "gate_listed", gate_listed, raising=False)
+            found = _one(initiatives(facts, judged, {}))
+        assert {w.kind for _, w in found.merged} == {"unasked"}
+        return read, listed
+
+    assert reads(10) == (10, 1)
+    assert reads(80) == (80, 1)
+
+
 def test_membership_counts_a_repeated_id_once() -> None:
     from fr.triage.epics import EpicRelationships
     from fr.triage.model import Feature

@@ -29,7 +29,7 @@ from fr.labels import (
     malformed_holds,
     passed_gates,
 )
-from fr.triage.batch import batch_pr, batch_repo, pr_gate_labels
+from fr.triage.batch import PrIndex, batch_repo, pr_gate_labels
 from fr.triage.model import Batch, Facts, Issue, PullRequest, issue_key
 from fr.triage.stage import derive_stage
 
@@ -76,11 +76,11 @@ def _owed(labels: list[str]) -> tuple[str, ...]:
     return (*sorted(GATE_PREFIX + g for g in held_gates(labels)), *bad)
 
 
-def _labels(pr: PullRequest, facts: Facts) -> list[str] | None:
+def _labels(pr: PullRequest, facts: Facts, index: PrIndex) -> list[str] | None:
     """*pr*'s gate labels (`pr_gate_labels`); None also where its own labels were never read
     and its absence from the gate-labelled lists proves nothing: facts older than
     `PASSES_SCHEMA`, or a repo collect did not read (no such list was read for it)."""
-    labels = pr_gate_labels(pr, facts)
+    labels = pr_gate_labels(pr, facts, index.listed)
     if (
         labels == []
         and pr.labels is None
@@ -94,13 +94,18 @@ def _labels(pr: PullRequest, facts: Facts) -> list[str] | None:
 
 
 def merged_work(
-    issue: Issue | QualifiedIssue, facts: Facts, batches: Iterable[Batch]
+    issue: Issue | QualifiedIssue,
+    facts: Facts,
+    batches: Iterable[Batch],
+    index: PrIndex | None = None,
 ) -> MergedWork:
     """What the merged pull requests of *issue* prove: its linked ones and the one of each of
     *batches* that lists it (`batch_pr`), each once. Any held gate is owed; else any pull
     request whose labels cannot be told leaves it unrecorded; else a counted pass is a pass;
     else nothing was asked for. An issue the facts do not hold (a `QualifiedIssue`) has its
-    linked pull requests unread: a hold is owed, anything else not recorded."""
+    linked pull requests unread: a hold is owed, anything else not recorded. *index*: one
+    `PrIndex` over *facts*, for a reader that asks about many issues."""
+    index = index or PrIndex(facts)
     found: dict[tuple[str, int], PullRequest] = {}
     linked = isinstance(issue, Issue)
     key = issue.key if isinstance(issue, Issue) else issue_key(issue.repo, issue.number)
@@ -109,7 +114,7 @@ def merged_work(
             found.setdefault((pr.repo.lower(), pr.number), pr)
     for batch in batches:
         if key in batch.ids and (batch_repo(batch, facts) or "").lower() == issue.repo.lower():
-            got = batch_pr(batch, facts)
+            got = index.batch_pr(batch)
             if got is not None and got.state == "MERGED":
                 found.setdefault((got.repo.lower(), got.number), got)
     if not found:
@@ -119,7 +124,7 @@ def merged_work(
     unread: list[PullRequest] = []
     passed: set[str] = set()
     for pr in prs:
-        labels = _labels(pr, facts)
+        labels = _labels(pr, facts, index)
         if labels is None:
             unread.append(pr)
         elif gate_held(labels):

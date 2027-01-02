@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from fr.issue_relations import QualifiedIssue
+from fr.triage.batch import PrIndex
 from fr.triage.charts import RepoCharts
 from fr.triage.check import recorded_reason
 from fr.triage.components import unique_id
@@ -171,6 +172,7 @@ class _Builder:
             for key in batch.ids:
                 self.batches[key].append(batch)
         self._merged: dict[QualifiedIssue, MergedWork] = {}
+        self.index = PrIndex(facts)
 
     def merged(self, issue: QualifiedIssue) -> MergedWork:
         """`merged_work` of the closed *issue*, read once: an issue outside the issue list is
@@ -178,7 +180,7 @@ class _Builder:
         if issue not in self._merged:
             batches = self.batches.get(issue_key(issue.repo, issue.number), ())
             found = self.issues.get(issue) or issue
-            self._merged[issue] = merged_work(found, self.facts, batches)
+            self._merged[issue] = merged_work(found, self.facts, batches, self.index)
         return self._merged[issue]
 
     def drafts(self) -> dict[Key, _Draft]:
