@@ -534,7 +534,7 @@ class ExecuteMixin(DriverState):
         written, and published where the scope publishes it. A board that cannot be written is
         one warning per distinct cause and never changes the pass."""
         try:
-            out, _ = self.ports.write_board(
+            written = self.ports.write_board(
                 self.scope,
                 self.target,
                 scope_args=self.scope_args,
@@ -556,7 +556,7 @@ class ExecuteMixin(DriverState):
                 )
             return False
         self.board_failures.clear()
-        return self.ports.publish(self.scope, self.target, out, self.publish_failures)
+        return self.ports.publish(self.scope, self.target, written.copy, self.publish_failures)
 
     def _page_failed(self, key: str, exc: BaseException) -> None:
         """A page that cannot be written is one warning per distinct cause, and never changes

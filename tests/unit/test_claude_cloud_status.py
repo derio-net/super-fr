@@ -203,7 +203,7 @@ def test_the_board_card_shows_a_blocked_sessions_note(
     assert reads.session_notes == {B1: "approve the push to main"}
     card = _card(build_board(facts, judgements, reads.statuses, notes=reads.session_notes))
     assert card.hint == f"{NEEDS_YOU}: approve the push to main"
-    out, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[])
+    out, _, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[])
     assert "approve the push to main" in out.read_text()
 
 

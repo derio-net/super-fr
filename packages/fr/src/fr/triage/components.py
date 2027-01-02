@@ -500,14 +500,18 @@ var frColumns = (function () {
         var collapsed = !col.classList.contains("collapsed");
         set(col, collapsed);
         remember(col, collapsed);
+        document.dispatchEvent(new CustomEvent("fr:column", { detail: { column: col } }));
       });
     }
   });
-  return { count: count };
+  // *set* shows a column collapsed or not without remembering it (a column set aside for a
+  // link, spec 2027-01-batch-wave-operations R2).
+  return { count: count, set: set };
 })();
 """
 """The columns' collapse toggles, each kept in `localStorage` under its scope, its board
-(`data-columns` on the `.board`, `col` by default) and its column key."""
+(`data-columns` on the `.board`, `col` by default) and its column key; a toggle the reader
+uses is announced (`fr:column`)."""
 
 
 def board_column(
@@ -815,6 +819,15 @@ def batch_href(batch_id: str) -> str:
     return f"{page('overview').file}#batch-{urllib.parse.quote(batch_id, safe='-_.')}"
 
 
+def batch_key(batch_id: str) -> str:
+    """The inspector's key of batch *batch_id*: `batch:<id>`. A batch id holds neither `#` nor
+    `:`, and an issue's key is `<repo-name>#<n>`, so the two never meet (spec
+    2027-01-batch-wave-operations R16)."""
+    from fr.triage.model import normalize_key
+
+    return normalize_key(f"batch:{batch_id}")
+
+
 _REF = re.compile(
     r"(?<!&amp;)(?<![\w/.&#-])(?:([A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+)#|#)(\d{1,9})\b"
 )
@@ -840,13 +853,19 @@ class Linker:
     inspect: frozenset[str] = frozenset()
     """The issue keys the page can show in its inspector (spec
     2026-12-batch-triage-interactions R2): a link to one carries `data-inspect="<key>"`.
-    Issues only, never a pull request."""
+    Issues, and on Operations batches (`batch_key`), never a pull request."""
 
     def inspecting(self, keys: Iterable[str]) -> Linker:
         """This Linker, marking the issues of *keys* (judgement keys) inspectable."""
         from fr.triage.model import normalize_key
 
         return replace(self, inspect=frozenset(normalize_key(k) for k in keys))
+
+    def batch_mark(self, batch_id: str) -> str:
+        """The marker of a link to batch *batch_id* where the page shows it in its inspector
+        (spec 2027-01-batch-wave-operations R16); "" elsewhere."""
+        key = batch_key(batch_id)
+        return f' data-inspect="{_esc(key)}"' if key in self.inspect else ""
 
     def _mark(self, key: str, href: str) -> str:
         """The marker of a link to *href* for *key*: only an inspectable issue's, never a

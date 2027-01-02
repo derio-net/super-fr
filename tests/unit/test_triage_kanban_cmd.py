@@ -332,7 +332,7 @@ def _both_pages(tmp_path: Path) -> dict[str, str]:
 
     from tests.unit.test_triage_batch_drive_cmd import NOW
 
-    board, _ = write_board(SCOPE, tmp_path, scope_args=[], now=NOW, writer=False)
+    board, _, _ = write_board(SCOPE, tmp_path, scope_args=[], now=NOW, writer=False)
     overview = write_overview(SCOPE, tmp_path, now=NOW, warn=lambda m: None, ci_none=())
     return {"batches": board.read_text("utf-8"), "overview": overview.path.read_text("utf-8")}
 
@@ -505,7 +505,7 @@ def test_the_copied_command_carries_dir_only_when_given(
     page = (tmp_path / "operations.html").read_text(encoding="utf-8")
     assert re.search(r'data-command="fr triage batch focus b1 --repo [^"]*--dir ', page)
     facts, judgements = _loaded(tmp_path)
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=30)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=30)
     assert " --dir" not in path.read_text(encoding="utf-8").split("data-command=")[1].split(">")[0]
 
 
@@ -514,7 +514,7 @@ def test_write_board_is_atomic_and_reloads_judgements_from_disk(
 ) -> None:
     _setup(tmp_path)
     _use(monkeypatch, _Inspector())
-    path, cards = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
+    path, cards, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
     assert path == tmp_path / "operations.html" and cards == 1
     assert 'id="card-b1"' in _column(path.read_text(encoding="utf-8"), "proposed")
     _setup(tmp_path, _dispatch_event("b1"))  # judgements change on disk
@@ -532,7 +532,7 @@ def test_write_board_judges_idleness_by_the_wall_clock(
     runner reports the session idle with no PR, so the card is flagged and says why."""
     _setup(tmp_path, _dispatch_event("b1"))
     _use(monkeypatch, _Inspector({f"{REPO}/run/batch-b1": "idle"}))
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
     card = _column(path.read_text(encoding="utf-8"), "running")
     assert re.search(
         r"idle, dispatched \d+ min ago, no PR as of \d{4}-\d\d-\d\d \d\d:\d\d UTC", card
@@ -559,7 +559,7 @@ def test_write_board_stores_the_ledger_when_no_live_driver_holds_the_lock(
     assert entry["column"] == "proposed" and entry["column_first_seen"] is True
     _setup(tmp_path, _dispatch_event("b1"))
     later = T_DWELL + timedelta(minutes=45)
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=later)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=later)
     entry = _dwell(tmp_path)["batches"]["b1"]
     assert entry["column"] == "running" and len(entry["intervals"]) == 1
     assert 'class="dwell"' in _column(path.read_text(encoding="utf-8"), "running")
@@ -571,7 +571,7 @@ def test_write_board_beside_a_live_driver_observes_in_memory_and_stores_nothing(
     _setup(tmp_path)
     _use(monkeypatch, _Inspector())
     monkeypatch.setattr(triage_kanban_cmd, "live_driver", lambda target: "pid 1, started x")
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=T_DWELL)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=T_DWELL)
     assert not (tmp_path / "dwell.json").exists()
     card = _column(path.read_text(encoding="utf-8"), "proposed")
     assert '<span class="dwell">in Proposed ≥0m · waits for queue ≥0m</span>' in card
@@ -615,7 +615,7 @@ def test_write_board_beside_an_unexpired_lease_stores_nothing(
     _setup(tmp_path)
     _use(monkeypatch, _Inspector())
     _lease(tmp_path, T_DWELL + timedelta(minutes=30))
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=T_DWELL)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=T_DWELL)
     assert not (tmp_path / "dwell.json").exists()
     assert 'class="dwell"' in _column(path.read_text(encoding="utf-8"), "proposed")
 
@@ -656,7 +656,7 @@ def test_a_non_writer_render_leaves_the_ledger_bytes_and_so_the_ref_untouched(
     _lease(tmp_path, T_DWELL + timedelta(hours=2))
     _setup(tmp_path, _dispatch_event("b1"))
     later = T_DWELL + timedelta(minutes=45)
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=later)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=later)
     assert (tmp_path / "dwell.json").read_bytes() == before
     assert 'class="dwell"' in _column(path.read_text(encoding="utf-8"), "running")
     assert not any(p.name.startswith("dwell.json.") for p in tmp_path.iterdir())
@@ -668,7 +668,7 @@ def test_an_unreadable_ledger_is_one_page_note_and_starts_over(
     _setup(tmp_path)
     _use(monkeypatch, _Inspector())
     (tmp_path / "dwell.json").write_text("{garbage", encoding="utf-8")
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=T_DWELL)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=T_DWELL)
     page = path.read_text(encoding="utf-8")
     assert page.count("dwell.json: not usable") == 1
     assert set(_dwell(tmp_path)["batches"]) == {"b1"}  # rewritten, not a crash
@@ -682,7 +682,7 @@ def test_a_writer_keeps_the_unusable_ledger_as_dwell_json_bad_and_names_the_path
     bad = b'{"schema": 1, "batches": {"b1": {"column": "nowhere"}}}'
     (tmp_path / "dwell.json").write_bytes(bad)
     (tmp_path / "dwell.json.bad").write_bytes(b"older")
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=T_DWELL)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=T_DWELL)
     page = path.read_text(encoding="utf-8")
     assert (tmp_path / "dwell.json.bad").read_bytes() == bad
     assert f"{tmp_path / 'dwell.json'}: not usable" in page and "batches.b1.column" in page
@@ -719,7 +719,7 @@ def test_a_ledger_that_cannot_be_stored_is_a_note_and_the_page_still_renders(
         raise OSError("disk full")
 
     monkeypatch.setattr(dwell, "store", refuse)
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=T_DWELL)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, now=T_DWELL)
     page = path.read_text(encoding="utf-8")
     assert f"dwell times are not stored: {tmp_path / 'dwell.json'}: disk full" in page
 
@@ -932,7 +932,7 @@ def test_write_board_shows_what_another_scope_holds(
         }
     ]  # fmt: skip
     facts_path.write_text(json.dumps(data), encoding="utf-8")
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
     assert "Held elsewhere" in path.read_text(encoding="utf-8")
 
 
@@ -1113,14 +1113,14 @@ def test_write_board_reads_the_budget_from_pacing_json_for_the_footer(tmp_path: 
     from fr.triage.quota import Budget
 
     _setup(tmp_path)
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
     assert "forge quota" not in path.read_text()  # no pacing.json: as today
     budget = Budget("graphql", 812, 5000, datetime(2026, 10, 12, 16, 43, tzinfo=UTC))
     pacing_state.save(tmp_path, PacingState(budget=budget.to_json()))
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
     assert "forge quota: graphql 812/5000, resets 16:43Z · facts collected " in path.read_text()
     (tmp_path / "pacing.json").write_text("{not json")  # unusable: the board still renders
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
+    path, _, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
     assert "forge quota" not in path.read_text()
 
 
@@ -1200,7 +1200,9 @@ def test_write_board_shows_overlaps_on_both_cards_and_a_note_per_unread_batch(
     monkeypatch.setattr(triage_kanban_cmd, "source_for_clones", source_for_clones)
     clones = {REPO.lower(): tmp_path}
 
-    path, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, checkouts=clones)
+    path, _, _ = write_board(
+        SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0, checkouts=clones
+    )
 
     page = path.read_text(encoding="utf-8")
     assert seen == [clones]
@@ -1225,7 +1227,7 @@ def test_write_board_survives_a_plan_overlap_failure_with_one_note(
         raise RuntimeError("clone exploded")
 
     monkeypatch.setattr(triage_kanban_cmd, "source_for_clones", boom)
-    path, cards = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
+    path, cards, _ = write_board(SCOPE, tmp_path, scope_args=["--repo", REPO], refresh=0)
     page = path.read_text(encoding="utf-8")
     assert cards == 3 and 'id="card-b1"' in page
     assert page.count("plan overlap not checked: clone exploded") == 1
@@ -1242,9 +1244,9 @@ def test_the_drivers_board_reads_through_the_drivers_own_clones(
 
     seen: dict[str, object] = {}
 
-    def fake_write_board(scope: object, target: object, **kw: object) -> tuple[Path, int]:
+    def fake_write_board(scope: object, target: object, **kw: object) -> triage_kanban_cmd.Written:
         seen.update(kw)
-        return tmp_path / "operations.html", 0
+        return triage_kanban_cmd.Written(tmp_path / "operations.html", 0, lambda: "")
 
     monkeypatch.setattr(triage_kanban_cmd, "write_board", fake_write_board)
     monkeypatch.setattr(triage_kanban_cmd, "publish", lambda *a, **k: None)

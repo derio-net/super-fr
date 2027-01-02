@@ -26,6 +26,7 @@ from fr.triage.components import (
     COLUMN_SCRIPT,
     WAVE_REPORT_CSS,
     Linker,
+    batch_key,
     board_column,
     fold,
     stamp_text,
@@ -239,11 +240,7 @@ SCRIPT = (
   var aside = [];
   function linked() { return frAddress.anchor() || frAddress.held(); }
   function endAside() {
-    aside.forEach(function (col) {
-      col.classList.add("collapsed");
-      var toggle = col.querySelector("button.coltoggle");
-      if (toggle) { toggle.setAttribute("aria-expanded", "false"); }
-    });
+    aside.forEach(function (col) { frColumns.set(col, true); });
     aside = [];
     if (cutoff) { applyCutoff(); }
   }
@@ -254,9 +251,7 @@ SCRIPT = (
     if (card) { card.hidden = false; }
     var col = target.closest("section.col");
     if (col && col.classList.contains("collapsed")) {
-      col.classList.remove("collapsed");
-      var toggle = col.querySelector("button.coltoggle");
-      if (toggle) { toggle.setAttribute("aria-expanded", "true"); }
+      frColumns.set(col, false);
       aside.push(col);
     }
   }
@@ -266,10 +261,9 @@ SCRIPT = (
     endAside();
     showNamed(linked());
   });
-  document.addEventListener("click", function (e) {
-    var t = e.target && e.target.closest ? e.target.closest("button.coltoggle, #cutoff") : null;
-    if (t && linked()) { frAddress.moveOn({}); }
-  });
+  function movedOn() { if (linked()) { frAddress.moveOn({}); } }
+  document.addEventListener("fr:column", movedOn);
+  if (cutoff) { cutoff.addEventListener("click", movedOn); }
   document.addEventListener("fr:moved", endAside);
   var saved = read();
   (saved.open || []).forEach(function (id) {
@@ -308,6 +302,9 @@ SCRIPT = (
     button.textContent = "copied";
     setTimeout(function () { button.textContent = was; }, 1500);
   }
+  Array.prototype.forEach.call(document.querySelectorAll("a.card-inspect"), function (a) {
+    a.hidden = false;
+  });
   Array.prototype.forEach.call(document.querySelectorAll("button.jump"), function (button) {
     button.hidden = false;
     button.addEventListener("click", function (e) {
@@ -346,7 +343,8 @@ def _link(text: str, url: str | None) -> str:
     return f'<a href="{safe}" rel="noopener noreferrer">{esc(text)}</a>'
 
 
-def _command(batch_id: str, scope_args: Sequence[str], *, closeout: bool) -> str:
+def focus_command(batch_id: str, scope_args: Sequence[str], *, closeout: bool) -> str:
+    """`fr triage batch focus <id>`, the command that reaches a batch's session."""
     words = ["fr", "triage", "batch", "focus", batch_id, *scope_args]
     if closeout:
         words.append("--closeout")
@@ -355,7 +353,7 @@ def _command(batch_id: str, scope_args: Sequence[str], *, closeout: bool) -> str
 
 def _jump(batch_id: str, scope_args: Sequence[str], *, closeout: bool) -> str:
     target = f"cmd-{batch_id}{'-closeout' if closeout else ''}"
-    command = _command(batch_id, scope_args, closeout=closeout)
+    command = focus_command(batch_id, scope_args, closeout=closeout)
     return (
         f'<button type="button" class="jump" data-command="{esc(command)}" '
         f'data-target="{esc(target)}" hidden>jump</button>'
@@ -364,15 +362,16 @@ def _jump(batch_id: str, scope_args: Sequence[str], *, closeout: bool) -> str:
 
 def _code(batch_id: str, scope_args: Sequence[str], *, closeout: bool) -> str:
     target = f"cmd-{batch_id}{'-closeout' if closeout else ''}"
-    command = _command(batch_id, scope_args, closeout=closeout)
+    command = focus_command(batch_id, scope_args, closeout=closeout)
     return f'<code class="cmd" id="{esc(target)}">{esc(command)}</code>'
 
 
-def _status(status: BoardStatus) -> str:
+def status_pill(status: BoardStatus) -> str:
     return f'<span class="pill status-{status}">{STATUS_LABELS[status]}</span>'
 
 
-def _member(member: Member, linker: Linker) -> str:
+def member_item(member: Member, linker: Linker) -> str:
+    """One issue of a batch with its own stage, on a card, a Flow row and the batch's record."""
     link = linker.key_link(member.key, issue_title(member.title), member.url)
     return f'<li>{link} <span class="pill">{esc(member.stage)}</span></li>'
 
@@ -401,25 +400,39 @@ def _verdict(r: Readiness) -> str:
     return f'<span class="verdict {_tone(r)}">{esc(r.verdict)}</span>'
 
 
-def _readiness(r: Readiness, collected_at: str = "") -> str:
-    """R6: the facts the verdict came from; a non-batch entry's trust rule takes the place
-    of Delivered (R8). *collected_at* is when the facts were read: where they may lag the
-    driver's live reads (R4), the page says so."""
+def readiness_rows(r: Readiness, *, whose: bool = True) -> list[tuple[str, str]]:
+    """R6: the facts the verdict came from, as the card and the batch's record name them; a
+    non-batch entry's trust rule takes the place of Delivered (R8). Without *whose*, no "Whose
+    move": on the record the party is Flow's one answer (spec 2027-01-batch-wave-operations
+    R10, R17)."""
     f = r.facts
     rows = [
         ("Trust rule" if r.entry is not None else "Delivered", esc(f.delivered)),
         ("CI", esc(f.ci)),
         ("Merge", esc(f.merge)),
         ("Approval", esc(f.approval)),
-        ("Whose move", esc(f.whose_move)),
-        ("Next action", _link(f.next_action, f.link or None)),
+        *([("Whose move", esc(f.whose_move))] if whose else []),
+        ("Next action", next_action(r)),
     ]
     if f.command:
         rows.append(("Command", f'<code class="mono">{esc(f.command)}</code>'))
-    lag = (
-        f'<p class="meta">as of facts collected {_stamp(collected_at)}</p>' if collected_at else ""
-    )
-    return f'<div class="readiness">{_dl(rows)}{lag}</div>'
+    return rows
+
+
+def next_action(r: Readiness) -> str:
+    return _link(r.facts.next_action, r.facts.link or None)
+
+
+def lag_line(collected_at: str) -> str:
+    """Where the facts may lag the driver's live reads (R4), the page says when they were read."""
+    if not collected_at:
+        return ""
+    return f'<p class="meta">as of facts collected {_stamp(collected_at)}</p>'
+
+
+def _readiness(r: Readiness, collected_at: str = "") -> str:
+    """The verdict's facts (`readiness_rows`); *collected_at* is when they were read."""
+    return f'<div class="readiness">{_dl(readiness_rows(r))}{lag_line(collected_at)}</div>'
 
 
 def _other_pr(r: Readiness, collected_at: str) -> str:
@@ -430,15 +443,19 @@ def _other_pr(r: Readiness, collected_at: str) -> str:
     )
 
 
-def _pr(pr: PrView) -> str:
+def pr_rows(pr: PrView) -> list[tuple[str, str]]:
+    """A batch's PR as the card and the batch's record name it."""
     word = "draft" if pr.draft else "ready"
-    rows = [
+    return [
         ("PR", f"{_link(f'#{pr.number}', pr.url)} {esc(pr.state.lower())}, {word}"),
         ("Checks", esc(checks_words(pr.checks))),
         ("Mergeable", esc(pr.mergeable or "—")),
         ("Review", esc(pr.review or "—")),
     ]
-    return "<h4>Pull request</h4>" + _dl(rows)
+
+
+def _pr(pr: PrView) -> str:
+    return "<h4>Pull request</h4>" + _dl(pr_rows(pr))
 
 
 def _dl(rows: Sequence[tuple[str, str]]) -> str:
@@ -451,10 +468,11 @@ def _setting(value: str | None, is_default: bool) -> str:
     return f"{esc(value)} (default)" if is_default else esc(value)
 
 
-def _lifecycle(card: Card) -> str:
+def lifecycle_rows(card: Card) -> list[tuple[str, str]]:
+    """A batch's lifecycle as the card and the batch's record name it."""
     after = ", ".join(f"{esc(d.batch_id)} ({esc(d.state)})" for d in card.after) or "—"
     flag = ' <span class="flag">blocked</span>' if card.blocked else ""
-    rows = [
+    return [
         ("Wave", esc(str(card.wave)) if card.wave is not None else "—"),
         ("After", after + flag),
         ("Branch", esc(card.branch) if card.branch else "—"),
@@ -465,18 +483,22 @@ def _lifecycle(card: Card) -> str:
         ("Skill", esc(card.skill)),
         ("Rationale", esc(card.rationale) if card.rationale else "—"),
     ]
-    return "<h4>Lifecycle</h4>" + _dl(rows)
 
 
-def _timeline(card: Card) -> str:
+def _lifecycle(card: Card) -> str:
+    return "<h4>Lifecycle</h4>" + _dl(lifecycle_rows(card))
+
+
+def timeline(card: Card) -> str:
+    """A batch's recorded events with their times, on the card and in the batch's record."""
     if not card.events:
-        return '<h4>Timeline</h4><p class="meta">No events yet.</p>'
+        return '<p class="meta">No events yet.</p>'
     items = "".join(
         f'<li><span class="mono">{esc(e.kind)}</span> {when(e.at)}'
         f"{' · ' + esc(e.detail) if e.detail else ''}</li>"
         for e in card.events
     )
-    return f"<h4>Timeline</h4><ol>{items}</ol>"
+    return f"<ol>{items}</ol>"
 
 
 def _pill_class(card: Card) -> str:
@@ -487,12 +509,14 @@ def _pill_class(card: Card) -> str:
     return f"stage-{esc(card.pill or '')}"
 
 
-def _body(card: Card, scope_args: Sequence[str], collected_at: str, linker: Linker) -> str:
+def _body(
+    card: Card, scope_args: Sequence[str], collected_at: str, linker: Linker, published: bool
+) -> str:
     bid = card.batch.id
     parts = []
     if card.readiness is not None:
         parts.append(_readiness(card.readiness, collected_at))
-    members = "".join(_member(m, linker) for m in card.members)
+    members = "".join(member_item(m, linker) for m in card.members)
     parts.append(f"<h4>Issues</h4><ul>{members}</ul>")
     if card.epic_warnings:
         parts.append(epic_order_warning(card.epic_warnings))
@@ -507,9 +531,11 @@ def _body(card: Card, scope_args: Sequence[str], collected_at: str, linker: Link
     if card.overlaps:
         parts.append(f'<p class="overlap">{esc(" ".join(card.overlaps))}</p>')
     parts.append(_lifecycle(card))
-    parts.append(_timeline(card))
+    parts.append("<h4>Timeline</h4>" + timeline(card))
+    if published:  # the copy holds nothing observed from a session (R20)
+        return f'<div class="body">{"".join(parts)}</div>'
     if card.status is not None:
-        session = f"<p>{_status(card.status)}"
+        session = f"<p>{status_pill(card.status)}"
         if card.show_jump:
             session += f" {_jump(bid, scope_args, closeout=False)}"
         session += "</p>"
@@ -517,7 +543,7 @@ def _body(card: Card, scope_args: Sequence[str], collected_at: str, linker: Link
             session += f"<p>{_code(bid, scope_args, closeout=False)}</p>"
         parts.append("<h4>Session</h4>" + session)
     if card.closeout_status is not None:
-        closeout = f"<p>{_status(card.closeout_status)}"
+        closeout = f"<p>{status_pill(card.closeout_status)}"
         if card.show_closeout_jump:
             closeout += f" {_jump(bid, scope_args, closeout=True)}"
         closeout += "</p>"
@@ -570,7 +596,10 @@ def _card(
     collected_at: str = "",
     owners: Mapping[str, tuple[str, ...]] | None = None,
     dwell: str | None = None,
+    published: bool = False,
 ) -> str:
+    """A batch's card; *published*: the copy's, without its session's status, its wait, its
+    jump command and its dwell line, and with no link to the inspector (R20)."""
     bid = card.batch.id
     classes = "card needs-you" if card.needs_you else "card"
     count = len(card.members)
@@ -583,9 +612,9 @@ def _card(
     pills = ""
     front_closeout = card.front == "closeout"
     front_status = card.closeout_status if front_closeout else card.status
-    if front_status is not None:
-        pills += " " + _status(front_status)
-    if card.wait is not None:
+    if front_status is not None and not published:
+        pills += " " + status_pill(front_status)
+    if card.wait is not None and not published:
         in_lane = card.column in NEEDS_YOU_COLUMNS
         pills += " " + _wait(
             card.wait, (owners or {}).get(card.repo or "", ()) if in_lane else None
@@ -594,12 +623,15 @@ def _card(
         pills += f' <span class="pill {_pill_class(card)}">{esc(card.pill)}</span>'
     if card.blocked:
         pills += ' <span class="pill flag">blocked</span>'
-    show = card.show_closeout_jump if front_closeout else card.show_jump
+    show = not published and (card.show_closeout_jump if front_closeout else card.show_jump)
     jump = " " + _jump(bid, scope_args, closeout=front_closeout) if show else ""
     lead = _verdict(card.readiness) if card.readiness is not None else ""
-    dwell_line = "" if dwell is None else f'<span class="dwell">{esc(dwell)}</span>'
+    dwell_line = "" if dwell is None or published else f'<span class="dwell">{esc(dwell)}</span>'
+    key = esc(batch_key(bid))
+    link = f' <a class="card-inspect" href="#card-{esc(bid)}" data-inspect="{key}" hidden>'
+    inspect = "" if published else f"{link}inspect</a>"
     summary = (
-        f'<summary>{lead}<span class="mono">{esc(bid)}</span>'
+        f'<summary>{lead}<span class="mono">{esc(bid)}</span>{inspect}'
         f'<span class="title">{esc(card.batch.title)}</span>'
         f'<span class="meta">{esc(" · ".join(meta))}</span>{pills}{jump}'
         f'<span class="hint">{esc(card.hint)}</span>{dwell_line}</summary>'
@@ -609,7 +641,7 @@ def _card(
         f'data-issues="{len(card.members)}" '
         f'data-wave="{"" if card.wave is None else card.wave}"'
         f"{' data-cutoff-hidden' if hidden else ''}>"
-        f"{summary}{_body(card, scope_args, collected_at, linker)}</details>"
+        f"{summary}{_body(card, scope_args, collected_at, linker, published)}</details>"
     )
 
 
@@ -805,12 +837,13 @@ def _column(
     hidden_waves: frozenset[str] = frozenset(),
     collected_at: str = "",
     dwell: Mapping[str, str] | None = None,
+    published: bool = False,
 ) -> str:
     cards = "".join(
         _card(c, scope_args, linker=linker,
               hidden=c.wave is not None and str(c.wave) in hidden_waves,
               collected_at=collected_at, owners=column.owners,
-              dwell=(dwell or {}).get(c.batch.id))
+              dwell=(dwell or {}).get(c.batch.id), published=published)
         for c in column.cards
     )  # fmt: skip
     cards += "".join(_gated_card(g, column) for g in column.gated)
@@ -866,12 +899,14 @@ def kanban_view(
     dwell: Ledger | None = None,
     doing: Mapping[str, str] | None = None,
     linker: Linker | None = None,
+    published: bool = False,
 ) -> str:
     """The Kanban (spec 2027-01-batch-wave-operations R4): the wave cutoff's toggle, which
-    `SCRIPT` shows, and one column per lifecycle stage with its cards. *scope_args* are the
-    words the copied commands carry; *dwell* and *doing* are `card_lines`'. *linker* marks the
-    issue keys the inspector opens; without it every issue key is a link to the forge. Same
-    inputs, same bytes."""
+    `SCRIPT` shows, and one column per lifecycle stage with its cards, each with its link to
+    the inspector, which `SCRIPT` shows too. *scope_args* are the words the copied commands
+    carry; *dwell* and *doing* are `card_lines`'. *linker* marks the issue keys the inspector
+    opens; without it every issue key is a link to the forge. *published*: the copy's cards
+    (R20). Same inputs, same bytes."""
     linker = linker or Linker({}, {})
     if not (board.batch_count or board.gated_count):
         return '<p class="empty">No batches in judgements.yaml: nothing to show yet.</p>'
@@ -884,7 +919,7 @@ def kanban_view(
         "</div>"
         '<div class="board wide">'
         + "".join(
-            _column(c, scope_args, linker, hidden_waves, board.collected_at, lines)
+            _column(c, scope_args, linker, hidden_waves, board.collected_at, lines, published)
             for c in board.columns
         )
         + "</div>"

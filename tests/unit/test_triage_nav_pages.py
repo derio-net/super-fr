@@ -444,7 +444,7 @@ def test_an_older_frs_batches_page_is_left_alone_until_operations_is_rendered(
     assert (tmp_path / "batches.html").read_text(encoding="utf-8") == f"<html>{old}</html>\n"
     overview = (tmp_path / "overview.html").read_text(encoding="utf-8")
     assert _links(overview) == ["overview.html", "issues.html"]
-    assert "operations.html" not in overview
+    assert 'href="operations.html"' not in overview
 
 
 def test_the_forwarding_page_is_in_no_pages_links(tmp_path: Path) -> None:

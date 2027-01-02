@@ -1122,7 +1122,7 @@ def scope_queues(judgements: Judgements, scope_id: str) -> tuple[QueueRecord, ..
 def build_board(
     facts: Facts,
     judgements: Judgements,
-    statuses: Mapping[str, BoardStatus],
+    statuses: Mapping[str, BoardStatus] | None = None,
     *,
     stops: Mapping[str, MergeStop] | None = None,
     me: str | None = None,
@@ -1151,7 +1151,9 @@ def build_board(
     *reads* are the driver's live answers
     (`drive_snapshot`): the column, the card and the verdict judge the approval, the red PR
     and the held queue as the driver would (triage-board-fixes R1-R3). *limits* is the last
-    driver's record on this host: the plan counts with it (batch-worker-capacity R11)."""
+    driver's record on this host: the plan counts with it (batch-worker-capacity R11). With no
+    *statuses* no session was read: the published copy's board (spec
+    2027-01-batch-wave-operations R20)."""
     if me and now is None:
         raise ValueError("build_board needs `now` (the clock is passed in) when given `me`")
     expiries = _own_expiries(facts, me, now) if me and now else {}
@@ -1180,7 +1182,7 @@ def build_board(
             b,
             facts,
             batches,
-            statuses,
+            statuses or {},
             actions,
             selected,
             live,

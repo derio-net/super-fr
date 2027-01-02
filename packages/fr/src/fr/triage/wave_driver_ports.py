@@ -125,6 +125,17 @@ class PresenterLike(Protocol):
     def show_sessions(self, items: Sequence[Any]) -> Mapping[str, Any]: ...
 
 
+class WrittenPage(Protocol):
+    """What the Operations writer returns (`triage_kanban_cmd.Written`): the page, and the
+    function that renders the copy `publish` hands out (spec 2027-01-batch-wave-operations
+    R20)."""
+
+    @property
+    def path(self) -> Path: ...
+    @property
+    def copy(self) -> Callable[[], str]: ...
+
+
 class SessionSupports(Protocol):
     """Whether a session object implements the named `fr_dispatch` protocol; a yes
     narrows it to that protocol's structural copy above."""
@@ -605,8 +616,8 @@ class DriverPorts:
     # what a runner says of its sessions, as the watch and the pages read it (`activity.Reader`
     # over the runner): per item a `Seen`, or why it could not be read; raising fails them all
     observe: Callable[[Any, Sequence[Item]], Mapping[str, Seen | str]]
-    write_board: Callable[..., tuple[Path, int]]
-    publish: Callable[[Scope, Path, Path, set[str]], bool]
+    write_board: Callable[..., WrittenPage]
+    publish: Callable[[Scope, Path, Callable[[], str], set[str]], bool]
     one_line: Callable[[BaseException], str]
     write_overview: Callable[..., Any]
     write_origins: Callable[..., Any]

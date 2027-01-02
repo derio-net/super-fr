@@ -29,7 +29,7 @@ from fr.triage.batch import closeout_state
 from fr.triage.batch_drive import checks_verdict
 from fr.triage.dwell import Entry as Kept
 from fr.triage.dwell import Ledger, span
-from fr.triage.kanban import Board, Card, GatedCard, PrView
+from fr.triage.kanban import NEEDS_YOU, Board, Card, GatedCard, PrView
 from fr.triage.timestamps import parse_aware
 from fr.triage.views import UNWAVED, WAVE_COUNTS
 from fr.triage.wave_queue import state_kind
@@ -111,6 +111,12 @@ def step_of(card: Card, entry: Entry | None) -> str | None:
     """The run's step: the record's, else the position collect stored for the open PR."""
     recorded = entry.flight.forge.step if entry is not None else None
     return recorded or card.step
+
+
+def hint_of(card: Card) -> str:
+    """*card*'s hint as Flow and the batch's record say it: a blocked session's hint without
+    the words its runner gave, which only its Kanban card keeps (R19)."""
+    return NEEDS_YOU if card.hint.startswith(NEEDS_YOU) else card.hint
 
 
 def _open_pr(card: Card) -> PrView | None:
@@ -203,24 +209,30 @@ def stage_of(card: Card, entry: Entry | None) -> Stage:
 # ------------------------------------------------------------- party and time
 
 Party = Literal[
-    "you", "ci-then-you", "batches", "agent", "background", "ci", "queue", "not-known", "driver"
+    "you", "ci-then-you", "batches", "agent", "background", "ci", "queue", "not-known", "driver",
+    "not-shown",
 ]  # fmt: skip
 
 
 @dataclass(frozen=True)
 class Since:
     """Since when a batch waits for its party: None when no source dates it (`unknown`);
-    *at_least* when fr only saw it under way (`≥`); *last_seen* when the source's reads fail."""
+    *at_least* when fr only saw it under way (`≥`); *last_seen* when the source's reads fail;
+    *withheld* in the published copy, whose only age is a merge time (R20)."""
 
     at: datetime | None = None
     at_least: bool = False
     last_seen: datetime | None = None
+    withheld: bool = False
 
 
 def since_words(since: Since, now: datetime) -> str:
     """How long the batch has waited as a row says it: `9h 46m`, `≥6m` for a time fr only saw
     under way, `unknown` when no source dates it, with `last seen <time>` when its source's
-    reads fail (R11). No verdict on whether it is too long."""
+    reads fail (R11), `not shown` in the published copy (R20). No verdict on whether it is
+    too long."""
+    if since.withheld:
+        return "not shown"
     words = (
         "unknown" if since.at is None else span((now - since.at).total_seconds(), since.at_least)
     )
@@ -261,6 +273,7 @@ _PARTY_WORDS: Mapping[Party, str] = {
     "queue": "the merge queue",
     "not-known": "not known",
     "driver": "the driver",
+    "not-shown": "not shown",
 }
 
 
@@ -361,6 +374,14 @@ def _no_time(a: _Ask) -> Since:
     return Since()
 
 
+def _withheld(a: _Ask) -> Since:
+    return Since(withheld=True)
+
+
+def _delivered_ci(a: _Ask) -> bool:
+    return delivered(a.card, None) and ci_of(a.card) == "pending"
+
+
 def _who(party: Party, role: Callable[[_Ask], str | None] | None = None) -> Callable[[_Ask], Owner]:
     return lambda a: Owner(party, role(a) if role is not None else None)
 
@@ -385,9 +406,9 @@ def _working(a: _Ask) -> Owner:
     return Owner("background" if _board("background")(a) else "agent")
 
 
-PARTIES: tuple[
-    tuple[Callable[[_Ask], bool], Callable[[_Ask], Owner], Callable[[_Ask], Since]], ...
-] = (
+_Table = tuple[tuple[Callable[[_Ask], bool], Callable[[_Ask], Owner], Callable[[_Ask], Since]], ...]
+
+PARTIES: _Table = (
     (_waits, _who("you"), _wait_start),
     (_gated, _who("you", _gate_role), _merged_at),
     (_ci_then_review, _who("ci-then-you"), _fact("ci")),
@@ -406,6 +427,19 @@ PARTIES: tuple[
 """The spec's party table (R10, R11), in its order: the first row that holds names the party,
 and its last column is the only source of its time."""
 
+PUBLISHED: _Table = (
+    (_gated, _who("you", _gate_role), _merged_at),
+    (_ci_then_review, _who("ci-then-you"), _withheld),
+    (_other_lane, _who("you", _lane_role), _withheld),
+    (_board("dependency"), _batches, _withheld),
+    (_delivered_ci, _who("ci"), _withheld),
+    (_queued, _who("queue"), _withheld),
+    (lambda a: True, _who("not-shown"), _withheld),
+)  # fmt: skip
+"""The party table of the published copy (R20), made without a session: you for a gate or a
+lane, other batches, CI once the run delivered and checks run, and the merge queue; any party
+a session could tell or overrule is `not shown`, and the merge time is the only age."""
+
 
 def owner_of(card: Card, entry: Entry | None, kept: Kept | None, now: datetime) -> Owner:
     """The one party *card* waits for and since when, by `PARTIES`. *entry* is its activity
@@ -414,8 +448,8 @@ def owner_of(card: Card, entry: Entry | None, kept: Kept | None, now: datetime) 
     return _owner(_Ask(card, entry, facts, kept, now))
 
 
-def _owner(ask: _Ask) -> Owner:
-    _, who, since = next(row for row in PARTIES if row[0](ask))
+def _owner(ask: _Ask, table: _Table = PARTIES) -> Owner:
+    _, who, since = next(row for row in table if row[0](ask))
     owner = who(ask)
     return Owner(owner.party, owner.role, owner.names, since(ask))
 
@@ -493,6 +527,23 @@ class Flow:
     loose: tuple[GatedCard, ...]
 
 
+def row_of(
+    card: Card,
+    record: Record | None,
+    ledger: Ledger | None,
+    now: datetime,
+    *,
+    published: bool = False,
+) -> Row:
+    """*card*'s stage, party and time, facts and gates, as Flow's row and the batch's record
+    in the inspector say them (R7-R13, R17); *published*: by the copy's table (R20)."""
+    entry = record.batches.get(card.batch.id) if record is not None else None
+    facts = activities(entry, now) if entry is not None else ()
+    kept = ledger.batches.get(card.batch.id) if ledger is not None else None
+    owner = _owner(_Ask(card, entry, facts, kept, now), PUBLISHED if published else PARTIES)
+    return Row(card, stage_of(card, entry), owner, facts, gate_holds(card))
+
+
 def owes(card: Card) -> bool:
     """A batch is a row while something is owed (R7): waiting, in flight or waiting for
     `batch cancel`, a gate holds its merged PR (whatever its stage: R13), or it landed and its
@@ -518,27 +569,28 @@ def _counts(cards: Sequence[Card]) -> tuple[tuple[str, int], ...]:
     )
 
 
-def build_flow(board: Board, record: Record | None, ledger: Ledger | None, now: datetime) -> Flow:
+def build_flow(
+    board: Board,
+    record: Record | None,
+    ledger: Ledger | None,
+    now: datetime,
+    *,
+    published: bool = False,
+) -> Flow:
     """Flow from *board*, the activity *record* and the dwell *ledger* at *now*; None for
-    either source dates nothing from it. Waves with a batch in flight first, the highest first,
-    then the other waves with a row, then the batches with no wave (R5)."""
+    either source dates nothing from it; *published*: the copy's parties (R20). Waves with a
+    batch in flight first, the highest first, then the other waves with a row, then the
+    batches with no wave (R5)."""
     cards = [c for col in board.columns for c in col.cards]
     grouped: dict[int | None, list[Card]] = {}
     for c in cards:
         grouped.setdefault(c.wave, []).append(c)
-    entries = record.batches if record is not None else {}
-    kept = ledger.batches if ledger is not None else {}
     waves: list[WaveFlow] = []
     for wave, members in grouped.items():
         owing = [c for c in members if owes(c)]
         if not owing:
             continue
-        rows = []
-        for c in owing:
-            entry = entries.get(c.batch.id)
-            facts = activities(entry, now) if entry is not None else ()
-            owner = _owner(_Ask(c, entry, facts, kept.get(c.batch.id), now))
-            rows.append(Row(c, stage_of(c, entry), owner, facts, gate_holds(c)))
+        rows = [row_of(c, record, ledger, now, published=published) for c in owing]
         rows.sort(key=row_order)
         waves.append(
             WaveFlow(

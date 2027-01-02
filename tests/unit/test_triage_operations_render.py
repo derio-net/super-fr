@@ -124,7 +124,7 @@ def test_nothing_is_loaded_from_the_network() -> None:
 
 def test_a_row_holds_its_name_its_issues_its_strip_what_happens_whom_and_how_long() -> None:
     row = _row(_page(_world()), "r-run")
-    assert '<a class="name" href="#card-r-run">r-run</a>' in row
+    assert '<a class="name" href="#card-r-run" data-inspect="batch:r-run">r-run</a>' in row
     assert row.count('<span class="pill">') == 2  # each issue with its own stage
     assert row.count('<li class="st ') == 6
     assert '<td class="party" data-label="waits for">' in row
@@ -410,35 +410,26 @@ def test_the_held_issues_are_a_closed_line_with_their_count() -> None:
     )
 
 
-# ------------------------------- the published copy until phase 2 (R20, no more leak)
+# ------------------------------------------------------- the published copy (R20)
 
 
-def test_the_published_copy_leaves_flow_and_the_view_control_out() -> None:
-    from fr.triage.records import published_copy
-
-    page = _page(_board_of(_queued_card()))
-    copy = published_copy(page)
-    assert 'id="flow"' in page and 'id="views"' in page
-    assert 'id="flow"' not in copy and 'id="views"' not in copy
-    assert 'class="party"' not in copy and 'class="stage-words"' not in copy
-    assert '<section class="view" id="kanban"><h2>Kanban</h2>' in copy
-    assert '<details class="card' in copy and "</html>" in copy
-
-
-def test_the_published_copy_leaves_the_activity_section_out() -> None:
+def test_the_published_render_holds_flow_and_the_kanban_and_leaves_the_log_out() -> None:
     """p1-r1: the driver's log, with its sessions' tabs and the commands that reach them, is
-    never handed out (spec 2027-01-batch-wave-operations R20)."""
-    from fr.triage.records import published_copy
-
+    never handed out; the copy shows Flow and the Kanban, with no batch in the inspector
+    (spec 2027-01-batch-wave-operations R20). `test_triage_operations_copy` plants a value in
+    every source a session fills."""
     planted = (
         "2026-10-05T21:00:00Z wait wait: b (o/r#2) waits for your answer (question) 0m; "
         'tab "planted-tab"; reach it: hc attach t-planted'
     )
     page = _page(_world(), activity=[planted])
     assert "planted-tab" in page and 'id="activity"' in page
-    copy = published_copy(page)
+    copy = _page(_world(), activity=[planted], published=True)
     assert "planted-tab" not in copy and "t-planted" not in copy
-    assert 'id="activity"' not in copy and "</html>" in copy
+    assert 'id="activity"' not in copy and 'id="wave-time"' not in copy
+    assert '<section class="view" id="flow"><h2>Flow</h2>' in copy
+    assert '<section class="view" id="kanban"><h2>Kanban</h2>' in copy
+    assert 'data-inspect="batch:' not in copy and "<template" not in copy
 
 
 def test_a_prs_own_red_head_is_never_worded_as_queue_ci() -> None:
@@ -601,25 +592,34 @@ assert.strictEqual(store.data["fr-triage:o/r:col:done"], "1");
 
 
 # A page as Operations puts it together (the address, the view control and the Kanban, the
-# fold script, the inspector): Flow with a link to an old wave's card and an issue; the Kanban
-# with the cutoff, a column holding a recent card and one holding the old card the cutoff
-# hides, each card with its issue; and the issues' records.
+# fold script, the inspector): Flow with a link to an old wave's card, an issue and the names
+# of two batches; the Kanban with the cutoff, a column holding a recent card and one holding
+# the old card the cutoff hides, each card with its link to its batch and its issue; and the
+# records of the issues and of the batches, each batch's with its four tabs.
 MATRIX = """
 const SCRIPT = %s;
+const TABS = ["summary", "session", "ci", "timeline"];
 function memory() {
   const data = {};
   return { data: data, getItem: (k) => (k in data ? data[k] : null),
            setItem: (k, v) => { data[k] = String(v); } };
 }
 function issue(k) { return new El("a", { href: "https://forge/" + k, "data-inspect": k }); }
+function batch(id, cls) {
+  return new El("a", { class: cls, href: "#card-" + id, "data-inspect": "batch:" + id });
+}
 function record(k) {
   const title = Object.assign(new El("h2", { class: "record-title" }), { textContent: k });
+  const panels = k.indexOf("batch:") === 0 ? TABS.map((t) =>
+    new El("section", { "data-tab": t, "data-label": t })) : [];
   return new El("template", { "data-record": k }, [new El("div", { class: "detail record" },
-    [title])]);
+    [title].concat(panels))]);
 }
 function card(id, k, old) {
   const attrs = Object.assign({ id: id, class: "card" }, old ? { "data-cutoff-hidden": "" } : {});
-  return new El("details", attrs, [new El("summary"), issue(k)]);
+  const link = batch(id.replace("card-", "b-"), "card-inspect");
+  link.hidden = true;
+  return new El("details", attrs, [new El("summary", {}, [link]), issue(k)]);
 }
 function column(key, kids) {
   const toggle = new El("button", { class: "coltoggle", "aria-expanded": "true" });
@@ -631,7 +631,7 @@ function load(storage, opts) {
   const kanbanBtn = new El("button", { "data-view": "kanban" });
   const control = new El("div", { id: "views", hidden: "" }, [flowBtn, kanbanBtn]);
   const flow = new El("section", { id: "flow" }, [new El("a", { href: "#card-old" }),
-    issue("k-flow")]);
+    issue("k-flow"), batch("b-new", "name"), batch("b-old", "name")]);
   const cutoff = new El("button", { id: "cutoff", "aria-pressed": "true" });
   const kanban = new El("section", { id: "kanban" }, [new El("div", { hidden: "" }, [cutoff]),
     column("work", [card("card-new", "k-new", false)]),
@@ -639,25 +639,40 @@ function load(storage, opts) {
   const bar = new El("div", { class: "topbar" }, [new El("div", { class: "topbar-in" })]);
   const body = new El("body", { "data-scope": "o/r", "data-page": "operations" },
     [bar, new El("main", {}, [control, flow, kanban])].concat(
-      ["k-flow", "k-new", "k-old"].map(record)));
+      ["k-flow", "k-new", "k-old", "batch:b-new", "batch:b-old"].map(record)));
   const p = openPage(body, SCRIPT, Object.assign({ storage: storage, height: 1600 }, opts));
   const cols = () => kanban.querySelectorAll("section.col");
+  const view = () => (flow.hidden ? kanban : flow);
+  const visible = (sel) => view().querySelectorAll(sel).filter((n) => n.checkVisibility());
+  const panel = () => body.querySelector("aside.inspector");
+  const selected = () => (panel() ? panel().querySelectorAll('[role="tab"]') : [])
+    .filter((t) => t.getAttribute("aria-selected") === "true");
   p.act = {
     flow: () => p.click(flowBtn),
     kanban: () => p.click(kanbanBtn),
     collapse: () => p.click(cols()[1].querySelector("button.coltoggle")),
     cutoff: () => p.click(cutoff),
-    open: () => p.click(flow.hidden ? kanban.querySelector("a[data-inspect]") :
-      flow.querySelector("a[data-inspect]")),
+    open: () => p.click(visible("a[data-inspect]").filter((a) =>
+      a.getAttribute("data-inspect").indexOf("batch:") !== 0)[0]),
+    batch: () => p.click(visible("a[data-inspect]").filter((a) =>
+      a.getAttribute("data-inspect").indexOf("batch:") === 0)[0]),
+    tab: () => p.click(panel().querySelectorAll('[role="tab"]')[2]),
+    arrow: () => p.key(selected()[0], "ArrowRight"),
+    next: () => p.key(p.document.body, "j"),
   };
   p.leave = {
     esc: () => p.key(p.document.body, "Escape"),
     close: () => p.click(body.querySelector("button.insp-close")),
+    back: () => p.back(),
+    "back and forward": () => { p.back(); p.forward(); },
   };
   p.seen = () => {
     const view = flow.hidden ? "kanban" : "flow";
     const shown = (c) => !c.hidden && !c.closest("section.col").classList.contains("collapsed");
     const m = /view=(\\w+)/.exec(p.location.hash);
+    const t = /[#&]tab=(\\w+)/.exec(p.location.hash);
+    const title = panel() && !panel().hidden ? panel().querySelector(".record-title") : null;
+    const tab = selected()[0];
     return {
       view: view,
       cards: view === "kanban" ? kanban.querySelectorAll("details.card").filter(shown)
@@ -665,6 +680,9 @@ function load(storage, opts) {
       collapsed: cols().filter((c) => c.classList.contains("collapsed"))
         .map((c) => c.getAttribute("data-column")),
       agrees: !m || m[1] === view,
+      shows: title ? title.textContent : "",
+      tab: title && tab ? TABS[Number(tab.getAttribute("aria-controls").split("-").pop())] : "",
+      addressed: t ? t[1] : "",
     };
   };
   p.reload = () => {
@@ -678,19 +696,44 @@ const starts = {
   "a fresh address with a card link": (s) => load(s, { hash: "#card-old" }),
   "a link followed": (s) => { const p = load(s); p.go("#card-old"); return p; },
   "a plain page": (s) => load(s),
+  "an address naming a batch and its tab": (s) => load(s,
+    { hash: "#inspect=batch%%3Ab-new&tab=ci" }),
 };
 const acts = [[]].concat(["flow", "kanban", "collapse", "cutoff"].map((a) => [a]),
-  [["open"]], ["flow", "kanban", "collapse", "cutoff"].map((a) => ["open", a]));
+  [["open"]], ["flow", "kanban", "collapse", "cutoff"].map((a) => ["open", a]),
+  [["batch"], ["batch", "tab"], ["batch", "arrow"], ["batch", "tab", "next"],
+   ["batch", "tab", "open", "batch"], ["batch", "tab", "kanban"], ["batch", "tab", "collapse"]]);
 const failed = [];
+let cells = 0;
 for (const start of Object.keys(starts)) {
   for (const did of acts) {
-    for (const leave of ["", "esc", "close"]) {
+    for (const leave of ["", "esc", "close", "back", "back and forward"]) {
+      cells += 1;
       const at = start + " / " + (did.join(" then ") || "nothing") + " / " + (leave || "stay");
       let p = starts[start](memory());
-      did.forEach((a) => { p.act[a](); p.settle(); });
+      // The tab the visit holds: the address's, then each one the reader chose (R18).
+      let chosen = (/tab=(\\w+)/.exec(p.location.hash) || ["", ""])[1];
+      did.forEach((a) => {
+        p.act[a]();
+        p.settle();
+        if (a === "tab" || a === "arrow") { chosen = p.seen().tab; }
+      });
+      const left = p.seen();
       if (leave) { p.leave[leave](); p.settle(); }
       const before = p.seen();
       if (!before.agrees) { failed.push(at + ": the address says another view"); }
+      const batchShown = before.shows.indexOf("batch:") === 0;
+      if (before.addressed !== (batchShown ? before.tab : "")) {
+        failed.push(at + ": the address names tab " + JSON.stringify(before.addressed) +
+          " with " + JSON.stringify(before.shows) + " shown on " + JSON.stringify(before.tab));
+      }
+      if (batchShown && before.tab !== (chosen || "summary")) {
+        failed.push(at + ": shows tab " + before.tab + ", the visit chose " + chosen);
+      }
+      if (leave === "back and forward" && JSON.stringify(before) !== JSON.stringify(left)) {
+        failed.push(at + ": Forward does not bring back " + JSON.stringify(left) + " but " +
+          JSON.stringify(before));
+      }
       for (const n of [1, 2]) {
         p = p.reload();
         const after = p.seen();
@@ -699,21 +742,32 @@ for (const start of Object.keys(starts)) {
             JSON.stringify(after));
         }
       }
+      // The visit keeps the tab over a close and the reloads: the next batch opened shows it.
+      p.act.batch();
+      p.settle();
+      if (p.seen().tab !== (chosen || "summary")) {
+        failed.push(at + ", a batch opened after: tab " + p.seen().tab + ", chosen " + chosen);
+      }
     }
   }
 }
 assert.deepStrictEqual(failed, []);
+assert.strictEqual(cells, 4 * 17 * 5);
 """
 
 
 @needs_node
 def test_a_reload_shows_what_the_page_showed_whatever_the_reader_did() -> None:
-    """p1-r18, p1-r19: from a card link, a link followed or a plain page, whatever the reader
-    did (a view chosen, the card's column collapsed, the cutoff toggled, an issue opened and
-    then any of those) and however the inspector was left, a reload and a second one show the
-    same view, the same cards and the same collapsed columns, and the address agrees with the
-    view shown (spec 2026-12-batch-triage-interactions, The address: a change the reader
-    makes drops the anchor)."""
+    """p1-r18, p1-r19: from a card link, a link followed, a plain page or an address naming a
+    batch's tab, whatever the reader did (a view chosen, the card's column collapsed, the
+    cutoff toggled, an issue opened and then any of those, a batch opened, a tab chosen by
+    mouse or arrow key, then the next item, an issue and a batch again, a view or a column)
+    and however the inspector was left (Esc, Close, Back, Back then Forward), a reload and a
+    second one show the same view, cards, collapsed columns, item and tab; the address agrees
+    with the view shown and names the tab exactly while a batch is shown; the tab is the one
+    the visit chose, also for the batch opened after (spec 2027-01-batch-wave-operations R16,
+    R18, R21; spec 2026-12-batch-triage-interactions, The address: a change the reader makes
+    drops the anchor)."""
     from fr.triage.inspector import INSPECT_SCRIPT
 
     run_node(DOM + MATRIX % json.dumps(ADDRESS_SCRIPT + SCRIPT + FOLD_SCRIPT + INSPECT_SCRIPT))
@@ -733,7 +787,7 @@ def test_the_address_an_issue_opened_from_a_linked_card_leaves_names_no_card() -
         + MATRIX.split("const starts = {")[0] % json.dumps(script)
         + """
 const p = load(memory(), { hash: "#card-old" });
-p.click(p.get("card-old").querySelector("a[data-inspect]"));
+p.click(p.get("card-old").querySelector('a[data-inspect="k-old"]'));
 p.settle();
 assert.strictEqual(p.location.hash, "#view=kanban&inspect=k-old");
 assert.deepStrictEqual(p.seen().cards, ["card-new", "card-old"], "the card stays shown");

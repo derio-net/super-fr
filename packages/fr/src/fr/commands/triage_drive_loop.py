@@ -494,10 +494,10 @@ def _supervise(
         # state-write lock like every other driver write (R12).
         try:
             with driver_state_lock(target, say=_say, what="board render"):
-                out, _ = triage_kanban_cmd.write_board(
+                written = triage_kanban_cmd.write_board(
                     scope, target, scope_args=scope_args, prefix=workspace_prefix, writer=True
                 )
-                triage_kanban_cmd.publish(scope, target, out, set())
+                triage_kanban_cmd.publish(scope, target, written.copy, set())
         except TriageError as err:
             err_console.print(
                 f"[yellow]warning:[/yellow] the board was not rendered: {escape(str(err))}",

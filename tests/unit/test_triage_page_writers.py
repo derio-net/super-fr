@@ -247,7 +247,7 @@ def test_write_architecture_with_no_clone_renders_with_no_measurement(tmp_path: 
 
 def test_write_board_takes_the_moment(tmp_path: Path) -> None:
     state = _state(tmp_path)
-    out, _ = triage_kanban_cmd.write_board(_scope(), state, scope_args=["--repo", REPO], now=AT)
+    out, _, _ = triage_kanban_cmd.write_board(_scope(), state, scope_args=["--repo", REPO], now=AT)
     assert RENDERED_AT in out.read_text(encoding="utf-8")
 
 

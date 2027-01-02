@@ -524,7 +524,7 @@ def test_non_https_urls_are_not_linked() -> None:
     board, _ = _board()
     card = next(c for col in board.columns for c in col.cards if c.batch.id == "r-run")
     evil = card.members[0].__class__("k#1", "t", "javascript:alert(1)", "backlog")
-    assert kanban_render._member(evil, Linker({}, {})).count("href") == 0  # type: ignore[attr-defined]
+    assert kanban_render.member_item(evil, Linker({}, {})).count("href") == 0  # type: ignore[attr-defined]
 
 
 def test_the_script_element_is_the_module_constant() -> None:

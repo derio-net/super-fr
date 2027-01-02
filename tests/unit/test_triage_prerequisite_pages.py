@@ -428,7 +428,7 @@ def _printed(path: Path) -> str:
 def test_the_batches_page_prints_the_edit_with_its_own_options(page: Any) -> None:
     state, o, _ = page
     args = ["--repo", REPO, "--dir", str(state)]
-    out, _ = triage_kanban_cmd.write_board(
+    out, _, _ = triage_kanban_cmd.write_board(
         Scope(kind="repo", target=REPO), state, scope_args=args, checkouts={REPO: o.clone}
     )
     assert f"fr triage batch edit dep --no-after {shlex.join(args)}" in _printed(out)

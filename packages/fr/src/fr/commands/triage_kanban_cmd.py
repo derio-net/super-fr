@@ -22,7 +22,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, cast, get_args
+from typing import TYPE_CHECKING, Annotated, Any, NamedTuple, cast, get_args
 
 import typer
 from rich.markup import escape
@@ -85,16 +85,17 @@ from fr.triage.driver_record import stopped, stopped_line, view_inputs
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import GatedInputs
 from fr.triage.gitseam import Checkout, NotAClone
-from fr.triage.kanban import BoardStatus, build_board
+from fr.triage.kanban import BoardStatus
 from fr.triage.lease import load_lease
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import Facts, IgnoredLane, Judgements, Scope
+from fr.triage.operations_copy import Shared
 from fr.triage.operations_render import render_operations
 from fr.triage.orphan import focus_refusal
 from fr.triage.page_notes import Note, Unread
 from fr.triage.plan_overlap import card_lines, plan_overlap_report, source_for_clones
 from fr.triage.quota import budget_from_json
-from fr.triage.records import forge_records, published_copy
+from fr.triage.records import forge_records
 from fr.triage.render import plural
 from fr.triage.scope_config import load_scope_config, publish_board, scope_id
 from fr.triage.session_watch import RunnerAccess, page_record, session_items
@@ -677,6 +678,16 @@ def _activity_entries(target: Path) -> list[str]:
         return []
 
 
+class Written(NamedTuple):
+    """What `write_board` wrote: the page, its card count, and the function that renders the
+    copy `--publish` hands out, from the sources no session fills (spec
+    2027-01-batch-wave-operations R20). Nothing renders it but a `publish` command."""
+
+    path: Path
+    cards: int
+    copy: Callable[[], str]
+
+
 def write_board(
     scope: Scope,
     target: Path,
@@ -691,12 +702,13 @@ def write_board(
     rerun_memo: RerunMemo | None = None,
     told: DriverVerdicts | None = None,
     writer: bool | None = None,
-) -> tuple[Path, int]:
+) -> Written:
     """Render the Operations page into the state directory *target* from the facts and
     judgements on disk now, with live session statuses, remove the page's old-named file
     (triage-pages-ux R3) and write its forwarding page (spec 2027-01-batch-wave-operations R2).
     *now* is the render time and the idle clock (the wall clock when
-    None). Returns the path written and its card count.
+    None). Returns the path written, its card count and the published copy's function
+    (`operations_copy.Shared`, R20).
 
     The dwell ledger (spec 2026-11-27-board-session-state R5) is observed at *now* on every
     render and stored only by its one writer: *writer* True (the driver holding
@@ -709,8 +721,9 @@ def write_board(
     is a page note."""
     _, facts, judgements = _load_state(scope, target, None)
     sessions = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
-    statuses = sessions.statuses
-    notes: list[Note | str] = list(sessions.notes)
+    # `notes` are the ones made from the forge, git and the driver's stop alone: the published
+    # copy gets them and nothing a session fills (R20)
+    notes: list[Note | str] = []
     rendered_at = now or datetime.now(UTC)
     # The wall clock by default: session status is read live above, so idle minutes are real.
     try:
@@ -722,8 +735,7 @@ def write_board(
         notes.append(labels_note)
     notes.extend(gated_notes(facts))
     notes.extend(lane_owner_notes(facts))
-    if (refusal := stopped(*view_inputs(target))) is not None:  # batch-train-truth R8
-        notes.insert(0, stopped_line(refusal))
+    refusal = stopped(*view_inputs(target))  # batch-train-truth R8
     try:  # plan file overlap (spec 2026-11-25): the board is a view, never a refusal
         overlap = plan_overlap_report(judgements, facts, source_for_clones(Path.cwd(), checkouts))
         notes.extend(f"plan overlap not checked for {b}: {why}" for b, why in overlap.unread)
@@ -746,22 +758,20 @@ def write_board(
         target, facts, judgements, sessions.observed, prefix=prefix, now=rendered_at,
         missed=missed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
     )  # fmt: skip
+    stop = [stopped_line(refusal)] if refusal is not None else []
+    shared = Shared(
+        facts=facts, judgements=judgements, scope_args=scope_args, rendered_at=rendered_at,
+        refresh=refresh, notes=[*stop, *notes], me=me, stops=load_stops(target),
+        ci_none=ci_none, final_envs=final_envs, gated=gated, overlaps=card_overlaps,
+        reads=reads, budget=budget_from_json(pacing_state.load(target)[0].budget),
+        banner=skew_banner(facts),
+    )  # fmt: skip
     # a session to act on comes before the routine notes, after a driver that stopped
-    first = 1 if refusal is not None else 0
-    notes[first:first] = unread_notes
-    notes += record_notes
+    notes = [*stop, *unread_notes, *sessions.notes, *notes, *record_notes]
     notes += page_notes.limits_notes(limits, unusable, unread_notes, sessions.unread)
-    board = build_board(
-        facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
+    board = shared.board(
+        sessions.statuses, notes=sessions.session_notes, background=sessions.background,
         limits=limits,
-        notes=sessions.session_notes,
-        ci_none=ci_none,
-        scope_args=scope_args,
-        final_envs=final_envs,
-        gated=gated,
-        overlaps=card_overlaps,
-        background=sessions.background,
-        reads=reads,
     )  # fmt: skip
     ledger, dwell_note = dwell.load(target)
     if dwell_note is not None:
@@ -777,15 +787,17 @@ def write_board(
                 f"dwell times are not stored: {target / dwell.DWELL_FILE}: {one_line(exc)}"
             )
     present = pages_present(target, "operations")
-    linker, records = forge_records(facts, judgements, issues_link="issues" in present)
+    linker, records = forge_records(
+        facts, judgements, issues_link="issues" in present, inspect_batches=True
+    )
     html = render_operations(
         board,
         scope_args=scope_args,
         rendered_at=rendered_at,
         refresh=refresh,
         notes=notes,
-        budget=budget_from_json(pacing_state.load(target)[0].budget),
-        banner=skew_banner(facts),
+        budget=shared.budget,
+        banner=shared.banner,
         present=present,
         activity=_activity_entries(target),
         dwell=ledger,
@@ -802,7 +814,7 @@ def write_board(
     except OSError as exc:
         warn_nav(f"the Operations page's old file was not removed or forwarded: {exc}")
     refresh_navs(target, "operations", warn=warn_nav)
-    return out, len(judgements.batches)
+    return Written(out, len(judgements.batches), shared.copy)
 
 
 def _no_driver_anywhere(target: Path, now: datetime, notes: list[Note | str]) -> bool:
@@ -820,19 +832,22 @@ def _no_driver_anywhere(target: Path, now: datetime, notes: list[Note | str]) ->
     return held is None or held.expired(now)
 
 
-def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> bool:
-    """Run the scope's configured `publish` command for *board* (R14); whether it worked, or
-    there is none. A failure is one warning per distinct cause (*failures* remembers them; a
-    success forgets) and never changes an exit code, and a broken scope.yaml is the same kind
-    of warning."""
+def publish(scope: Scope, target: Path, copy: Callable[[], str], failures: set[str]) -> bool:
+    """Run the scope's configured `publish` command for the copy *copy* renders (`Written`,
+    R14); whether it worked, or there is none, which renders nothing. A failure is one warning
+    per distinct cause (*failures* remembers them; a success forgets) and never changes an exit
+    code, and a broken scope.yaml is the same kind of warning."""
     try:
-        # The siblings are not published, so the copy handed over carries no nav (R10), and
-        # no inspector content: its issue keys are links to the forge (interactions R22). It
-        # keeps the name it was published under (spec 2027-01-batch-wave-operations R20).
+        config = load_scope_config(target)
+        # The copy holds nothing observed from a session, no nav, since the siblings are not
+        # published (R10), and no inspector content: its issue keys are links to the forge
+        # (interactions R22). It keeps the name it was published under (spec
+        # 2027-01-batch-wave-operations R20), and is rendered only for a command.
         with tempfile.TemporaryDirectory(prefix="fr-board-") as tmp:
-            copy = Path(tmp) / published_name("operations")
-            copy.write_text(published_copy(board.read_text(encoding="utf-8")), encoding="utf-8")
-            cause = publish_board(scope, load_scope_config(target), copy, cwd=board.parent)
+            page_copy = Path(tmp) / published_name("operations")
+            if config.publish:
+                page_copy.write_text(copy(), encoding="utf-8")
+            cause = publish_board(scope, config, page_copy, cwd=target)
     except (TriageError, OSError) as exc:
         cause = one_line(exc)
     if cause is None:
@@ -1021,7 +1036,7 @@ def _watch(
                 continue
             try:
                 with err_console.capture() as said:
-                    out, cards = write_board(scope, target, scope_args=args, refresh=refresh)
+                    out, cards, copy = write_board(scope, target, scope_args=args, refresh=refresh)
             except typer.Exit:
                 text = Text.from_ansi(said.get()).plain.strip().removeprefix("error:").strip()
                 warn_once("render", RuntimeError(text or "refused"))
@@ -1036,7 +1051,7 @@ def _watch(
                     _sleep(interval)
                     continue
                 if publish_:
-                    publish(scope, target, out, publish_failures)
+                    publish(scope, target, copy, publish_failures)
                 if open_ and not opened:
                     webbrowser.open(out.resolve().as_uri())
                     opened = True
@@ -1096,10 +1111,10 @@ def operations_command(
             quota_floor=quota_floor,
         )
         return
-    out, cards = write_board(scope, target, scope_args=args, refresh=refresh)
+    out, cards, copy = write_board(scope, target, scope_args=args, refresh=refresh)
     console.print(f"wrote {out} ({plural(cards, 'batch')})", markup=False, soft_wrap=True)
     if publish_:
-        publish(scope, target, out, set())
+        publish(scope, target, copy, set())
     if open_:
         webbrowser.open(out.resolve().as_uri())
 

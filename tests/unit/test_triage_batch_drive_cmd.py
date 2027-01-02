@@ -1679,7 +1679,7 @@ def test_the_board_copies_the_drives_repo_and_dir_only_when_given(
 
     def _spy(scope: Any, target: Path, *, scope_args: Any, **kw: Any) -> Any:
         seen.append(list(scope_args))
-        return target / "operations.html", 0
+        return triage_kanban_cmd.Written(target / "operations.html", 0, lambda: "")
 
     monkeypatch.setattr(triage_kanban_cmd, "write_board", _spy)
     monkeypatch.setattr(
@@ -1704,7 +1704,7 @@ def test_the_driver_writes_the_board_as_the_dwell_ledgers_one_writer(
 
     def _spy(scope: Any, target: Path, **kw: Any) -> Any:
         seen.append(kw.get("writer"))
-        return target / "operations.html", 0
+        return triage_kanban_cmd.Written(target / "operations.html", 0, lambda: "")
 
     monkeypatch.setattr(triage_kanban_cmd, "write_board", _spy)
     _drive(tmp_path, "--once", "--yes", "--single-pass")

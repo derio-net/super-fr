@@ -201,7 +201,7 @@ def test_write_board_passes_the_skew_banner_and_places_it_under_the_header(
         skipped=[Skipped(repo="o/r", reason="x")],
     )
     (tmp_path / "facts.json").write_text(json.dumps(facts.to_json()), encoding="utf-8")
-    out, _ = write_board(Scope(kind="org", target="derio-net"), tmp_path, scope_args=[])
+    out, _, _ = write_board(Scope(kind="org", target="derio-net"), tmp_path, scope_args=[])
     page = out.read_text(encoding="utf-8")
     assert page.count('role="alert"') == 1
     mast = page.index('<header class="mast">')
