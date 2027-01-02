@@ -64638,6 +64638,11 @@ batches:
     at: '2027-01-02T08:23:21.355542Z'
     keys:
     - super-fr#2315
+  - kind: closeout
+    at: '2027-01-02T08:36:05.621645Z'
+    runner: hand
+    handle: archived
+    archived: 0
 - id: roadmap-lifecycle
   title: 'Roadmap: lifecycle, dependencies and downstream impact'
   ids:
