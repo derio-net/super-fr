@@ -39,7 +39,7 @@ from tests.unit.triage_board_fixtures import (
 from tests.unit.triage_debt_fixtures import LEGACY, digest, figures
 
 AT = datetime(2026, 12, 30, 9, 0, tzinfo=UTC)
-ALL = ("overview", "issues", "batches", "origins", "architecture", "history")
+ALL = ("overview", "issues", "operations", "origins", "architecture", "history")
 HOSTILE = '<img src=x onerror="alert(1)">'
 
 
@@ -224,7 +224,7 @@ def test_two_repositories_with_one_number_stay_apart() -> None:
 
 @pytest.mark.parametrize(
     "command",
-    [["overview"], ["batches"], ["origins", "render"], ["architecture", "render"],
+    [["overview"], ["operations"], ["origins", "render"], ["architecture", "render"],
      ["history", "render"], ["batch", "drive"]],
 )  # fmt: skip
 def test_a_scope_of_two_owners_repos_sharing_a_name_never_reaches_a_page(

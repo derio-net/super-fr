@@ -688,7 +688,7 @@ def test_a_page_with_nothing_to_inspect_gets_no_panel_and_no_keys() -> None:
     _node("""
 const bar = new El("div", { class: "topbar" }, [new El("div", { class: "topbar-in" })]);
 const plain = new El("a", { href: "https://forge/o/r/issues/1" });
-const p = openPage(new El("body", { "data-scope": "o/r", "data-page": "batches" },
+const p = openPage(new El("body", { "data-scope": "o/r", "data-page": "operations" },
   [bar, new El("main", {}, [plain])]), SCRIPT, { storage: memory() });
 assert.strictEqual(p.document.body.querySelector("aside.inspector"), null);
 assert.strictEqual(p.document.body.querySelector("button.keys-btn"), null);
