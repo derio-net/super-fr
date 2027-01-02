@@ -457,3 +457,299 @@ Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e4
 ### p2-r9 · finding [open] (reviewer: in scope) · After a batch is closed, a view address or a history step writes tab= with no batch shown (phase 2)
 
 Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r16 · finding [open] (reviewer: in scope) · A stopped driver's message, which can quote a session's terminal, status and last lines, is printed in the published copy (phase 2)
+
+- **Where:** `commands/triage_kanban_cmd.py:761-764` puts `stopped_line(refusal)` into `Shared.notes`, as a source no session can fill.
+- **Path:**
+  - When a fresh conflict session does not start its turn, `fr_herdr/hc_session.py` raises an error that names the terminal and its status and ends with the terminal's "last lines".
+  - `wave_driver_recovery._start_fresh` wraps that text in a `TransientPassFailure`.
+  - The tenth failed pass in a row records it in `driver.yaml`, and `_stop` then renders and publishes.
+- **Input:** I raised the error with fr's own `wait_turn_started` over a stubbed terminal, recorded it with `record_refusal`, and rendered the copy. I did not run the driver loop itself. The copy said `omp in t12 did not start a turn … its last lines: > plan: drop the customer table first > reading secrets.env`.
+- **Why it matters:** R20 allows no status, terminal or tab in the copy, and R19 allows no session log on any page.
+- **Fix direction:** the copy should say that the driver stopped, when and with which cause, without the message.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r17 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r17 · finding [open] (reviewer: in scope) · The next action of a reviewer row says to approve a red PR, or that a session fr did read could not be read (phase 2)
+
+- **Where:** `_review_action`, `operations.py:443`.
+- **Red PR (`w7-red`):** the action is `PR #103 is delivered: approve it`, while its CI tab says `fix the failing checks`. The board itself never asks for approval of a red PR.
+- **Undelivered green PR (`o-step`, session read as `working`):** the action is `not known: its session could not be read`. That is false, and its verdict says `let the session finish, or focus it`.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r18 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r18 · finding [open] (reviewer: in scope) · The next action says the board gives no reason for an obsolete, not driven or idle batch, though the card's hint gives it (phase 2)
+
+- **Where:** `_need_action`, `operations.py:452`, accepts only hints that start with `needs you`, or a blocked card.
+- **Inputs:** each of these gets `not known: the board needs you and does not say why`:
+  - an obsolete batch, whose hint is `obsolete: every member closed, retire it with batch cancel`
+  - a batch with the hint `not driven`
+  - an idle session, whose hint is `idle, dispatched 1560 min ago, no PR…`
+
+<!-- fr:journal kind=finding scope=plan id=p2-r19 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in same-as=p2-r8 -->
+### p2-r19 · finding [open] (reviewer: in scope) (same as p2-r8) · A finished or cancelled batch's Summary says it waits for the driver, which acts next, contradicting Now (phase 2)
+
+- **Input:** `w5-done`, one of p2-r8's own inputs, reads Now `finished`, Waits for `the driver`, Next action `nothing for you to do: the driver acts next`.
+- **How common, on the live copy:**
+  - 225 finished and 19 cancelled batches read that way.
+  - 12 more cancelled ones read `not known: its session could not be read`.
+- **Cause:** the last two rows of `PARTIES` catch batches that owe nothing. The Kanban already treats a Done card as waiting for no one.
+- **What is fixed:** the status hint is gone, and `w7-question` now says `answer it in its session`.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r20 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r20 · finding [open] (reviewer: in scope) · The next action says the merge queue merges an undelivered or red PR, also when only the operator can move it (phase 2)
+
+- **Where:** the `_queued` row, `operations.py:498`. It also matches `waiting: not delivered: …`.
+- **Input:** a red PR whose head has no run cursor. Summary says `nothing for you to do: the merge queue merges it`. Its verdict says it is the operator's move: `merge it by hand after review, or deliver it through a run`.
+- **Also seen with:** a repo with no clone, a red PR at a step, and the fixture's `w7-queued`.
+- **Why it matters:** it tells the operator to do nothing when only they can act.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r21 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r21 · finding [open] (reviewer: in scope) · Rendering the published copy reads the forge again for the typed obligations of merged PRs, against R25 (phase 2)
+
+- **Where:** `Shared.gated` carries the live `typed` reader, and `Shared.board()` runs it a second time for the copy.
+- **Input:** on the live state with a logging `gh` stub, `copy()` alone ran `gh pr view 2396 …`.
+- **Why it matters:**
+  - R25 allows no new forge read, and the Design says the copy reuses the answers.
+  - Every publishing pass pays for the read again, and the second answer can differ from the page's.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r22 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r22 · finding [open] (reviewer: in scope) · The published copy says "step not read" for a step that was read, and undercounts how many batches wait for you (phase 2)
+
+- **Step:** `w7-question` reads `step not read` in the copy, while the page shows `Build: implement-phase`. The step was read; the copy was not given it.
+- **Count:** the wave header counts only the parties the copy shows. Live wave 40 says `1 waits for you` where the page says 3, and the fixture's wave 7 says 3 where the page says 5.
+- **Where:** `operations.py:195` and `operations_render.py:307`.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r23 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r23 · finding [open] (reviewer: in scope) · The copy's dependency hint matches "waits on" while the board says "waits for", so waiting rows read not shown (phase 2)
+
+- **Where:** `COPY_HINTS`, `operations.py:538`, looks for `waits on `. An ordinary waiting batch's hint is `waits for w7-ci (it is pr-open)`.
+- **Effect:** every such row says Now `not shown` beside `other batches: w7-ci`.
+- **Test gap:** the test passes only because it makes up a `waits on` hint.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r24 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r24 · finding [open] (reviewer: in scope) · In a held repo, a batch whose PR the queue ejected reads you while its verdict says the session's move: held_readiness leaves mover at operator (phase 2)
+
+- **Where:** `held_readiness` in `readiness.py` replaces `whose_move` and the next action, but leaves the new `mover` field at `operator`. The party table reads `mover`.
+- **Input:** approved PR, ejected red at its head, repo held by `git.push: ask`, session working.
+- **Result:** the verdict says `the session, working`, while the row says `you`. Before the fix it said `the agent`.
+- **Fix:** set `mover` wherever `whose_move` is replaced, including when it is taken from the verdict without the hold.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r25 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r25 · finding [open] (reviewer: in scope) · A delivered PR whose CI still runs reads you · reviewer and counts as waiting for you in a repo with no queue.ci, against R10 (phase 2)
+
+- **Where:** `_ci_then_review` in `operations.py` now gives way whenever the verdict is the operator's move. That is every PR in a repo with no `queue.ci`; the halted-queue verdict has the same mover.
+- **Input:** delivered PR, checks pending, no `queue.ci`. Page and copy both changed from `CI, then you · reviewer` to `you · reviewer`, and the wave counts 1.
+- **Why it matters:** R10 says such a PR reads `CI, then you · reviewer` and does not count.
+- **Test:** `test_one_answer_to_whether_ci_is_owed…` passes only because the fix added a `queue.ci` config to it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r26 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r26 · finding [open] (reviewer: in scope) · A green PR whose run cursor was not read shows an empty Next action and waits for you · reviewer, though the move is the driver's (phase 2)
+
+- **Input:** no cursor read yet, or a read that failed without a known cause; green checks.
+- **Result:** Summary shows `you · reviewer` with a blank Next action, and the verdict says it is the driver's move.
+- **Cause:** `_reviews` rightly lets go, but `_needs_you` then takes the batch. Its hint is `""` by design, so `_need_action` prints nothing. The comment "which the board always words" is not true here.
+- **Test gap:** the combination test always sets a hint.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r27 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r27 · finding [open] (reviewer: in scope) · Beside the driver, the next action says the queue merges a PR it ejected, or tells you to look at a PR whose cursor was not read (phase 2)
+
+- **Ejected PR:** an approved PR ejected red or for a conflict reads `none: the queue merges it`, beside `queue CI: red at …: its combination failed`. Before, it said `the driver acts next`. `in_queue_order` changes the verdict to `not-queued` but keeps the old next action.
+- **Cursor not read:** `w7-queued` with its session gone reads `the driver` and `look at the PR`.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r28 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r28 · finding [open] (reviewer: in scope) · An unknown session status makes a merged batch, a CI re-run or an ejected PR read not known, though the move is the driver's (phase 2)
+
+- **Cause:** `_unread` no longer requires that there is no PR.
+- **Inputs:** with an unknown session status, each of these reads `not known: its session could not be read`, where it used to read `the driver`:
+  - a merged batch whose close-out is due
+  - a red PR whose CI the driver re-runs
+  - an approved PR the queue ejected
+- **Fix:** let this row hold only when there is no PR or the verdict is the session's move.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r29 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r29 · finding [open] (reviewer: in scope) · The published copy names you · reviewer for a PR whose run has not delivered, which a session's question overrules on the page, against R20 (phase 2)
+
+- **Cause:** `_reviews` adds the board's `awaiting` to the copy's table. Without a lane, that is an undelivered green PR.
+- **Input:** no cursor, no clone, or a halted or unconfigured queue. With the session blocked, the page says `you`, `answer it in its session`; the copy says `you · reviewer`.
+- **Why it matters:** R20 wants `not shown` where a session could overrule, and the Design allows `you` only for a gate or a lane. The copy said `not shown` before.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r30 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r30 · finding [open] (reviewer: in scope) · In a held repo, an approved green PR whose conflict was handed back at this head, or whose dependency's merge is stopped, reads you with an empty Next action: _need_action has no fallback when the card's hint is a status or a wait (phase 2)
+
+operations.py: _needs_you takes the batch because the card needs the operator for the queue hold, but an earlier branch in kanban.py had worded the hint as a status or a wait, so no text was left.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r31 created=2027-01-02T09:31:12+00:00 phase=2 state=open review_scope=in -->
+### p2-r31 · finding [open] (reviewer: in scope) · In a repo that is held while its queue is halted, an approved green PR reads you beside the next action none: waiting: held: held_readiness keeps the operator as mover but words the action as none (phase 2)
+
+readiness.py: the function kept the operator as mover but always worded the action as none: <state>.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2027-01-02T09:31:12+00:00 phase=2 -->
+### review-p2 · review · Phase 2 reviewed twice, then checked in rounds: 31 findings, all fixed (phase 2)
+
+ReviewOperationsP2 raised p2-r1 to p2-r13 and FixCheckP2 p2-r14 and p2-r15; that review was voided, because its fix changed a file no finding covered, and issued again. ReviewOperationsP2b confirmed them but for p2-r8, which it kept as p2-r19, and raised p2-r16 to p2-r23. FixCheckP2b confirmed those and raised p2-r24 to p2-r29; FixCheckP2c confirmed those and raised p2-r30 and p2-r31; FixCheckP2d confirmed those and raised nothing. The screenshots are ReviewOperationsP2b's, taken before the last three fixes; those of the delivered branch are taken at deliver.
+
+<!-- fr:journal kind=decision scope=plan id=review-limit-delegated created=2027-01-02T09:31:12+00:00 phase=2 -->
+### review-limit-delegated · decision · The extra round after the limit was granted by the operator's orchestrator under his delegation, not typed by him (phase 2)
+
+fr's question review-rounds-feat-batch-wave-operations-862a9520fbc2 was answered One more round by the wave orchestrator's session through this session's form, so fr reads the answer as the operator's. The operator's instruction, read in that session (30 December 22:35): if session reviewers ask for a 3rd review, you decide based on the context and answer them so they can continue. It covers the number of review rounds only. Nothing was left open after the round, so nothing was marked under it. The orchestrator says it answered none of the seven design questions; those stand as the operator's.
+
+<!-- fr:journal kind=decision scope=plan id=party-table created=2027-01-02T09:31:12+00:00 phase=2 -->
+### party-table · decision · One table decides whom a batch waits for, since when and what comes next; it has 15 rows where the spec's R10 has 12 (phase 2)
+
+It is PARTIES in operations.py, first match, and a row holds only when it has a next action. Beside the spec's rows: no one, for a batch that owes nothing; you, when the PR's verdict is the operator's move; you, for a batch the drive does not select. What Overview lists under Needs you now reads you here, or CI, then you: the row reads views.needs_you itself. A merge queue is named only for an approved, delivered PR that is not red, not ejected and selected. A status is never given as an action.
+
+<!-- fr:journal kind=decision scope=plan id=copy-parties created=2027-01-02T09:31:12+00:00 phase=2 -->
+### copy-parties · decision · The published copy names a party only by the rows no session fills (phase 2)
+
+Rows of the table marked for the copy: no one, the gate, CI then you, the reviewer, the other lanes, other batches, CI and the merge queue, the last three of a PR only once its run delivered. Everything else reads not shown, and the copy gives no next action. It can differ from the page where the page's row comes from a session or a need, for example an open question.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: The published copy's cards carry "the session, working" and the `fr triage batch focus` jump command (phase 2)
+
+The live and fixture copies hold no focus command and no Whose move; w7-step reads Next action not shown, and restoring the old rows fails the copy's tests. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: The published copy says "session running, no PR yet" for batches whose session is blocked or gone (phase 2)
+
+No "session running" in either copy; w7-gone, w7-question and live roadmap-priority read not shown. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: The published copy says batches are held by the outstanding and worker limits, computed from defaults (phase 2)
+
+No "held by the" in either copy; the copy of a batch the default limits hold prints an empty hint. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: The published copy names the merge queue as the party of an undelivered run, which a session overrules (phase 2)
+
+Live issue-filters and wave-operations, both undelivered at plan-review, read not shown; dropping the delivered guard fails a test. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: The published copy's "finished waves: History" link points to a page that is not published (phase 2)
+
+Both copies say "finished waves: History" as plain text with no history.html link. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: An error other than TriageError or OSError while rendering the copy escapes publish and the driver's pass (phase 2)
+
+publish catches every Exception; narrowing it back to TriageError and OSError fails the test that runs the command, watch, driver pass and supervisor. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: The Session and Summary tabs give the render time as the time of session reads that failed or never happened (phase 2)
+
+w7-after names no session read and w7-question dates its Session tab 2026-12-30 12:30, its own last good read, not the render. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: After a batch is closed, a view address or a history step writes tab= with no batch shown (phase 2)
+
+762 random Chrome steps with Close, Back, Forward and typed view addresses never left tab= without a batch shown. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r10 -->
+### p2-r10-resolved · finding [fixed] · resolves p2-r10: A tab= typed onto the issue or missing batch already shown stays in the address (phase 2)
+
+Typing tab=ci onto an issue or batch:gone is stripped at once, on Operations, Overview, Issues and History. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r11 -->
+### p2-r11-resolved · finding [fixed] · resolves p2-r11: Each batch's record repeats its card's timeline, CI facts and PR block, over half of the 1.57 MB added (phase 2)
+
+273 live batch templates are 0.83 MB instead of 1.57 MB, and every CI and Timeline panel fills from its own card. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r12 -->
+### p2-r12-resolved · finding [fixed] · resolves p2-r12: The copy's tests pass with most of its party table removed and never check for the focus command or a raising copy (phase 2)
+
+Removing the CI or the merge queue row of PUBLISHED fails a test, as do the restored focus command and a raising copy that escapes. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r13 -->
+### p2-r13-resolved · finding [fixed] · resolves p2-r13: AGENTS.md and a touched docstring still say Batches, and _facts duplicates records._values (phase 2)
+
+AGENTS.md says Operations and Kanban card in both places, the _write_board docstring says Operations, and _facts is gone for records.record_values. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r14 -->
+### p2-r14-resolved · finding [fixed] · resolves p2-r14: The published copy no longer names the gate that holds a merged PR of no batch, though R20 keeps gates (phase 2)
+
+The fixture copy shows gadgets#300 with gate:tester, you, tester in Flow and on its Kanban card, without the pass command. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r15 -->
+### p2-r15-resolved · finding [fixed] · resolves p2-r15: The tests for the tabs' source times pass when the render time is shown as the time of the session read, because every time in them is the same (phase 2)
+
+Dating the session read or the activity record by the render time, or by observed_at, now fails the four-panels test each time. Confirmed by ReviewOperationsP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r16 -->
+### p2-r16-resolved · finding [fixed] · resolves p2-r16: A stopped driver's message, which can quote a session's terminal, status and last lines, is printed in the published copy (phase 2)
+
+Fixed in 5f115271c9. Confirmed by FixCheckP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r17-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r17 -->
+### p2-r17-resolved · finding [fixed] · resolves p2-r17: The next action of a reviewer row says to approve a red PR, or that a session fr did read could not be read (phase 2)
+
+Fixed in 5f115271c9. Confirmed by FixCheckP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r18-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r18 -->
+### p2-r18-resolved · finding [fixed] · resolves p2-r18: The next action says the board gives no reason for an obsolete, not driven or idle batch, though the card's hint gives it (phase 2)
+
+Fixed in 5f115271c9. Confirmed by FixCheckP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r19-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r19 -->
+### p2-r19-resolved · finding [fixed] · resolves p2-r19: A finished or cancelled batch's Summary says it waits for the driver, which acts next, contradicting Now (phase 2)
+
+Fixed in 5f115271c9. Confirmed by FixCheckP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r20-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r20 -->
+### p2-r20-resolved · finding [fixed] · resolves p2-r20: The next action says the merge queue merges an undelivered or red PR, also when only the operator can move it (phase 2)
+
+Fixed in 5f115271c9. Confirmed by FixCheckP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r21-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r21 -->
+### p2-r21-resolved · finding [fixed] · resolves p2-r21: Rendering the published copy reads the forge again for the typed obligations of merged PRs, against R25 (phase 2)
+
+Fixed in 5f115271c9. Confirmed by FixCheckP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r22-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r22 -->
+### p2-r22-resolved · finding [fixed] · resolves p2-r22: The published copy says "step not read" for a step that was read, and undercounts how many batches wait for you (phase 2)
+
+Fixed in 5f115271c9. Confirmed by FixCheckP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r23-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r23 -->
+### p2-r23-resolved · finding [fixed] · resolves p2-r23: The copy's dependency hint matches "waits on" while the board says "waits for", so waiting rows read not shown (phase 2)
+
+Fixed in 5f115271c9. Confirmed by FixCheckP2b.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r24-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r24 -->
+### p2-r24-resolved · finding [fixed] · resolves p2-r24: In a held repo, a batch whose PR the queue ejected reads you while its verdict says the session's move: held_readiness leaves mover at operator (phase 2)
+
+Fixed in ff249e21d5 and 8a08ae7e4a: one table in operations.py decides the party, its time and the next action. Confirmed by FixCheckP2c.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r25-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r25 -->
+### p2-r25-resolved · finding [fixed] · resolves p2-r25: A delivered PR whose CI still runs reads you · reviewer and counts as waiting for you in a repo with no queue.ci, against R10 (phase 2)
+
+Fixed in ff249e21d5 and 8a08ae7e4a: one table in operations.py decides the party, its time and the next action. Confirmed by FixCheckP2c.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r26-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r26 -->
+### p2-r26-resolved · finding [fixed] · resolves p2-r26: A green PR whose run cursor was not read shows an empty Next action and waits for you · reviewer, though the move is the driver's (phase 2)
+
+Fixed in ff249e21d5 and 8a08ae7e4a: one table in operations.py decides the party, its time and the next action. Confirmed by FixCheckP2c.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r27-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r27 -->
+### p2-r27-resolved · finding [fixed] · resolves p2-r27: Beside the driver, the next action says the queue merges a PR it ejected, or tells you to look at a PR whose cursor was not read (phase 2)
+
+Fixed in ff249e21d5 and 8a08ae7e4a: one table in operations.py decides the party, its time and the next action. Confirmed by FixCheckP2c.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r28-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r28 -->
+### p2-r28-resolved · finding [fixed] · resolves p2-r28: An unknown session status makes a merged batch, a CI re-run or an ejected PR read not known, though the move is the driver's (phase 2)
+
+Fixed in ff249e21d5 and 8a08ae7e4a: one table in operations.py decides the party, its time and the next action. Confirmed by FixCheckP2c.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r29-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r29 -->
+### p2-r29-resolved · finding [fixed] · resolves p2-r29: The published copy names you · reviewer for a PR whose run has not delivered, which a session's question overrules on the page, against R20 (phase 2)
+
+Fixed in ff249e21d5 and 8a08ae7e4a: one table in operations.py decides the party, its time and the next action. Confirmed by FixCheckP2c.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r30-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r30 -->
+### p2-r30-resolved · finding [fixed] · resolves p2-r30: In a held repo, an approved green PR whose conflict was handed back at this head, or whose dependency's merge is stopped, reads you with an empty Next action: _need_action has no fallback when the card's hint is a status or a wait (phase 2)
+
+Fixed in d6fdfc02ff. Confirmed by FixCheckP2d.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r31-resolved created=2027-01-02T09:31:12+00:00 phase=2 state=fixed resolves=p2-r31 -->
+### p2-r31-resolved · finding [fixed] · resolves p2-r31: In a repo that is held while its queue is halted, an approved green PR reads you beside the next action none: waiting: held: held_readiness keeps the operator as mover but words the action as none (phase 2)
+
+Fixed in d6fdfc02ff. Confirmed by FixCheckP2d.

@@ -3,7 +3,7 @@ run: 2027-01-batch-wave-operations
 workflow: fr-goal@2
 branch: feat/batch-wave-operations
 started: '2027-01-01T18:04:42+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -287,8 +287,8 @@ steps:
           returned: '2027-01-01T21:52:11+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2027-01-02T04:57:42+00:00'
+    state: done
+    at: '2027-01-02T09:31:54+00:00'
     members:
     - implement-phase
     - review-phase
@@ -541,7 +541,7 @@ steps:
         evidence:
           visual: triage-operations-inspect-batch:15:db5639426ca2,triage-operations-links:7:6746bfd855c5,triage-operations-published:2:f5a63fb08f54
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-02T02:52:04+00:00'
           ticket:
@@ -658,7 +658,7 @@ steps:
             code_tree: dc5d7c5588465ce9a8cec5c0779189766620b1fdde2d76ad7cf3429a1076b319
             changes: []
             predecessor: 58cafdfb59c4e73affa11f693160cdcbc0f2e5a8ca21828016eb8f88fe9829b9
-            revision: 8e488e8cee3e20e5f0091dc116fc925671d650e4291e050dcbf077f394e33b63
+            revision: e67ee9d237f3d57bdac5a8a56f7cb0d836eb0392cc4a1f5d30005491ef83e35a
             transitions:
             - predecessor: 0f94db06d9643e9256f7203b4b5e683f69931a681b5ba3d89874991bcc1e0467
               event: fix-check
@@ -706,9 +706,27 @@ steps:
                 session: 81b76862-3534-4fc4-bf3e-d16dcf834401
                 request: review-rounds-feat-batch-wave-operations-862a9520fbc2
                 allowed: One more round
+            - predecessor: 8e488e8cee3e20e5f0091dc116fc925671d650e4291e050dcbf077f394e33b63
+              event: fix-checked
+              results:
+                round: '4'
+                checker: FixCheckP2d
+                answers: p2-r30=fixed,p2-r31=fixed
+            receipt: d84c45da5673214bd4bd491629d7be669e95ae1348455b4377562d98456382a6
+            results:
+              journal:plan: 2ee1c66ad914ad3ea3da3185f6f4cb56f35045d21c905109e0d9360341f178bc
             journaled: 76
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 81b76862-3534-4fc4-bf3e-d16dcf834401
+          returned: '2027-01-02T09:31:53+00:00'
+          outcome: done
+        evidence:
+          review: review-p2
+          reviewer: ReviewOperationsP2b
+          visual: triage-operations-inspect-batch:14:352ac961b3ed,triage-operations-links:7:b1d282d2095d,triage-operations-published:3:94c3b4853220
+          findings: column-test-red-at-head,kanban-pill-overflow,queue-ci-words-closed-pr,flow-hint-runner-words,p2-r1,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r9,p2-r16,p2-r17,p2-r18,p2-r19,p2-r20,p2-r21,p2-r22,p2-r23,p2-r24,p2-r25,p2-r26,p2-r27,p2-r28,p2-r29,p2-r30,p2-r31
+          fix_checks: 2:FixCheckP2b:cb297b07d3f9..5f115271c947;3:FixCheckP2c:5f115271c947..8a08ae7e4a0f;4:FixCheckP2d:8a08ae7e4a0f..d6fdfc02ff20
   journal-check:
     state: pending
   lens-review:
