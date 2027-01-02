@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fr.artifacts import paths
@@ -256,3 +257,134 @@ def test_a_directory_that_is_no_clone_gives_gits_reason(tmp_path: Path) -> None:
     got = charts.read_charts(_facts(REPO), {REPO: plain})[REPO]
     assert got.charts is None and "no remote, or none fetched" not in (got.unread or "")
     assert got.unread
+
+
+def _render(facts: Facts, read: dict[str, charts.RepoCharts]) -> str:
+    """Roadmap over *read*, as the bytes `write_overview` writes."""
+    from fr.triage.model import Judgements
+    from fr.triage.roadmap import initiatives
+    from fr.triage.roadmap_render import render_roadmap
+
+    judged = Judgements.model_validate({"schema": 23})
+    return render_roadmap(facts, judged, initiatives(facts, judged, read), read).encode().decode()
+
+
+@pytest.mark.parametrize("name", [b"x\xff", b"Not A Slug", b"2026-12-01-dated"])
+def test_a_chart_whose_name_is_no_epic_slug_is_unread_under_a_printable_name(
+    tmp_path: Path, name: bytes
+) -> None:
+    root, _ = _landed_repo(tmp_path)
+    blob = git(root, "rev-parse", "origin/main:docs/fr/epics/live.md").strip()
+    entry = b"100644 blob " + blob.encode() + b"\t" + name + b".md\0"
+    _land_tree(root, entry)
+    got = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
+    assert got.charts is not None and sorted(got.charts.charts) == ["live", "old"]
+    shown = ascii(name.decode("utf-8", "surrogateescape"))[1:-1]
+    assert "epic slug" in got.charts.unread[shown]
+    page = _render(_facts(REPO), {REPO: got})
+    assert shown in page and "chart" in page
+
+
+def _land_tree(root: Path, entry: bytes) -> None:
+    """Put the tree *entry* into `docs/fr/epics` at `origin/main`, as a push would: no file
+    system need hold its name."""
+
+    def put(tree: str, steps: list[str]) -> str:
+        listed = subprocess.run(
+            ["git", "ls-tree", "-z", tree], cwd=root, capture_output=True, check=True
+        ).stdout
+        rows = [r + b"\0" for r in listed.split(b"\0") if r]
+        if steps:
+            head = steps[0].encode()
+            old = next(r for r in rows if r.endswith(b"\t" + head + b"\0"))
+            new = put(old.split()[2].decode(), steps[1:])
+            rows[rows.index(old)] = f"040000 tree {new}\t{steps[0]}\0".encode()
+        else:
+            rows.append(entry)
+        done = subprocess.run(
+            ["git", "mktree", "-z"], cwd=root, input=b"".join(rows), capture_output=True, check=True
+        )
+        return done.stdout.decode().strip()
+
+    tree = put("origin/main^{tree}", ["docs", "fr", "epics"])
+    sha = git(root, "commit-tree", tree, "-p", "origin/main", "-m", "odd").strip()
+    git(root, "update-ref", "refs/remotes/origin/main", sha)
+
+
+def _quiet_odd(tmp_path: Path, name: bytes, files: dict[str, bytes]) -> Path:
+    """A quiet clone whose fetched `fr` branch also holds the epic directory *name*."""
+    fixture, _ = _quiet_with_chart(tmp_path)
+    root, ref = fixture.root, f"refs/remotes/origin/{fixture.branch}"
+
+    def run(*args: str, feed: bytes = b"") -> bytes:
+        done = subprocess.run(["git", *args], cwd=root, input=feed, capture_output=True, check=True)
+        return done.stdout
+
+    rows = b""
+    for file, text in files.items():
+        oid = run("hash-object", "-w", "--stdin", feed=text).strip()
+        rows += b"100644 blob " + oid + b"\t" + file.encode() + b"\0"
+    odd = run("mktree", "-z", feed=rows).strip()
+    held = run("ls-tree", "-z", f"{ref}:epics") + b"040000 tree " + odd + b"\t" + name + b"\0"
+    epics = run("mktree", "-z", feed=held).strip()
+    top = b"".join(
+        b"040000 tree " + epics + b"\tepics\0" if r.endswith(b"\tepics") else r + b"\0"
+        for r in run("ls-tree", "-z", ref).split(b"\0") if r
+    )  # fmt: skip
+    tree = run("mktree", "-z", feed=top).decode().strip()
+    sha = run("commit-tree", tree, "-p", ref, "-m", "odd").decode().strip()
+    git(root, "update-ref", ref, sha)
+    return root
+
+
+def test_a_quiet_epic_directory_with_a_newline_in_its_name_is_unread(tmp_path: Path) -> None:
+    root = _quiet_odd(tmp_path, b"a\nb", {"epic.md": EPIC.encode(), "closed.yaml": b"[]\n"})
+    got = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
+    assert got.unread is None and got.charts is not None
+    assert sorted(got.charts.charts) == ["demo"]
+    assert "epic slug" in got.charts.unread["a\\nb"]
+    assert "a\\nb" in _render(_facts(REPO), {REPO: got})
+
+
+def test_a_reason_that_is_not_utf8_is_still_printable(tmp_path: Path) -> None:
+    root = _quiet_odd(tmp_path, b"x\xff", {"epic.md": EPIC.encode(), "closed.yaml": b"{"})
+    got = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
+    assert got.charts is None and "closed.yaml" in (got.unread or "")
+    _render(_facts(REPO), {REPO: got})
+
+
+def test_a_quiet_chart_whose_object_is_missing_says_why(tmp_path: Path) -> None:
+    fixture, _ = _quiet_with_chart(tmp_path)
+    root = fixture.root
+    blob = git(root, "rev-parse", f"refs/remotes/origin/{fixture.branch}:epics/demo/epic.md")
+    objects = Path(git(root, "rev-parse", "--git-common-dir").strip())
+    objects = objects if objects.is_absolute() else root / objects
+    (objects / "objects" / blob[:2] / blob.strip()[2:]).unlink()
+    got = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
+    assert got.charts is None and "epics/demo/epic.md" in (got.unread or "")
+
+
+def _gone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    monkeypatch.chdir(gone)
+    gone.rmdir()
+
+
+def _not_utf8(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = git_repo(tmp_path / "work")
+    with (root / ".git" / "config").open("ab") as config:
+        config.write(b'[remote "origin"]\n\turl = https://github.com/acme/\xff.git\n')
+    monkeypatch.chdir(root)
+
+
+@pytest.mark.parametrize("break_it", [_gone, _not_utf8])
+def test_every_way_the_clone_lookup_fails_is_a_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, break_it: Any
+) -> None:
+    with monkeypatch.context() as m:
+        break_it(m, tmp_path)
+        got = charts.read_charts(_facts(REPO), None)[REPO]
+        m.chdir(tmp_path)
+    assert got.charts is None
+    assert (got.unread or "").startswith("no clone of it here (the clone this command runs in")

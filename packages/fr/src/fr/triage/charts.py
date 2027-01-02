@@ -5,7 +5,8 @@ last fetched commit of the branch that holds them (the placement branch, or the 
 under `repo`, where an archived chart is a closed one), with the readers `fr epic child` uses:
 `fr.epic.intake.landed_view(fetch=False)`, `landed` and `Landed.charts`. Nothing is fetched and
 nothing is written. A repo with no clone here, a branch that cannot be read and a chart that
-cannot be parsed each carry their reason, so no reader takes them for "no chart".
+cannot be parsed or whose name is no epic slug each carry their reason, in printable text, so
+no reader takes them for "no chart".
 
 A read is kept per (clone, tip) for the life of the process: a driver's pass whose branch did
 not move reads no chart again.
@@ -14,10 +15,11 @@ not move reads no chart again.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from fr.epic.intake import landed, landed_view
+from fr.epic.create import check_slug
+from fr.epic.intake import Landed, landed, landed_view
 from fr.epic.links import Charts
 from fr.epic.model import EpicError
 from fr.git import GitUnavailableError
@@ -48,6 +50,20 @@ def forget() -> None:
     _READ.clear()
 
 
+def _named(found: Landed) -> Landed:
+    """*found* with each chart whose name is no epic slug unread, under a printable name: a git
+    path holds any bytes, and no page could be written with them."""
+    texts, unread = {}, dict(found.unread)
+    for slug, text in found.texts.items():
+        try:
+            check_slug(slug)
+        except EpicError as e:
+            unread[ascii(slug)[1:-1]] = str(e)
+        else:
+            texts[slug] = text
+    return replace(found, texts=texts, unread=unread)
+
+
 def _read(clone: Path) -> RepoCharts:
     if not clone.is_dir():
         return RepoCharts(unread=f"its clone {clone} is not there")
@@ -60,10 +76,11 @@ def _read(clone: Path) -> RepoCharts:
         key = (clone.resolve(), tip)
         if key not in _READ:
             at = git(["show", "-s", "--format=%cI", tip], view.repo).strip()
-            _READ[key] = RepoCharts(landed(clone, view, at_ref_only=True).charts([]), at)
+            _READ[key] = RepoCharts(_named(landed(clone, view, at_ref_only=True)).charts([]), at)
         return _READ[key]
     except (EpicError, SettingsError, GitError, GitUnavailableError, OSError, UnicodeError) as e:
-        return RepoCharts(unread=f"its charts cannot be read: {e}")
+        why = str(e).encode("utf-8", "backslashreplace").decode()  # a file's name can be in it
+        return RepoCharts(unread=f"its charts cannot be read: {why}")
 
 
 def read_charts(facts: Facts, checkouts: Mapping[str, Path | None] | None) -> dict[str, RepoCharts]:
@@ -77,7 +94,7 @@ def read_charts(facts: Facts, checkouts: Mapping[str, Path | None] | None) -> di
             found = Checkout.here(facts.repos)
         except NotAClone:
             found = None
-        except GitError as e:
+        except (GitError, OSError, UnicodeError) as e:  # its directory gone, a name not UTF-8
             found, none = None, f"{NO_CLONE} (the clone this command runs in cannot be read: {e})"
         if found is not None:
             clones[found[0]] = found[1].path
