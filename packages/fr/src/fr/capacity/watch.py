@@ -152,28 +152,25 @@ class EndOf:
     cannot be registered, or the process is gone already."""
 
     def __init__(self, pid: int) -> None:
+        self._wait: Callable[[], object]
         if sys.platform.startswith("linux"):
-            self._fd = _pidfd_open(pid)
-            self._kq: select.kqueue | None = None
+            poll = select.poll()
+            poll.register(_pidfd_open(pid), select.POLLIN)
+            self._wait = poll.poll
         else:
-            self._kq = select.kqueue()
-            self._fd = self._kq.fileno()
+            queue = select.kqueue()
             event = select.kevent(
                 pid,
                 filter=select.KQ_FILTER_PROC,
                 flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
                 fflags=select.KQ_NOTE_EXIT,
             )
-            self._kq.control([event], 0, 0)
+            queue.control([event], 0, 0)
+            self._wait = lambda: queue.control(None, 1, None)
 
     def wait(self) -> None:
         """Wait until the process ended. Once: macOS tells it one time."""
-        if self._kq is not None:
-            self._kq.control(None, 1, None)
-        else:
-            poll = select.poll()
-            poll.register(self._fd, select.POLLIN)
-            poll.poll()
+        self._wait()
 
 
 class _Blocked(Exception):  # noqa: N818 - reads as what happened to the write
