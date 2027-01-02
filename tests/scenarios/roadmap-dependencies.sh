@@ -190,6 +190,8 @@ expect_grep 'is related to .*widgets#40' "$(part initiative-widgets-triage Relat
 refuse_grep 'initiative-widgets-audit' "$triage" "a shared overview and wave make no link"
 expect_grep '<li id="link-triage-l2-2">' "$(card initiative-shared-group)" \
   "a group that shares an issue with the epic lists its links, under an id of its own"
+refuse_grep '<h5>(Overview|Related)</h5>' "$(card initiative-shared-group)" \
+  "but not the overview or related work of the chart, which stand on the chart's own card"
 
 # --- downstream impact (R12) ------------------------------------------------------------------
 unread='not read: chart broken of example-org/widgets \(line 1: [^)]*\)'
