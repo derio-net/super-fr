@@ -149,18 +149,29 @@ TOKENS_CSS = f"""
 :root[data-theme="dark"] {{ {_vars(DARK)} color-scheme: dark; }}
 """
 
-FOLD_CSS = """
+COUNT_PILL = """font: 500 .8rem var(--mono); color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px;
+  white-space: nowrap;"""
+"""A count drawn as a pill, never broken over two lines: the declarations of every rule that
+draws one."""
+
+FOLD_CSS = (
+    """
 details.fold { margin-top: 20px; background: var(--surface); border: 1px solid var(--line);
   border-radius: 8px; padding: 0 14px; }
 details.fold > summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 1.05rem; }
-details.fold > summary .count { font: 500 .8rem var(--mono); color: var(--muted);
-  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px; }
+"""
+    + "details.fold > summary .count { "
+    + COUNT_PILL
+    + " }"
+    + """
 details.fold[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 
 details.fold > summary > h2, details.fold > summary > h3 { display: inline; margin: 0;
   font-weight: 600; }
 details.fold > summary > .count { margin-left: 8px; }
 """
+)
 """The shared fold: a section-level `details` with a title and an optional count on its
 summary line (triage-pages-ux R8)."""
 
@@ -356,9 +367,11 @@ FOLD_SCRIPT = """
       (d.classList.contains("fold") || d.hasAttribute("data-remember"));
   }
   var folds = Array.prototype.filter.call(document.querySelectorAll("details[id]"), kept);
+  // Read only while it and every `details` around it are open, and nothing around it is
+  // hidden (a grouping or a side that does not show).
   function shown(d) {
     for (var n = d; n; n = n.parentElement) {
-      if (n.tagName === "DETAILS" && !n.open) { return false; }
+      if ((n.tagName === "DETAILS" && !n.open) || n.hidden) { return false; }
     }
     return true;
   }
@@ -737,6 +750,7 @@ def fold(
     open_: bool = False,
     heading: str | None = None,
     items: Iterable[str] | None = None,
+    counts: str | None = None,
     filtered: bool = False,
 ) -> str:
     """A section-level collapsible (triage-pages-ux R8): the title and, when known, an item
@@ -745,19 +759,28 @@ def fold(
     *id_* a link target. *items* are the identities of what the section holds: `data-rev`
     is their `rev`, which `FOLD_SCRIPT` compares with the set the reader last saw (spec
     2026-12-batch-triage-shell R8); None, a fold that is remembered but never marked.
+    *counts* is what the filter bar's script counts in it, `items` or `waves`, as `total
+    (matching)` (spec 2027-01-batch-issue-filters R9); None, a count it leaves as written.
     *filtered*: closed, it opens while the page's filter bar shows an item in it
     (`data-f-open`, roadmap-priority R15).
     *title* is escaped here; *body* is the caller's and must be safe."""
     if heading is not None and heading not in ("h2", "h3", "h4"):
         raise ValueError(f"a fold heading is h2, h3 or h4, not {heading!r}")
     label = _esc(title) if heading is None else f"<{heading}>{_esc(title)}</{heading}>"
-    n = "" if count is None else f' <span class="count">{count}</span>'
+    n = "" if count is None else f" {count_span(count, counts)}"
     mark = "" if items is None else f' data-rev="{rev(items)}"'
     follows = " data-f-open" if filtered else ""
     return (
         f'<details id="{_esc(id_)}" class="fold"{mark}{follows}{" open" if open_ else ""}>'
         f"<summary>{label}{n}</summary>{body}</details>"
     )
+
+
+def count_span(count: int, counts: str | None = None) -> str:
+    """A heading's count: *count*, and, with *counts* (`items`, `waves`), the kind the filter
+    bar's script counts again as `total (matching)` (spec 2027-01-batch-issue-filters R9)."""
+    kind = "" if counts is None else f' data-f-count="{_esc(counts)}"'
+    return f'<span class="count"{kind}>{count}</span>'
 
 
 def unique_id(base: str, used: set[str]) -> str:

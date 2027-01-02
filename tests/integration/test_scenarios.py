@@ -591,6 +591,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "queue-delivery-evidence",
         "triage-shell",
         "triage-interactions",
+        "issue-filters",
         "triage-roadmap",
         "ci-timings-handoff",
         "queue-ci-timeouts",
@@ -1471,6 +1472,15 @@ def test_triage_interactions(installed: Path, tmp_path: Path) -> None:
     record from the facts and the ranking, keep their anchors, load nothing, and publish a
     Batches copy with no inspector content, the same bytes from a second render."""
     _scenario("triage-interactions", installed, tmp_path)
+
+
+def test_issue_filters(installed: Path, tmp_path: Path) -> None:
+    """Rows issue-filters-sides, -list, -not-done, -parked-debt-duplicates, -counts, -links and
+    -offline (spec 2027-01-batch-issue-filters R1-R16): the Issues page the installed fr writes
+    from one fixture state lists every issue once in the group R2 gives it, with the values, the
+    reasons and the debt links each carries, on two sides with a bar each; an old manifest still
+    renders and is named; hostile text stays inert, and a second render gives the same bytes."""
+    _scenario("issue-filters", installed, tmp_path)
 
 
 def test_triage_roadmap(installed: Path, tmp_path: Path) -> None:

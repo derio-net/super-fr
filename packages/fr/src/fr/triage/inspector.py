@@ -214,9 +214,10 @@ var frAddress = (function () {
         function (p) { return p[0] !== "inspect"; })) }
       : next;
     put({ fr: 1 }, false);
-    // Its own state, when it carries one, wins: the filter bar takes it too.
+    // Its own state, when it carries one, wins: the filter bar takes it too. `only`: the link
+    // named nothing but the inspected item.
     if (next.pairs.length || first(cur.pairs, "inspect") !== was) {
-      emit("fr:state", { how: "link" });
+      emit("fr:state", { how: "link", only: !!only });
     }
     if (cur.anchor) { emit("fr:anchor", { id: cur.anchor }); }
   }
@@ -425,12 +426,19 @@ INSPECT_SCRIPT = """
     });
     return found;
   }
-  // The bottom of what sticks at the top of the window: the top bar, and the filter bar while
-  // it is stuck below it. Measured each time, so a bar that grew or wrapped counts.
+  // The first of *list* that shows, or null: a page of two sides shows one side's bar and
+  // search field at a time.
+  function showing(list) {
+    var found = null;
+    each(list, function (n) { if (!found && !n.hidden && shown(n)) { found = n; } });
+    return found;
+  }
+  // The bottom of what sticks at the top of the window: the top bar, and the filter bar that
+  // shows while it is stuck below it. Measured each time, so a bar that grew or wrapped counts.
   function barHeight() {
     var bottom = top ? top.getBoundingClientRect().height : 0;
-    var f = document.querySelector("div.fbar");
-    if (f && !f.hidden) {
+    var f = showing(document.querySelectorAll("div.fbar"));
+    if (f) {
       var r = f.getBoundingClientRect();
       if (r.top <= bottom + 1 && r.top + r.height > bottom) { bottom = r.top + r.height; }
     }
@@ -681,7 +689,7 @@ INSPECT_SCRIPT = """
   keyList.hidden = true;
   var opener = null;
   function off() { return read(KEYS_KEY) === "off"; }
-  function search() { return document.querySelector('input[type="search"]'); }
+  function search() { return showing(document.querySelectorAll('input[type="search"]')); }
   var KEYS = [
     { keys: ["j"], shown: "j", what: "Next issue", letter: true, run: function () { step(1); } },
     { keys: ["k"], shown: "k", what: "Previous issue", letter: true,

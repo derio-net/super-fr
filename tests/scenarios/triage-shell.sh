@@ -136,7 +136,7 @@ done
 # triage-folds-remembered: the folds that hold items carry their set, the Time per wave blocks
 # are remembered by their wave, and the script that keeps them is on every page.
 issues="$(cat "$state/issues.html")"
-expect_grep '<details id="backlog-by-tier" class="fold" data-rev="[0-9a-f]{12}">' "$issues" "an Issues fold carries its items' set"
+expect_grep '<details id="backlog-by-tier" class="fold" data-rev="[0-9a-f]{12}" open>' "$issues" "an Issues fold carries its items' set"
 expect_grep '<details id="debt" class="fold"><summary>' "$issues" "Debt is remembered but never marked"
 expect_grep '<details id="issue-group-unclassified" class="fold" data-rev="[0-9a-f]{12}">' "$(cat "$state/origins.html")" "an origin group carries its items' set"
 expect_grep '<details class="wave-time-block" id="wave-time-2" data-remember ' "$(cat "$state/batches.html")" "a Time per wave block is remembered by its wave"
@@ -161,9 +161,9 @@ expect_grep 'data-need="blocked-batch" data-ref="held"' "$overview" "a need name
 expect_grep 'data-need="needs-tester" data-ref="example-org/widgets#30"' "$overview" "a need names its PR"
 expect_grep 'data-need="unplaced" data-ref="widgets#12"' "$overview" "a need names its issue"
 # the waves: wave 2 has a dispatched batch, wave 3 none; each counts its stages and its needs
-expect_grep '<details id="waves" class="fold" data-rev="[0-9a-f]+" open><summary><h2>Active waves</h2> <span class="count">1</span></summary><div class="decide waves"><p class="tier-desc kind-counts">Open issues by kind: ' "$overview" "Active waves holds one wave under the open issues of each kind"
-expect_grep '<div class="wave" id="wave-panel-2" data-wave="2"><h3>Wave 2</h3><p class="wave-sum">1 in flight</p>' "$overview" "the active wave counts its batches"
-expect_grep '<div class="wave" id="wave-panel-3" data-wave="3"><h3>Wave 3</h3><p class="wave-sum">1 waiting, 1 ended without merging .+ 2 need you</p>' "$overview" "the other wave counts its batches and the two that need you: the held one, and the cancelled one whose issue is unplaced again"
+expect_grep '<details id="waves" class="fold" data-rev="[0-9a-f]+" open><summary><h2>Active waves</h2> <span class="count" data-f-count="waves">1</span></summary><div class="decide waves"><p class="tier-desc kind-counts">Open issues by kind: ' "$overview" "Active waves holds one wave under the open issues of each kind"
+expect_grep '<div class="wave" id="wave-panel-2" data-wave="2"><h3>Wave 2 <span class="count" data-f-count="items">1</span></h3><p class="wave-sum">1 in flight</p>' "$overview" "the active wave counts its batches"
+expect_grep '<div class="wave" id="wave-panel-3" data-wave="3"><h3>Wave 3 <span class="count" data-f-count="items">2</span></h3><p class="wave-sum">1 waiting, 1 ended without merging .+ 2 need you</p>' "$overview" "the other wave counts its batches and the two that need you: the held one, and the cancelled one whose issue is unplaced again"
 other="$(grep -o '<details id="other-waves".*' "$state/overview.html")"
 expect_grep 'id="wave-panel-3"' "$other" "the wave with no dispatched batch is an other unfinished wave"
 refuse_grep 'id="wave-panel-2"' "$other" "the active wave is not among the others"

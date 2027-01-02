@@ -50,22 +50,26 @@ def test_overview_holds_the_decisions_only() -> None:
 
 def test_the_issues_page_holds_the_lists_only() -> None:
     assert ISSUES_GENERATED == (
-        "possible-duplicates", "backlog", "parked", "awaiting-live", "closed-in-progress",
-        "patterns", "debt", "prs",
+        "possible-duplicates", "backlog", "closed-in-progress", "patterns", "debt", "prs",
     )  # fmt: skip
     page = render_issues(*busy(), rendered_at=AT)
     ids = _ids(page)
     for gone in OVERVIEW_IDS:
         assert gone not in ids
-    assert "backlog-by-tier" in ids and "prs" in ids and "debt" in ids
-    assert '<div class="fbar" role="search" aria-label="Filter the items"' in page
+    assert "backlog-by-tier" in ids and "prs" in ids and "debt" in ids and "parked" in ids
+    assert '<div class="fbar" role="search" aria-label="Filter the issues"' in page
+    assert '<div class="fbar" role="search" aria-label="Filter the pull requests"' in page
     assert 'class="fbar-sort"' in page and render_mod.MERGE_ORDER_SCRIPT not in page
     assert '<a href="issues.html" aria-current="page">Issues</a>' in page
     assert 'class="goal">What is open, and how is it ranked?<' in page
 
 
-def test_each_page_names_the_others_sections_and_the_features_as_moved() -> None:
-    assert OVERVIEW_MOVED == {**dict.fromkeys(ISSUES_GENERATED, "issues"), "features": "roadmap"}
+def test_each_page_names_the_others_sections_as_moved() -> None:
+    """Parked and Awaiting live are groups of the issue list now; an Overview manifest that
+    names them still hears they are on Issues (spec 2027-01-batch-issue-filters R13), and one
+    of either page that names the features hears they are on Roadmap (roadmap-priority R17)."""
+    issues = dict.fromkeys((*ISSUES_GENERATED, "parked", "awaiting-live"), "issues")
+    assert OVERVIEW_MOVED == {**issues, "features": "roadmap"}
     assert ISSUES_MOVED == {**dict.fromkeys(OVERVIEW_GENERATED, "overview"), "features": "roadmap"}
 
 
@@ -185,8 +189,7 @@ def test_every_section_of_overview_and_issues_is_an_h2(tmp_path: Path) -> None:
     authored = _page_folds(render_overview(*busy(), resolved=resolved, rendered_at=AT))
     assert set(overview) == set(OVERVIEW_IDS)
     assert set(issues) == {
-        "possible-duplicates", "backlog-by-tier", "parked", "awaiting-live", "closed-in-progress",
-        "patterns", "debt", "prs",
+        "possible-duplicates", "backlog-by-tier", "closed-in-progress", "patterns", "debt", "prs",
     }  # fmt: skip
     assert {"fragment-x-html", "fragment-old-notes"} <= set(authored)
     assert [i for f in (overview, issues, authored) for i, h2 in f.items() if not h2] == []
