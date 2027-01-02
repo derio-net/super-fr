@@ -177,6 +177,19 @@ def test_a_linux_zombie_is_read_as_ended(tmp_path: Path) -> None:
     assert procs[10].ended and not procs[9].ended
 
 
+def test_a_linux_process_whose_first_thread_ended_has_not_ended(tmp_path: Path) -> None:
+    """p2-r15: it shows state Z too, while its other threads go on."""
+    proc = _proc(tmp_path)
+    stat = proc / "10" / "stat"
+    head, tail = stat.read_text().rsplit(") ", 1)
+    fields = tail.split()
+    fields[0], fields[17] = "Z", "3"
+    stat.write_text(f"{head}) {' '.join(fields)}\n")
+    procs = read_proc(proc, 100)
+    assert not isinstance(procs, Unread)
+    assert not procs[10].ended
+
+
 def test_another_platform_is_unread() -> None:
     assert isinstance(read_tree("sunos5"), Unread)
 
@@ -214,16 +227,17 @@ _OUTER = (
 
 
 def _while_busy(outer: int, seconds: float = 30.0) -> dict[int, Proc]:
-    """The first reading in which a grandchild of *outer* has used CPU time."""
+    """The first reading in which a grandchild of *outer* has used half a second of CPU
+    time, far more than the ticks the test allows."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         got = read_tree()
         if isinstance(got, dict) and any(
-            p.cpu > 0 and p.ppid in got and got[p.ppid].ppid == outer for p in got.values()
+            p.cpu >= 0.5 and p.ppid in got and got[p.ppid].ppid == outer for p in got.values()
         ):
             return got
         time.sleep(0.02)
-    raise AssertionError(f"no grandchild of {outer} used CPU time within {seconds:g} s")
+    raise AssertionError(f"no grandchild of {outer} used 0.5 s of CPU time within {seconds:g} s")
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="collected time is Linux's")
@@ -237,7 +251,7 @@ def test_a_real_tree_is_measured_no_higher_than_what_it_used() -> None:
     )
     try:
         base = read_tree()
-        middle = _while_busy(outer.pid)  # the busy child shows CPU time and has not ended
+        middle = _while_busy(outer.pid)  # the busy child is halfway
         assert outer.stdout is not None and outer.stdout.readline() == "done\n"
         end = read_tree()
     finally:

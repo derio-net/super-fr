@@ -85,7 +85,8 @@ def _proc_entry(entry: Path, ticks: int) -> Proc | None:
         name=head.partition("(")[2],
         ids=chain_ids(chains[-1].decode("utf-8", "replace")) if chains else (),
         reaped=(int(fields[13]) + int(fields[14])) / ticks,
-        ended=fields[0] in ("Z", "X"),
+        # a process whose first thread ended shows Z too, while its other threads go on
+        ended=fields[0] in ("Z", "X") and int(fields[17]) <= 1,
     )
 
 
