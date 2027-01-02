@@ -13,7 +13,7 @@ What was delivered: three new modules under `packages/fr/src/fr/triage/`; the Ba
     inspector.py          # opens a batch: Summary, Session, CI, Timeline
     drive_log.py          # folds the driver's routine lines
   packages/fr/src/fr/commands/
-    triage_kanban_cmd.py  # `fr triage operations`; kanban and batches stay as old names
+    triage_kanban_cmd.py  # `fr triage operations`; batches and board stay as old names
 + tests/scenarios/triage-operations.sh
 ```
 
@@ -24,7 +24,7 @@ Shared (forge, git, ranking, queue, claims)
   ├─ + session statuses, activity record, dwell ledger, limits, driver's log
   │     → build_board → build_flow → operations.html
   └─ nothing added
-        → build_board → build_flow(published) → the copy, made only for `--publish`
+        → build_board → build_flow(published) → the copy, made only for a `publish` command
 
 PARTIES, first row that holds: the party, its time and its next action;
   the copy uses only the rows marked for it, else `not shown`
