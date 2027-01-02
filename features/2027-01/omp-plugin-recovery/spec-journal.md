@@ -237,3 +237,10 @@ run_kind: candidate
 ### s9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2436] · resolves s9: docs/reference/install.md's Uninstall section does not mention omp at all
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2436.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2027-01-02T18:43:38+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the candidate walk proves the behaviour with a real omp before the merge, and the docs check and the docs-accuracy lens cover the page.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)

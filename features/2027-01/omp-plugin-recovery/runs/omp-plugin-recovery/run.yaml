@@ -630,8 +630,10 @@ steps:
           lenses: docs-accuracy=17:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6;security=19:l-security-r1,l-security-r2,l-security-r3,l-security-r4;tests=18:l-tests-r1,l-tests-r2,l-tests-r3
           fix_checks: 1:FixCheckLensR1:a1c46c8ff91c..95b458866110;2:FixCheckLensR2:95b458866110..c72841db6ce6;3:FixCheckLensR3:c72841db6ce6..11115358b853
   deliver:
-    state: running
-    at: '2027-01-02T17:51:37+00:00'
+    state: done
+    at: '2027-01-02T18:43:36+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2429
     units:
       step/deliver:
         attempts:
@@ -689,8 +691,19 @@ steps:
               event: evidence
               results:
                 pr: https://github.com/derio-net/super-fr/pull/2429
+            receipt: 23c183b3f313c0c8d8772399d405be3c9b0e572c2c4074f89b55106f6a8c75bf
+            results: {}
           harness: omp
           session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+          returned: '2027-01-02T18:37:26+00:00'
+          outcome: done
+        evidence:
+          tests: ci:11115358b85332a2c9210f7ab7f6bc3655ccffa3+1e001c8359de05962e75530b10f03f30e9a02930;proof=2996f52e82e48cae57c2ecfc69a3070e69e1ab1b.bc79c63c42cd967d97226bdc7645e6f471d0cd3b465b953a23acf320d82b0c8e;tree=cdb44c3f9589870d994a066f32b1c38216e379656888a883be2901a11954e169
+          walk: 20270102T181607Z.log@3dac379b4680
+          proportionality: d8a9fba5b3625ea3e6b8f76ca4d70451070ef912:906a6164d9c1fd2cff94d44bd67e1f7f9f4cb553552618809d8e643ccb864ceb
+          docs: d8a9fba5b3625ea3e6b8f76ca4d70451070ef912:e5baa1df3995150f21900e7443bba8e0ffd6716905690eddc4d61913b27290d1
+          visual: omp-stale-guard-notice:3:6d43b3ebd749
+          settle: fix/fix:clean/green@11115358b85332a2c9210f7ab7f6bc3655ccffa3
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35

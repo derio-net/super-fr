@@ -17,9 +17,16 @@ rows:
     - spec:2027-01-omp-plugin-recovery#R1
     - spec:2027-01-omp-plugin-recovery#R2
     - spec:2027-01-omp-plugin-recovery#R4
-    levels: {}
-    status: not-implemented
-    notes: scenario planned in phase 1
+    levels:
+      unit:
+      - super-fr:packages/fr-omp-extension/test/release.test.ts
+      - super-fr:packages/fr-omp-extension/test/bundle.test.ts
+      int:
+      - super-fr:tests/integration/test_install_omp.py#test_a_fresh_install_builds_the_copy_and_registers_it
+      - super-fr:tests/integration/test_install_omp.py#test_an_installed_plugin_is_upgraded_not_installed_again
+    status: ci
+    notes: CI runs the named tests; the real-omp scenario is skipped there and was walked
+      before the merge (candidate walk at 11115358b8)
     verify: candidate
     scenario: tests/scenarios/omp-upgrade-live.sh
   - id: omp-fixed-path-move
@@ -32,9 +39,15 @@ rows:
     - spec:2027-01-omp-plugin-recovery#R3
     - spec:2027-01-omp-plugin-recovery#R8
     - spec:2027-01-omp-plugin-recovery#R9
-    levels: {}
-    status: not-implemented
-    notes: scenario planned in phase 1
+    levels:
+      int:
+      - super-fr:tests/integration/test_install_omp.py#test_a_versioned_install_moves_to_the_copy_and_says_how_sessions_recover
+      - super-fr:tests/integration/test_install_omp.py#test_the_recovery_message_appears_on_the_move_only
+      - super-fr:tests/integration/test_install_omp.py#test_a_move_omp_refused_leaves_the_plugin_alone_and_prints_no_steps
+      - super-fr:tests/integration/test_install_omp.py#test_uninstall_reverses_exactly_the_omp_install
+    status: ci
+    notes: CI runs the named tests; the real-omp scenario is skipped there and was walked
+      before the merge (candidate walk at 11115358b8)
     verify: candidate
     scenario: tests/scenarios/omp-upgrade-live.sh
   - id: omp-reload-keeps-workspace
@@ -43,9 +56,12 @@ rows:
       workspace, and ending the session still unbinds it
     origin:
     - spec:2027-01-omp-plugin-recovery#R5
-    levels: {}
-    status: not-implemented
-    notes: scenario planned in phase 1
+    levels:
+      unit:
+      - super-fr:packages/fr-omp-extension/test/session.test.ts
+    status: ci
+    notes: CI runs the named tests; the real-omp scenario is skipped there and was walked
+      before the merge (candidate walk at 11115358b8)
     verify: candidate
     scenario: tests/scenarios/omp-upgrade-live.sh
   - id: omp-subagents-keep-rules
@@ -54,9 +70,13 @@ rows:
       every shipped fr rule
     origin:
     - spec:2027-01-omp-plugin-recovery#R6
-    levels: {}
-    status: not-implemented
-    notes: scenario planned in phase 1
+    levels:
+      unit:
+      - super-fr:packages/fr-omp-extension/test/session.test.ts
+      - super-fr:packages/fr-omp-extension/test/bundle.test.ts
+    status: ci
+    notes: CI runs the named tests; the real-omp scenario is skipped there and was walked
+      before the merge (candidate walk at 11115358b8)
     verify: candidate
     scenario: tests/scenarios/omp-upgrade-live.sh
   - id: omp-stale-guard-notice
@@ -66,9 +86,14 @@ rows:
       is reloaded
     origin:
     - spec:2027-01-omp-plugin-recovery#R7
-    levels: {}
-    status: not-implemented
-    notes: scenario planned in phase 1
+    levels:
+      unit:
+      - super-fr:packages/fr-omp-extension/test/session.test.ts
+      - super-fr:packages/fr-omp-extension/test/shell.test.ts
+      - super-fr:packages/fr-omp-extension/test/bundle.test.ts
+    status: ci
+    notes: CI runs the named tests; the real-omp scenario is skipped there and was walked
+      before the merge (candidate walk at 11115358b8)
     verify: candidate
     visual:
       states:
