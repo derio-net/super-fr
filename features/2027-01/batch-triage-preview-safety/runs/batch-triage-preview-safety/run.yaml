@@ -3,7 +3,7 @@ run: 2027-01-batch-triage-preview-safety
 workflow: fr-goal-light@2
 branch: feat/batch-triage-preview-safety
 started: '2027-01-02T12:31:24+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -403,8 +403,10 @@ steps:
           findings: tests-not-all-migrated,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9
           fix_checks: 1:FixChecker:e8b0ca158550..bb9a8deb6ccb
   journal-check:
-    state: running
-    at: '2027-01-02T16:26:43+00:00'
+    state: done
+    at: '2027-01-02T16:27:00+00:00'
+    exit: 0
+    stdout: ''
     units:
       step/journal-check:
         attempts:
@@ -449,6 +451,10 @@ steps:
             predecessor: 6ab26724633b73fe27e7ca7dca972b633665883a7d4921517166410040ef0490
             revision: e7479e6f385d957bc3ed0e24a5ac93e832b3a666de4cbe1b4298543faa4dd281
             transitions: []
+            receipt: f2247a7f71501b037442e5365a3e9df1dfd54dc5dbcf2896f9235bbc5e9aa71e
+            results: {}
+          returned: '2027-01-02T16:27:00+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
