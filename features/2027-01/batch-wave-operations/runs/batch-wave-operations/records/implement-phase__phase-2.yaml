@@ -1,0 +1,135 @@
+schema_version: 16
+run: 2027-01-batch-wave-operations
+step: implement-phase
+item: phase/2
+ticket: f50f3c06bccbaec2ec07a98bd2eef9cb2d8851dd13b69f6c1b82989918f34f1c
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T1.S3, P2.T2.S1, P2.T2.S2, P2.T2.S3, P2.T3.S1, P2.T3.S2]
+refactor:
+  P2.T3: "docs, the scenario and a browser pass: each defect the browser showed was fixed under its own test where a test can see it (queue CI's words); the two CSS fixes have no non-browser test, and no new code repeats another"
+journal:
+  - kind: decision
+    id: tab-owned-by-entry
+    phase: 2
+    title: The tab belongs to a history entry like the item and the view; the visit's choice is kept in every entry fr writes
+    body: |
+      `ADDRESS_SCRIPT`'s OWN is now inspect, tab and view, so Back and Forward take the tab
+      with the item; the inspector's own close writes `tab: null` with `inspect: null`, so no
+      tab outlives its batch in the address. The tab chosen for the visit is kept in
+      `history.state.v` (`frAddress.visit`), written only once a choice exists, so a reload
+      and the page's own 30-second reload keep it also while an issue is shown. An address
+      naming only the item and its tab keeps the other names (view, filters). Pages with no
+      batch never write a tab or `v`: an issue behaves exactly as before.
+  - kind: decision
+    id: copy-from-shared-inputs
+    phase: 2
+    title: The published copy is `operations_copy.Shared.copy`, a second board and render given only what Shared lists
+    body: |
+      `write_board` builds one `Shared` (facts, ranking, merge stops, claims id, ci_none, envs,
+      gated window, overlaps, board reads, forge budget, skew banner, and the notes made from
+      these plus the driver's stop) and returns `Written(path, cards, copy)`. The full page adds
+      statuses, session notes, background, limits, the record, the ledger and the log; `copy`
+      calls `build_board` and `render_operations(published=True)` without them (statuses is
+      now optional in `build_board`). `publish` takes the function and calls it only when
+      scope.yaml has a `publish` command; the watch, the supervisor's render and the driver's
+      port pass `written.copy`. The copy's parties come from `operations.PUBLISHED`.
+  - kind: decision
+    id: record-shares-card-text
+    phase: 2
+    title: A batch's record reuses the card's and Flow's helpers for every value
+    body: |
+      `kanban_render` exposes `readiness_rows(whose=False)`, `pr_rows`, `lifecycle_rows`,
+      `timeline`, `member_item`, `focus_command`, `lag_line`, `next_action` and `STATUS_LABELS`;
+      `operations.row_of` gives Flow's row and the record the same stage, party and facts;
+      `operations.hint_of` drops a blocked session's runner words from Flow and the record
+      (R19), so only the Kanban card keeps them.
+  - kind: discovery
+    id: page-weight-batch-records
+    phase: 2
+    title: Embedding every batch's record grows the live Operations page from 2.77 MB to 4.42 MB
+    body: |
+      273 batches, one template each (the Kanban's inspect links mark every card). Rendered
+      over the scratch copy of the live scope; nothing loads from the network and the page
+      opened without error in Chrome. Records are built lazily but every marked key is embedded.
+  - kind: discovery
+    id: browser-evidence-p2
+    phase: 2
+    title: The phase 2 browser pass ran over a copy of the live scope and the scenario fixture, outside the repo
+    body: |
+      ~/.cache/fr/scratch/operations-p2/ (render.py renders a copy with no runner and a stub
+      gh; run-shots.sh takes 30+ shots with Chrome headless). Session-tab and Kanban shots use
+      the fixture, so no live tab, handle or terminal is kept; live shots show forge data only.
+      No script error; no sideways scroll; inspector boxes in bounds at 1440, 390 and 320.
+  - kind: finding
+    id: column-test-red-at-head
+    phase: 2
+    review_scope: in
+    state: fixed
+    title: test_triage_board_columns failed at the branch head; the Kanban script wired column toggles itself
+    body: |
+      Phase 1's Kanban script matched `button.coltoggle` clicks and set collapsed columns by
+      hand. COLUMN_SCRIPT now announces a toggle (`fr:column`) and exposes `frColumns.set`; the
+      Kanban script uses both, and the test passes.
+  - kind: finding
+    id: kanban-pill-overflow
+    phase: 2
+    review_scope: in
+    state: fixed
+    title: A card's wait pill ran past its card in narrow Kanban columns (seen in the browser)
+    body: |
+      `.pill` is nowrap; inside a card it now wraps at the card's width with a rounded
+      rectangle. Checked in Chrome at 1440 and 390: no pill outside its card.
+  - kind: finding
+    id: queue-ci-words-closed-pr
+    phase: 2
+    review_scope: in
+    state: fixed
+    title: The CI tab said "no queue build for this PR" for a batch with no PR or a merged one (seen in the browser)
+    body: |
+      It now says `no PR yet` or `none, the PR is not open`; test_what_the_page_does_not_hold_is_said
+      pins both.
+  - kind: finding
+    id: flow-hint-runner-words
+    phase: 2
+    review_scope: in
+    state: fixed
+    title: Flow's row fell back to the card's hint, which carries a blocked cloud session's runner words
+    body: |
+      R19 keeps those words on the Kanban card alone; Flow and the record use `hint_of`.
+      test_a_blocked_cloud_sessions_words_stay_on_its_card_alone covers it.
+resolves: []
+evidence: {}
+visual:
+  - row: triage-operations-inspect-batch
+    script: ~/.cache/fr/scratch/operations-p2/run-shots.sh
+    shots:
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/batch-summary.png, shows: [batch-summary]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/batch-session.png, shows: [batch-session]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/batch-ci.png, shows: [batch-ci]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/batch-timeline.png, shows: [batch-timeline]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/batch-phone.png, shows: [batch-phone]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/batch-phone-session-320.png, shows: [batch-phone]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/batch-dark.png, shows: [batch-dark]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/batch-no-session.png, shows: [batch-no-session]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/tabs-by-mouse.png, shows: [tabs-by-mouse]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/tabs-by-arrow-keys.png, shows: [tabs-by-arrow-keys]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/tab-kept-on-next-batch.png, shows: [tab-kept-on-next-batch]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/issue-to-batch-and-back.png, shows: [issue-to-batch-and-back]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/reload-keeps-batch-and-tab.png, shows: [reload-keeps-batch-and-tab]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/next-and-previous-through-flow.png, shows: [next-and-previous-through-flow]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/browser-back-closes-batch.png, shows: [browser-back-closes-batch]}
+  - row: triage-operations-links
+    script: ~/.cache/fr/scratch/operations-p2/run-shots.sh
+    shots:
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/kanban.png, shows: [kanban]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/kanban-dark.png, shows: [kanban-dark]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/kanban-phone.png, shows: [kanban-phone]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/forwarding-page-scripts-off.png, shows: [forwarding-page-scripts-off]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/old-card-link-opens-kanban-card.png, shows: [old-card-link-opens-kanban-card]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/card-link-opens-inspector.png, shows: [card-link-opens-inspector]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/link-does-not-change-remembered-view.png, shows: [link-does-not-change-remembered-view]}
+  - row: triage-operations-published
+    script: ~/.cache/fr/scratch/operations-p2/run-shots.sh
+    shots:
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/published-copy.png, shows: [published-copy]}
+      - {path: ~/.cache/fr/scratch/operations-p2/shots/published-copy-phone.png, shows: [published-copy]}
