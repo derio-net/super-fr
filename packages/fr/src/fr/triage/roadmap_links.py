@@ -29,7 +29,9 @@ holds: over the confirmed links that are not satisfied, to dependents that are n
 finished, each visited once, so a cycle ends it; what is reached only through a link of unknown
 state is kept apart. It recurses nowhere, and a walk takes each link at most twice. Whether a
 link's work is finished is asked of the workstreams each card holds of its dependent: for that
-card, a link of finished work holds nothing and stands apart, with its evidence.
+card, a link of finished work holds none of its work and stands apart, with its evidence. A card
+shows a link once for each side it is on: on its prerequisite side when the work of another card
+still waits through it, unless it shows the link as unfinished already.
 """
 
 from __future__ import annotations
@@ -175,8 +177,8 @@ class Card:
     """Each suggestion either way of unfinished work; the row's id on the dependent's side, else
     empty."""
     finished: tuple[tuple[str, Dep], ...] = ()
-    """The links whose work, of the workstreams it holds of them, is finished: they hold
-    nothing, set no filter value, and keep their evidence."""
+    """The links whose work, of the workstreams it holds of them, is finished: they hold none
+    of its work, set no filter value, and keep their evidence."""
     waiting: tuple[Dep, ...] = ()
     """Each prerequisite an unfinished workstream of another card has in its work, in the same
     order."""
@@ -793,20 +795,20 @@ class _Builder:
                 if dep.group == "related" and named is not None and named != said:
                     parts[named].related.append(dep)
                 continue
-            mine = dep.dependent.cards
-            for n, anchor in enumerate(mine):
+            # a card shows a link once for each side it is on, each side judged by its own work
+            shown: set[str] = set()
+            for n, anchor in enumerate(dep.dependent.cards):
                 row = dep.id if n == 0 else unique_id(dep.id, self.used)
-                target = (
-                    parts[anchor].finished if done(dep.dependent, anchor)
-                    else parts[anchor].waits_on if dep.group == "waits"
-                    else parts[anchor].suggested
-                )  # fmt: skip
-                target.append((row, dep))
-            if done(dep.dependent):
-                continue  # nothing waits on a prerequisite through finished work
-            for anchor in dep.prerequisite.cards:
-                if anchor in mine:
+                if done(dep.dependent, anchor):
+                    parts[anchor].finished.append((row, dep))
                     continue
+                shown.add(anchor)
+                (parts[anchor].waits_on if dep.group == "waits" else parts[anchor].suggested
+                 ).append((row, dep))  # fmt: skip
+            for anchor in dep.prerequisite.cards:
+                held = self.owned[anchor]
+                if anchor in shown or all(k in finished or k in held for k in dep.dependent.keys):
+                    continue  # shown as unfinished already, or no other card's work waits here
                 if dep.group == "waits":
                     parts[anchor].waiting.append(dep)
                 else:

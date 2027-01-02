@@ -369,7 +369,7 @@ def dependencies(
     if card.finished:
         out.append(
             '<h5>Of finished work</h5><p class="quiet">Its work at these links is finished: '
-            "they hold nothing.</p>"
+            "they hold none of its work.</p>"
             f"<ul>{''.join(link_row(d, i, end, finished=True) for i, d in card.finished)}</ul>"
         )
     out.append(

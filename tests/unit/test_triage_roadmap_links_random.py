@@ -309,6 +309,34 @@ def _check(
             mine = [k for k in dep.dependent.keys if k in own]
             done = all(k in finished for k in (mine or dep.dependent.keys))
             assert ((row, dep) in card.finished) == done, (anchor, dep.link)
+
+        # a card shows a link once for each side it is on, each judged by its own work: the
+        # dependent side unless what it holds of it is finished, the prerequisite side when an
+        # unfinished dependent is another card's work
+        def open_side(dep: Dep, held: set[str] = starts) -> bool:
+            mine = [k for k in dep.dependent.keys if k in held] or list(dep.dependent.keys)
+            if anchor in dep.dependent.cards and not all(k in finished for k in mine):
+                return True
+            return anchor in dep.prerequisite.cards and any(
+                k not in finished and k not in held for k in dep.dependent.keys
+            )
+
+        open_ids = [d.id for _, d in (*card.waits_on, *card.suggested)] + [
+            d.id for d in card.waiting
+        ]
+        assert len(open_ids) == len(set(open_ids)), (anchor, "a link shown twice unfinished")
+        for dep in links.deps:
+            if dep.group in ("waits", "suggested"):
+                assert (dep.id in open_ids) == open_side(dep), (anchor, dep.link)
+            counted = (
+                dep.group == "waits"
+                and set(dep.prerequisite.keys) & starts
+                and any(k in waiting or k in unknown for k in dep.dependent.keys if k not in starts)
+            )
+            if counted:  # a key counted through a link of its own: that link is shown, unfinished
+                assert dep.id in open_ids, (anchor, dep.link)
+        suggests = any(open_side(d) for d in links.deps if d.group == "suggested")
+        assert ("suggested" in card.values()) == suggests, anchor
         # its own waiting on its own: through a blocking link, else only an unknown one
         waits = unknown_ = 0
         for k in starts - finished:

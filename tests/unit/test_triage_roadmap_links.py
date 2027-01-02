@@ -1154,3 +1154,86 @@ def test_a_repeated_child_is_its_first_as_the_chart_answers() -> None:
     got = scope(texts, {1: "closed", 2: "open", 5: "open"})
     dep = got.dep("b#L1")
     assert dep.prerequisite.keys == (f"{REPO}#1",) and dep.state == "satisfied"
+
+
+# ------------------------------------------------------------ the second fix check (p2-r17)
+
+SIDES = [
+    (hf, hu, elsewhere, hp, kind)
+    for hf in (False, True)
+    for hu in (False, True)
+    for elsewhere in (False, True)
+    for hp in (False, True)
+    for kind in ("confirmed", "suggested")
+]
+"""Whether the card holds finished dependents, holds unfinished ones, whether unfinished ones are
+another card's, whether it holds the prerequisite; and whether the link is confirmed."""
+
+
+@pytest.mark.parametrize(
+    ("hf", "hu", "elsewhere", "hp", "kind"),
+    SIDES,
+    ids=[
+        "-".join(n for n, on in zip(("hf", "hu", "else", "hp"), c[:4], strict=True) if on) or "none"
+        for c in SIDES
+    ],
+)
+def test_p2_r17_a_card_shows_a_link_once_for_each_side_it_is_on(
+    hf: bool, hu: bool, elsewhere: bool, hp: bool, kind: str
+) -> None:
+    subs = ["| S1 | done | #1 | | x |"]  # the chart's finished work, always there
+    subs += ["| S2 | mine | #20 | | x |"] if hu else []
+    subs += ["| S3 | other | #21 | | x |"] if elsewhere else []
+    row = (
+        "needs | S9 | epic:beta#S1 | x | D1"
+        if kind == "confirmed"
+        else "needs |  | epic:beta#S1 | x | "
+    )
+    text = _one(_rows(row))  # a whole-chart row: its From is none of its children
+    start, end = text.index("| S1 | first |"), text.index("\n## Open questions")
+    alpha = text[:start] + "\n".join(subs) + "\n" + text[end:]
+    ids = ["product#9", *(["product#1"] if hf else []), *(["product#20"] if hu else []),
+           *(["product#3"] if hp else [])]  # fmt: skip
+    got = scope({"alpha": alpha, "beta": _one(s1="#3")},
+                {1: "closed", 3: "open", 9: "open", 20: "open", 21: "open"},
+                features=({"title": "Group", "ids": ids},))  # fmt: skip
+    card = got.links.cards["initiative-group"]
+    on_dependent, on_prerequisite = hf or hu, hp and elsewhere and not hu
+    assert [d.link for _, d in card.finished] == (["alpha#L1"] if on_dependent and not hu else [])
+    listed = [d.link for _, d in card.waits_on] if kind == "confirmed" else [
+        d.link for i, d in card.suggested if i
+    ]  # fmt: skip
+    assert listed == (["alpha#L1"] if hu else [])
+    across = [d.link for d in card.waiting] if kind == "confirmed" else [
+        d.link for i, d in card.suggested if not i
+    ]  # fmt: skip
+    assert across == (["alpha#L1"] if on_prerequisite else [])
+    values = set(card.values())
+    if kind == "confirmed":
+        assert ("waiting" in values) == hu
+        assert ("waited-on" in values) == (hp and elsewhere)
+    else:
+        assert ("suggested" in values) == (hu or on_prerequisite)
+    said = _text(_card(got.page(), "initiative-group"))
+    if card.finished:
+        assert "Its work at these links is finished: they hold none of its work." in said
+
+
+@pytest.mark.parametrize(
+    "row", ["needs | S9 | epic:beta#S1 | x | D1", "needs |  | epic:beta#S1 | x | "]
+)
+def test_p2_r17_a_finished_row_still_shows_the_work_of_another_card_waiting(row: str) -> None:
+    texts = {"alpha": _one(_rows(row), s1="#1", s2="#20"), "beta": _one(s1="#3")}
+    got = scope(texts, {1: "closed", 3: "open", 20: "open"},
+                features=({"title": "Group", "ids": ["product#1", "product#3"]},))  # fmt: skip
+    card = got.links.cards["initiative-group"]
+    assert [d.link for _, d in card.finished] == ["alpha#L1"]
+    page = got.page()
+    if "D1" in row:
+        assert [d.link for d in card.waiting] == ["alpha#L1"]
+        said = _card(page, "initiative-group").split("<h5>Waiting on this</h5>", 1)[1]
+        assert f'<li id="{got.dep("alpha#L1").id}' not in said, "its row lives on alpha's card"
+        assert "needs <code>beta#S1</code>" in said, "but the link stands under Waiting on this"
+    else:
+        assert [d.link for i, d in card.suggested if not i] == ["alpha#L1"]
+        assert "suggested" in card.values()
