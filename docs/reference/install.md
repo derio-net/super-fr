@@ -110,9 +110,8 @@ directory across upgrades. It registers that copy with omp, then installs
 finds the older, versioned registration moves it to the copy and prints how an open omp session
 recovers. When `herdr` is also on your `PATH`, it runs `herdr integration install omp`.
 `--uninstall` removes only those, and the copy. The plugin carries the omp extension, a
-committed build at `plugins/super-fr/hooks/pre/fr-omp.js`, so an install does not need bun. The
-page
-[Run super-fr under omp](../omp.md) covers the rest.
+committed build at `plugins/super-fr/hooks/pre/fr-omp.js`, so an install does not need bun.
+The page [Run super-fr under omp](../omp.md) covers the rest.
 
 ## OpenCode (2.x only)
 
