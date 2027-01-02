@@ -74,10 +74,18 @@ def _owed(labels: list[str]) -> tuple[str, ...]:
 
 
 def _labels(pr: PullRequest, facts: Facts) -> list[str] | None:
-    """*pr*'s gate labels (`pr_gate_labels`); None also where only facts older than
-    `PASSES_SCHEMA` would read its absence from the lists as none held."""
+    """*pr*'s gate labels (`pr_gate_labels`); None also where its own labels were never read
+    and its absence from the gate-labelled lists proves nothing: facts older than
+    `PASSES_SCHEMA`, or a repo collect did not read (no such list was read for it)."""
     labels = pr_gate_labels(pr, facts)
-    if labels == [] and pr.labels is None and facts.schema_ < PASSES_SCHEMA:
+    if (
+        labels == []
+        and pr.labels is None
+        and (
+            facts.schema_ < PASSES_SCHEMA
+            or pr.repo.lower() not in {repo.lower() for repo in facts.collected}
+        )
+    ):
         return None
     return labels
 

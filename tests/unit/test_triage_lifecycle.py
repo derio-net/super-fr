@@ -200,6 +200,18 @@ def test_labels_never_read_are_told_by_the_lists_of_gated_and_passed_pull_reques
     assert merged_work(issue, other, ()).kind == "unasked"
 
 
+@pytest.mark.parametrize("repo", ["team/elsewhere", "Team/Elsewhere"])
+def test_labels_never_read_of_a_pull_request_outside_the_scope_are_not_recorded(repo: str) -> None:
+    """p1-r3: no gate-labelled list was read for a repo outside the scope, so its absence from
+    them proves nothing; beside a counted pass the issue is still not Verified."""
+    outside = _pr(5, None, repo=repo)
+    passed = _pr(6, ["gate:tester-passed"], ["gate:tester-passed"])
+    assert _work(_issue(1, prs=(outside,))).kind == "unrecorded"
+    assert _work(_issue(1, prs=(outside, passed))).kind == "unrecorded"
+    inside = _pr(5, None, repo=REPO.upper())
+    assert _work(_issue(1, prs=(inside,))).kind == "unasked", "a scope repo in other case"
+
+
 def test_of_two_merged_pull_requests_a_hold_wins_then_an_unread_one() -> None:
     held, unread, plain = _pr(5, ["gate:tester"]), _pr(6, ["gate:tester-passed"]), _pr(7, [])
     work = _work(_issue(1, prs=(held, unread)))
