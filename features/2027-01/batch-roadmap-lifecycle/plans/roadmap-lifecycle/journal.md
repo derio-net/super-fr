@@ -567,3 +567,88 @@ the card's parts went straight into roadmap_sections with one row renderer (link
 ### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
 
 the task adds a scenario, a browser walk and docs; its one code fix (a card whose chart was not read said it waited on nothing) and the tag style each went into the one place that words it
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2027-01-02T18:44:25+00:00 phase=2 state=fixed review_scope=in -->
+### p2-r1 · finding [fixed] (reviewer: in scope) · A prerequisite the page cannot place is left out of the impact walk, so a card says no unfinished workstream waits on its work above an unknown link that does (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2027-01-02T18:44:25+00:00 phase=2 state=fixed review_scope=in -->
+### p2-r10 · finding [fixed] (reviewer: in scope) · A related issue that is an epic with a card of its own is not linked to that card and does not show on it (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2027-01-02T18:44:25+00:00 phase=2 state=fixed review_scope=in -->
+### p2-r11 · finding [fixed] (reviewer: in scope) · The impact names only one initiative for a waiting issue that two charts share (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12 created=2027-01-02T18:44:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r12 · finding [open] (reviewer: in scope) · Tests do not pin the whole-chart expansion, the waited-on filter without unknown waiters, unplaced target keys, the parked tag, label escaping or the impact line of an unread chart (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13 created=2027-01-02T18:44:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r13 · finding [open] (reviewer: in scope) · The new sentence on a card's own waiting workstreams counts finished ones, and counts links of unknown state as waiting (phase 2)
+
+Returned by Phase2FixCheck to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14 created=2027-01-02T18:44:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r14 · finding [open] (reviewer: in scope) · A chart's Overview and Related rows now show on every card that shares one of its issues and on the card of an epic nested in it (phase 2)
+
+Returned by Phase2FixCheck to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15 created=2027-01-02T18:44:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r15 · finding [open] (reviewer: in scope) · A card whose chart is ambiguous says it waits on nothing that is recorded although its unread index and the chart record a prerequisite (phase 2)
+
+Returned by Phase2FixCheck to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16 created=2027-01-02T18:44:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r16 · finding [open] (reviewer: in scope) · When two charts list one issue, an end named by one chart is shown as the other initiative's and links to that card, against the spec (phase 2)
+
+Returned by Phase2FixCheck to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r17 created=2027-01-02T18:44:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r17 · finding [open] (reviewer: in scope) · A card that holds a finished workstream of a whole-chart row and also the work that row needs lists the link only as finished work that holds nothing, although it still holds another card's workstream (phase 2)
+
+Returned by Phase2FixCheck2 to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2027-01-02T18:44:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · Cards state that nothing waits on them although other charts of the scope were not read (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2027-01-02T18:44:25+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · Links of finished workstreams count as waiting, so completed initiatives match the waiting and unknown-prerequisite filters (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2027-01-02T18:44:25+00:00 phase=2 state=fixed review_scope=in -->
+### p2-r4 · finding [fixed] (reviewer: in scope) · The impact sentence says no unfinished workstream waits on its work while the card's own workstreams do, and neither page nor docs say own work is left out (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2027-01-02T18:44:25+00:00 phase=2 state=fixed review_scope=in -->
+### p2-r5 · finding [fixed] (reviewer: in scope) · A suggestion whose To is malformed is shown and filtered as an unknown prerequisite, unlike held (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2027-01-02T18:44:25+00:00 phase=2 state=fixed review_scope=in -->
+### p2-r6 · finding [fixed] (reviewer: in scope) · A row whose From is no child of its chart counts a workstream that does not exist, and a whole-chart row counts epic children the chart does not list (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2027-01-02T18:44:25+00:00 phase=2 state=fixed review_scope=in -->
+### p2-r7 · finding [fixed] (reviewer: in scope) · A satisfied prerequisite does not say that a nested epic still owes a gate or that its gate labels were not read (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2027-01-02T18:44:25+00:00 phase=2 state=fixed review_scope=in -->
+### p2-r8 · finding [fixed] (reviewer: in scope) · With two charts naming one issue, its card lists links from both chart and index and wrongly says its chart was not read (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2027-01-02T18:44:25+00:00 phase=2 state=fixed review_scope=in -->
+### p2-r9 · finding [fixed] (reviewer: in scope) · The new fold ids -waiting, -satisfied and -waiting-satisfied can equal another card's anchor, so its link opens the wrong element (phase 2)
+
+Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
