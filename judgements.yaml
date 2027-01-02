@@ -14,6 +14,8 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2422": {tier: 4, theme: "usage-capture", cx: "S-M", severity: "low", kind: "defect", verified: true, detail: "Child of #1193: archived usage of two October runs still names reviewers by raw agent or tool id.", note: "Count other affected files first. Correct through an auditable record, never by rewriting frozen ones."}
+  "super-fr#2421": {tier: 3, theme: "installation", cx: "M", severity: "med", kind: "defect", verified: true, detail: "Child of #1192: agent worktree removal outside the lock, unreported double hook registration, installer skips that exit 0, and no recorded clean-container install."}
   "super-fr#2420": {tier: 4, theme: "triage-experience", cx: "L", severity: "high", kind: "feature", detail: "S13: bring Overview, Roadmap, Issues and Operations in line with the recovered mockups, keeping every later operator decision.", note: "Last in wave 40. Build from epics/triage-experience/mockups/ on the fr branch. History builds from its own mockups.", distinct_from: ["super-fr#2309", "super-fr#2419"]}
   "super-fr#2419": {tier: 3, theme: "epic-integrity", cx: "M", severity: "med", kind: "defect", verified: true, detail: "Twelve triage children were designed without the agreed mockups, because wayfinding, the chart and the issues kept only text.", note: "Until this lands, save accepted drawings beside the epic by hand and link them from each child."}
   "super-fr#2418": {tier: 3, theme: "installation", cx: "M", severity: "high", kind: "defect", verified: true, detail: "An omp upgrade removed the pinned plugin directory. The running session could not dispatch its reviewer until the old files were restored.", note: "Continue the existing 2027-01-omp-plugin-recovery run only. Wave adoption cannot rename its branch under quiet (#2079). Do not duplicate the run or queue the issue."}
@@ -66160,7 +66162,7 @@ features:
   assessed_at: 2027-01-02
   epic: "super-fr#1189"
   why: "Three small to medium fixes close the whole umbrella."
-  start: "Run #1191, #1192 and #1193 with the bug wave. What remains on each is in its latest comment. #1191 may need the operator for repairs to old issues."
+  start: "Run #1191, #2421 (rest of #1192) and #2422 (rest of #1193) in wave 41. #1191 may need the operator for repairs to old issues."
 - rank: 3
   title: "Local Router"
   assessed_at: 2027-01-02
