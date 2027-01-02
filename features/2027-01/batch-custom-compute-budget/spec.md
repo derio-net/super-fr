@@ -25,7 +25,7 @@ gets CPUs, in which order, and when they are free again stay as they are.
 | R2 | When `--cpus MIN-MAX` gives a program fr does not know less than MAX and no argument holds `{cpus}`, fr prints one line: nothing on the command line follows the grant, so the command must take its worker count from `FR_COMPUTE_CPUS` or from `{cpus}`. It runs all the same. |
 | R3 | The rule that fr puts in every brief about long commands also covers custom parallel work: a browser sweep, a script with its own worker pool or a custom build or test tool is started as `fr hosts run --cpus MIN-MAX -- <command with '{cpus}'>`, and one whose count is fixed as `--cpus N`, which waits or is refused. A serial script needs neither. |
 | R4 | A repo's `fast_tier` may hold `{cpus}` behind a `fr hosts run` that has `--cpus`; fr leaves it in the brief as it is, and `fr hosts run` fills it in. Anywhere else in `fast_tier`, and for every placeholder other than `{base}`, fr refuses as before. |
-| R5 | One helper process of fr measures each command that `fr hosts run` started without `--container`, unless a reservation around it is being measured already. The helper reads the process list every 10 seconds, or less often, so that it never spends more than one twentieth of its time on readings. It never opens the reservation's lock file and carries no reservation's id in its environment or its arguments, so it neither keeps a reservation alive nor makes one look alive. When it does not start or cannot read, the command runs all the same. |
+| R5 | One helper process of fr measures each command that `fr hosts run` started without `--container`, unless a reservation around it is being measured already. The helper reads the process list every 10 seconds, or less often, so that it never spends more than one twentieth of its time on readings. It reads once more as soon as the command's own process ended, and then, while nothing of the command is left, as soon as that share allows, so that it does not outlive the command by long. It never opens the reservation's lock file and carries no reservation's id in its environment or its arguments, so it neither keeps a reservation alive nor makes one look alive. When it does not start or cannot read, the command runs all the same. |
 | R6 | What belongs to the command is the process it runs in, every process that carries the reservation's id in its environment, and every process below one of these, whoever it runs as and whether or not its environment can be read, browser processes included. A process that belongs stays so when its parent ends. The ids a process carries are read each time and come first: one that carries only other reservations does not belong, nor does what is below it, also when it belonged before. Each process counts once, so a reservation nested in a measured one is measured there. Processes outside the tree, the load of the host and the number of processes are never evidence. |
 | R7 | The measure is CPU time used between two readings, divided by the time between them, and never a count of processes. The first reading, taken as the command starts, is only the base line. A process is the same one only when its id and its start time are the same. One that is new in the tree counts with all its CPU time only when it started after the last reading; otherwise that reading is its base line. On Linux the time of children that ended and were collected counts too, without what was counted of them before; macOS does not tell it. |
 | R8 | Use is over the grant when, over the last 60 seconds, the average is above the limit and at least three quarters of that time was above it too. The limit is the grant plus a quarter of it, and at least half a CPU above it. Use that is over ends when it was at or under the limit for 60 seconds without a break. So a short peak is no overuse, and neither are many idle processes. |
@@ -47,7 +47,7 @@ word is behind another `fr hosts run` gets none: the inner one speaks for its ow
 
 ```text
 $ fr hosts run -- node sweep.cjs pages 6
-fr hosts run: cpu-b0e1536c65ea6480: asked 1: granted 1 of 9 CPUs
+fr hosts run: cpu-b0e1536c65ea6480: asked 1, least 1: granted 1 of 9 CPUs
 fr hosts run: 1 CPU is reserved for node. If it works in parallel, stop it and declare that: `fr hosts run --cpus MIN-MAX -- …`, with `{cpus}` where it takes its worker count
 $ fr hosts run --cpus 1-6 -- node sweep.cjs pages '{cpus}'
 fr hosts run: cpu-4c03aeff88bf5c9d: asked 6, least 1: granted 5 of 9 CPUs; lowered: {cpus} -> 5
@@ -65,19 +65,22 @@ has no `--container` and no reservation in its chain has a live helper. It is a 
 `sys.executable -P -m fr.capacity.watch`, because a fork of a process that goes on as another
 program would leave fr's memory and descriptors in it. Its arguments are the hold's id, the ledger's
 directory, the pid, the grant, the command's name and the window; its environment has no
-`FR_COMPUTE_*`; its input and output are `/dev/null`; it closes every other descriptor but stderr
-and the pipe below; and it runs in a session of its own, so a signal to the command's group does not
+`FR_COMPUTE_*`; its input, output and stderr are `/dev/null`; it closes every other descriptor but the
+command's stderr and the pipe below; and it runs in a session of its own, so a signal to the command's group does not
 end it.
 
 The start is a handshake. The helper first forks and the parent ends, and fr collects that parent,
 so the command never has a child it did not start. The helper then registers for the end of the pid,
-with `pidfd_open` on Linux and `kqueue` on macOS, where both see a process that ended but was not
-collected yet. Only then does it write one byte to the pipe. fr is still that pid while it waits for
+with `pidfd_open` on Linux (by its system call where Python was built without it, as uv's is) and
+`kqueue` on macOS, where both see a process that ended but was not collected yet. Only then does it write one byte to the pipe. fr is still that pid while it waits for
 the byte, so the helper can never watch a stranger. fr waits at most 5 seconds and then goes on
 without one. A helper that cannot register, or finds the pipe closed, ends at once. In both cases
-the use is `unknown`. This takes a command about 0.3 s, once.
+the use is `unknown`. This takes a command about 0.2 s, once.
 
-When the pid ends, the helper points its stderr at `/dev/null` at once. An `exec` that fails ends
+The helper's own stderr is `/dev/null`, so no error of its own reaches the command. The command's
+stderr is a second descriptor, which nothing the helper starts inherits. A thread does nothing but
+wait for the end of the pid, and points that descriptor at `/dev/null` at once, also during a
+reading. An `exec` that fails ends
 the pid too, and its grant is freed as before.
 
 ```text
@@ -94,16 +97,16 @@ fr hosts run                         helper
 
 stderr is shared with the command, so the helper never changes its flags: `O_NONBLOCK` there would
 make the command's own writes fail. It writes a line of at most 512 bytes in one write, after `poll`
-said that there is room, and a timer interrupts a write that blocks all the same. It has one thread,
-so no write is under way when it lets go.
+said that there is room, and a timer interrupts a write that blocks all the same, a second after the poll began at the
+latest.
 
 It reads `compute.json` without the ledger's lock, as every write replaces the file whole, and
 never tests the reservation's lock, since even a test holds it for a moment. So it also ends when a
 lock file is missing. When `compute.json` cannot be read the use is `unknown`, and the helper ends
 when its tree is gone. It frees nothing: that stays with S4-G's rules.
 
-One helper costs about 40 to 50 MB of memory, as fr's package loads its models, and under 1% of one
-CPU at 1000 processes, where a reading takes up to 0.1 s. A host has at most as many helpers as
+One helper costs about 25 MB of memory and 3% of one CPU at 1000 processes, where a reading takes
+about 0.3 s (measured on macOS 27). A host has at most as many helpers as
 commands that hold its budget: 9 on 12 CPUs, and 2 with two suites side by side.
 
 ### What is read, and who belongs
