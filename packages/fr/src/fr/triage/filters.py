@@ -1314,14 +1314,15 @@ FILTER_SCRIPT = """
   // one it lacks as its own default, with no word (R12).
   function quiet(s) { return s !== first && !A.value("show"); }
   // What a side remembered before there were sides: an entry or a view whose filters are all of
-  // another side moves there, once; one that mixes them stays.
+  // another side moves there, once; one that mixes them stays, and so does one the browser
+  // refuses to keep at its new place.
   function move() {
     if (!store || sides.length < 2) { return; }
     function names(f) { return f && typeof f === "object" ? Object.keys(f) : []; }
     var last = first.read("filters"), to = last && typeof last === "object"
       ? onlyOf(names(last.f)) : null;
-    if (to && to.read("filters") === null) {
-      keep(to.key("filters"), { f: last.f, sort: to.hasSort(last.sort) ? last.sort : "" });
+    if (to && to.read("filters") === null &&
+        keep(to.key("filters"), { f: last.f, sort: to.hasSort(last.sort) ? last.sort : "" })) {
       keep(first.key("filters"), null);
     }
     var views = first.read("views");
@@ -1333,8 +1334,7 @@ FILTER_SCRIPT = """
       var theirs = s.read("views");
       theirs = Array.isArray(theirs) ? theirs : [];
       theirs.push({ name: v.name, f: v.f, q: v.q, sort: s.hasSort(v.sort) ? v.sort : "" });
-      keep(s.key("views"), theirs);
-      moved = true;
+      if (keep(s.key("views"), theirs)) { moved = true; } else { stay.push(v); }
     });
     if (moved) { keep(first.key("views"), stay); }
   }

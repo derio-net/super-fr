@@ -1979,3 +1979,30 @@ assert.ok(!p.get("backlog-tier-3").hidden, "back");
 """,
         page=render_issues(*scope(empty_tier=True)),
     )
+
+
+@needs_node
+def test_old_memory_refused_at_its_new_place_stays_at_its_old_one() -> None:
+    _sided("""
+const VIEWS = "fr-triage:o/r:issues:views", PRS_VIEWS = "fr-triage:o/r:issues:prs:views";
+// Storage that is nearly full: a write that needs more room is refused, a smaller one is not.
+const full = (seed) => {
+  const s = memory(seed);
+  const size = () => Object.keys(s.data).reduce((n, k) => n + k.length + s.data[k].length, 0);
+  const room = size() + 8;
+  s.setItem = (k, v) => {
+    const after = size() - (k in s.data ? k.length + s.data[k].length : 0) + k.length + v.length;
+    if (after > room) { throw new Error("quota"); }
+    s.data[k] = String(v);
+  };
+  return s;
+};
+const filters = JSON.stringify({ f: { ci: ["fail"] }, sort: "priority" });
+const views = JSON.stringify([{ name: "red", f: { ci: ["fail"] }, q: "", sort: "" },
+  { name: "mine", f: { stage: ["backlog"] }, q: "", sort: "" }]);
+const storage = full({ [ISSUES_KEY]: filters, [VIEWS]: views });
+load({ storage: storage });
+same(storage.data[ISSUES_KEY], filters, "the filters are not lost");
+same(storage.data[VIEWS], views, "nor the views");
+assert.ok(!(PRS_KEY in storage.data) && !(PRS_VIEWS in storage.data));
+""")
