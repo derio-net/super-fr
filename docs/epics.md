@@ -534,8 +534,8 @@ closed, and Unknown when those specs cannot be read. Merged work is Verified onl
 pass of its post-merge gate, and a gate still held keeps the initiative out of Completed. The
 Lifecycle view lists the initiatives by main stage. Each card also lists what its workstreams
 wait on, as satisfied, blocking or unknown by the rule `fr epic check --ready` uses, its
-suggestions apart, how many unfinished workstreams wait on its work, and its overview and
-related work, each link with its evidence; where a chart was not read, its published index
+suggestions and the links of its finished work apart, how many unfinished workstreams of other
+initiatives wait on its work, and its overview and related work, each link with its evidence; where a chart was not read, its published index
 stands in and the card says that links from unpublished charts may be missing.
 [The triage explainer](explainers/fr-triage.md#roadmap) describes the page and
 [its stages](explainers/fr-triage.md#stages) and [its links](explainers/fr-triage.md#dependencies).
