@@ -109,6 +109,12 @@ EMPTY = (
 )
 
 
+def _sentence(text: str) -> str:
+    """*text* as a sentence of its own: its first letter upper case, ending in a stop."""
+    text = text[:1].upper() + text[1:]
+    return text if text.endswith((".", "!", "?")) else f"{text}."
+
+
 def _plural(n: int, word: str) -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
@@ -150,7 +156,7 @@ class _Card:
     def __call__(self, ini: Initiative) -> str:
         why = [
             self.of(ini), self.not_completed(ini), self.entries(ini), self.parking(ini),
-            self.unknown(ini), *(f'<p class="quiet">{esc(n)}</p>' for n in ini.notes),
+            self.unknown(ini), *(f'<p class="quiet">{esc(_sentence(n))}</p>' for n in ini.notes),
         ]  # fmt: skip
         facts = [self.evidence(ini), self.related(ini), self.issues(ini)]
         parts = [
@@ -258,11 +264,19 @@ class _Card:
 
     def parking(self, ini: Initiative) -> str:
         """R10: which of the two parks it, with each entry's reason or the parked issues and
-        their recorded detail."""
+        their recorded detail; and, when its epic's own issue is judged parked (tracking
+        only), that this never parks it."""
+        out = []
+        if ini.issue is not None:
+            own = self.judgements.issues.get(issue_key(ini.issue.repo, ini.issue.number))
+            if own is not None and own.kind == "parked":
+                out.append(
+                    f'<p class="quiet">Its epic issue {self.issue_link(ini.issue)} is judged '
+                    "parked, which never parks the initiative: its own issues decide.</p>"
+                )
         parking = ini.parking
         if parking is None:
-            return ""
-        out = []
+            return "".join(out)
         for entry, reason in parking.reasons:
             whose = f" (rank {entry.rank}, {esc(entry.title)})" if len(ini.entries) > 1 else ""
             out.append(

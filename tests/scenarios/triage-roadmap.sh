@@ -187,6 +187,7 @@ expect_grep 'blocked upstream' "$parked" "with the issue's recorded detail"
 expect_grep 'data-f-parking="parked"' "$parked" "a parked card stays, marked"
 expect_grep '<span class="counts">1 closed, 2 open</span>' "$published" "counts in closed and open"
 expect_grep 'data-f-parking="not-parked"' "$published" "an epic's own parked issue never parks it"
+expect_grep 'is judged parked, which never parks the initiative' "$published" "and the card says so"
 expect_grep 'Not completed: its epic issue .*widgets#60.* is still open' \
   "$(card initiative-widgets-wrapped)" "an epic with every child closed but itself open"
 expect_grep '<span class="pill prog-awaiting-design">awaiting design</span>' "$(card initiative-widgets-empty)" \

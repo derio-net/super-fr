@@ -310,7 +310,20 @@ def test_a_note_that_leaves_progress_reaches_the_card() -> None:
                    epics={10: _index("demo", ("S1", 11))})  # fmt: skip
     charts = {REPO: RepoCharts(unread="no clone of it here")}
     card = _card(_page(facts, _judged({"epic": "product#10"}), charts), "initiative-product-demo")
-    assert "the charts of team/product were not read: no clone of it here" in _text(card)
+    assert "The charts of team/product were not read: no clone of it here." in _text(card)
+
+
+def test_an_epic_whose_own_issue_is_judged_parked_says_that_this_never_parks_it() -> None:
+    facts = _facts(_issue(10), _issue(11), parents={10: _native("open", {11: "open"})},
+                   epics={10: _index("demo", ("S1", 11))})  # fmt: skip
+    judged = _judged({"epic": "product#10"}, parked={10: "tracking only"})
+    card = _card(_page(facts, judged), "initiative-product-demo")
+    assert 'data-f-parking="not-parked"' in card
+    assert "Its epic issue product#10 is judged parked, which never parks the initiative" in (
+        _text(card)
+    )
+    unjudged = _card(_page(facts, _judged({"epic": "product#10"})), "initiative-product-demo")
+    assert "is judged parked" not in unjudged
 
 
 # ----------------------------------------------------------------- ranked twice (R5)
