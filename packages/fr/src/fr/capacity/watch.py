@@ -229,9 +229,7 @@ class Watch:
     def run(self) -> Ended:
         tree = Tree(self.hold, self.root, self.own)
         now = self.clock()
-        usage = Usage(
-            self.hold, self.name, self.granted, most=self.most, window=self.window, now=now
-        )
+        usage = Usage(self.hold, self.name, self.granted, most=self.most, window=self.window)
         base = self.window / READINGS
         interval, next_at, empty, ended = base, now, 0, False
         while True:

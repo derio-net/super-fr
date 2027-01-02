@@ -553,12 +553,31 @@ def test_capacity_shows_a_holder_being_measured_and_one_nothing_measures(
     assert "use unknown: nothing measures it" in text
 
 
+def test_capacity_shows_use_that_is_ending_without_a_contradiction(
+    world: World, cpus: Cpus
+) -> None:
+    """p2-r11: over by R8, while the window no longer meets the conditions of going over."""
+    from fr.capacity.use import Use
+
+    cpus.hold(RUNNING, 1)
+    cpus.write()
+    cpus.measure(RUNNING, Use("over", used=0.8, seconds=60, over_for=300, ending=True))
+    text = world.run("capacity").output
+    assert (
+        "was over its grant for 5m, and now uses at least 0.8 CPUs of 1 granted (last 1m)" in text
+    )
+    assert "start it again" not in text
+    held = json.loads(world.run("capacity", "--json").output)["compute"]["holds"][0]["use"]
+    assert held["state"] == "over" and held["ending"] is True and held["remedy"] is None
+
+
 def test_capacity_json_has_the_use_of_each_hold(world: World, cpus: Cpus) -> None:
     _uses(cpus)
     data = json.loads(world.run("capacity", "--json").output)
     holds = {h["id"]: h for h in data["compute"]["holds"]}
     over = holds[RUNNING]["use"]
     assert over["state"] == "over" and over["cpus"] == 4.2 and over["seconds"] == 60
+    assert over["ending"] is False
     assert over["since"] == (T0 - timedelta(seconds=180)).isoformat()
     assert "--cpus 1-5" in over["remedy"]
     assert holds[NESTED]["use"]["measured_in"] == RUNNING

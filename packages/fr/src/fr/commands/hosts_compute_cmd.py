@@ -108,7 +108,12 @@ def _use(snap: ComputeSnapshot, hold: Hold) -> dict[str, Any]:
         "seconds": use.seconds,
         "since": None if since is None else since.isoformat(),
         "measured_in": use.measured_in,
-        "remedy": remedy(snap.limits.budget.per_command) if use.state == "over" else None,
+        "ending": use.ending,
+        "remedy": (
+            remedy(snap.limits.budget.per_command)
+            if use.state == "over" and not use.ending
+            else None
+        ),
     }
 
 

@@ -175,7 +175,7 @@ def test_a_steady_make_j4_uses_exactly_4_cpus_and_is_never_over() -> None:
         return _r(*procs)
 
     tree = _tree()
-    usage = Usage(ID, "make", 4, most=5, window=60, now=30.0)
+    usage = Usage(ID, "make", 4, most=5, window=60)
     lines: list[str] = []
     tree.step(at(32.0))
     usage.read(32.0, None, 10.0, lines.append)  # type: ignore[arg-type]
@@ -234,7 +234,7 @@ class _Run:
     """A helper's readings every 10 s, with a made-up clock: *rates* in CPUs, one per reading."""
 
     def __init__(self, granted: int = 1, window: int = 60, name: str = "sweep") -> None:
-        self.usage = Usage(ID, name, granted, most=5, window=window, now=0.0)
+        self.usage = Usage(ID, name, granted, most=5, window=window)
         self.now = 0.0
         self.lines: list[str] = []
         self.times: list[float] = []
@@ -366,7 +366,35 @@ def test_a_window_in_which_a_container_client_ran_is_never_within() -> None:
     use = run.usage.use(run.now)
     assert use.state == "unknown" and use.reason == "docker runs in it"
     run.go(0.2, 0.2, 0.2, 0.2, 0.2)
-    assert run.state == "within"  # the last sample with docker left the window
+    assert run.state == "unknown"  # 50-60 s: the reading at 50 s saw docker
+    run.go(0.2)
+    assert run.state == "within"  # the last time docker may have run left the window
+
+
+def test_a_container_client_seen_by_one_reading_marks_the_time_on_both_sides_of_it() -> None:
+    """p2-r10: docker runs from 12 s to 29 s, and only the reading at 20 s sees it."""
+    run = _Run()
+    run.go(0.2)
+    run.go(0.2, seen="docker runs in it")
+    run.go(0.2, 0.2, 0.2, 0.2, 0.2, 0.2)  # at 80 s the window is 20-80 s
+    assert run.state == "unknown"
+    run.go(0.2)
+    assert run.state == "within"
+
+
+def test_a_container_client_seen_by_the_base_line_or_after_a_failure_marks_what_follows() -> None:
+    """p2-r10: the base line, and the first reading after a failed one, see docker."""
+    run = _Run()
+    run.usage = Usage(ID, "sweep", 1, most=5, window=60)
+    run.usage.read(0.0, None, 10.0, run.say, "docker runs in it")
+    run.go(0.2, 0.2, 0.2, 0.2, 0.2, 0.2)
+    assert run.state == "unknown"
+    run = _Run()
+    run.fail()
+    run.now += 10
+    run.usage.read(run.now, 0.0, 10.0, run.say, "docker runs in it")  # the base line again
+    run.go(0.2, 0.2, 0.2, 0.2, 0.2, 0.2)
+    assert run.state == "unknown"
 
 
 def test_an_overuse_that_ends_while_a_container_client_ran_is_not_said_to_be_within() -> None:
@@ -461,6 +489,31 @@ def test_a_dropped_warning_is_tried_again_and_its_end_is_only_said_when_it_was_t
     run.writes = True
     run.go(0)
     assert run.lines == []  # no end of a warning nobody saw
+
+
+def test_a_late_warning_is_written_only_while_the_window_still_shows_the_overuse() -> None:
+    """p2-r11: the pipe was full when use went over, and then the workers went idle."""
+    run = _Run()
+    run.writes = False
+    run.go(3, 3, 3, 3, 3, 3, 0, 0)  # at 80 s two thirds of the window were above: not enough
+    run.writes = True
+    run.go(0, 0, 0)  # still over by R8, but the window no longer shows it
+    assert run.lines == [] and run.state == "over"
+    run.go(0)  # over ends, and nothing was told
+    assert run.lines == [] and run.state == "within"
+
+
+def test_use_that_is_ending_is_said_so_and_not_over_its_grant() -> None:
+    """p2-r11: over by R8 until 60 s without a break at or under the limit."""
+    run = _Run()
+    run.go(3, 3, 3, 3, 3, 3, 0, 0, 0, 0)
+    use = run.usage.use(run.now)
+    assert use.state == "over" and use.ending
+    assert describe(use, 1, 5) == (
+        "was over its grant for 1m, and now uses at least 1.0 CPUs of 1 granted (last 1m)"
+    )
+    run.go(3, 3, 3, 3, 3)
+    assert not run.usage.use(run.now).ending  # the window shows it again
 
 
 def test_a_second_overuse_within_10_minutes_is_not_told_nor_its_end_but_one_after_it_is() -> None:

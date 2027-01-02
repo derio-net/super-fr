@@ -41,6 +41,7 @@ class UseRecord(BaseModel):
     used: float | None = Field(ge=0)
     seconds: float = Field(ge=0)
     over_since: Utc | None
+    ending: bool = False
     window: int = Field(ge=1)
     interval: float = Field(gt=0)
     written_at: Utc
@@ -88,6 +89,7 @@ def write_use(
         used=use.used,
         seconds=use.seconds,
         over_since=None if use.over_for is None else now - timedelta(seconds=use.over_for),
+        ending=use.ending,
         window=window,
         interval=interval,
         written_at=now,
@@ -125,4 +127,5 @@ def read_use(locks: Path, hold: str, now: datetime) -> Use | None:
         record.used,
         record.seconds,
         None if record.over_since is None else (now - record.over_since).total_seconds(),
+        ending=record.ending,
     )

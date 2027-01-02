@@ -234,17 +234,38 @@ def _use(hold: str) -> dict:  # type: ignore[type-arg]
     return next(h["use"] for h in holds if h["id"] == hold)
 
 
-def use(hold: str) -> int:
-    """The use of *hold* in `fr hosts capacity --json`: state, CPUs, measured in, reason."""
-    got = _use(hold)
+def _said(got: dict) -> int:  # type: ignore[type-arg]
     print(got["state"], got["cpus"], got["measured_in"], got["reason"])
     return 0
 
 
+def use(hold: str) -> int:
+    """The use of *hold* in `fr hosts capacity --json`: state, CPUs, measured in, reason."""
+    return _said(_use(hold))
+
+
+def use_in(hold: str) -> int:
+    """`use`, from the `fr hosts capacity --json` on stdin."""
+    holds = json.loads(sys.stdin.read())["compute"]["holds"]
+    return _said(next(h["use"] for h in holds if h["id"] == hold))
+
+
 def wait_use(hold: str, state: str, reason: str = "") -> int:
-    """Wait until `fr hosts capacity --json` shows *hold* in *state*, its reason with *reason*."""
+    """Wait until `fr hosts capacity --json` shows *hold* in *state*, its reason with *reason*.
+    Its helper's file is watched first, as each `fr` takes about a second to start; fr is asked
+    once it agrees."""
+    written = Path(os.environ["FR_HOST_CACHE_DIR"]) / "compute" / f"{hold}.use.json"
+
+    def in_file() -> bool:
+        try:
+            got = json.loads(written.read_text())
+        except OSError, ValueError:
+            return False
+        return got["state"] == state and reason in got["reason"]
 
     def shown() -> bool:
+        if written.exists() and not in_file():
+            return False
         got = _use(hold)
         return got["state"] == state and reason in (got["reason"] or "")
 
@@ -277,7 +298,7 @@ def _held(path: Path) -> bool:
 def _helpers() -> dict[str, int]:
     """The helpers of this scenario's ledger, by hold; not a child a helper forked."""
     out = subprocess.run(
-        ["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True
+        ["ps", "-axww", "-o", "pid=,ppid=,command="], capture_output=True, text=True
     ).stdout
     root = os.environ["FR_HOST_CACHE_DIR"]
     seen: dict[int, tuple[int, str]] = {}
@@ -353,6 +374,7 @@ def main(argv: list[str]) -> int:
         "spin": spin,
         "use": use,
         "wait-use": wait_use,
+        "use-in": use_in,
         "parent": parent,
         "helper-of": helper_of,
         "wait-no-helper": wait_no_helper,

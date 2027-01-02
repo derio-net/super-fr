@@ -438,14 +438,20 @@ CPU holders:
       over its grant for 21s: uses at least 2.0 CPUs of 1 granted (last 15s); start it again with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer workers
 ```
 
+Use that is over but no longer meets both conditions counts as over until its 60 seconds at or
+under the limit are full. Meanwhile `fr hosts capacity` says so, as in `was over its grant for
+5m, and now uses at least 0.8 CPUs of 1 granted (last 1m)`, and `--json` keeps the state `over`
+with `ending` set.
+
 When a container client ran in the command during those 60 seconds, fr cannot say that use is
 back within the grant. The last line then says that use is no longer seen over the grant, and why
 fr cannot see all of it.
 
 A later overuse of the same command gets a line once 10 minutes have passed since the last
-warning, also when it began before that. No line holds an argument, a directory or a variable of
-the command. The helper writes only while the command's own process runs. A warning it cannot
-write within a second, because the pipe is full, is tried again at the next reading, and the end
+warning, also when it began before that, as long as the last 60 seconds still show it. No line
+holds an argument, a directory or a variable of the command. The helper writes only while the
+command's own process runs. A warning it cannot write within a second, because the pipe is full,
+is tried again at the next reading while the last 60 seconds still show the overuse, and the end
 of a warning that was never written gets no line. When the command's own process ends, the
 helper lets go of stderr at once, so `fr hosts run -- … 2>&1 | cat` ends with the command. The
 helper ends once nothing of the command is left, or its reservation is gone. A process that ended

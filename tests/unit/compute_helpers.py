@@ -60,8 +60,9 @@ def end_helpers(ledger: Path) -> None:
     """End every helper of *ledger* that is still there, found by its arguments."""
     if not _live(ledger):
         return
-    out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
-    for line in out.splitlines():
+    # `ww`: procps cuts a line at $COLUMNS even into a pipe, and the suite sets it to 200
+    out = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True)
+    for line in out.stdout.splitlines():
         words = line.split()
         if "fr.capacity.watch" in words and str(ledger) in words:
             try:
@@ -69,5 +70,7 @@ def end_helpers(ledger: Path) -> None:
             except ProcessLookupError:
                 pass
     deadline = time.monotonic() + 10
-    while _live(ledger) and time.monotonic() < deadline:
+    while left := _live(ledger):
+        if time.monotonic() > deadline:
+            raise AssertionError(f"a helper could not be found and ended: {[p.name for p in left]}")
         time.sleep(0.05)

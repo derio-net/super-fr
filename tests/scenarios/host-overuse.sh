@@ -140,6 +140,7 @@ ln -s "$(command -v sleep)" "$work/bin/docker"  # its program is named docker, a
 holds_in() { grep -Eo 'cpu-[0-9a-f]{16}' "$1" | awk '!seen[$0]++'; }  # in the order told
 hold_in() { holds_in "$1" | sed -n "${2:-1}p"; }
 use_of() { "$PY" "$HELPER" use "$1" || fail "no use of $1"; }
+use_in() { "$PY" "$HELPER" use-in "$1" <<< "$2" || fail "no use of $1"; }  # in a --json
 
 # one busy job granted 1: its 3 grandchildren keep 3 CPUs busy; a secret argument, a directory
 mkdir -p "$work/private-dir-7f3a"
@@ -217,15 +218,14 @@ NO="$(hold_in "$STATE/nest.err" 1)"
 NI="$(hold_in "$STATE/nest.err" 2)"
 OI="$(hold_in "$STATE/own.err")"
 OO="$(helper parent "$OI")"
-read -r _ _ inside _ <<< "$(use_of "$NI")"
-[ "$inside" = "$NO" ] || fail "the nested one is measured in $inside, not $NO"
-read -r state _ _ <<< "$(use_of "$OI")"
-[ "$state" = measuring ] || [ "$state" = within ] || fail "the one inside a program's own reservation is $state"
 run_fr out hosts capacity
 expect_grep "^ +use: measured in $NO, the reservation around it$" "$out" "the nested one names the outer one"
-run_fr out hosts capacity --json
-expect_grep "\"measured_in\": \"$NO\"" "$out" "--json names it too"
-read -r state _ _ reason <<< "$(use_of "$OO")"
+json="$(fr hosts capacity --json)" || fail "fr hosts capacity --json exited $?"
+read -r _ _ inside _ <<< "$(use_in "$NI" "$json")"
+[ "$inside" = "$NO" ] || fail "--json does not name $NO as measuring the nested one: $inside"
+read -r state _ _ <<< "$(use_in "$OI" "$json")"
+[ "$state" = measuring ] || [ "$state" = within ] || fail "the one inside a program's own reservation is $state"
+read -r state _ _ reason <<< "$(use_in "$OO" "$json")"
 [ "$state" = unknown ] && [ "$reason" = "nothing measures it" ] || fail "the program's own is $state $reason"
 release k; release box; release nest; release own
 ends "$K" 0 "the sweep of the killed helper did not end well"

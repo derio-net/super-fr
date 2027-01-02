@@ -2,9 +2,9 @@
 2027-01-batch-custom-compute-budget R5, R9, R11, R13).
 
 The loop runs on a made-up clock with made-up readings. The start, stderr and the end run with
-real processes, each in the test's own ledger (budget 9, one command at most 5); after every
-test tests/conftest.py waits, bounded, until no helper of that ledger is left, and each test
-ends every other process it started."""
+real processes, each in the test's own ledger (budget 9, one command at most 5). Two tests wait
+until the helper ended by itself; after every test tests/conftest.py ends a helper that is still
+there, and each test ends every other process it started."""
 
 from __future__ import annotations
 
@@ -322,7 +322,7 @@ def _helpers(pid: int, seconds: float) -> list[int]:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         out = subprocess.run(
-            ["ps", "-axo", "pid=,command="], capture_output=True, text=True, check=True
+            ["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True, check=True
         ).stdout
         found = [
             int(line.split()[0])

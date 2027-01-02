@@ -29,7 +29,7 @@ import pytest
 from fr.capacity.cpu_time import parse_ps_tree, read_proc, read_tree
 from fr.capacity.host import SampleFailed
 from fr.capacity.model import Unread
-from fr.capacity.use import Tree
+from fr.capacity.use import Proc, Tree
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "compute"
 PS = (FIXTURES / "ps-darwin-tree.txt").read_text()
@@ -213,6 +213,19 @@ _OUTER = (
 )
 
 
+def _while_busy(outer: int, seconds: float = 30.0) -> dict[int, Proc]:
+    """The first reading in which a grandchild of *outer* has used CPU time."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        got = read_tree()
+        if isinstance(got, dict) and any(
+            p.cpu > 0 and p.ppid in got and got[p.ppid].ppid == outer for p in got.values()
+        ):
+            return got
+        time.sleep(0.02)
+    raise AssertionError(f"no grandchild of {outer} used CPU time within {seconds:g} s")
+
+
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="collected time is Linux's")
 def test_a_real_tree_is_measured_no_higher_than_what_it_used() -> None:
     """p2-r1: outer -> middle -> a child busy for about 1.2 s. The middle one and its child end
@@ -224,16 +237,13 @@ def test_a_real_tree_is_measured_no_higher_than_what_it_used() -> None:
     )
     try:
         base = read_tree()
-        time.sleep(0.8)  # the busy child is about half way
-        middle = read_tree()
+        middle = _while_busy(outer.pid)  # the busy child shows CPU time and has not ended
         assert outer.stdout is not None and outer.stdout.readline() == "done\n"
         end = read_tree()
     finally:
         outer.kill()
         outer.wait()
-    assert not any(isinstance(r, Unread) for r in (base, middle, end))
-    assert isinstance(base, dict) and isinstance(middle, dict) and isinstance(end, dict)
-    assert sum(1 for p in middle.values() if p.ppid in middle and middle[p.ppid].ppid == outer.pid)
+    assert isinstance(base, dict) and isinstance(end, dict)
     tree = Tree("cpu-00000000000000a1", outer.pid, -1)
     tree.step(base)
     measured = (tree.step(middle).cpu or 0.0) + (tree.step(end).cpu or 0.0)
