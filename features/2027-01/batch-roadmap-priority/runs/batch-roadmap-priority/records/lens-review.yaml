@@ -1,0 +1,567 @@
+schema_version: 16
+run: 2027-01-batch-roadmap-priority
+step: lens-review
+ticket: c9dcb08c19dec76417fe64341e939eab4daa40fae0ebfe38ee0e8ae3d5011fc1
+outcome: done
+journal:
+- kind: finding
+  id: l-errors-r1
+  global: true
+  state: open
+  review_scope: in
+  title: Roadmap shows no skew banner and no facts warnings, so a skipped repo's epics and a cut issue
+    list read as absent
+  body: '**l-errors-r1 (P1, confidence 0.95): Roadmap says nothing when a repo was skipped or the issue
+    list was cut.** `packages/fr/src/fr/triage/roadmap_render.py:455-476`
+
+    - `render_roadmap` passes `page_shell` no `banner`, and its notes are only `[*_notes(charts), *notes]`.
+    `write_overview` passes no `notes` (`packages/fr/src/fr/commands/triage_cmd.py:1550`).
+
+    - Input: scope `team/product` and `team/other`, with `team/other` in `facts.skipped` and an issue-list
+    `Truncation` in `facts.warnings`. Overview and Issues both show "This page is not the whole truth",
+    the skip reason and "returned exactly its limit". Roadmap shows none of them.
+
+    - A skipped repo''s facts hold no epics, so its unranked published epics vanish from Roadmap with
+    no sign. Their absence reads as "no such epic".
+
+    - This is also a regression. The ranked features used to sit on Issues, under that banner.
+
+    - **Fix:** pass `banner=skew_banner(facts)`, and put the `facts.warnings` lines that `render._masthead`
+    builds before the other notes. Test with a skipped repo and a truncated list.'
+- kind: finding
+  id: l-errors-r2
+  global: true
+  state: open
+  review_scope: in
+  title: A published epic whose chart branch was not read still reads completed, or "Not completed", instead
+    of unknown; this contradicts the shape file
+  body: "**l-errors-r2 (P2, confidence 0.8): a published epic whose chart branch was not read still gets\
+    \ a definite progress.** `packages/fr/src/fr/triage/roadmap.py:227-230`\n- The unread reason goes\
+    \ to `notes`, which never affects progress. An unparsable chart file goes to `unknown` (line 232).\
+    \ Both mean that the chart was not read.\n- False \"completed\": epic #10 is closed, its native list\
+    \ is `{11: closed}`, its index is `S1→#11`, and the landed chart also lists S2 with no issue.\n  -\
+    \ Chart read: `open`.\n  - Chart unparsable: `unknown`.\n  - Branch unread: `completed`, under \"\
+    Nothing of these is open or unknown.\"\n- False \"not completed\": the index has `S2: null` and the\
+    \ chart is recorded closed.\n  - Chart read: `completed`.\n  - Branch unread: `open`, with \"Not completed:\
+    \ 1 sub-feature has no issue yet.\"\n- The shape file says `unknown = anything not read or not known,\
+    \ with its reason on the card`, which the diff contradicts here.\n- The journal decision `p1-progress-order`\
+    \ chose this because \"the index lists its sub-features\". These inputs show the index cannot settle\
+    \ R12 alone, since it can be stale and does not record closure.\n- **Fix:** when the branch is unread\
+    \ and the result would depend on the chart (it would be completed, or only sub-features with no issue\
+    \ hold it open), add the reason to `unknown`. An epic with an open issue can keep the note. If the\
+    \ decision stands, correct the shape file and both card sentences."
+- kind: finding
+  id: l-errors-r3
+  global: true
+  state: open
+  review_scope: in
+  title: collect silently never reads a closed epic ranked by its chart when the previous facts lack its
+    index, so its card stays unknown for good
+  body: '**l-errors-r3 (P2, confidence 0.9): a closed epic ranked by its chart is never collected if the
+    previous facts lack its index, and nothing says so.** `packages/fr/src/fr/triage/epics.py:93-102`
+
+    - `ranked_epics` resolves a chart only through the previous `facts.epics`, and silently adds nothing
+    when that fails. `_previous_facts` returns None for a missing, unreadable or other-scope `facts.json`,
+    so a new host or a deleted file triggers this. So does ranking an epic that closed before it was ever
+    collected.
+
+    - Input: no `facts.json`, closed #10 with an `example` index and closed child #11, neither of them
+    judged. I ran three collects for each entry:
+
+
+    | Entry | Roadmap after three collects |
+
+    |---|---|
+
+    | `epic: product#10` | `completed` |
+
+    | `chart: product:example` | `unknown`: "the state of product#10 was not collected", "the child list
+    of product#10 was not read" |
+
+
+    - It does not recover, yet the page footer says to re-run `fr triage collect`. R20 asks for the same
+    reading as `epic`, also once closed.
+
+    - This differs from p1-r12, whose fix only keeps an index that the previous facts already held.
+
+    - **Fix:** also resolve through the landed charts, where the chart file names #10. At the least, have
+    collect warn for each `chart` entry it could not resolve, naming the remedy (judge the epic''s issue,
+    or rank it by `epic`).'
+- kind: finding
+  id: l-errors-r4
+  global: true
+  state: open
+  review_scope: in
+  title: A card says only "not collected" and drops the recorded reason (404, rate limit, skipped repo)
+    held in facts.unviewed and facts.skipped
+  body: '**l-errors-r4 (P3, confidence 0.9): a card drops the recorded reason an issue could not be read.**
+    `packages/fr/src/fr/triage/roadmap.py:202`
+
+    - `member` says only "not collected" or "its repo was not collected". The facts hold the cause in
+    `facts.unviewed[].reason` and `facts.skipped[].reason`.
+
+    - Input: a group with `ids: [product#7]` and `Unviewed(key="product#7", reason="HTTP 404 deleted")`.
+    The card says `product#7: not collected`, and the 404 is nowhere on the page. A deleted issue, a rate
+    limit and a missing permission look the same, though each needs a different action. R13 asks the card
+    to say what is unknown and why.
+
+    - **Fix:** look the key up in `facts.unviewed`, then its repo in `facts.skipped`, and append that
+    reason. `check._unreachable_reason` already does this lookup.'
+- kind: finding
+  id: l-errors-r5
+  global: true
+  state: open
+  review_scope: in
+  title: read_charts does not catch the FileNotFoundError of a deleted working directory, so Overview,
+    Roadmap and Issues are all not written
+  body: '**l-errors-r5 (P3, confidence 0.85): a working directory that no longer exists stops all three
+    pages from being written.** `packages/fr/src/fr/triage/charts.py:76-81`
+
+    - `read_charts` catches `NotAClone` and `GitError` around `Checkout.here`. `Checkout.at` calls `Path.cwd()`,
+    which raises `FileNotFoundError` in a deleted directory, such as a reaped worktree.
+
+    - I ran `write_overview` with its state directory elsewhere and the current directory removed. It
+    raised `[Errno 2] No such file or directory` and wrote nothing. With `read_charts` stubbed out, the
+    same call wrote the pages, because the neighbouring readers catch this error.
+
+    - **Fix:** catch `OSError` beside `GitError` there, so it becomes the existing "the clone this command
+    runs in cannot be read" note.'
+- kind: finding
+  id: l-security-r1
+  global: true
+  state: open
+  review_scope: in
+  title: A chart file name that is not UTF-8 raises UnicodeEncodeError while Roadmap renders, so Overview,
+    Roadmap and Issues are all not written
+  body: "### l-security-r1 (P2, confidence 0.9): a chart file name that is not UTF-8 stops all three pages\n\
+    `packages/fr/src/fr/triage/charts.py:60-62`, failing in `components.py:716` (`rev`)\n\n- **Cause:**\
+    \ chart text is checked for UTF-8, but the slug comes straight from the git file name, decoded with\
+    \ `surrogateescape`. `_read` catches `UnicodeError`, but this error is raised later, while rendering.\n\
+    - **Failing input:** a fetched default branch holding `docs/fr/epics/x\\xff.md` with a valid chart\
+    \ inside. <!-- fr-paths-fallback -->\n- **Result:** `read_charts` returns slug `'x\\udcff'`, then\
+    \ `render_roadmap` raises `UnicodeEncodeError: 'utf-8' codec can't encode character '\\udcff'`.\n\
+    - **Impact:**\n  - `write_overview` renders Roadmap before it writes any page, so none of the three\
+    \ is written.\n  - `fr triage overview` catches only `TriageError`, so it ends in a traceback.\n \
+    \ - The driver catches the error, but its three pages stay stale while the file is there.\n  - Anyone\
+    \ who can land a file on the chart branch can cause this. R18 wants a bad chart reported on the page.\n\
+    - **Likely related:** [INFERENCE, from reading only] under quiet placement, an epic directory name\
+    \ containing a newline raises `KeyError` in `PlacementView._epic_files`, which `_read` does not catch\
+    \ either.\n- **Fix:** in `_read`, check each slug against the slug grammar (`[a-z0-9]+(?:-[a-z0-9]+)*`).\
+    \ Move any other name to `unread` under a printable form (`ascii(slug)`) with the reason. Add `KeyError`\
+    \ handling, or fix `_epic_files`."
+- kind: finding
+  id: l-security-r2
+  global: true
+  state: open
+  review_scope: in
+  title: The privacy text scan passes a private chart reference written in code marks, without a colon
+    or with a quoted key, so it can reach a public state repo
+  body: "### l-security-r2 (P2, confidence 0.8): the privacy scan passes a private chart reference in\
+    \ code marks or with a quoted key\n`packages/fr/src/fr/triage/privacy.py:392`\n\n- **Cause:** the\
+    \ pattern added for p1-r14 is `chart\\s*:\\s*[\"']?name:slug`. It needs a bare `chart`, a colon, and\
+    \ at most one plain quote. This is a gap in that fix, not the recorded choice to ignore `name:word`\
+    \ in prose, because each case below says `chart`.\n- **Failing inputs:** I called `guard_state` with\
+    \ state repo `a/open` (public) and `a/secret` (private):\n\n| Carried text | Result |\n|---|---|\n\
+    | `why`: ``after epic `secret#10` `` | refused |\n| `why`: `after chart: secret:plan` | refused |\n\
+    | `why`: ``after chart `secret:plan` `` | **passes** |\n| `why`: ``after chart: `secret:plan` `` |\
+    \ **passes** |\n| YAML comment: `# was {\"rank\": 2, \"chart\": \"secret:plan\"}` | **passes** |\n\
+    \n- **Impact:** the private repo's name and chart slug go to a public state branch or export. Backticks\
+    \ are the normal markup in `why`, and the same scan does catch issue references in backticks. The\
+    \ `chart` key itself is guarded correctly.\n- **Fix:** allow markup and quotes around the separator.\
+    \ This version matched every case above and `chart <code>secret:plan</code>`. It still ignored `see\
+    \ secret:plan in prose` and `api:foo`.\n\n```suggestion\n            alts.append(\n              \
+    \  rf\"chart(?:[\\\"'`]|</?code>|&quot;|\\*\\*|\\s|:)*{re.escape(name)}:[a-z0-9][a-z0-9-]*\"\n   \
+    \         )\n```"
+- kind: finding
+  id: l-security-r3
+  global: true
+  state: open
+  review_scope: in
+  title: A ranked epic whose view fails the identity check (a transferred issue) keeps its old trusted
+    index on every later collect
+  body: "### l-security-r3 (P3, confidence 0.7): an index that fails the identity check is kept on every\
+    \ later collect\n`packages/fr/src/fr/triage/collect_epics.py:263-265`\n\n- **Cause:** the p1-r12 fix\
+    \ keeps the previous index whenever a ranked epic's view gave no state. `view_parent` returns `None`\
+    \ both for a temporary forge error and when `check_view_identity` refuses the issue. That function's\
+    \ own rule is \"A transfer can redirect a single view. Never apply local index trust to it.\"\n- **Failing\
+    \ input:** `widgets#10` is ranked and had a trusted index. The issue is then transferred, so its view\
+    \ returns a URL in `other/elsewhere`.\n- **Result:** four collects in a row logged `cannot verify\
+    \ the epic issue identity`, and all four kept `o/widgets#10` in `epics`. Without `ranked_indexes`,\
+    \ as before this change, the result is empty.\n- **Impact:**\n  - The old index keeps supplying sub-features,\
+    \ chart joins and batch order warnings, and the author's trust is never checked again.\n  - Entries\
+    \ that use the older `epic:` key are affected too.\n  - It is limited to stale content that was once\
+    \ trusted: the new issue's text is never read, and order warnings do not schedule work.\n- **Fix:**\
+    \ have `read_seen_parent` report an identity refusal separately from a failed read, and keep the index\
+    \ only for a failed read."
+- kind: finding
+  id: l-docs-accuracy-r1
+  global: true
+  state: open
+  review_scope: in
+  title: fr-triage.md:417-419 and epics.md:514-516 promise a note for unread charts, but an ordinary clone
+    of a stealth repo is read as `repo` and shows no charts and no note
+  body: '**l-docs-accuracy-r1 (P2, 0.85): a stealth repo''s unread charts give no note.**
+
+    - **Pages:** `docs/explainers/fr-triage.md:417-419` says charts come from "the last fetched commit
+    of the branch that holds them" and that a repo whose charts were not read "is a note at the top, never
+    an empty list". `docs/epics.md:514-516` says the same.
+
+    - **Code:** `artifacts/paths.py:916-925` recognises stealth only from the workspace''s `.fr-isolation`
+    marker. In an ordinary clone of a stealth repo, `view_for` (`artifacts/view.py:743-750`) falls back
+    to the `repo` placement and the product''s default branch.
+
+    - **Input:** `charts._read` on a plain clone with no marker returned `charts={}`, `unread=None`. The
+    page then shows a `chart branch` date, no note and no charts. An entry with `chart:` reads "there
+    is no chart …".
+
+    - **Fix:** say in both places that under stealth the command must run in the stealth workspace, because
+    an ordinary clone is read as `repo` and no note appears.'
+- kind: finding
+  id: l-docs-accuracy-r2
+  global: true
+  state: open
+  review_scope: in
+  title: fr-triage.md:428-429 counts index-only issues as members while line 444 says an index never supplies
+    membership; Roadmap uses the union, check and Next up only native children
+  body: '**l-docs-accuracy-r2 (P2, 0.85): the page contradicts itself on what an epic index supplies.**
+
+    - **Page:** `docs/explainers/fr-triage.md:428-429` says membership comes from native children, "including
+    children listed only in the epic index". Line 444 says an index "supplies order, not membership".
+
+    - **Code:** a Roadmap card takes the union of native children and the issues listed in the index or
+    chart (`triage/roadmap.py:246`). `check` and Next up use native children only (`triage/epics.py:310`,
+    `triage/views.py:963-967`).
+
+    - **Fix:** say that a Roadmap card also lists and counts the issues its index or chart names, while
+    `check` and Next up use native children alone. Limit line 444 to those two.'
+- kind: finding
+  id: l-docs-accuracy-r3
+  global: true
+  state: open
+  review_scope: in
+  title: fr-triage.md:420-422 says Next up offers any unparked ranked initiative with an open issue, but
+    an epic whose only open issue is index-listed is not offered
+  body: '**l-docs-accuracy-r3 (P3, 0.85): Next up does not offer every initiative the page says it does.**
+
+    - **Page:** `docs/explainers/fr-triage.md:420-422` says Next up offers ranked initiatives that are
+    not parked "and have an open issue to start".
+
+    - **Input:** epic #10 has native children `{11: closed}` and its index also lists open #12. Roadmap
+    shows "1 closed, 1 open", but Next up offers nothing (`triage/views.py:963-969`). `test_next_up_offers_no_epic_for_an_open_issue_only_its_index_lists`
+    pins this.
+
+    - **Fix:** write "for an epic, an open native child".'
+- kind: finding
+  id: l-docs-accuracy-r4
+  global: true
+  state: open
+  review_scope: in
+  title: epics.md:498 says publishing a chart does not change its card, but until the next collect the
+    card turns unknown and leaves Next up
+  body: '**l-docs-accuracy-r4 (P3, 0.9): publishing a chart does change its card.**
+
+    - **Page:** `docs/epics.md:498` says "Publishing the chart changes neither the entry nor its card".
+
+    - **Input:** chart `demo` with S1 on open #11 shows `open`, "1 open". After its file names #10, and
+    before a new collect, the card shows `unknown`, "child list not collected; listed: 1 open". Next up
+    then drops it (`triage/roadmap.py:229-245`, `triage/views.py:964`).
+
+    - **Fix:** "changes neither the entry nor its card''s address; run `fr triage collect` again, since
+    until then the card''s progress is unknown and it leaves Next up".'
+- kind: finding
+  id: l-docs-accuracy-r5
+  global: true
+  state: open
+  review_scope: in
+  title: fr-triage.md:415-417 omits that the epic issue must be closed, or an issueless chart recorded
+    closed, before an initiative is completed
+  body: '**l-docs-accuracy-r5 (P3, 0.8): the rule for "completed" is incomplete.**
+
+    - **Page:** `docs/explainers/fr-triage.md:415-417`.
+
+    - **Input:** a chart with no issue, whose only sub-feature''s issue is closed, and which is not recorded
+    closed. It meets every condition the page lists, yet its progress is `open` (`triage/roadmap.py:263-270`).
+    The card says "its chart is not recorded closed".
+
+    - **Fix:** add that the epic''s own issue must be closed, and that a chart with no issue must be recorded
+    closed.'
+- kind: finding
+  id: l-docs-accuracy-r6
+  global: true
+  state: open
+  review_scope: in
+  title: fr-triage.md:436-437 says all-parked open issues park an initiative, but unknown progress or
+    a sub-feature with no issue prevents it
+  body: '**l-docs-accuracy-r6 (P3, 0.9): the rule for parking by issues is too broad.**
+
+    - **Page:** `docs/explainers/fr-triage.md:436-437` says an initiative whose open issues are all judged
+    `kind: parked` "is parked too".
+
+    - **Input:** S1 is on open, parked #11 and S2 has no issue. The initiative is not parked. Unknown
+    progress blocks it as well (`triage/roadmap.py:292`).
+
+    - **Fix:** add "unless something of it is unknown or a sub-feature has no issue yet".'
+- kind: finding
+  id: l-docs-accuracy-r7
+  global: true
+  state: open
+  review_scope: in
+  title: epics.md:452-454 says awaiting design shows once ranked, but Roadmap shows it unranked too, and
+    a chart-listed sub-feature also prevents it
+  body: '**l-docs-accuracy-r7 (P3, 0.85): `awaiting design` no longer needs a ranking, and the chart file
+    counts too.**
+
+    - **Page:** `docs/epics.md:452-454` says "Once you rank it, the board shows `awaiting design`".
+
+    - **Input 1:** an unranked open epic with an empty child list and an empty index already shows `awaiting-design`
+    on Roadmap.
+
+    - **Input 2:** with the same index, a chart file that lists S1 with no issue makes it `open`, because
+    `listed` reads the chart as well (`triage/epics.py:263-265`). The pages name only the index, at `docs/epics.md:453-454`
+    and `:524-525` and at `docs/explainers/fr-triage.md:430-431`.
+
+    - **Fix:** "Roadmap shows `awaiting design`, ranked or not, while … neither its index nor its chart
+    lists a sub-feature".'
+- kind: finding
+  id: l-docs-accuracy-r8
+  global: true
+  state: open
+  review_scope: in
+  title: fr-wave-driver.md:600, 1311 and 1339 say a quiet pass writes only Batches and Overview, but it
+    also writes Roadmap and Issues
+  body: '**l-docs-accuracy-r8 (P3, 0.85): a quiet pass writes more pages than the driver page says.**
+
+    - **Page:** `docs/explainers/fr-wave-driver.md:600-601`, `:1310-1312` and `:1337-1340` say a quiet
+    pass writes only "the Batches and Overview pages".
+
+    - **Code:** that pass calls `write_overview` (`triage/wave_driver_execute.py:470, 633-635, 684-691`),
+    which also writes `roadmap.html` and `issues.html` (`commands/triage_cmd.py:1555-1557`). The Issues
+    omission is older. This change adds Roadmap and edits the paragraph just above `:1337` without correcting
+    it.
+
+    - **Fix:** name Batches, Overview, Roadmap and Issues in all three places.'
+- kind: finding
+  id: l-docs-accuracy-r9
+  global: true
+  state: open
+  review_scope: in
+  title: fr-triage.md:810-811 sends fragments to each page's manifest.yaml, but Roadmap reads no manifest
+  body: '**l-docs-accuracy-r9 (P3, 0.75): Roadmap has no manifest.**
+
+    - **Page:** `docs/explainers/fr-triage.md:810-811` sends hand-written analysis to "the fragments listed
+    in each page''s `manifest.yaml`".
+
+    - **Code:** Roadmap is registered with no fragment directory (`triage/components.py:90`), so a `roadmap/manifest.yaml`
+    is never read. Batches was already an exception.
+
+    - **Fix:** "in each page''s `manifest.yaml` (Roadmap and Batches take none)".'
+- kind: finding
+  id: l-docs-accuracy-r10
+  global: true
+  state: open
+  review_scope: in
+  title: shape.md says completed needs nothing without an issue, but the code allows unissued sub-features
+    when the chart is recorded closed
+  body: '**l-docs-accuracy-r10 (P3, 0.85): the shape file''s completed rule contradicts the diff.**
+
+    - **Shape file:** `shape.md` says `completed = nothing open, nothing unknown, nothing without an issue,
+    the epic issue or chart closed`.
+
+    - **Input:** epic #10 is closed, #11 is closed, S2 has no issue and the chart is recorded closed.
+    The result is `completed`, because `triage/roadmap.py:266` allows `not built.unissued or closed`.
+
+    - **Fix:** "nothing without an issue unless the chart is recorded closed".'
+- kind: finding
+  id: l-errors-r6
+  global: true
+  state: open
+  review_scope: in
+  title: An open epic with no children and an empty index reads awaiting design, "no issue and no sub-feature",
+    when its chart branch was not read, though the chart may list sub-features
+  body: '**l-errors-r6 (P3, confidence 0.8): an open epic reads `awaiting design` although its charts
+    were not read.** `packages/fr/src/fr/triage/roadmap.py:276-281`
+
+    - **Input:** epic #10 is open with no children and an empty index, as `--parent-only` publishes it.
+    Its landed chart lists S1 and S2 with no issue.
+
+    - **Result:** with the chart read, the card says `open`, "2 sub-features with no issue yet". With
+    the branch unread, it says `awaiting-design`, "no issue and no sub-feature", plus a note.
+
+    - **Why it matters:** the shape file calls anything unread that could change the answer `unknown`.
+    `fr-triage.md:440` also rules out `awaiting design` when the chart lists a sub-feature.
+
+    - **Fix:** also add the reason to `unknown` when an open epic has no members and no listed sub-feature.'
+- kind: finding
+  id: l-errors-r7
+  global: true
+  state: open
+  review_scope: in
+  title: Under the repo placement a chart whose git object cannot be read, or whose file name holds a
+    newline, is dropped silently and reads as no chart
+  body: '**l-errors-r7 (P3, confidence 0.85): under `repo`, a chart git cannot read is silently treated
+    as absent.** `packages/fr/src/fr/placement/view.py:517-520`
+
+    - **Cause:** the fix reports a missing object only in `PlacementView`. The `repo` placement uses `ArtifactView.files`,
+    where `_cat` drops such a path.
+
+    - **Input:** `gonechart.md` is in the tree at `origin/main` but its blob is missing. `read_charts`
+    gives no reason and does not list it.
+
+    - **Result:** unranked, it appears nowhere on Roadmap. Ranked, its card says "there is no chart gonechart".
+    A file named `a\nb.md` also vanishes, although `fr-triage.md:426` promises a note. R18 says neither
+    may read as "no chart".
+
+    - **Fix:** have the `repo` chart read report listed paths that returned no text.'
+- kind: finding
+  id: l-errors-r8
+  global: true
+  state: open
+  review_scope: in
+  title: In an org scope a mistyped repo in a ranked chart gets a warning to run collect in a clone of
+    a repo that does not exist, instead of saying it names no repo of the scope
+  body: '**l-errors-r8 (P3, confidence 0.75): in an org, a mistyped repo in `chart:` gets a warning that
+    hides the cause.** `packages/fr/src/fr/commands/triage_cmd.py:752-763`
+
+    - **Input:** scope org `team`, entry `chart: "prodct:example"`.
+
+    - **Result:** the warning says "the charts of team/prodct were not read: no clone of it here" and
+    advises running collect in a clone of `prodct`. That repo does not exist. After the collect, `now_known.resolve`
+    already knows that "`prodct` names no repo of the scope".
+
+    - **Fix:** prefer the problems from `now_known.resolve(feature)`, and drop the clone advice when the
+    repo is not in scope.'
+- kind: finding
+  id: l-security-r4
+  global: true
+  state: open
+  review_scope: in
+  title: The privacy scan's gap after "chart" may be empty, so ordinary words such as "charter:foo" or
+    "charts:foo" are refused when a private repo is named "er" or "s"
+  body: '**l-security-r4 (P3, confidence 0.6): the privacy scan refuses ordinary words that start with
+    "chart".** `packages/fr/src/fr/triage/privacy.py:370`
+
+    - **Cause:** the gap after `chart` may now be empty. Before the fix a colon was required.
+
+    - **Input:** with a private repo `a/er`, "the charter:foo" counts as a leak. With `a/s`, "charts:foo
+    is" does too.
+
+    - **Impact:** the text is wrongly reported as naming a private repo. Only repos whose name completes
+    such a word are affected.
+
+    - **Fix:** require at least one gap character (`*+` becomes `++`).'
+- kind: finding
+  id: l-errors-r9
+  global: true
+  state: open
+  review_scope: in
+  title: An open epic with no children and no published index, ranked by epic, still reads awaiting design
+    with no reason when its repo's charts were not read, though the landed chart names it and lists sub-features;
+    docs/epics.md now says such a parent is unknown
+  body: '**l-errors-r9 (P3, confidence 0.6): an open, childless epic with no published index still reads
+    `awaiting design` when its charts were not read.** `packages/fr/src/fr/triage/roadmap.py:276-283`
+
+    - **Input:** open issue #10 has a complete, empty child list and no entry in `facts.epics`. It is
+    ranked by `epic: "product#10"`. The landed chart `demo` names #10 and lists S1 and S2.
+
+    - **Result:** with the charts read, it is `open` with S1 and S2. With them unread, it is `awaiting-design`,
+    with no reason or note on the card.
+
+    - **Cause:** the new check runs only when `draft.chart` is set. Without an index, only the unread
+    chart could link the two.
+
+    - **Why it matters:** this fix added "Where the charts were not read, it is unknown" to `docs/epics.md:529`,
+    about any open parent, and that is false here. Only the note at the top of the page hints at the gap.
+
+    - **Fix:** apply the same rule when the epic has no known chart and its repo''s charts were not read,
+    or limit the sentence to epics with a published index.
+
+    - **Earlier decision:** the previous check left the closed version of this case unraised, because
+    changing it affects every epic that never had a chart. Limiting the sentence is the smaller fix.'
+- kind: review
+  id: lens-review
+  global: true
+  title: 'lens review: 23 findings over docs-accuracy, errors and security, all in scope, all fixed'
+  body: LensDocs raised 10 findings, LensErrors 5, LensSecurity 3 over 2eed1618cc..94fc6a9f6a. LensFixCheck
+    confirmed the 18 fixes and raised 4; LensFixCheck2 confirmed those and raised 1; LensFixCheck3 confirmed
+    it and raised nothing.
+- kind: decision
+  id: unread-branch-is-unknown
+  global: true
+  title: A chart branch not read makes an epic unknown when only the chart could settle it
+  body: 'Replaces the exception of p1-progress-order (l-errors-r2, l-errors-r6): a published epic that
+    would read completed, held open only by sub-features without an issue, or awaiting design is unknown
+    with the reason; one with a known open issue stays open with a note. In an org scope, a hand run from
+    one clone therefore shows other repos'' finished epics as unknown, which the docs say.'
+resolves:
+- id: l-errors-r1
+  state: fixed
+  body: Fixed in 70f0127d0d; the fix check confirmed it.
+- id: l-errors-r2
+  state: fixed
+  body: Fixed in 70f0127d0d; the fix check confirmed it.
+- id: l-errors-r3
+  state: fixed
+  body: Fixed in bb41f918f9; the fix check confirmed it.
+- id: l-errors-r4
+  state: fixed
+  body: Fixed in 70f0127d0d; the fix check confirmed it.
+- id: l-errors-r5
+  state: fixed
+  body: Fixed in 3193acc0f1; the fix check confirmed it.
+- id: l-security-r1
+  state: fixed
+  body: Fixed in 3193acc0f1; the fix check confirmed it.
+- id: l-security-r2
+  state: fixed
+  body: Fixed in 5d06b0e502; the fix check confirmed it.
+- id: l-security-r3
+  state: fixed
+  body: Fixed in bb41f918f9; the fix check confirmed it.
+- id: l-docs-accuracy-r1
+  state: fixed
+  body: Fixed in b9f2de4827; the fix check confirmed it.
+- id: l-docs-accuracy-r2
+  state: fixed
+  body: Fixed in b9f2de4827; the fix check confirmed it.
+- id: l-docs-accuracy-r3
+  state: fixed
+  body: Fixed in b9f2de4827; the fix check confirmed it.
+- id: l-docs-accuracy-r4
+  state: fixed
+  body: Fixed in b9f2de4827; the fix check confirmed it.
+- id: l-docs-accuracy-r5
+  state: fixed
+  body: Fixed in b9f2de4827; the fix check confirmed it.
+- id: l-docs-accuracy-r6
+  state: fixed
+  body: Fixed in b9f2de4827; the fix check confirmed it.
+- id: l-docs-accuracy-r7
+  state: fixed
+  body: Fixed in b9f2de4827; the fix check confirmed it.
+- id: l-docs-accuracy-r8
+  state: fixed
+  body: Fixed in b9f2de4827; the fix check confirmed it.
+- id: l-docs-accuracy-r9
+  state: fixed
+  body: Fixed in b9f2de4827; the fix check confirmed it.
+- id: l-docs-accuracy-r10
+  state: fixed
+  body: The shape file now states the closed-chart exception; the fix check confirmed it.
+- id: l-errors-r6
+  state: fixed
+  body: Fixed in a53fdaa976; the fix check confirmed it.
+- id: l-errors-r7
+  state: fixed
+  body: Fixed in 2140d15d6e; the fix check confirmed it.
+- id: l-errors-r8
+  state: fixed
+  body: Fixed in 3e3c0d2581; the fix check confirmed it.
+- id: l-security-r4
+  state: fixed
+  body: Fixed in d3e1744596; the fix check confirmed it.
+- id: l-errors-r9
+  state: fixed
+  body: Fixed in d9c5a8e0bc; the fix check confirmed it.
+evidence:
+  review: lens-review
+  reviewer: docs-accuracy=LensDocs,errors=LensErrors,security=LensSecurity
