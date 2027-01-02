@@ -625,38 +625,44 @@ class _Builder:
         return self._merged[issue]
 
     def below(self, issue: QualifiedIssue) -> tuple[str, tuple[QualifiedIssue, ...]]:
-        """The issues nested right below *issue*, with what names where they are: the
-        workstreams of the card of the epic it is, else the children of every chart that names
-        it, else of its chart or index (`home_epic`)."""
+        """The issues nested right below *issue*, one set whether it has a card or not: the
+        workstreams of the card of the epic it is, its native children, the rows of its
+        published index and the children of every chart that names it as its epic; with what
+        names where they are, its card's title, else its key."""
         if issue not in self._below:
             card = self.by_epic.get(issue)
+            found: list[QualifiedIssue | None] = []
             if card is not None:
-                title = self.by_anchor[card].title or card
-                found = [w.issue for w in self.lifecycles[card].workstreams]
-            else:
-                homes = [self.home_chart(*ref) for ref in self.named.get(issue, [])]
-                title = self.rel.key(issue)
-                found = [
-                    self.sub_key(home, sid)[1]
-                    for home in homes or [self.home_epic(issue)]
-                    for sid in home.children()
-                ]
-            self._below[issue] = (f"{title}, ", tuple(i for i in found if i is not None))
+                found += [w.issue for w in self.lifecycles[card].workstreams]
+            native = self.rel.parents.get(str(issue))
+            found += [QualifiedIssue.parse(c) for c in native.children] if native else []
+            index = self.rel.facts.epics.get(str(issue))
+            found += [issue_ref(r.issue, issue.repo) if r.issue else None
+                      for r in (index.sub_features if index else ())]  # fmt: skip
+            for ref in self.named.get(issue, []):
+                home = self.home_chart(*ref)
+                found += [self.sub_key(home, sid)[1] for sid in home.children()]
+            title = self.by_anchor[card].title or card if card is not None else self.rel.key(issue)
+            self._below[issue] = (
+                f"{title}, ",
+                tuple(dict.fromkeys(i for i in found if i is not None)),
+            )
         return self._below[issue]
 
     def owes(self, end: End) -> tuple[str, ...]:
         """What the work of a satisfied prerequisite *end* still owes or does not record of its
         verification (R11), asked of the work whatever its stage: of its own issue and of every
-        issue nested below it at any depth, on a card (the card of the epic it is) or not (the
-        children of its chart or index), each by its merged work (`merged_work`) and whether
-        it awaits its live walk."""
+        issue nested below it at any depth (`below`), each by its merged work (`merged_work`)
+        and whether it awaits its live walk. The walk keeps a stack, so no depth of nesting
+        ends it."""
         owed: list[str] = []
         unrecorded: list[str] = []
         seen: set[QualifiedIssue] = set()
-
-        def ask(issue: QualifiedIssue, where: str) -> None:
+        todo = [(self.issue[k], "") for k in reversed(end.keys) if k in self.issue]
+        while todo:
+            issue, where = todo.pop()
             if issue in seen:
-                return
+                continue
             seen.add(issue)
             key = self.rel.key(issue)
             lead = f"{where}{key}: " if where else ""
@@ -668,13 +674,8 @@ class _Builder:
                 owed.append(f"{lead}{owed_note(work, issue.repo)}")
             elif work.kind == "unrecorded":
                 unrecorded.append(f"{lead}{MERGED['unrecorded'][1]}")
-            inner, below = self.below(issue)
-            for nested in below:
-                ask(nested, inner)
-
-        for k in end.keys:
-            if (issue := self.issue.get(k)) is not None:
-                ask(issue, "")
+            inner, nested = self.below(issue)
+            todo += [(i, inner) for i in reversed(nested)]
         out = [f"its work still owes verification: {'; '.join(owed)}"] if owed else []
         return (*out, *unrecorded)
 

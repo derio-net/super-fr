@@ -28,6 +28,7 @@ from fr.triage.model import (
     Facts,
     Issue,
     Judgements,
+    NativeParent,
     PullRequest,
 )
 from fr.triage.roadmap import Initiative, initiatives
@@ -115,6 +116,9 @@ class _Scope:
         self.partly = rnd.random() < 0.15  # a group one of whose ids names no repo
         self.merged = {i: rnd.choice(["none"] * 6 + ["held", "unread", "passed", "walk"])
                        for i in self.states}  # fmt: skip
+        self.native = {  # an epic's native children
+            e: rnd.sample(pool, k=2) for e in self.epic.values() if e and rnd.random() < 0.3
+        }
 
     def texts(self) -> dict[str, str]:
         out = {}
@@ -170,11 +174,15 @@ class _Scope:
             labels={"held": ["gate:tester"], "passed": ["gate:tester-passed"]}.get(how),
             passes_counted=["gate:tester-passed"] if how == "passed" else None,
         )  # fmt: skip
+        native = None
+        if i in self.native:
+            children = {f"{REPO}#{c}": self.states.get(c, "open") for c in self.native[i]}
+            native = NativeParent(state=state, complete=True, children=children)
         return Issue(
             repo=REPO, number=i, title=f"Work {i}", state=state,
             url=f"https://github.com/{REPO}/issues/{i}",
             prs=[pr] if how in ("held", "unread", "passed") else [],
-            labels=["fr:awaiting-live"] if how == "walk" else [],
+            labels=["fr:awaiting-live"] if how == "walk" else [], native=native,
         )  # fmt: skip
 
     def build(self) -> tuple[Facts, Judgements, dict[str, RepoCharts]]:
@@ -452,21 +460,17 @@ def _check(
                             f"{REPO}:{index.slug}#" if certain else f"{REPO}#{epic}/"
                         ), (ref, k)
     # what a satisfied prerequisite still owes: its work and all that is nested below it
-    by_issue = {ini.issue: ini for ini in found if ini.issue is not None}
 
     def below(i: int) -> list[int]:
-        ini = by_issue.get(issue_ref(f"#{i}", REPO))  # type: ignore[arg-type]
-        if ini is not None:
-            return [w.issue.number for w in lifecycles[ini.anchor].workstreams if w.issue]
-        charted = [] if read is None else [s for s in read.charts if scope.epic[s] == i]
-        if charted:  # every chart that names it
-            return [n for s in charted for _, n, _ in scope.subs[s] if n]
+        """One set, card or not: its native children, its index's rows, the children of every
+        chart that names it and of the chart its index joins."""
+        got = list(scope.native.get(i, ())) if i in scope.states else []  # collected epics only
         index = facts.epics.get(f"{REPO}#{i}")
-        if index is None:
-            return []
-        if read is not None and index.slug in read.charts and scope.epic[index.slug] is None:
-            return [n for _, n, _ in scope.subs[index.slug] if n]  # the chart its index joins
-        return [int(r.issue[1:]) for r in index.sub_features if r.issue]
+        got += [int(r.issue[1:]) for r in index.sub_features if r.issue] if index else []
+        charts_ = [] if read is None else [s for s in read.charts if scope.epic[s] == i]
+        if index and read is not None and index.slug in read.charts and not scope.epic[index.slug]:
+            charts_.append(index.slug)
+        return got + [n for s in charts_ for _, n, _ in scope.subs[s] if n]
 
     for dep in links.deps:
         if dep.state != "satisfied":

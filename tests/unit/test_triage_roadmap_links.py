@@ -1463,3 +1463,50 @@ def test_p2_r18_work_nested_below_an_epic_with_no_card_is_asked_too() -> None:
         "its work still owes verification: product#20, product#21: gate:tester is still owed "
         "(#121)",
     )
+
+
+# -------------------------------------------------------- the third fix check (p2-r18, r23, r24)
+
+HOLDINGS = ("joined chart", "ambiguous charts", "index", "native children")
+"""What lists #21 below #20: its chart, two charts that both name it, its published index, or
+its native child list alone."""
+
+
+@pytest.mark.parametrize("ranked", [False, True], ids=["no-card", "card"])
+@pytest.mark.parametrize("held", HOLDINGS)
+def test_p2_r18_what_is_nested_below_an_issue_is_one_set_card_or_not(
+    held: str, ranked: bool
+) -> None:
+    """a#S1 needs b#S1, closed #20; whatever lists #21 below #20, what #21 owes is said."""
+    texts = {"a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1"), "b": _one(s1="#20")}
+    if held in ("joined chart", "ambiguous charts"):
+        texts["c"] = _one(s1="#21", issue="#20")
+    if held == "ambiguous charts":
+        texts["d"] = _one(s1="#22", issue="#20")
+    epics = {f"{REPO}#20": _index("e20", [("S1", 21, [])], [])} if held == "index" else None
+    epic = _issue(20, "closed")
+    if held == "native children":
+        epic = epic.model_copy(update={"native": NativeParent(
+            state="closed", complete=True, children={f"{REPO}#21": "open"})})  # fmt: skip
+    gated = _issue(21, prs=(_gated(121, ["gate:tester"]),))
+    got = scope(texts, [_issue(1), epic, gated, _issue(22)], epics=epics,
+                features=({"epic": "product#20"},) if ranked else ())  # fmt: skip
+    dep = got.dep("a#L1")
+    assert dep.state == "satisfied"
+    assert len(dep.owes) == 1 and dep.owes[0].startswith("its work still owes verification: ")
+    assert dep.owes[0].endswith("product#21: gate:tester is still owed (#121)"), dep.owes
+
+
+def test_p2_r18_the_walk_below_a_prerequisite_does_not_depend_on_depth() -> None:
+    """3,000 epics nested in one chain, each the native parent of the next: the last one's
+    held gate is said, and the page is built."""
+    chain = [
+        _issue(n, "closed").model_copy(update={"native": NativeParent(
+            state="closed", complete=True, children={f"{REPO}#{n + 1}": "closed"})})
+        for n in range(1000, 4000)
+    ]  # fmt: skip
+    last = _issue(4000, "closed", prs=(_gated(4100, ["gate:tester"]),))
+    texts = {"a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1"), "b": _one(s1="#1000")}
+    got = scope(texts, [_issue(1), *chain, last])
+    [owes] = got.dep("a#L1").owes
+    assert owes.endswith("product#3999, product#4000: gate:tester is still owed (#4100)"), owes

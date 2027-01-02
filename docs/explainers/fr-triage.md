@@ -568,8 +568,9 @@ decision that confirmed it, or that no decision confirms it, or that the chart's
 declares it; where it was read, the chart and the commit date of its branch; what its state
 rests on, in the words of the rule; and, for a satisfied prerequisite, what its work still owes
 of its verification, asked of the work whatever its stage: each post-merge gate still held and
-each live walk still awaited, of its own issue and of every issue nested below it at any depth,
-and whether a check was asked for when that is not recorded. Each link's row on the card of the workstream that
+each live walk still awaited, of its own issue and of every issue nested below it at any depth
+(what its card holds, its native children, its index's rows and the children of every chart that
+names it, with or without a card), and whether a check was asked for when that is not recorded. Each link's row on the card of the workstream that
 needs it has an address of its own, such as `roadmap.html#link-triage-l2` for row `L2` of chart
 `triage`, which opens whatever folds it.
 
