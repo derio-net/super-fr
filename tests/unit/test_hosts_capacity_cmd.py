@@ -410,6 +410,16 @@ class Cpus:
         if lock != "missing":
             self._lock(item_id, lock == "live")
 
+    def measure(self, item_id: str, use: Any) -> None:
+        """*use* written by a live helper of *item_id*."""
+        from fr.capacity.use_file import hold_use_lock, write_use
+
+        locks = ledger_dir() / "compute"
+        fd = hold_use_lock(locks, item_id)
+        assert fd is not None
+        self.fds.append(fd)
+        write_use(locks, item_id, use, 10.0, self.world.now)
+
     def wait(self, item_id: str, asked: int, minutes: int, **kw: Any) -> None:
         self.waiters.append(
             {
@@ -493,6 +503,107 @@ def test_capacity_shows_the_budget_its_holders_and_each_waiter_with_its_cause(
     assert "the CPU budget: 0 of 9 CPUs are free, and it needs 4" in text
     assert f"an earlier waiter: waits behind {W_BUDGET}" in text
     assert f"the outer grant: 0 CPUs of {RUNNING}" in text
+
+
+def _uses(cpus: Cpus) -> None:
+    from fr.capacity.use import Use
+
+    cpus.hold(RUNNING, 1)
+    cpus.hold(NESTED, 1, parent=RUNNING)
+    cpus.hold(UNKNOWN, 5)
+    cpus.hold(BOXED, 1, container=True)
+    cpus.write()
+    cpus.measure(RUNNING, Use("over", used=4.2, seconds=60, over_for=180))
+    cpus.measure(UNKNOWN, Use("within", used=4.6, seconds=60))
+
+
+def test_capacity_shows_what_each_holder_uses(world: World, cpus: Cpus) -> None:
+    _uses(cpus)
+    out = world.run("capacity")
+    assert out.exit_code == 0, out.output
+    lines = out.output.splitlines()
+
+    def under(hold_id: str) -> list[str]:
+        at = next(i for i, line in enumerate(lines) if line.startswith(f"  {hold_id}"))
+        return [line.strip() for line in lines[at + 1 : at + 3]]
+
+    assert (
+        "over its grant for 3m: uses at least 4.2 CPUs of 1 granted (last 1m); start it again "
+        "with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer "
+        "workers"
+    ) in under(RUNNING)
+    assert f"inside {RUNNING}" in under(NESTED)
+    assert f"use: measured in {RUNNING}, the reservation around it" in under(NESTED)
+    assert "uses at least 4.6 CPUs of 5 granted (last 1m)" in under(UNKNOWN)
+    boxed = " ".join(under(BOXED))
+    assert "use unknown: it was started with --container" in boxed
+
+
+def test_capacity_shows_a_holder_being_measured_and_one_nothing_measures(
+    world: World, cpus: Cpus
+) -> None:
+    from fr.capacity.use import Use
+
+    cpus.hold(RUNNING, 2)
+    cpus.hold(UNKNOWN, 2)
+    cpus.write()
+    cpus.measure(RUNNING, Use("measuring", used=1.5, seconds=20))
+    text = world.run("capacity").output
+    assert "measuring: uses at least 1.5 CPUs of 2 granted (last 20s)" in text
+    assert "use unknown: nothing measures it" in text
+
+
+def test_capacity_shows_use_that_is_ending_without_a_contradiction(
+    world: World, cpus: Cpus
+) -> None:
+    """p2-r11: over by R8, while the window no longer meets the conditions of going over."""
+    from fr.capacity.use import Use
+
+    cpus.hold(RUNNING, 1)
+    cpus.write()
+    cpus.measure(RUNNING, Use("over", used=0.8, seconds=60, over_for=300, ending=True))
+    text = world.run("capacity").output
+    assert (
+        "was over its grant for 5m, and now uses at least 0.8 CPUs of 1 granted (last 1m)" in text
+    )
+    assert "start it again" not in text
+    held = json.loads(world.run("capacity", "--json").output)["compute"]["holds"][0]["use"]
+    assert held["state"] == "over" and held["ending"] is True and held["remedy"] is None
+
+
+def test_capacity_json_has_the_use_of_each_hold(world: World, cpus: Cpus) -> None:
+    _uses(cpus)
+    data = json.loads(world.run("capacity", "--json").output)
+    holds = {h["id"]: h for h in data["compute"]["holds"]}
+    over = holds[RUNNING]["use"]
+    assert over["state"] == "over" and over["cpus"] == 4.2 and over["seconds"] == 60
+    assert over["ending"] is False
+    assert over["since"] == (T0 - timedelta(seconds=180)).isoformat()
+    assert "--cpus 1-5" in over["remedy"]
+    assert holds[NESTED]["use"]["measured_in"] == RUNNING
+    assert holds[UNKNOWN]["use"]["state"] == "within" and holds[UNKNOWN]["use"]["remedy"] is None
+    assert holds[BOXED]["use"]["state"] == "unknown" and holds[BOXED]["use"]["reason"]
+    # every key it had keeps its meaning
+    assert holds[RUNNING]["state"] == "running" and holds[RUNNING]["granted"] == 1
+    assert set(holds[RUNNING]) - {"use"} == {
+        "id",
+        "parent",
+        "command",
+        "tool",
+        "directory",
+        "asked",
+        "least",
+        "granted",
+        "jobs",
+        "container",
+        "own",
+        "granted_at",
+        "age_seconds",
+        "state",
+        "detail",
+        "pids",
+        "release",
+    }
 
 
 def test_a_waiter_held_back_by_memory_names_it(world: World, cpus: Cpus) -> None:

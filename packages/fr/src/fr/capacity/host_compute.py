@@ -68,6 +68,8 @@ from fr.capacity.model import (
 )
 from fr.capacity.parallel import tool_env
 from fr.capacity.store import LockBusy, LockUnconfirmed, Store
+from fr.capacity.use import Use
+from fr.capacity.use_file import read_use, use_json, use_lock
 from fr.file_lock import (
     FileLockError,
     exclusive_file_lock,
@@ -143,7 +145,8 @@ class ReleaseRefused(Exception):  # noqa: N818 - reads as what happened to the r
 class ComputeSnapshot:
     """The holds with what is left of each, the queue with what holds each waiter back, and
     the holds freed now (from `look`: those the next caller would free). *locks* is the
-    directory of the lock files."""
+    directory of the lock files; *use* what each hold uses (spec
+    2027-01-batch-custom-compute-budget R12)."""
 
     taken_at: datetime
     locks: Path
@@ -154,6 +157,7 @@ class ComputeSnapshot:
     queue: tuple[tuple[ComputeWaiter, ComputeCause | None, str], ...]
     freed: tuple[Hold, ...] = ()
     notes: tuple[str, ...] = field(default=())
+    use: Mapping[str, Use] = field(default_factory=dict)
 
     @staticmethod
     def release_command(hold: Hold) -> str:
@@ -418,15 +422,39 @@ class FileHostCompute:
     def _sweep(self, ledger: ComputeLedger) -> None:
         """Remove the lock files no hold or waiter of the written *ledger* has and whose lock is
         free: those of ended holds, of gone waiters, and of callers that ended before they wrote
-        themselves in. A live one's never is."""
+        themselves in; and the use files of ended holds. A live one's never is."""
         known = {h.id for h in ledger.holds} | {w.id for w in ledger.waiters}
         try:
             names = os.listdir(self._locks)
         except OSError:
             return
         for name in names:
-            if name.endswith(".lock") and name[: -len(".lock")] not in known:
+            item, _, kind = name.removeprefix(".").partition(".")
+            if item in known:
+                continue
+            if kind in ("lock", "use.lock") and not name.startswith("."):
                 _unlink_free(self._locks / name)
+            elif kind == "use.json" or (name.startswith(".") and kind.startswith("use.json.")):
+                with contextlib.suppress(OSError):  # and the one a killed helper was writing
+                    (self._locks / name).unlink()
+
+    def _use(self, hold: Hold, holds: Sequence[Hold], now: datetime) -> Use:
+        """What *hold* uses: its helper's file; for a hold nothing measures, the nearest outer
+        hold that had a helper, named only while that helper lives."""
+        if hold.container:
+            return Use("unknown", "it was started with --container, and fr does not measure it")
+        use = read_use(self._locks, hold.id, now)
+        if use is None:
+            by_id = {h.id: h for h in holds}
+            outer = by_id.get(hold.parent) if hold.parent else None
+            while outer is not None:
+                if lock_state(use_lock(self._locks, outer.id)) == "held":
+                    return Use("unknown", f"it is measured in {outer.id}", measured_in=outer.id)
+                if use_json(self._locks, outer.id).exists():
+                    return Use("unknown", f"the helper of {outer.id}, which measured it, is gone")
+                outer = by_id.get(outer.parent) if outer.parent else None
+            return Use("unknown", "nothing measures it")
+        return use
 
     def _free(
         self,
@@ -652,8 +680,9 @@ class FileHostCompute:
                 if after != current:
                     self._store.write(after)
                 self._sweep(after)  # also the files of callers that never wrote themselves in
+        now = self._clock()
         return ComputeSnapshot(
-            taken_at=self._clock(),
+            taken_at=now,
             locks=self._locks,
             limits=limits,
             memory=memory,
@@ -662,6 +691,7 @@ class FileHostCompute:
             queue=tuple(compute_queue(after, limits, memory)),
             freed=freed,
             notes=reading_notes(limits, memory, boxed=_boxed(None, after)),
+            use={h.id: self._use(h, after.holds, now) for h in after.holds},
         )
 
     def release(self, hold_id: str) -> Released:

@@ -1,7 +1,8 @@
 """The CPU part of `fr hosts capacity` and `fr hosts release` (spec
 2026-12-batch-compute-admission R11, R12): the budget, its holders and its waiters, and the
 release of a reservation fr cannot judge. `fr.commands.hosts_capacity_cmd` calls it; it owns no
-command of its own.
+command of its own. Each holder has a line more with what it uses (spec
+2027-01-batch-custom-compute-budget R12).
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import typer
 from fr.capacity.compute import ComputeCause, on_budget
 from fr.capacity.host_compute import ComputeSnapshot, ReleaseRefused, host_compute
 from fr.capacity.model import ComputeWaiter, Hold, Unread
+from fr.capacity.use import describe, duration, remedy
 
 COUNTS = (
     "This count of CPUs is apart from the session slots, from a drive's limits and from open "
@@ -40,12 +42,7 @@ def is_cpu_id(text: str) -> bool:
 
 def age(delta: timedelta) -> str:
     """How long *delta* is, as the holder and waiter lines say it."""
-    seconds = max(0, int(delta.total_seconds()))
-    if seconds < 60:
-        return f"{seconds}s"
-    if seconds < 3600:
-        return f"{seconds // 60}m"
-    return f"{seconds // 3600}h{seconds % 3600 // 60:02d}m"
+    return duration(delta.total_seconds())
 
 
 def _granted(snap: ComputeSnapshot) -> int:
@@ -81,6 +78,7 @@ def text(snap: ComputeSnapshot) -> list[str]:
             )
             if hold.parent is not None:
                 lines.append(f"      inside {hold.parent}")
+            lines.append(f"      {describe(snap.use[hold.id], hold.granted, budget.per_command)}")
             if snap.alive[hold.id].state == "unknown":
                 lines.append(f"      release it: {snap.release_command(hold)}")
     if snap.queue:
@@ -98,6 +96,25 @@ def text(snap: ComputeSnapshot) -> list[str]:
         lines += ["", "CPUs freed now, nothing of their commands is left:"]
         lines += [f"  {h.id}  {h.command}  {h.granted}" for h in snap.freed]
     return lines
+
+
+def _use(snap: ComputeSnapshot, hold: Hold) -> dict[str, Any]:
+    use = snap.use[hold.id]
+    since = None if use.over_for is None else snap.taken_at - timedelta(seconds=use.over_for)
+    return {
+        "state": use.state,
+        "reason": use.reason or None,
+        "cpus": use.used,
+        "seconds": use.seconds,
+        "since": None if since is None else since.isoformat(),
+        "measured_in": use.measured_in,
+        "ending": use.ending,
+        "remedy": (
+            remedy(snap.limits.budget.per_command)
+            if use.state == "over" and not use.ending
+            else None
+        ),
+    }
 
 
 def _hold(snap: ComputeSnapshot, hold: Hold) -> dict[str, Any]:
@@ -120,6 +137,7 @@ def _hold(snap: ComputeSnapshot, hold: Hold) -> dict[str, Any]:
         "detail": alive.reason,
         "pids": list(alive.pids),
         "release": snap.release_command(hold) if alive.state == "unknown" else None,
+        "use": _use(snap, hold),
     }
 
 
