@@ -1350,8 +1350,11 @@ if command -v omp >/dev/null 2>&1; then
   if omp_build_copy; then
     omp_source="$(omp_marketplace_source)" || omp_source=""
     omp_register_copy "$omp_source"
-    # The message belongs to the move alone: a later install finds the copy registered.
-    if [ -n "$omp_source" ] && [ "$omp_source" != "$OMP_MARKETPLACE_DIR" ]; then
+    # The message belongs to the move alone, once omp made it: a later install finds the copy
+    # registered, and a move omp refused left the old directory in place (the next install tries
+    # again).
+    if [ -n "$omp_source" ] && [ "$omp_source" != "$OMP_MARKETPLACE_DIR" ] &&
+      [ "$(omp_marketplace_source)" = "$OMP_MARKETPLACE_DIR" ]; then
       omp_recovery_message
     fi
   else

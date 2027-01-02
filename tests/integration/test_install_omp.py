@@ -190,6 +190,21 @@ def test_a_failed_omp_step_warns_by_name_and_never_fails_the_install(
     assert f"omp could not upgrade {PLUGIN}" in result.stderr
 
 
+def test_a_move_omp_refused_prints_no_recovery_steps(fake_home: Path) -> None:  # noqa: F811
+    """The steps tell open sessions that omp removed their directory: when omp kept the old
+    registration, it did not, and the next install tries the move again."""
+    _stub(fake_home, "omp", _OMP_STUB)
+    _registered(fake_home, _claude_marketplace(fake_home))
+    (fake_home / "omp-fails").write_text(
+        f"plugin marketplace remove {MARKETPLACE}\n"
+        f"plugin marketplace add {_copy(fake_home)}\n"
+    )
+    result = _run_install(fake_home)
+    assert result.returncode == 0
+    assert f"omp could not add marketplace {_copy(fake_home)}" in result.stderr
+    assert not any(part in result.stdout for part in RECOVERY[1:]), result.stdout
+
+
 def test_a_copy_that_cannot_be_built_warns_and_registers_nothing(
     fake_home: Path,  # noqa: F811
 ) -> None:
