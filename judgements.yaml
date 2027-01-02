@@ -65421,6 +65421,32 @@ batches:
     runner: herdr-core
     handle: t1tg
     branch: feat/batch-triage-preview-safety
+- id: mockup-alignment
+  title: 'Triage experience S13: Bring the pages in line with the mockups'
+  ids:
+  - super-fr#2420
+  rationale: 'Deliver #2420 as the published triage-experience child S13 of #2309. Use epic child intake
+    and the published decisions. Align Overview, Roadmap, Issues and Operations; History is not in scope.
+    Before asking design questions, open the operator''s mockups on the fr branch in epics/triage-experience/mockups/
+    (README.md is the index) in a browser: 04 to 06 (Overview), 23 to 26 (Roadmap), 20 and 21 (Issues),
+    10, 11, 15 and 16 (Operations). They show intended density, hierarchy and layout, not exact pixels.
+    Recorded operator decisions win; ask the operator about a conflict that matters. Compare your page
+    with them before delivery. Keep behavior, addresses, filters and offline rendering; change presentation.
+    Show the operator before and after beside the mockup in the question round. Verify in a browser with
+    realistic data at desktop and phone width and preserve existing links. The draft PR opens at deliver;
+    do not approve or merge.'
+  order: 24
+  wave: 40
+  after:
+  - wave-operations
+  - issue-filters
+  - follow-delivery
+  - roadmap-lifecycle
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Preview triage without publishing or mixing scopes"
