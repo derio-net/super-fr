@@ -14,6 +14,87 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2418": {tier: 3, theme: "installation", cx: "M", severity: "high", kind: "defect", verified: true, detail: "An omp upgrade removed the pinned plugin directory. The running session could not dispatch its reviewer until the old files were restored.", note: "Continue the existing 2027-01-omp-plugin-recovery run only. Wave adoption cannot rename its branch under quiet (#2079). Do not duplicate the run or queue the issue."}
+  "super-fr#2416": {tier: 3, theme: "test-policy", cx: "S", severity: "med", kind: "defect", detail: "A continued fast-tier command loses its line break. Trace policy parsing through to the brief; tests_brief now passes the policy value through."}
+  "super-fr#2415": {tier: 2, theme: "host-capacity", cx: "M", severity: "high", kind: "defect", verified: true, detail: "The macOS hold reader matches text in the combined argument and environment column. A false match can keep a reservation alive.", note: "Check both reservation liveness and attribution, not just the warning."}
+  "super-fr#2413": {tier: 2, theme: "epic-integrity", cx: "M", severity: "med", kind: "defect", detail: "Distinguish a missing object from an absent chart, so an incomplete clone cannot hide planning evidence."}
+  "super-fr#2412": {tier: 4, theme: "triage-pages", cx: "S", severity: "low", kind: "defect", detail: "At phone width the selected page can be outside the visible navigation strip.", note: "Check every page at 390px, including when returning from another tab."}
+  "super-fr#2410": {tier: 3, theme: "run-recovery", cx: "L", severity: "high", kind: "defect", detail: "An interrupted CLI unit can hold a run indefinitely with an uncertain side effect.", note: "Separate proving completion from explicitly retrying. Never reissue a mutation merely because the process vanished."}
+  "super-fr#2407": {tier: 2, theme: "harness-identity", cx: "S-M", severity: "high", kind: "defect", detail: "The omp working-directory exception assumes shell quoting rules that do not hold for every login shell."}
+  "super-fr#2404": {tier: 4, theme: "ci-reliability", cx: "M", severity: "med", kind: "defect", detail: "A suite crossing a UTC month boundary can mix import-time fixture dates with execution dates.", note: "Use deterministic clocks rather than waiting for month end; distinct from the fixed literal-month assertions."}
+  "super-fr#2401": {tier: 2, theme: "triage-state", cx: "M", severity: "high", kind: "defect", detail: "Reusing a directory for another scope can attach the previous owner's ranking to the wrong issue.", note: "Coordinate with #2417. Scope mismatch and same-scope copies are distinct cases."}
+  "super-fr#2400": {tier: 2, theme: "harness-identity", cx: "S", severity: "high", kind: "defect", verified: true, detail: "operator_fr_fingerprint stats the entire version-plus-path identity. Its missing-file sentinel masks changes to the installed CLI."}
+  "super-fr#2399": {tier: 4, theme: "docs", cx: "XS", severity: "low", kind: "defect", detail: "Reconcile omp's outstanding live walks with the current parity table. Do not mark an unwitnessed walk complete."}
+  "super-fr#2397": {tier: 3, theme: "host-capacity", cx: "M", severity: "med", kind: "defect", detail: "Nested isolation and compute grants substitute the outer worker count into the inner command. The observed refusal is safe but blocks valid work."}
+  "super-fr#2394": {tier: 3, theme: "review-recovery", cx: "M", severity: "med", kind: "defect", detail: "A corrected reviewer resend can leave the first malformed answer effective.", note: "Recheck on current fr with a resumed Cloud session. Preserve attempt identity and unresolved findings."}
+  "super-fr#2393": {tier: 2, theme: "operator-approval", cx: "M", severity: "high", kind: "defect", detail: "Supported command wrappers can escape the session's approval restrictions. Require the same decisions across harnesses."}
+  "super-fr#2389": {tier: 4, theme: "docs", cx: "XS", severity: "low", kind: "defect", detail: "Credit both terminal runners for background status in the triage guide."}
+  "super-fr#2388": {tier: 4, theme: "driver-cost", cx: "S", severity: "med", kind: "defect", verified: true, detail: "session_tabs checks archived by truthiness. A zero close-out still incurs runner lookups every pass.", note: "Keep real active sessions visible; zero is an archive result, not an open close-out."}
+  "super-fr#2387": {tier: 4, theme: "triage-pages", cx: "S", severity: "low", kind: "defect", detail: "The fallback Other card and a real subsystem named other need distinct anchors."}
+  "super-fr#2386": {tier: 4, theme: "triage-pages", cx: "XS", severity: "low", kind: "defect", detail: "Long subsystem names overflow the phone-width hot spots list."}
+  "super-fr#2385": {tier: 4, theme: "docs", cx: "S-M", severity: "med", kind: "defect", detail: "Audit the eight reported triage guide discrepancies against the landed pages, not work-in-progress screens."}
+  "super-fr#2382": {tier: 4, theme: "epic-planning", cx: "S", severity: "med", kind: "feature", detail: "Bring journal discoveries into wave planning without turning preferences into mandatory dependencies.", note: "Use #2355 and #2375 as the example: measure before changing the baseline."}
+  "super-fr#2381": {tier: 3, theme: "isolation-recovery", cx: "S", severity: "med", kind: "defect", detail: "The suggested repair for prerequisite records does not round-trip non-ASCII values on the supported shell."}
+  "super-fr#2380": {tier: 4, theme: "python-performance", cx: "L", severity: "med", kind: "feature", detail: "S6: reduce repeated work inside one acceptance fold. Measure after removing duplicate folds where practical."}
+  "super-fr#2379": {tier: 4, theme: "python-performance", cx: "M", severity: "low", kind: "feature", detail: "S5: optimize only YAML reads still costly after redundant reads are removed. Preserve error and fallback behavior.", distinct_from: ["super-fr#2380"]}
+  "super-fr#2378": {tier: 4, theme: "python-performance", cx: "M", severity: "med", kind: "feature", detail: "S4: scale offline chart reads while retaining unavailable and archived evidence.", distinct_from: ["super-fr#2379", "super-fr#2380"]}
+  "super-fr#2377": {tier: 4, theme: "python-performance", cx: "M", severity: "med", kind: "feature", detail: "S3: reduce plan dating cost in debt reports without changing staleness or unknown dates.", distinct_from: ["super-fr#2378", "super-fr#2379", "super-fr#2380"]}
+  "super-fr#2376": {tier: 4, theme: "python-performance", cx: "M", severity: "med", kind: "feature", detail: "S1: capture repeatable baseline workloads before optimizing any reader. This unlocks the rest of the epic.", distinct_from: ["super-fr#2377", "super-fr#2378", "super-fr#2379", "super-fr#2380"]}
+  "super-fr#2375": {tier: 4, theme: "python-performance", cx: "-", severity: "med", kind: "parked", detail: "Tracking only. Preserve original command baselines across architecture changes.", note: "Dispatch the children starting with #2376, not the parent.", distinct_from: ["super-fr#2376", "super-fr#2377", "super-fr#2378", "super-fr#2379", "super-fr#2380"]}
+  "super-fr#2374": {tier: 3, theme: "isolation-recovery", cx: "S", severity: "med", kind: "defect", verified: true, detail: "requires._read_all splits configuration values on newlines, so a printed exact-match removal can name only part of the bad record."}
+  "super-fr#2370": {tier: 3, theme: "ops-recovery", cx: "S-M", severity: "med", kind: "defect", detail: "Publishing an older completed pre-merge gate after a placement move can assert on a missing pin. Refuse with the recovery action."}
+  "super-fr#2369": {tier: 1, theme: "ops-evidence", cx: "L", severity: "high", kind: "defect", detail: "A dropped head can be committed as evidence and published as product code after the PR returns to the cut.", note: "First establish exactly which heads are admissible before stage 3 or any publishing step."}
+  "super-fr#2368": {tier: 2, theme: "ops-evidence", cx: "M", severity: "med", kind: "defect", detail: "The ops checker can mistake input redirection for a placeholder, hiding a missing operation or refusing a valid one."}
+  "super-fr#2365": {tier: 4, theme: "docs", cx: "XS", severity: "med", kind: "defect", detail: "Distinguish quiet release fragments from product-branch fragments in maintainer guidance."}
+  "super-fr#2364": {tier: 3, theme: "cloud-recovery", cx: "M", severity: "high", kind: "defect", detail: "Mailbox retries to an archived session never reach its replacement. Require bounded recovery without replaying uncertain actions."}
+  "super-fr#2362": {tier: 4, theme: "python-architecture", cx: "L", severity: "med", kind: "feature", detail: "S8: load command modules selectively after S2. Retain complete help, completion and embedded invocations."}
+  "super-fr#2361": {tier: 4, theme: "python-architecture", cx: "L", severity: "med", kind: "feature", detail: "S7: derive acceptance answers from one observation per request, not a persistent result cache.", distinct_from: ["super-fr#2362"]}
+  "super-fr#2360": {tier: 4, theme: "python-architecture", cx: "L", severity: "med", kind: "feature", detail: "S6: separate the resolution operation from the CLI after structured outcomes; preserve rollback boundaries.", distinct_from: ["super-fr#2361", "super-fr#2362"]}
+  "super-fr#2359": {tier: 4, theme: "python-architecture", cx: "M", severity: "med", kind: "feature", detail: "S5: return structured resolution outcomes rather than interpreting output. Precedes S6.", distinct_from: ["super-fr#2360", "super-fr#2361", "super-fr#2362"]}
+  "super-fr#2358": {tier: 4, theme: "python-architecture", cx: "M", severity: "med", kind: "feature", detail: "S4: extract backend selection, retaining external detection and reuse rules.", distinct_from: ["super-fr#2359", "super-fr#2360", "super-fr#2361", "super-fr#2362"]}
+  "super-fr#2357": {tier: 4, theme: "python-architecture", cx: "M", severity: "med", kind: "feature", detail: "S3: share publication context without importing push commands or broadening write permissions.", distinct_from: ["super-fr#2358", "super-fr#2359", "super-fr#2360", "super-fr#2361", "super-fr#2362"]}
+  "super-fr#2356": {tier: 4, theme: "python-architecture", cx: "M", severity: "med", kind: "feature", detail: "S2: move entry checks below the CLI while keeping identity and migration checks in order.", distinct_from: ["super-fr#2357", "super-fr#2358", "super-fr#2359", "super-fr#2360", "super-fr#2361", "super-fr#2362"]}
+  "super-fr#2355": {tier: 4, theme: "python-architecture", cx: "-", severity: "med", kind: "parked", detail: "Tracking only. Deliver the children alongside the performance work.", note: "Start with #1724. Do not dispatch the parent.", distinct_from: ["super-fr#2356", "super-fr#2357", "super-fr#2358", "super-fr#2359", "super-fr#2360", "super-fr#2361", "super-fr#2362"]}
+  "super-fr#2350": {tier: 2, theme: "test-trust", cx: "S", severity: "high", kind: "defect", verified: true, detail: "Six scenario calls pass -- as the pattern. The helper checks its second argument, the literal flag, instead of command output.", note: "Prove each check fails on missing output, not merely that the scenario passes."}
+  "super-fr#2349": {tier: 4, theme: "triage-pages", cx: "XS", severity: "low", kind: "defect", detail: "Use one batch-link builder so Origins follows future navigation changes."}
+  "super-fr#2348": {tier: 3, theme: "ci-reliability", cx: "S", severity: "med", kind: "defect", detail: "Handle a malformed required-check response as an actionable refusal instead of a second unguarded parse."}
+  "super-fr#2347": {tier: 4, theme: "docs", cx: "S", severity: "med", kind: "defect", detail: "State which configuration branch owns triage and settings under quiet or stealth."}
+  "super-fr#2346": {tier: 4, theme: "docs", cx: "XS", severity: "low", kind: "defect", detail: "Distinguish batch links and driver notices from direct issue or PR links."}
+  "super-fr#2345": {tier: 4, theme: "docs", cx: "XS", severity: "low", kind: "defect", detail: "Correct the audit guide on section order and which page owns waves."}
+  "super-fr#2344": {tier: 4, theme: "triage-pages", cx: "XS", severity: "low", kind: "defect", detail: "Prevent Next up badges from breaking across lines on narrow displays."}
+  "super-fr#2343": {tier: 3, theme: "triage-pages", cx: "S", severity: "med", kind: "defect", detail: "Overview points to missing finished-wave anchors. Check against the History work before scheduling a separate fix."}
+  "super-fr#2341": {tier: 2, theme: "epic-integrity", cx: "S-M", severity: "high", kind: "defect", verified: true, detail: "collect_epics._index treats IndexBlockError as absent, silently removing order warnings for an invalid index."}
+  "super-fr#2340": {tier: 2, theme: "epic-integrity", cx: "S-M", severity: "high", kind: "defect", verified: true, detail: "The final unprefixed Markdown row ends the epic table without a diagnostic, so a visible dependency can disappear."}
+  "super-fr#2336": {tier: 4, theme: "installation", cx: "L", severity: "med", kind: "feature", detail: "Decide distribution and installation ownership across harnesses. Keep the two blocking Cloud failures separately deliverable."}
+  "super-fr#2335": {tier: 3, theme: "installation", cx: "M", severity: "high", kind: "defect", detail: "A fresh worker can reach a required review without the skills it needs. Verify on a clean installation, not an existing marketplace."}
+  "super-fr#2333": {tier: 3, theme: "ops-recovery", cx: "M", severity: "high", kind: "defect", detail: "After the PR moves, the printed recovery can leave ops on an earlier revision.", note: "Require proof of the new cut, and preserve unpublished work."}
+  "super-fr#2332": {tier: 2, theme: "triage-state", cx: "S", severity: "high", kind: "defect", detail: "Publication failures can expose sensitive arguments in operator logs. Show the program and outcome, not the command line."}
+  "super-fr#2331": {tier: 2, theme: "installation", cx: "M", severity: "high", kind: "defect", detail: "A Cloud worker can load hooks from a different revision than its CLI. Verify the pair rather than only the reported CLI version."}
+  "super-fr#2330": {tier: 3, theme: "ops-recovery", cx: "M", severity: "med", kind: "defect", detail: "Concurrent artifact commits can interrupt gate startup while it copies the shared index."}
+  "super-fr#2328": {tier: 3, theme: "ci-reliability", cx: "M", severity: "high", kind: "defect", detail: "An earlier agent answer can leak into the later attempt in a review-limit test. Isolate attempts before rerunning CI."}
+  "super-fr#2326": {tier: 3, theme: "review-recovery", cx: "S-M", severity: "med", kind: "defect", detail: "An older commit warning can hold the wrong review. Distinguish references from the actual checked revision."}
+  "super-fr#2324": {tier: 4, theme: "remote-operations", cx: "-", severity: "med", kind: "parked", detail: "Remote observation and remote intervention require separate decisions; not a prerequisite for local reports.", note: "Tracking only. Await design and child issues."}
+  "super-fr#2323": {tier: 4, theme: "observability", cx: "-", severity: "med", kind: "parked", detail: "Expose read-only progress, waits and freshness for individual runs as well as waves.", note: "Tracking only. Await design and child issues."}
+  "super-fr#2308": {tier: 3, theme: "dispatch", cx: "S", severity: "high", kind: "defect", verified: true, detail: "batch_dispatch.py:265 still asks for a draft at spec or failing test; pr_cmd.py:207 refuses before deliver. Repeated in wave 40.", note: "Correct the brief and its checks; do not bypass the publication gate."}
+  "super-fr#2306": {tier: 2, theme: "review-integrity", cx: "M", severity: "high", kind: "defect", detail: "An unreadable prior check must not silently clear an already refused warning."}
+  "super-fr#2305": {tier: 2, theme: "review-integrity", cx: "S-M", severity: "high", kind: "defect", detail: "A mixed unrelated-change report can lose a real path and incorrectly pass a fix check."}
+  "super-fr#2304": {tier: 2, theme: "review-integrity", cx: "M", severity: "high", kind: "defect", detail: "An almost valid check fence can conceal a warning. Distinguish malformed evidence from no evidence."}
+  "super-fr#2303": {tier: 2, theme: "review-integrity", cx: "M", severity: "high", kind: "defect", verified: true, detail: "AgentReturn.reviews accepts answers assigned to no round, including a check with a mismatched commit."}
+  "super-fr#2301": {tier: 1, theme: "placement", cx: "M", severity: "high", kind: "defect", detail: "An ignored file blocking a new directory can be overwritten when the shared worktree advances.", note: "Cover ancestor collisions as well as exact changed paths. Preserve local content on refusal."}
+  "super-fr#2298": {tier: 4, theme: "docs", cx: "XS", severity: "low", kind: "defect", detail: "Align the Hermes reference with the current harness list including omp."}
+  "super-fr#2295": {tier: 4, theme: "docs", cx: "XS", severity: "low", kind: "defect", detail: "Describe backfill repricing and the other missing audit command behavior."}
+  "super-fr#2294": {tier: 4, theme: "docs", cx: "XS", severity: "low", kind: "defect", detail: "Replace the outdated fixed table count with the cost breakdown users actually see."}
+  "super-fr#2283": {tier: 2, theme: "review-integrity", cx: "S-M", severity: "med", kind: "defect", detail: "Only promise automatic follow-up filing when the close-out path actually owns the finding."}
+  "super-fr#2282": {tier: 1, theme: "review-integrity", cx: "M", severity: "high", kind: "defect", detail: "Abandonment can lose findings when returns are unreadable and the draft is imperfect. Retain the source or explicitly hold."}
+  "super-fr#2280": {tier: 2, theme: "release-integrity", cx: "M", severity: "high", kind: "defect", detail: "Three release-fragment follow-ups including REST fork attribution. Verify that train and tag checker account for the same changes."}
+  "super-fr#2279": {tier: 3, theme: "review-recovery", cx: "M", severity: "med", kind: "defect", detail: "A reissued review can strand a committed fix with no finding to reference."}
+  "super-fr#2278": {tier: 1, theme: "review-integrity", cx: "M", severity: "high", kind: "defect", detail: "A new checker answer can silently erase a previous finding. Preserve every unresolved finding across resends."}
+  "super-fr#2277": {tier: 2, theme: "operator-approval", cx: "M", severity: "high", kind: "feature", detail: "The configuration branch layout excludes the ownership file needed for an independent approval rule. Decide a narrow supported arrangement."}
+  "super-fr#2276": {tier: 2, theme: "operator-approval", cx: "M", severity: "high", kind: "defect", verified: true, detail: "readiness.plan_holds exempts operator entries. A removed label can erase the sole record that a pre-merge gate was owed."}
+  "super-fr#2274": {tier: 4, theme: "review-routing", cx: "L", severity: "med", kind: "feature", detail: "Router S4-F: reuse the same-family comparison policy across harnesses only after #2188 and #2273."}
+  "super-fr#2273": {tier: 4, theme: "review-routing", cx: "M", severity: "med", kind: "feature", detail: "Prefer a strong independent reviewer of another model family in the current harness. Keep a safe fallback when none is available."}
+  "super-fr#2272": {tier: 3, theme: "forge-parity", cx: "M", severity: "med", kind: "defect", detail: "GitLab and Gitea lack the evidence reads for a manual pass. Independent of branch adoption and release fragments.", distinct_from: ["super-fr#2079", "super-fr#2280"]}
+  "super-fr#2271": {tier: 4, theme: "dependencies", cx: "XS", severity: "low", verified: true, delivery: "unanchored", delivery_note: "No linked intent. Both configuration workflow copies move the same action pin from v3.4.0 to v3.5.0. Green at inspection, behind main; not a wave approval."}
   "super-fr#2417":
     tier: 1
     theme: triage-state
@@ -65315,6 +65396,131 @@ batches:
     handle: t1tg
     branch: feat/batch-triage-preview-safety
 features:
+- rank: 1
+  title: "Preview triage without publishing or mixing scopes"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2417", "super-fr#2401"]
+  why: "A preview displaced real snapshot history. Another scope's data can also survive reuse of a directory."
+  start: "Wave 40 owns #2417. Check the distinct cross-owner case in #2401 before widening the work."
+- rank: 1
+  title: "Protect local work and the exact ops revision"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2301", "super-fr#2369", "super-fr#2333"]
+  why: "Moving a workspace must neither overwrite uncommitted content nor publish dropped code."
+  start: "Treat #2301 separately. Reproduce the dropped-head case before changing how an ops workspace is cut."
+- rank: 1
+  title: "Keep findings across retries and interrupted reviews"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2278", "super-fr#2282", "super-fr#2279", "super-fr#2394", "super-fr#2283"]
+  why: "A corrected or unavailable return cannot erase unresolved work or create a false promise to file it."
+  start: "First preserve prior findings through resend and abandonment; then test reissue and close-out."
+- rank: 2
+  title: "Reject ambiguous review evidence"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2303", "super-fr#2304", "super-fr#2305", "super-fr#2306", "super-fr#2326"]
+  why: "Malformed checks or a later unavailable transcript must not make a refusal disappear."
+  start: "Separate matching the right round from interpreting its answer. Check previous refusals independently."
+- rank: 2
+  title: "Keep approval and pre-merge requirements effective"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2276", "super-fr#2277", "super-fr#2393", "super-fr#2272", "super-fr#2368"]
+  why: "The right person must approve the right change even if labels move or the command is wrapped."
+  start: "Prioritize #2276 for operator entries. Separate configuration ownership, command checks and forge support."
+- rank: 2
+  title: "Protect publishing diagnostics and release evidence"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2332", "super-fr#2280"]
+  why: "Keep arguments private on failure and reconcile what release producers and checkers can observe."
+  start: "Redact publication errors first. Track the release-fragment cases separately."
+- rank: 2
+  title: "Know which harness and CLI ran"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2400", "super-fr#2407", "super-fr#2331"]
+  why: "A reported version is not proof that the hooks, shell and installed program agree."
+  start: "Correct the CLI fingerprint first. Verify login-shell and Cloud behavior on their own terms."
+- rank: 2
+  title: "Trust the checks that determine delivery"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2350", "super-fr#2328", "super-fr#2404", "super-fr#2348", "super-fr#2416"]
+  why: "Some checks always pass; others can fail unrelated changes or give an unusable recovery command."
+  start: "Repair the six ineffective assertions first. Keep timing faults separate from command formatting."
+- rank: 2
+  title: "Expose missing epic evidence before scheduling"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2340", "super-fr#2341", "super-fr#2413", "super-fr#2382"]
+  why: "A dropped table row, invalid index or unreadable chart can hide a prerequisite."
+  start: "Make each loss visible at its source. Consult journals for planning preferences, not extra gates."
+- rank: 3
+  title: "Recover interrupted commands and stalled workers"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2410", "super-fr#2364", "super-fr#2308"]
+  why: "An agent needs a valid next step rather than an impossible instruction or blind replay."
+  start: "Fix the draft timing instruction independently. Preserve uncertain effects on interruption or re-homing."
+- rank: 3
+  title: "Recover ops and isolation without hand editing"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2370", "super-fr#2330", "super-fr#2374", "super-fr#2381"]
+  why: "The printed recovery must work on the user's actual path and state, including after a migration."
+  start: "Pair the two prerequisite-record fixes. Treat migration and index races independently."
+- rank: 3
+  title: "Host capacity reflects work still running"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2415", "super-fr#2397", "super-fr#2388"]
+  why: "A false hold, a misapplied worker count and needless checks of archived sessions consume capacity."
+  start: "Verify which process owns a reservation first. Keep nested grants separate from archive visibility."
+- rank: 3
+  title: "Working installations on clean machines and across upgrades"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2336", "super-fr#2335", "super-fr#2418"]
+  why: "Fresh Cloud workers need the skills they are told to use. Running omp sessions need their agents after upgrades."
+  start: "Keep #2418 on its existing run. Resolve #2335 independently of packaging design. Coordinate version policy with #2154."
+- rank: 3
+  title: "Independent reviews across model families"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2273", "super-fr#2274"]
+  why: "Different providers need not mean different model families. Solo runs can benefit before the Router lands."
+  start: "Implement #2273 in one harness first. #2274 also needs #2188."
+- rank: 4
+  title: "Python performance"
+  assessed_at: 2027-01-02
+  epic: "super-fr#2375"
+  why: "Measure frequent commands before changing the work they perform."
+  start: "Capture #2376 alongside #1724, before #2361 and #2362. Prefer #2361 before #2380 and leave #2379 until redundant reads are removed."
+- rank: 4
+  title: "Python architecture"
+  assessed_at: 2027-01-02
+  epic: "super-fr#2355"
+  why: "Keep core decisions independent of CLI imports without changing outcomes."
+  start: "Start #1724 alongside #2376. Respect #2359 before #2360 and #2356 before #2362. Follow the journal for preferences and the chart for prerequisites."
+- rank: 4
+  title: "Operational observability"
+  assessed_at: 2027-01-02
+  epic: "super-fr#2323"
+  why: "Manual runs and waves need the same read-only evidence of progress and holds."
+  start: "Agree on the evidence and its freshness before dividing delivery into child issues."
+- rank: 5
+  title: "Remote operations"
+  assessed_at: 2027-01-02
+  epic: "super-fr#2324"
+  why: "An operator away from a host needs to know what was last observed before deciding whether to intervene."
+  start: "Design read-only observation first; remote actions are a separate decision."
+- rank: 5
+  title: "Triage navigation on phones and across pages"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2412", "super-fr#2344", "super-fr#2386", "super-fr#2387", "super-fr#2343", "super-fr#2349"]
+  why: "Selected pages, issue tags and links must remain usable on narrow screens."
+  start: "Check finished-wave links against the wave 40 History work. Exercise all pages at 390px."
+- rank: 6
+  title: "Triage guidance matches the pages and configuration"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2385", "super-fr#2389", "super-fr#2345", "super-fr#2346", "super-fr#2347"]
+  why: "Operators should be able to find the right page, source and configuration branch."
+  start: "Reconcile the guide and skills once the affected wave 40 pages land."
+- rank: 7
+  title: "Accurate harness, cost and release references"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2365", "super-fr#2399", "super-fr#2298", "super-fr#2295", "super-fr#2294"]
+  why: "Keep guidance about release fragments, supported harnesses and usage reports consistent with installed behavior."
 - rank: 1
   title: "Triage experience"
   epic: "super-fr#2309"
