@@ -293,3 +293,8 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2027-01-batch-roadmap-lifecycle--roadmap-lifecycle-p3 created=2027-01-02T14:11:37+00:00 -->
 ### phase-split-2027-01-batch-roadmap-lifecycle--roadmap-lifecycle-p3 · decision · review-size: the drawing and its view are reviewed apart from the link rules they draw
+
+<!-- fr:journal kind=decision scope=spec id=dependencies-graph-view created=2027-01-02T14:18:36+00:00 -->
+### dependencies-graph-view · decision · Build the Dependencies view with its graph, as the recovered mockup 24.svg shows; it extends two-views to three
+
+Answered in this session's form on 2027-01-02, after the epic's mockups were recovered: the spec had listed a graph as a non-goal without having seen them. Answer: a Dependencies view with the graph. Not taken: the view without a drawing; no third view. The wave orchestrator said that it did not submit this answer, so it was given by whoever holds the session's tab, taken to be the operator. This entry does not carry answered_by=operator: fr accepts that mark only for an answer given after the open unit was issued (14:11Z), and the answer came before. chart-links-only stays: the card keeps its dependency section.
