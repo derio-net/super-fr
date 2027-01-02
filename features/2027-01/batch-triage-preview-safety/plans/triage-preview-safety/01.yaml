@@ -1,0 +1,173 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Confirm the state directory before any sync, act or publish
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - triage-preview-copy-isolated
+  - triage-preview-copy-cannot-act
+  - triage-confirmed-writer-publishes
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*
+  - packages/fr/src/fr/commands/triage*
+  - tests/*
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/*
+  - docs/*
+  - AGENTS.md
+  - README.md
+  - .changes/*
+  - .docs-reviews/*
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: The writer record
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: add tests/unit/test_triage_state_writer.py for R1, R2 and R3 on the new fr.triage.state_writer: a confirmed directory reached by its path and through a link; a full copy, with the original present and deleted; a moved directory; another scope id; a malformed, unreadable and missing file; the default directory confirming itself once, also through --dir; the default directory of a copied HOME refused. Run them and see them fail.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: write packages/fr/src/fr/triage/state_writer.py as the spec's Design names it (WRITER_FILE, refusal, confirm, settle, StateWriterUnconfirmed with the shell-quoted command). Leave WRITER_FILE out of state_home's move (_Skip and _keep_all) and test it beside the existing move tests; test that REF_FILES and the export list never carry it (R10).
+  - id: P1.T1.S3
+    text: |-
+      GREEN: add `fr triage state writer [--yes]` to triage_state_cmd.py (R3): prints the verdict, the recorded path and the reason; --yes confirms the resolved directory, refuses one that does not exist, and reaches no remote. Test both forms through the CLI.
+  - id: P1.T1.S4
+    text: |-
+      REFACTOR: one place builds the command text, used by the notice, the refusals and the verb.
+- number: 2
+  title: The sync boundary
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: in tests/unit/test_triage_state_ref_sync.py, with a bare remote under tmp_path: a full copy whose base equals the tip, one with a live lease.yaml, and one behind a moved tip each run `overview` and a local edit; the remote ref, the original directory's bytes (the oldest of 30 snapshots included) and the copy's base stay as they were, exit 0, one notice on stderr (R4). A confirmed custom directory and the default one still fetch and push, evict the oldest snapshot on the branch, and a moved tip still conflicts (R8). A first collect that chooses the state repo in an unconfirmed directory pushes nothing.
+  - id: P1.T2.S2
+    text: |-
+      RED: direct calls of push_state, release_lease_ref, push_now, release_now and fetch_now on a copy move nothing on the remote and raise StateWriterUnconfirmed, or return `nothing` with the reason for the lease release (R5). classify() turns the error into a driver refusal with a resume line.
+  - id: P1.T2.S3
+    text: |-
+      GREEN: guard _sync_with_ref, _push_if_changed, fetch_now, push_state and release_lease_ref; add the error to drive_errors.REFUSALS. Keep fetch_state and the explicit `state fetch` unguarded (R9).
+  - id: P1.T2.S4
+    text: |-
+      GREEN: bring the existing tests and scenarios that sync a custom --dir up to the new rule by confirming that directory explicitly, never by weakening the check or patching it out.
+  - id: P1.T2.S5
+    text: |-
+      REFACTOR: no caller repeats the decision; update the docstrings of resolve_state_dir, _sync_with_ref and the state_ref module.
+- number: 3
+  title: Acts, publish and alert
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: one parametrised test over every acting command the spec's Design lists, run with --yes in a copy that records a state repo: exit 2, the writer command named, and a forge client, runner and git push that fail the test when reached (R6). Their dry runs still print the plan. `drive pass` into an empty directory confirms it and drives; into a copy it refuses (R9).
+  - id: P1.T3.S2
+    text: |-
+      RED: publish and alert commands of scope.yaml do not run from an unconfirmed directory, with and without a state repo, and run from the default and a confirmed one; a withheld publish is one warning with the exit code unchanged (R7).
+  - id: P1.T3.S3
+    text: |-
+      GREEN: add `acts` to resolve_state_dir and _load_state and pass it from each listed command; gate triage_kanban_cmd.publish and the driver's alert read. Keep triage_batch_cmd.py within its module budget.
+  - id: P1.T3.S4
+    text: |-
+      REFACTOR: confirm the list of acting commands is complete by reading every command that reaches resolve_state_dir, and record any added one as a discovery.
+- number: 4
+  title: The scenario with the real CLI
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED then GREEN: write tests/scenarios/triage-preview-copy.sh and its test in tests/integration/test_scenarios.py. Synthetic HOME, FR_HOST_ID, a bare local remote through insteadOf, the fake gh of fixtures/cloud-triage-state, 30 snapshots, a publish command that writes a marker file. Copy the whole directory, change its inputs, and run `fr triage overview --dir <copy>` with a matching tip, a live lease and a moved tip: compare checksums of the original, the bare remote's refs and the marker before and after each. Then show an act refused, the default directory still publishing and evicting its oldest snapshot, and a custom directory publishing only after `fr triage state writer --yes`.
+  - id: P1.T4.S2
+    text: |-
+      Set the three rows' status and levels with the test and scenario references in the step record.
+- number: 5
+  title: Pages, skill and release note
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      Document R11 in docs/explainers/fr-triage.md (a disposable preview, confirming a custom directory, the one-time step after the upgrade) and shortly in plugins/super-fr/skills/fr-triage/SKILL.md; run scripts/sync-opencode.py, scripts/sync-hermes.py and scripts/sync-readme.py. Add one line on fr.triage.state_writer to AGENTS.md's triage entry.
+  - id: P1.T5.S2
+    text: |-
+      Add the change fragment .changes/feat-batch-triage-preview-safety.yaml (bump: minor). Run `uv run fr docs check --base origin/main` and edit or stamp each page it names.
+  - id: P1.T5.S3
+    text: |-
+      Run ruff check, ruff format and mypy as AGENTS.md lists them, commit, then run the fast tier last.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

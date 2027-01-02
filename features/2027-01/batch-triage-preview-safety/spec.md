@@ -128,3 +128,9 @@ a synthetic scope and a bare local remote. It reaches no network, real scope or 
 ## Test Plan
 
 Nothing to walk: the candidate scenario runs the real CLI against a disposable local remote before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2027-01-batch-triage-preview-safety--triage-preview-safety | `derio-net/super-fr` | `2027-01-batch-triage-preview-safety--triage-preview-safety` | — |
