@@ -366,7 +366,7 @@ steps:
         evidence:
           visual: roadmap-lifecycle-stages:17:906348eeca48,roadmap-merged-not-verified:6:06b0ae526f74,roadmap-counts-once:7:27f972733da6,triage-roadmap-completed-unknown:7:32466fccdce1
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-02T10:40:44+00:00'
           ticket:
@@ -417,7 +417,7 @@ steps:
             code_tree: 5a2e35c99fb5bc6a8e200d0fcd9e5e701b9f3c99e4fe0fa68fd6d7c0e9c26af5
             changes: []
             predecessor: a372a749b32e0051bf87a146a3f742cf959321307698b0328ca3ab7509863061
-            revision: bf5c47a0d9597e3c32f817b25ba3795e98b7ea49d267fe00489dd7269ed0e5ea
+            revision: c003c59e900c47860d1cb85f73222f2b292644628298f733635f604ac5022109
             transitions:
             - predecessor: f00085ada91a4fc7046dc9c09a1156ff4c3728c3ca66cff0eda3a292c80afbaf
               event: claim
@@ -485,10 +485,28 @@ steps:
                 session: 352ea4f5-00fc-4677-8a74-1d890d70b221
                 request: review-rounds-feat-batch-roadmap-lifecycle-b11f64360eac
                 allowed: One more round
+            - predecessor: bf5c47a0d9597e3c32f817b25ba3795e98b7ea49d267fe00489dd7269ed0e5ea
+              event: fix-checked
+              results:
+                round: '4'
+                checker: Phase1FixCheck4
+                answers: p1-r16=fixed,p1-r20=fixed
+                raised: p1-r21:in
+            receipt: dead45ee7d4ef1153f1775a49951ff4cc0990359ac2080963377c4dcfad850a2
+            results:
+              journal:plan: 26e92204a12c8d934432e17fcc17fbcc05475b93d9ad342a4d91b664334d6836
             journaled: 10
           agent: Phase1Review
           harness: omp
           session: 352ea4f5-00fc-4677-8a74-1d890d70b221
+          returned: '2027-01-02T13:45:40+00:00'
+          outcome: done
+        evidence:
+          review: review-phase-1
+          reviewer: Phase1Review
+          visual: roadmap-lifecycle-stages:15:9ac80027a08a,roadmap-merged-not-verified:6:2f32fb78b55d,roadmap-counts-once:6:dded64cb5d56,triage-roadmap-completed-unknown:7:4076538247c1
+          findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19,p1-r20,p1-r21
+          fix_checks: 1:Phase1FixCheck:3e88d3f5ef36..5c5e9b3f935e;2:Phase1FixCheck2:5c5e9b3f935e..fb0052e90704;3:Phase1FixCheck3:fb0052e90704..1eb8609f20f8;4:Phase1FixCheck4:1eb8609f20f8..b4b505d1a15c
   journal-check:
     state: pending
   lens-review:
