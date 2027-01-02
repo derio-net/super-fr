@@ -6,10 +6,11 @@
 - **`fold()`**, the one section fold, and `FOLD_SCRIPT`, which keeps each fold the reader
   opened or closed that way and marks a closed one whose items changed.
 - **`TABS_SCRIPT`** and **`TABS_CSS`**, for a tab set an authored fragment writes
-  (`[data-tabs]`: a `tablist` of buttons with roving `tabindex`, one `tabpanel` each). No
-  generated section uses tabs. The markup is complete with scripts off: no panel carries
-  `hidden` and the tab row is itself `hidden`, so every pane shows; the script hides all but
-  the selected one, reveals the row, and selects the tab of a panel an anchor names.
+  (`[data-tabs]`: a `tablist` of buttons with roving `tabindex`, one `tabpanel` each), and
+  `tab_set`, the one a generated page writes (Roadmap's two views). The markup is complete
+  with scripts off: no panel carries `hidden` and the tab row is itself `hidden`, so every
+  pane shows; the script hides all but the selected one, reveals the row, and selects the tab
+  of a panel an anchor names.
 
 Untrusted text never reaches a script: every one is a constant.
 """
@@ -260,7 +261,7 @@ TABS_CSS = """
 .tabs [role="tabpanel"] > h3 { margin: 12px 0 6px; font-size: 1rem; }
 /* The heading names the panel with no script; once the tab row is the label it stays
    in the DOM for assistive tech but is visually hidden, so it does not repeat the tab. */
-.tabs.js [role="tabpanel"] > h3.panel-label { position: absolute; width: 1px; height: 1px;
+.tabs.js [role="tabpanel"] > .panel-label { position: absolute; width: 1px; height: 1px;
   margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   border: 0; }
 """
@@ -757,6 +758,28 @@ def fold(
     return (
         f'<details id="{_esc(id_)}" class="fold"{mark}{follows}{" open" if open_ else ""}>'
         f"<summary>{label}{n}</summary>{body}</details>"
+    )
+
+
+def tab_set(label: str, panels: Sequence[tuple[str, str, str]]) -> str:
+    """A tab set (`TABS_SCRIPT`) of *panels*, each (id, name, trusted body), the first
+    selected: each panel a `section` whose `h2` names it while scripts are off, the tab row
+    `hidden` until the script shows it. The ids are the caller's and must be unique on the
+    page; an address naming one selects its tab. *label* and the names are escaped here."""
+    tabs = "".join(
+        f'<button type="button" role="tab" id="tab-{_esc(pid)}" aria-controls="{_esc(pid)}" '
+        f'aria-selected="{"true" if n == 0 else "false"}" tabindex="{0 if n == 0 else -1}">'
+        f"{_esc(name)}</button>"
+        for n, (pid, name, _) in enumerate(panels)
+    )
+    sections = "".join(
+        f'<section role="tabpanel" id="{_esc(pid)}" aria-labelledby="tab-{_esc(pid)}">'
+        f'<h2 class="panel-label">{_esc(name)}</h2>{body}</section>'
+        for pid, name, body in panels
+    )
+    return (
+        f'<div class="tabs" data-tabs><div role="tablist" aria-label="{_esc(label)}" hidden>'
+        f"{tabs}</div>{sections}</div>"
     )
 
 

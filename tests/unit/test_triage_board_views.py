@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.batch_drive import drive_pass
+from fr.triage.lifecycle import workstreams
 from fr.triage.model import Facts, Judgements
 from fr.triage.render import render_issues, render_overview, wave_table
 from fr.triage.roadmap import initiatives
@@ -508,11 +509,11 @@ def test_the_closing_order_counts_kinds_and_draws_waves_features_and_parked() ->
     assert "needs z" in sect and "z-cancelled" in sect
     # the ranked features are on Roadmap, the parked list its own fold on the Issues page
     f, jd = busy()
-    roadmap = render_roadmap(f, jd, initiatives(f, jd, {}), {})
-    ranked = re.search(r'<details id="ranked".*?</details>', roadmap, re.S)
-    assert ranked and ranked.group(0).index("First feature") < ranked.group(0).index(
-        "Second feature"
+    roadmap = render_roadmap(
+        f, jd, found := initiatives(f, jd, {}), {}, lifecycles=workstreams(found, f, {})
     )
+    ranked = roadmap.split('<details id="ranked"', 1)[1].split('<details id="unranked"', 1)[0]
+    assert ranked.index("First feature") < ranked.index("Second feature")
     assert "First feature" not in sect
     issues = render_issues(f, jd)
     parked = re.search(r'<details id="parked".*?</details>', issues, re.S)

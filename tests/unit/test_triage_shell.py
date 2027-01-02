@@ -147,6 +147,7 @@ def six(
     from fr.triage.history import render_history
     from fr.triage.kanban import build_board
     from fr.triage.kanban_render import render_board
+    from fr.triage.lifecycle import workstreams
     from fr.triage.origins import Origins, render_origins
     from fr.triage.records import forge_records
     from fr.triage.render import render_issues, render_overview
@@ -165,7 +166,8 @@ def six(
     return {
         "overview": render_overview(f, jd, present=present, rendered_at=at),
         "roadmap": render_roadmap(
-            f, jd, initiatives(f, jd, {}), {}, present=present, rendered_at=at
+            f, jd, found := initiatives(f, jd, {}), {}, lifecycles=workstreams(found, f, {}),
+            present=present, rendered_at=at,
         ),
         "issues": render_issues(f, jd, present=present, rendered_at=at),
         "batches": render_board(

@@ -23,6 +23,7 @@ from fr.triage.errors import ForgeError
 from fr.triage.intake import stored_reason
 from fr.triage.kanban import build_board
 from fr.triage.kanban_render import render_board
+from fr.triage.lifecycle import workstreams
 from fr.triage.model import (
     FACTS_SCHEMA,
     JUDGEMENTS_SCHEMA,
@@ -825,7 +826,13 @@ def _counts(facts: Facts, judgements: Judgements) -> dict[str, str]:
     charts were read and hold none."""
     none = RepoCharts(Charts({}, {}, list, frozenset), "2026-12-30")
     charts = dict.fromkeys(facts.repos, none)
-    page = render_roadmap(facts, judgements, initiatives(facts, judgements, charts), charts)
+    page = render_roadmap(
+        facts,
+        judgements,
+        found := initiatives(facts, judgements, charts),
+        charts,
+        lifecycles=workstreams(found, facts, charts),
+    )
     return {
         html.unescape(title): card
         for card in re.findall(r"<article .*?</article>", page, re.S)

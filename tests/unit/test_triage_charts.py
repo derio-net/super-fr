@@ -295,12 +295,23 @@ def test_a_directory_that_is_no_clone_gives_gits_reason(tmp_path: Path) -> None:
 
 def _render(facts: Facts, read: dict[str, charts.RepoCharts]) -> str:
     """Roadmap over *read*, as the bytes `write_overview` writes."""
+    from fr.triage.lifecycle import workstreams
     from fr.triage.model import Judgements
     from fr.triage.roadmap import initiatives
     from fr.triage.roadmap_render import render_roadmap
 
     judged = Judgements.model_validate({"schema": 23})
-    return render_roadmap(facts, judged, initiatives(facts, judged, read), read).encode().decode()
+    return (
+        render_roadmap(
+            facts,
+            judged,
+            found := initiatives(facts, judged, read),
+            read,
+            lifecycles=workstreams(found, facts, read),
+        )
+        .encode()
+        .decode()
+    )
 
 
 @pytest.mark.parametrize("name", [b"x\xff", b"Not A Slug", b"2026-12-01-dated"])

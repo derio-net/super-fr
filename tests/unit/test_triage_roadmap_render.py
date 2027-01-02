@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from fr.triage.charts import RepoCharts
 from fr.triage.components import skew_banner
+from fr.triage.lifecycle import workstreams
 from fr.triage.model import Facts, Judgements, NativeParent, Skipped, Truncation
 from fr.triage.records import marked
 from fr.triage.render import render_issues, render_overview
@@ -58,9 +59,10 @@ def _page(
     present: tuple[str, ...] = ("overview", "roadmap", "issues"),
 ) -> str:
     charts = {} if charts is None else charts
+    found = initiatives(facts, judged, charts)
     return render_roadmap(
-        facts, judged, initiatives(facts, judged, charts), charts, present=present,
-        rendered_at=NOW,
+        facts, judged, found, charts, lifecycles=workstreams(found, facts, charts),
+        present=present, rendered_at=NOW,
     )  # fmt: skip
 
 
@@ -79,6 +81,11 @@ def _card(page: str, anchor: str) -> str:
     return found[0]
 
 
+def _without_workstreams(card: str) -> str:
+    """*card* without its workstreams by stage, which name its issues a second time."""
+    return re.sub(r'<details id="[^"]*-ws" class="ws".*?</details>', "", card, flags=re.S)
+
+
 def _counts(card: str) -> str:
     found = re.search(r'<span class="counts">(.*?)</span>', card)
     assert found, "no counts"
@@ -86,10 +93,15 @@ def _counts(card: str) -> str:
 
 
 def _section(page: str, id_: str) -> str:
-    found = re.search(rf'<details id="{id_}" class="fold".*?</details>\s*(?=<details id|<footer)',
-                      page, re.S)  # fmt: skip
-    assert found, f"no section {id_}"
-    return found[0]
+    """The fold *id_*, up to the `</details>` that closes it."""
+    start = page.find(f'<details id="{id_}" class="fold"')
+    assert start >= 0, f"no section {id_}"
+    depth = 0
+    for tag in re.finditer(r"<(/?)details\b[^>]*>", page[start:]):
+        depth += -1 if tag[1] else 1
+        if depth == 0:
+            return page[start : start + tag.end()]
+    raise AssertionError(f"section {id_} is not closed")
 
 
 def _groups(*features: dict[str, Any], closed: tuple[int, ...] = ()) -> tuple[Facts, list[int]]:
@@ -257,12 +269,17 @@ def test_counts_say_closed_open_unknown_and_unissued_and_leave_out_zero() -> Non
     assert _counts(_card(group, "initiative-g")) == "1 open, 1 unknown"
 
 
-def test_no_page_says_done_or_verified() -> None:
+def test_closed_work_with_no_merged_pull_request_reads_closed_never_done_or_verified() -> None:
+    """spec 2027-01-batch-roadmap-lifecycle R1, R2: only a counted pass is Verified."""
     facts = _facts(_issue(1, "closed"), _issue(2))
     page = _page(facts, _judged({"ids": ["product#1"], "title": "C"},
                                 {"ids": ["product#2"], "title": "O"}))  # fmt: skip
-    words = set(_text(_main(page)).lower().split())
-    assert not words & {"done", "verified"}
+    assert "done" not in set(_text(_main(page)).lower().split())
+    card = _card(page, "initiative-c")
+    assert '<span class="pill stage-closed">Closed</span>' in card
+    assert "no merged pull request of it is on record" in _text(card)
+    body = _main(page)
+    assert "stage-verified" not in body and 'data-stage="verified"' not in body
 
 
 def test_an_epic_with_nothing_yet_awaits_design_and_an_empty_group_says_so() -> None:
@@ -407,7 +424,9 @@ def test_a_card_names_an_epic_whose_repo_shares_its_name_by_its_own_issue_everyw
     url = f"https://github.com/{TWIN}/issues"
     for n in (1, 10, 11):
         assert f'<a href="{url}/{n}" rel="noopener noreferrer">{TWIN}#{n}</a>' in card
-    assert card.count(f'href="{url}/11"') == 2, "as a member and as the issue it shares"
+    assert _without_workstreams(card).count(f'href="{url}/11"') == 2, (
+        "as a member and as the issue it shares"
+    )
     assert f"github.com/{REPO}/" not in card and "data-inspect" not in card
     assert "is judged parked" not in card
     assert f"{TWIN}#10" in html.unescape(card.split('data-search="', 1)[1].split('"', 1)[0])
@@ -419,7 +438,9 @@ def test_a_card_names_an_epic_whose_repo_shares_its_name_by_its_own_issue_everyw
 def test_open_issues_come_first_behind_show_all_above_five_and_closed_behind_another() -> None:
     ids = [f"product#{n}" for n in range(1, 10)]
     facts, _ = _groups({"ids": ids}, closed=(8, 9))
-    card = _card(_page(facts, _judged({"ids": ids, "title": "Big"})), "initiative-big")
+    card = _without_workstreams(
+        _card(_page(facts, _judged({"ids": ids, "title": "Big"})), "initiative-big")
+    )
     opened = card.index('id="initiative-big-open"')
     closed = card.index('id="initiative-big-closed"')
     assert opened < closed
@@ -581,7 +602,8 @@ def _values(card: str) -> dict[str, str]:
 def test_each_card_carries_its_progress_ranking_parking_and_sources() -> None:
     page = _filterable()
     assert _values(_card(page, "initiative-alpha")) == {
-        "progress": "open", "ranking": "ranked", "parking": "not-parked", "source": "group",
+        "progress": "open", "stage": "planned", "ranking": "ranked", "parking": "not-parked",
+        "source": "group",
     }  # fmt: skip
     assert _values(_card(page, "initiative-beta"))["parking"] == "parked"
     assert _values(_card(page, "initiative-old"))["progress"] == "completed"

@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from fr.triage.fragments import Entry, Resolved
 from fr.triage.history import GENERATED, render_history
+from fr.triage.lifecycle import workstreams
 from fr.triage.origins import (
     CATEGORIES,
     ForgeGap,
@@ -88,7 +89,9 @@ def _roadmap(*, feature: str = "a feature", rank: int = 1, text: str = "alpha") 
         {"widgets#6": j(2)},
         features=[{"rank": rank, "title": feature, "ids": ["widgets#6"], "why": text}],
     )
-    return render_roadmap(f, jd, initiatives(f, jd, {}), {})
+    return render_roadmap(
+        f, jd, found := initiatives(f, jd, {}), {}, lifecycles=workstreams(found, f, {})
+    )
 
 
 def _issues(

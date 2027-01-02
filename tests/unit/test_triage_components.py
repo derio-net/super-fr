@@ -29,6 +29,7 @@ from fr.triage.history import render_history
 from fr.triage.inspector import ADDRESS_SCRIPT
 from fr.triage.kanban import build_board
 from fr.triage.kanban_render import render_board
+from fr.triage.lifecycle import workstreams
 from fr.triage.model import Facts
 from fr.triage.origins import ForgeGap, Origins, OriginsFacts, render_origins
 from fr.triage.records import inline
@@ -452,7 +453,14 @@ def test_the_lists_that_name_issues_link_them() -> None:
     assert row and href in row.group(0)  # the wave table's Issues column
     card = re.search(r'<details class="batch" data-batch="e-next".*?</details>', waves, re.S)
     assert card and 'issues/13"' in card.group(0)  # the batch card's members
-    roadmap = render_roadmap(f, jd, initiatives(f, jd, {}), {}, rendered_at=AT)
+    roadmap = render_roadmap(
+        f,
+        jd,
+        found := initiatives(f, jd, {}),
+        {},
+        lifecycles=workstreams(found, f, {}),
+        rendered_at=AT,
+    )
     feature = re.search(r'<article [^>]*id="initiative-first-feature".*?</article>', roadmap, re.S)
     assert feature and ">widgets#11</a>" in feature.group(0)  # the feature's ids
 

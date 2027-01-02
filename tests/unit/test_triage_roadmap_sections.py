@@ -1,0 +1,279 @@
+"""The stages on Roadmap: a card's main stage, breakdown and workstreams, and the Lifecycle view
+beside Priority (spec 2027-01-batch-roadmap-lifecycle R4-R8, R15, R16)."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+
+from fr.triage.model import Facts, Issue, PullRequest
+
+from tests.unit.node_dom import DOM, needs_node, run_node
+from tests.unit.test_triage_roadmap import REPO, _facts, _issue
+from tests.unit.test_triage_roadmap_render import (
+    FILTERED,
+    HOSTILE,
+    _card,
+    _judged,
+    _main,
+    _page,
+    _section,
+    _text,
+)
+
+
+def _merged(n: int, labels: list[str], counted: list[str] | None = None) -> PullRequest:
+    return PullRequest(
+        repo=REPO, number=n, title=f"PR {n}", state="MERGED", is_draft=False,
+        url=f"https://github.com/{REPO}/pull/{n}", labels=labels, passes_counted=counted,
+    )  # fmt: skip
+
+
+def _closed(n: int, *prs: PullRequest, title: str | None = None) -> Issue:
+    return _issue(n, "closed", title=title).model_copy(update={"prs": list(prs)})
+
+
+def _scope(title: str | None = None) -> tuple[Facts, list[dict[str, object]]]:
+    """Alpha at Building (one of each of four stages, a parked issue), Beta parked at Planned,
+    Held merged with a gate owed, Old completed with nothing asked for."""
+    issues = [
+        _issue(1, title=title).model_copy(update={"labels": ["fr:in-progress"]}),
+        _issue(2),
+        _closed(3, _merged(30, ["gate:tester-passed"], ["gate:tester-passed"])),
+        _closed(4, _merged(40, ["gate:tester"])),
+        _issue(5),
+        _closed(6, _merged(60, ["ci:run"])),
+        _closed(7, _merged(70, ["gate:ops-post"])),
+        _closed(8, _merged(80, ["gate:tester-passed"])),
+    ]
+    features: list[dict[str, object]] = [
+        {"ids": ["product#1", "product#2", "product#3", "product#4"], "title": "Alpha"},
+        {"ids": ["product#5"], "title": "Beta", "rank": 2, "parked": "later"},
+        {"ids": ["product#7"], "title": "Held", "rank": 3},
+        {"ids": ["product#6", "product#8"], "title": "Old", "rank": 4},
+    ]
+    facts = _facts(*issues).model_copy(update={"passed_cut": {}})
+    return facts, features
+
+
+def _scope_page(title: str | None = None) -> str:
+    facts, features = _scope(title)
+    return _page(facts, _judged(*features, parked={2: "not now"}))
+
+
+def _panel(page: str, id_: str) -> str:
+    found = re.search(rf'<section role="tabpanel" id="{id_}".*?</section>', page, re.S)
+    assert found, f"no panel {id_}"
+    return found[0]
+
+
+def _row(page: str, anchor: str) -> str:
+    found = re.search(
+        rf'<div class="lc-row" id="lc-{re.escape(anchor)}".*?</details></div>', page, re.S
+    )
+    assert found, f"no row {anchor}"
+    return found[0]
+
+
+def _attrs(tag: str) -> dict[str, str]:
+    return dict(re.findall(r'(data-(?:item|search|f-[a-z]+))="([^"]*)"', tag))
+
+
+# ---------------------------------------------------------------------- a card (R4, R7, R8)
+
+
+def test_a_card_shows_its_main_stage_its_breakdown_and_its_workstreams_by_stage() -> None:
+    card = _card(_scope_page(), "initiative-alpha")
+    assert '<span class="pill stage-building">Building</span>' in card
+    assert "1 planned · 1 building · 1 merged · 1 verified" in _text(card)
+    ws = re.search(r'<details id="initiative-alpha-ws" class="ws" data-remember>.*?</details>',
+                   card, re.S)  # fmt: skip
+    assert ws is not None
+    groups = re.findall(r'<div class="ws-group" data-stage="([a-z-]+)">', ws[0])
+    assert groups == ["planned", "building", "merged", "verified"]
+    merged = ws[0].split('data-stage="merged"', 1)[1].split("</div>", 1)[0]
+    assert "gate:tester is still owed (#40)" in _text(merged)
+    planned = ws[0].split('data-stage="planned"', 1)[1].split("</div>", 1)[0]
+    assert "product#2" in planned and '<span class="tag">parked</span>' in planned
+
+
+def test_a_parked_initiative_keeps_its_stage_beside_the_parked_mark() -> None:
+    page = _scope_page()
+    card, row = _card(page, "initiative-beta"), _row(page, "initiative-beta")
+    for html_ in (card, row):
+        assert '<span class="pill stage-planned">Planned</span>' in html_
+        assert '<span class="pill parked">parked</span>' in html_
+
+
+def test_a_held_gate_is_named_and_verification_not_recorded_is_counted() -> None:
+    page = _scope_page()
+    held = _text(_card(page, "initiative-held"))
+    assert "Not completed:" in held and "gate:ops-post" in held and "product#7" in held
+    old = _text(_card(page, "initiative-old"))
+    assert "Whether a post-merge check was asked for is not recorded for 1 of its workstreams" in (
+        old
+    )
+
+
+# -------------------------------------------------------------------- Lifecycle (R5, R6)
+
+
+def test_lifecycle_lists_each_initiative_that_is_not_completed_once_under_its_main_stage() -> None:
+    page = _scope_page()
+    panel = _panel(page, "lifecycle")
+    groups = re.findall(r'<div class="stage-group" data-stage="([a-z-]+)">', panel)
+    assert groups == ["planned", "building", "merged"]
+    rows = re.findall(r'<div class="lc-row" id="lc-([a-z-]+)"', panel)
+    assert Counter(rows) == Counter(
+        ["initiative-alpha", "initiative-beta", "initiative-held", "initiative-old"]
+    )
+    building = panel.split('data-stage="building"', 1)[1].split('<div class="stage-group"')[0]
+    assert 'id="lc-initiative-alpha"' in building
+    assert '<a href="#initiative-alpha">' in _row(page, "initiative-alpha")
+    completed = re.search(r'<details id="lc-completed" class="fold"[^>]*>', panel)
+    assert completed and " open" not in completed[0]
+    assert panel.index('id="lc-completed"') < panel.index('id="lc-initiative-old"')
+    assert "rank 1" in _text(_row(page, "initiative-alpha"))
+
+
+def test_both_views_carry_the_same_item_attributes_and_the_stage_is_the_main_stage() -> None:
+    page = _scope_page()
+    for anchor, stage in [("initiative-alpha", "building"), ("initiative-beta", "planned"),
+                          ("initiative-held", "merged"), ("initiative-old", "merged")]:  # fmt: skip
+        card = _attrs(_card(page, anchor).split(">", 1)[0])
+        assert card == _attrs(_row(page, anchor).split(">", 1)[0])
+        assert card["data-f-stage"] == stage
+    bar = re.search(r'<li data-dim="stage"[^>]*><ul>(.*?)</ul>', page, re.S)
+    assert bar is not None
+    held = re.findall(r'<li data-value="([a-z-]+)" data-held>', bar[1])
+    assert held == ["planned", "building", "merged"]
+
+
+def test_the_masthead_counts_initiatives_once_whatever_the_views_show() -> None:
+    masthead = _text(re.search(r'<div class="counts">.*?</div>', _scope_page(), re.S)[0])  # type: ignore[index]
+    assert masthead == (
+        "4 initiatives 3 ranked 0 unranked 1 completed 1 parked 0 of unknown progress"
+    )
+
+
+def test_every_initiative_completed_says_so_in_lifecycle() -> None:
+    facts = _facts(_closed(6, _merged(60, ["ci:run"])))
+    panel = _panel(_page(facts, _judged({"ids": ["product#6"], "title": "Old"})), "lifecycle")
+    assert "Every initiative is completed" in _text(panel)
+    assert 'id="lc-initiative-old"' in panel
+
+
+def test_hostile_titles_stay_text_in_both_views() -> None:
+    page = _scope_page(title=f"Work {HOSTILE}")
+    body = _main(page)
+    assert "<img" not in body
+    assert body.count("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;") >= 2
+
+
+def test_ids_are_unique_over_both_views_and_two_renders_give_the_same_bytes() -> None:
+    page = _scope_page()
+    ids = re.findall(r'\sid="([^"]+)"', page)
+    assert [i for i, n in Counter(ids).items() if n > 1] == []
+    assert page == _scope_page()
+
+
+def test_the_expand_control_is_hidden_until_its_script_runs_and_priority_stays_the_default() -> (
+    None
+):
+    page = _scope_page()
+    assert re.search(r'<button type="button" class="lc-expand" hidden>', page)
+    assert re.search(r'<button [^>]*id="tab-priority"[^>]*aria-selected="true"', page)
+    assert 'role="tablist" aria-label="Roadmap views" hidden' in page
+    assert _section(page, "completed")
+
+
+# ------------------------------------------------------------------- under node (R15, R16)
+
+
+def _run(scenario: str) -> None:
+    from fr.triage.components import PAGE_SCRIPT
+    from fr.triage.filters import FILTER_SCRIPT
+    from fr.triage.inspector import ADDRESS_SCRIPT
+    from fr.triage.roadmap_render import SCRIPT
+
+    script = ADDRESS_SCRIPT + SCRIPT + FILTER_SCRIPT + PAGE_SCRIPT + "frAddress.settle();"
+    main = _main(_scope_page())
+    helpers = """
+function with_(p) {
+  p.panel = (id) => p.body.querySelector("section#" + id);
+  p.row = (id) => p.body.querySelector("div#lc-" + id);
+  p.group = (stage) => p.body.querySelector('div.stage-group[data-stage="' + stage + '"]');
+  return p;
+}
+"""
+    run_node(DOM + FILTERED % (json.dumps(main), json.dumps(script)) + helpers + scenario)
+
+
+@needs_node
+def test_the_address_lifecycle_opens_that_view() -> None:
+    _run("""
+const p = with_(load("#lifecycle"));
+assert.ok(!p.panel("lifecycle").hidden && p.panel("priority").hidden, "Lifecycle is shown");
+const q = with_(load(""));
+assert.ok(!q.panel("priority").hidden && q.panel("lifecycle").hidden, "Priority by default");
+""")
+
+
+@needs_node
+def test_a_filter_hides_the_row_and_the_card_together_and_counts_the_initiative_once() -> None:
+    _run("""
+const p = with_(load("#parking=parked"));
+assert.ok(p.card("initiative-alpha").hidden && p.row("initiative-alpha").hidden);
+assert.ok(!p.card("initiative-beta").hidden && !p.row("initiative-beta").hidden);
+assert.strictEqual(p.body.querySelector("span.fbar-count").textContent, "1 of 4 initiatives");
+""")
+
+
+@needs_node
+def test_an_empty_stage_group_is_hidden_and_comes_back() -> None:
+    _run("""
+const p = with_(load("#parking=parked"));
+assert.ok(p.group("building").hidden && !p.group("planned").hidden);
+p.clear();
+assert.ok(!p.group("building").hidden, "back once cleared");
+""")
+
+
+@needs_node
+def test_a_view_with_nothing_left_says_so() -> None:
+    _run("""
+const p = with_(load("#lifecycle&stage=in-review"));
+const none = p.body.querySelector("div.lc-open p[data-f-empty]");
+assert.ok(!none.hidden, "Lifecycle says nothing here matches");
+p.clear();
+assert.ok(none.hidden);
+""")
+
+
+@needs_node
+def test_the_expand_control_opens_every_initiative_s_workstreams_and_stores_nothing() -> None:
+    _run("""
+const p = with_(load("#lifecycle"));
+const button = p.body.querySelector("button.lc-expand");
+assert.ok(!button.hidden, "the script shows it");
+const all = p.panel("lifecycle").querySelectorAll("details.ws");
+assert.ok(all.length === 4 && all.every((d) => !d.open));
+const before = JSON.stringify(p.store.data);
+p.click(button);
+assert.ok(all.every((d) => d.open), "every initiative's workstreams open");
+assert.strictEqual(JSON.stringify(p.store.data), before, "and nothing is stored");
+p.click(button);
+assert.ok(all.every((d) => !d.open), "and close again");
+""")
+
+
+@needs_node
+def test_a_link_to_a_card_from_lifecycle_switches_the_view_and_shows_the_card() -> None:
+    _run("""
+const p = with_(load("#lifecycle"));
+p.go("#initiative-alpha");
+p.settle();
+assert.ok(!p.panel("priority").hidden && p.panel("lifecycle").hidden, "Priority is shown");
+assert.ok(p.card("initiative-alpha").scrolled, "and the card scrolled to");
+""")

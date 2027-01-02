@@ -2,13 +2,15 @@
 by `fr triage overview`: one card per initiative (`fr.triage.roadmap`), ranked ones grouped
 by rank, then the unranked ones, then the completed ones in a section that starts closed.
 
-A card shows first what a reader scans for (rank, title, progress, parking and counts), then
-the reason for the rank and how to start, the assessment and the evidence on lines of their
-own, what is unknown and why, the issues it shares, the epic it is part of, and its issues:
-the open ones first, the closed ones behind a control. Every text from a chart, the ranking
-and the facts is escaped; only the ranking's `why` and `start` and a parked issue's `detail`
-are marked up, as `inline` does. Same inputs, same bytes: the ages of the dates are the
-browser's (`AGE_SCRIPT`).
+A card shows first what a reader scans for (rank, title, progress, main stage, parking and
+counts), then the reason for the rank and how to start, the assessment and the evidence on
+lines of their own, what is unknown and why, the issues it shares, the epic it is part of, its
+workstreams by stage and its issues: the open ones first, the closed ones behind a control.
+The cards are the Priority view; the Lifecycle view lists the same initiatives under their main
+stages (spec 2027-01-batch-roadmap-lifecycle R5, `fr.triage.roadmap_sections`), and the filter
+bar acts on both. Every text from a chart, the ranking and the facts is escaped; only the
+ranking's `why` and `start` and a parked issue's `detail` are marked up, as `inline` does. Same
+inputs, same bytes: the ages of the dates are the browser's (`AGE_SCRIPT`).
 """
 
 from __future__ import annotations
@@ -28,12 +30,26 @@ from fr.triage.components import (
     plural,
     show_all,
     skew_banner,
+    tab_set,
 )
 from fr.triage.filters import FILTER_CSS, FILTER_SCRIPT, Dimension, View, filter_bar, item_attrs
+from fr.triage.lifecycle import STAGES, Lifecycle, Workstream
 from fr.triage.model import Facts, Feature, Judgements
 from fr.triage.page_notes import Note, sentence, warning_lines
 from fr.triage.records import esc, forge_records, inline, issue_title
 from fr.triage.roadmap import Initiative, Member
+from fr.triage.roadmap_sections import (
+    EXPAND_SCRIPT,
+    NONE_SHOWN,
+    SECTIONS_CSS,
+    Row,
+    breakdown,
+    lifecycle_row,
+    lifecycle_view,
+    stage_pill,
+    unrecorded,
+    workstream_list,
+)
 from fr.triage.shell import Source, page_shell, source_html
 
 SHOWN = 5
@@ -45,11 +61,13 @@ PROGRESS = (
 )  # fmt: skip
 DIMS = (
     Dimension("progress", "Progress", PROGRESS),
+    Dimension("stage", "Stage", tuple((s.id, s.name) for s in STAGES)),
     Dimension("ranking", "Ranking", (("ranked", "ranked"), ("unranked", "unranked"))),
     Dimension("parking", "Parking", (("parked", "parked"), ("not-parked", "not parked"))),
     Dimension("source", "Source", (("epic", "epic"), ("chart", "chart"), ("group", "group"))),
 )
-"""Roadmap's filters (R15). An initiative that is both an epic and a chart carries both."""
+"""Roadmap's filters (R15). An initiative that is both an epic and a chart carries both; its
+stage is its main stage (spec 2027-01-batch-roadmap-lifecycle R15)."""
 
 VIEWS = (
     View("Parked", (("parking", ("parked",)),)),
@@ -61,6 +79,7 @@ CSS = (
     + TAG_CSS
     + PILL_CSS
     + FILTER_CSS
+    + SECTIONS_CSS
     + """
 .rank-head { margin: 16px 0 4px; font-size: 1rem; }
 .rank-head .tie { color: var(--muted); font-weight: 400; }
@@ -97,21 +116,23 @@ article.init:target, article.init:has(> .alias:target) { outline: 2px solid var(
 """
 )
 
-# The rank headings follow the cards the filter bar shows (R15): a rank with no card shown is
-# hidden with its heading. A constant.
-SCRIPT = """
+# The rank and stage headings follow the items the filter bar shows (R15): a rank or a stage
+# with none shown is hidden with its heading. Then the Lifecycle view's expand control. A
+# constant.
+SCRIPT = (
+    """
 (function () {
   document.addEventListener("fr:filtered", function () {
-    Array.prototype.forEach.call(document.querySelectorAll("div.rank-group"), function (g) {
-      g.hidden = !Array.prototype.some.call(g.querySelectorAll("[data-item]"),
-        function (c) { return !c.hidden; });
-    });
+    Array.prototype.forEach.call(document.querySelectorAll("div.rank-group, div.stage-group"),
+      function (g) {
+        g.hidden = !Array.prototype.some.call(g.querySelectorAll("[data-item]"),
+          function (c) { return !c.hidden; });
+      });
   });
 })();
 """
-
-NONE_SHOWN = '<p class="quiet" data-f-empty hidden>No initiative here matches the filters.</p>'
-"""What a section says when the filter bar hides each of its cards."""
+    + EXPAND_SCRIPT
+)
 
 EMPTY = (
     '<p class="empty">No initiative yet. An initiative is an entry under <code>features:</code> '
@@ -129,10 +150,16 @@ class _Card:
     """What every card of one page shares: its links, the titles and anchors of the others."""
 
     def __init__(
-        self, facts: Facts, judgements: Judgements, found: Sequence[Initiative], linker: Linker
+        self,
+        facts: Facts,
+        judgements: Judgements,
+        found: Sequence[Initiative],
+        lifecycles: Mapping[str, Lifecycle],
+        linker: Linker,
     ) -> None:
         self.facts = facts
         self.judgements = judgements
+        self.lifecycles = lifecycles
         self.linker = linker
         self.titles = {QualifiedIssue(i.repo, i.number): i.title for i in facts.issues}
         self.by_anchor = {i.anchor: i for i in found}
@@ -158,16 +185,19 @@ class _Card:
             tags += ' <span class="tag">parked</span>'
         return f"<li>{key}{f' {issue_title(title)}' if title is not None else ''}{tags}</li>"
 
-    def __call__(self, ini: Initiative) -> str:
-        why = [
-            self.of(ini), self.not_completed(ini), self.entries(ini), self.parking(ini),
-            self.unknown(ini), *(f'<p class="quiet">{esc(sentence(n))}</p>' for n in ini.notes),
-        ]  # fmt: skip
-        facts = [self.evidence(ini), self.related(ini), self.issues(ini)]
-        parts = [
-            self.head(ini), f'<div class="init-body"><div class="init-why">{"".join(why)}</div>',
-            f'<div class="init-facts">{"".join(facts)}</div></div>',
-        ]  # fmt: skip
+    def workstream(self, w: Workstream) -> str:
+        """A workstream's issue with its title, or the sub-feature with no issue; the card of
+        an epic that has one (R6)."""
+        if w.issue is None:
+            return f"<code>{esc(w.key)}</code> no issue yet"
+        title = self.titles.get(w.issue)
+        out = self.issue_link(w.issue, w.key) + (f" {issue_title(title)}" if title else "")
+        if w.card is not None and (card := self.by_anchor.get(w.card)) is not None:
+            out += f" · {self.card_link(card)}"
+        return out
+
+    def attrs(self, ini: Initiative) -> str:
+        """The item attributes its card and its Lifecycle row both carry (R6, R15)."""
         search = [ini.title, *(f"{e.title} {e.why} {e.start}" for e in ini.entries)]
         for m in ini.members:
             search += [m.key, self.titles.get(m.issue, "") if m.issue is not None else ""]
@@ -175,25 +205,59 @@ class _Card:
             search.append(ini.chart[1])
         if ini.key is not None:
             search.append(ini.key)
-        attrs = item_attrs(
+        return item_attrs(
             ini.anchor, " ".join(search),
-            {"progress": [ini.progress], "ranking": ["ranked" if ini.entries else "unranked"],
+            {"progress": [ini.progress], "stage": [self.lifecycles[ini.anchor].stage],
+             "ranking": ["ranked" if ini.entries else "unranked"],
              "parking": ["parked" if ini.parking else "not-parked"],
-             "source": [s for s, _ in DIMS[3].values if s in ini.sources]},
+             "source": [s for s, _ in DIMS[4].values if s in ini.sources]},
         )  # fmt: skip
+
+    def __call__(self, ini: Initiative) -> str:
+        lc = self.lifecycles[ini.anchor]
+        why = [
+            self.of(ini), self.not_completed(ini), self.entries(ini), self.parking(ini),
+            self.unknown(ini), *(f'<p class="quiet">{esc(sentence(n))}</p>' for n in ini.notes),
+            unrecorded(lc),
+        ]  # fmt: skip
+        facts = [
+            self.evidence(ini), self.related(ini),
+            workstream_list(lc, f"{ini.anchor}-ws", self.workstream), self.issues(ini),
+        ]  # fmt: skip
+        parts = [
+            self.head(ini), f'<div class="init-body"><div class="init-why">{"".join(why)}</div>',
+            f'<div class="init-facts">{"".join(facts)}</div></div>',
+        ]  # fmt: skip
         alias = f'<span id="{esc(ini.alias)}" class="alias"></span>' if ini.alias else ""
         body = alias + "".join(parts)
-        return f'<article class="init" id="{esc(ini.anchor)}" {attrs}>{body}</article>'
+        return f'<article class="init" id="{esc(ini.anchor)}" {self.attrs(ini)}>{body}</article>'
+
+    def row(self, ini: Initiative) -> Row:
+        """Its row in Lifecycle: rank, title, main stage, parking and breakdown, a link to its
+        card, and its workstreams by stage (R5, R7)."""
+        lc = self.lifecycles[ini.anchor]
+        rank = f"rank {ini.rank}" if ini.rank is not None else "unranked"
+        parked = ' <span class="pill parked">parked</span>' if ini.parking else ""
+        head = (
+            f'<span class="tag">{rank}</span>'
+            f'<span class="lc-title">{issue_title(ini.title)}</span>'
+            f"<span>{stage_pill(lc.stage)}{parked}</span>{breakdown(lc)}"
+            f'<a href="#{esc(ini.anchor)}">card</a>'
+        )
+        body = workstream_list(lc, f"lc-{ini.anchor}-ws", self.workstream)
+        return ini.anchor, lc.stage, lifecycle_row(ini.anchor, self.attrs(ini), head, body)
 
     def head(self, ini: Initiative) -> str:
         rank = f"rank {ini.rank}" if ini.rank is not None else "unranked"
         progress = dict(PROGRESS)[ini.progress]
         parked = ' <span class="pill parked">parked</span>' if ini.parking else ""
+        lc = self.lifecycles[ini.anchor]
         return (
             f'<div class="init-head"><span class="tag">{rank}</span>'
             f"<h4>{issue_title(ini.title)}</h4>"
-            f'<span><span class="pill prog-{ini.progress}">{progress}</span>{parked}</span>'
-            f'<span class="counts">{esc(self.counts(ini))}</span></div>'
+            f'<span><span class="pill prog-{ini.progress}">{progress}</span> '
+            f"{stage_pill(lc.stage)}{parked}</span>"
+            f'<span class="counts">{esc(self.counts(ini))}</span>{breakdown(lc)}</div>'
         )
 
     @staticmethod
@@ -235,6 +299,14 @@ class _Card:
             why.append(f"{plural(n, 'sub-feature')} {'has' if n == 1 else 'have'} no issue yet")
         if ini.issue is None and ini.chart is not None and not ini.chart_closed:
             why.append("its chart is not recorded closed")
+        members = {m.key: m for m in ini.members}
+        for key, work in ini.owed:
+            m = members[key]
+            link = self.issue_link(m.issue, key) if m.issue is not None else esc(key)
+            prs = ", ".join(f"#{pr.number}" for pr, _ in work.held)
+            why.append(
+                f"the merged work of {link} ({esc(prs)}) still owes {esc(', '.join(work.gates))}"
+            )
         return f'<p class="not-done">Not completed: {"; ".join(why)}.</p>' if why else ""
 
     def assessed(self, entry: Feature) -> str:
@@ -426,16 +498,18 @@ def render_roadmap(
     found: Sequence[Initiative],
     charts: Mapping[str, RepoCharts],
     *,
+    lifecycles: Mapping[str, Lifecycle],
     present: Sequence[str] = ("roadmap",),
     notes: Sequence[Note | str] = (),
     rendered_at: datetime | None = None,
 ) -> str:
     """The page over the initiatives *found* (`roadmap.initiatives` over the same *facts*,
-    *judgements* and *charts*): same inputs, same bytes. *notes* are the caller's page notes,
-    after the facts' own warnings and the charts that were not read; a skipped repo is in the
-    banner, as on Overview and Issues."""
+    *judgements* and *charts*) and their *lifecycles* (`lifecycle.workstreams` over them): the
+    Priority view, the default, and the Lifecycle view, one tab set the filter bar acts on. Same
+    inputs, same bytes. *notes* are the caller's page notes, after the facts' own warnings and
+    the charts that were not read; a skipped repo is in the banner, as on Overview and Issues."""
     linker, records = forge_records(facts, judgements, issues_link="issues" in present)
-    card = _Card(facts, judgements, found, linker)
+    card = _Card(facts, judgements, found, lifecycles, linker)
     ranked = [i for i in found if i.entries and i.progress != "completed"]
     unranked = [i for i in found if not i.entries and i.progress != "completed"]
     completed = [i for i in found if i.progress == "completed"]
@@ -456,7 +530,16 @@ def render_roadmap(
             + "".join(map(card, completed)),
             heading="h2", items=_items(completed), filtered=True,
         ))  # fmt: skip
-    body = "\n".join(sections)
+    body = ""
+    if sections:
+        lifecycle = lifecycle_view(
+            [card.row(i) for i in found if i.progress != "completed"],
+            [card.row(i) for i in completed],
+        )
+        body = tab_set(
+            "Roadmap views",
+            [("priority", "Priority", "\n".join(sections)), ("lifecycle", "Lifecycle", lifecycle)],
+        )
     bar = filter_bar(DIMS, body=body, noun="initiatives", views=VIEWS)
     return page_shell(
         "roadmap",

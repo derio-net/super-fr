@@ -1523,7 +1523,8 @@ def write_overview(
     the facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
     render time. The scope's charts are read once, from the clones in *checkouts* or the one
     it runs in, and the initiatives built once, for Roadmap and Next up (roadmap-priority
-    R1, R18); a clone that cannot be read is a Roadmap note. Needs you now reads sessions
+    R1, R18), with their lifecycles for Roadmap (roadmap-lifecycle R5); a clone that cannot be
+    read is a Roadmap note. Needs you now reads sessions
     through *loader* and *prefix*, and the repos judged `ci none` from *ci_none* (the local
     clone's when None). *matrix* is the checkout
     whose acceptance rows the snapshot counts. Needs you now judges by the driver's live answers
@@ -1542,6 +1543,7 @@ def write_overview(
     )
     from fr.triage import charts, drive_limits, page_notes
     from fr.triage.activity import wait_rows
+    from fr.triage.lifecycle import workstreams
     from fr.triage.roadmap import initiatives
     from fr.triage.roadmap_render import render_roadmap
     from fr.triage.session_watch import page_record
@@ -1594,7 +1596,10 @@ def write_overview(
         driver=view_inputs(target), sessions=sessions, final_envs=final_envs,
         gated=gated, reads=reads, waits=wait_rows(record, now), limits=limits, roadmap=found,
     )  # fmt: skip
-    roadmap = render_roadmap(facts, judgements, found, read, present=present, rendered_at=now)
+    roadmap = render_roadmap(
+        facts, judgements, found, read, lifecycles=workstreams(found, facts, read),
+        present=present, rendered_at=now,
+    )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,
         rendered_at=now,
