@@ -617,9 +617,10 @@ closed section after the waves. The merge queue, Time per wave, the issues other
 the driver's log are each a closed section with a one-line summary. The merge queue starts open
 when it is halted or held, or when its release is on hold. The log section reads the newest 400
 lines. It folds the routine ones (collect, quiet pass, claim refresh, adopt, a queue line that
-repeats the one before) into one line for each kind, and shows every other line whole. Only the
-last lines of a session's terminal, which some errors quote, are left out: the line says that
-they are in `drive.log` on this host.
+repeats the one before) into one line for each kind, and shows every other line whole, with one
+exception. Some errors quote the last lines of a session's terminal. Such a line stops there,
+so what the driver wrote after them (the cause, when the next pass runs) is left out too. The
+line says that they are in `drive.log` on this host.
 
 Click a batch's name in Flow, its card's **inspect** link on the Kanban, or a batch in an
 issue's record, and the batch opens in the inspector. It has four tabs: **Summary** (stage,
