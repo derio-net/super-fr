@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from fr.epic.index import IndexBlockError, find_index
 from fr.ghclient import UnsupportedForgeOperation
 from fr.issue_relations import NativeSnapshot, QualifiedIssue
-from fr.triage.errors import ForgeError
+from fr.triage.errors import EpicIdentityError, ForgeError
 from fr.triage.intake import intake_reason, intake_trusted
 from fr.triage.model import EpicIndex, Facts, Issue, NativeParent, RelatedState, TriageConfig
 
@@ -63,7 +63,7 @@ def _index(raw: dict[str, Any], config: TriageConfig, viewer: str | None) -> Epi
 def check_view_identity(repo: str, number: int, raw: dict[str, Any]) -> None:
     """A transfer can redirect a single view. Never apply local index trust to it."""
     if raw.get("number", number) != number:
-        raise ForgeError(f"{repo}#{number}: mismatched issue number")
+        raise EpicIdentityError(f"{repo}#{number}: mismatched issue number")
     if index_body(raw) is None:
         return
     url = raw.get("url")
@@ -72,7 +72,7 @@ def check_view_identity(repo: str, number: int, raw: dict[str, Any]) -> None:
     except ValueError:
         path = ""
     if type(raw.get("number")) is not int or path.lower() != f"/{repo.lower()}/issues/{number}":
-        raise ForgeError(f"{repo}#{number}: cannot verify the epic issue identity")
+        raise EpicIdentityError(f"{repo}#{number}: cannot verify the epic issue identity")
 
 
 def _viewed_parent_index(
@@ -147,14 +147,16 @@ def collect_relationships(
     *,
     viewed: Iterable[tuple[str, dict[str, Any]]],
     failed: set[QualifiedIssue],
+    refused: set[QualifiedIssue],
     repos: Sequence[str],
     refreshed: Sequence[str],
     carried: frozenset[str],
     ranked: Iterable[str],
     previous: Facts | None,
+    ranked_indexes: Mapping[str, EpicIndex] | None = None,
     config: Mapping[str, TriageConfig],
     viewer: str | None,
-    read_seen_parent: Callable[[QualifiedIssue], dict[str, Any] | None],
+    read_seen_parent: Callable[[QualifiedIssue], dict[str, Any]],
 ) -> RelationshipFacts:
     scope = {repo.lower(): repo for repo in repos}
     fresh_repos = {repo.lower() for repo in refreshed}
@@ -222,6 +224,7 @@ def collect_relationships(
 
     # An operator-ranked parent is a bounded candidate even if all its children
     # are closed and no open issue would otherwise bring it into view.
+    ranked_parents: set[QualifiedIssue] = set()
     if ranked_keys := list(ranked):
         by_name: dict[str, list[str]] = defaultdict(list)
         for repo in scope:
@@ -229,7 +232,8 @@ def collect_relationships(
         for key in ranked_keys:
             name, _, number = key.partition("#")
             if len(matches := by_name.get(name, [])) == 1:
-                candidates.add(QualifiedIssue(matches[0], int(number)))
+                ranked_parents.add(QualifiedIssue(matches[0], int(number)))
+        candidates |= ranked_parents
     if not candidates:
         return RelationshipFacts({}, epics, {})
 
@@ -239,6 +243,7 @@ def collect_relationships(
     reads: dict[QualifiedIssue, _ParentRead] = {}
     fresh_owners: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
     disputed = set(failed)
+    strangers = set(refused)
 
     # Finish the bounded view pass before merging any detail states. Each
     # in-scope ancestor reached by native backlink is viewed at most once.
@@ -247,13 +252,22 @@ def collect_relationships(
         parent = pending.pop()
         if parent.repo not in fresh_repos or parent in states or parent in disputed:
             continue
-        record = read_seen_parent(parent)
-        if record is None:
+        try:
+            record = read_seen_parent(parent)
+        except ForgeError as exc:
             disputed.add(parent)
+            if isinstance(exc, EpicIdentityError):
+                strangers.add(parent)
             continue
         ingest(parent, record, individual=True)
         if (ancestor := backlinks.get(parent)) is not None and ancestor.repo in fresh_repos:
             pending.append(ancestor)
+    # A ranked epic whose view failed keeps its index from *ranked_indexes* (the previous
+    # facts'), so a ranking that names its chart still finds it (roadmap-priority R20); its
+    # state stays unknown. One the forge answers for with another item keeps nothing.
+    for parent in ranked_parents - states.keys() - strangers:
+        if (kept := (ranked_indexes or {}).get(str(parent))) is not None:
+            epics.setdefault(str(parent), kept)
 
     # Reconcile a qualified issue once, even when it is itself a parent, or
     # two fresh lists report it. No ordering of the reads can hide open work.

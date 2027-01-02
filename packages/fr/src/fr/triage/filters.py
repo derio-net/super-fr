@@ -1,5 +1,6 @@
-"""The filter bars of Issues, Overview and Origins (spec 2026-12-batch-triage-interactions
-R13-R19, R21; 2027-01-batch-issue-filters R1-R16).
+"""The filter bars of Overview, Roadmap, Issues and Origins (specs
+2026-12-batch-triage-interactions R13-R19, R21, 2027-01-batch-issue-filters R1-R16 and
+2027-01-batch-roadmap-priority R15).
 
 - **What items carry.** `item_attrs` writes an item's `data-item` (its identity: the count
   takes each once, however often the page shows it), its `data-search` and one
@@ -18,7 +19,7 @@ R13-R19, R21; 2027-01-batch-issue-filters R1-R16).
 - **Groupings.** Each row carries `data-list`, the id of its group in the default grouping;
   `group_boxes` writes the hidden container of every other grouping, which the script moves the
   rows into, never copying one.
-- **`FILTER_SCRIPT`** is one constant for the three pages. Its code for one bar is a function
+- **`FILTER_SCRIPT`** is one constant for these pages. Its code for one bar is a function
   called for each `div.fbar`; one owner around them holds which side shows and alone listens
   to `fr:anchor`, `fr:state` and the switch. A bar reads the filters and the items from the
   markup, takes the state from the address when the address carries one for its side, else
@@ -28,9 +29,10 @@ R13-R19, R21; 2027-01-batch-issue-filters R1-R16).
   out and the bar says so (R17). A change the reader makes writes the address through
   `frAddress` (`filter=none` once none is left) and is remembered; one the page makes to show
   an anchor's target is not (R19). After each change it writes every count of its side as
-  `total (matching)` and dispatches `fr:filtered` on `document`, which the page's own small
-  script and the inspector's position text follow. Views (`:views`) are kept per scope, page
-  and side (R16).
+  `total (matching)`, marks the bar `data-on` while a filter or the search is in use, then
+  dispatches `fr:filtered` on `document`, which the page's own small script, the fold
+  script's sections that open for a match and the inspector's position text follow. Views
+  (`:views`) are kept per scope, page and side (R16).
 - **Its height.** The bar sets `--local` (its height, a note's line included) at once whenever
   what it shows changes, so an anchor scrolled to next lands below it; a size change from outside
   (the window, the inspector docking, which says so with `fr:layout`) lays it out again.
@@ -700,6 +702,7 @@ FILTER_SCRIPT = """
       count.appendChild(document.createTextNode(" of " + total));
       count.appendChild(el("span", "fbar-noun", " " + NOUN));
       done();
+      if (filtering) { bar.setAttribute("data-on", ""); } else { bar.removeAttribute("data-on"); }
       document.dispatchEvent(new CustomEvent("fr:filtered"));
       // Last, once the page has its new height: an open menu is placed again.
       chips();
@@ -1404,4 +1407,4 @@ FILTER_SCRIPT = """
 })();
 """
 """The filter bars' one script (R13-R19; spec 2027-01-batch-issue-filters R1-R16), the same on
-the three pages, after `ADDRESS_SCRIPT` and the page's own listener."""
+every page that has a bar, after `ADDRESS_SCRIPT` and the page's own listener."""

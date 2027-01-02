@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:c36ec28ff30360d4d88519671ea3d9cf332bb5f8e4552f5a5c24b7415c530d8d body:98b3005b041ed365f933cc5ade4bd12cbfde82f398d36999ddf00cc83c9f79a2
+// fr-omp-extension sha256:fb3938dc70241384377949b795d14f3aa4e90e3b729b586d9ed90e850e83aebf body:06e1a5c40099b6a63c349894d2bcccf1446134f085c8f98511089711e89174e1
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -2188,6 +2188,63 @@ function astEditScope(base, target, resolve8, left = () => Infinity) {
   return walked ? refusal(walked) : { verdict: "allow" };
 }
 
+// packages/fr-omp-extension/src/shell-prefix.ts
+var PREFIX_ENV = "PI_SHELL_PREFIX";
+var LEGACY_PREFIX_ENV = "CLAUDE_CODE_SHELL_PREFIX";
+var LONE_CD = /^\s*cd(?:[ \t]+(?:'[^'\n]*'|"[^"\\$`\n]*"|\\[^\n]|[^\s'"\\$`;&|<>(){}*?[\]])+)*[ \t]*$/;
+var LIFT_MS = 1000;
+
+class ShellPrefix {
+  #config;
+  #own;
+  #installed;
+  #lifted;
+  constructor(config) {
+    this.#config = config;
+  }
+  install(pin) {
+    const found = process.env[PREFIX_ENV] || process.env[LEGACY_PREFIX_ENV] || "";
+    this.#own = stripPinPrefix(`${found} `).trim() || undefined;
+    this.#installed = `${pin.trim()}${this.#own ? ` ${this.#own}` : ""}`;
+    process.env[PREFIX_ENV] = this.#installed;
+  }
+  holds() {
+    if (this.#installed === undefined)
+      return false;
+    try {
+      this.#restore();
+      return this.#config()?.prefix === this.#installed;
+    } catch {
+      return false;
+    }
+  }
+  beforeUserCommand(command) {
+    if (!this.holds() || !LONE_CD.test(command))
+      return;
+    try {
+      const config = this.#config();
+      if (!config)
+        return;
+      Object.defineProperty(config, "prefix", {
+        configurable: true,
+        enumerable: true,
+        get: () => {
+          this.#restore();
+          return this.#own;
+        }
+      });
+      this.#lifted = config;
+      setTimeout(() => this.#restore(), LIFT_MS).unref?.();
+    } catch {}
+  }
+  #restore() {
+    const config = this.#lifted;
+    this.#lifted = undefined;
+    if (config)
+      Object.defineProperty(config, "prefix", { configurable: true, enumerable: true, writable: true, value: this.#installed });
+  }
+}
+
 // packages/fr-omp-extension/src/spawn-model.ts
 var BOUND_AGENTS = new Set(["fr-phase-executor", "fr-spec-reviewer"]);
 var DEFAULT_DISPATCH_MODEL_TIMEOUT_MS = 20000;
@@ -2371,6 +2428,10 @@ function createExtension(options = {}) {
   const decide2 = options.shellDecision ?? decideShell;
   return function frOmp(pi) {
     const identity = createIdentityOnce(options.identify ?? frIdentify());
+    try {
+      identity();
+    } catch {}
+    const shellPrefix = new ShellPrefix(() => pi.pi?.settings?.getShellConfig?.());
     const served = new Set;
     const actedOn = new Map;
     let rules;
@@ -2453,6 +2514,9 @@ function createExtension(options = {}) {
     };
     pi.on("session_start", async (_event, ctx) => {
       try {
+        shellPrefix.install(pinPrefix(await bounded(identity(), budgetMs, undefined), HARNESS));
+      } catch {}
+      try {
         const sid = note(ctx);
         if (isSub(ctx) || !sid)
           return;
@@ -2533,12 +2597,15 @@ function createExtension(options = {}) {
           if (approvalRefusal2)
             return block(approvalRefusal2);
           const written = stripPinPrefix(command);
+          const asWritten = written === command ? undefined : { input: { ...input, command: written } };
           if (isOmpOwnCommand(written))
-            return written === command ? undefined : { input: { ...input, command: written } };
-          const pinned = await bounded(identity(), left(), undefined);
+            return asWritten;
           if (typeof event.toolCallId === "string")
             shells.remember(event.toolCallId, { cwd: here, changesDir: changesDir(command) });
-          return { input: { ...input, command: pinPrefix(pinned, HARNESS) + stripPinPrefix(command) } };
+          if (input.pty !== true && shellPrefix.holds())
+            return asWritten;
+          const pinned = await bounded(identity(), left(), undefined);
+          return { input: { ...input, command: pinPrefix(pinned, HARNESS) + written } };
         }
         const parent = event?.parentToolCallId;
         const base = typeof parent === "string" && parent !== "" ? shells.directoryFor(parent) : cwd;
@@ -2560,7 +2627,10 @@ function createExtension(options = {}) {
         const here = shellCwd(cwd, event?.cwd);
         const command = typeof event?.command === "string" ? event.command : "";
         const refusal = decide2(command, here, gate.id, SHELL_OPTIONS);
-        return refusal ? refusedRun(refusal) : undefined;
+        if (refusal)
+          return refusedRun(refusal);
+        shellPrefix.beforeUserCommand(command);
+        return;
       } catch (error) {
         return refusedRun(`fr-isolation: the shell gate failed, so the command is refused: ${String(error)}`);
       }

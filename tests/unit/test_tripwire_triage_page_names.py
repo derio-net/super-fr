@@ -23,6 +23,7 @@ NAMES = (
     "board.html",
     "backlog.html",
     "overview.html",
+    "roadmap.html",
     "issues.html",
     "batches.html",
     "origins.html",

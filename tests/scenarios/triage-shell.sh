@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rows triage-shell-one-frame, triage-shell-offline, triage-shell-source-dates,
-# triage-folds-remembered and triage-overview (spec 2026-12-batch-triage-shell R1-R16): the six
+# triage-folds-remembered and triage-overview (spec 2026-12-batch-triage-shell R1-R16): the seven
 # commands of the installed fr write their pages from one fixture state, and every page has one
 # top bar in one form, its source dates by their fixed names, the embedded fonts, nothing that
 # loads from the network, and the fold attributes the remembering script keys on. Overview has
@@ -81,7 +81,7 @@ run_fr out triage origins render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage architecture render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage history render "${scope[@]}"; require_exit 0 "$out"
 
-pages=(overview issues batches origins architecture history)
+pages=(overview roadmap issues batches origins architecture history)
 bar() { grep -o '<div class="topbar">.*</nav></div></div>' "$state/$1.html" | sed 's/ aria-current="page"//'; }
 sources() {
   grep -o '<p class="sources">.*</p>' "$state/$1.html" | grep -o '<span class="source">[a-z ]*' \
@@ -90,6 +90,7 @@ sources() {
 want_sources() {
   case "$1" in
     overview | issues) echo "forge facts,ranking,rendered" ;;
+    roadmap) echo "forge facts,chart branch not read,ranking,rendered" ;;
     batches) echo "forge facts,rendered" ;;
     architecture) echo "forge facts,code measured never,definitions none,rendered" ;;
     origins) echo "defect facts,classification never,forge facts,rendered" ;;
@@ -98,7 +99,7 @@ want_sources() {
 }
 
 # triage-shell-one-frame: one bar, the same on every page but for the current link, which
-# heads the body before the masthead; the scope first, then the six links in registry order.
+# heads the body before the masthead; the scope first, then the seven links in registry order.
 first="$(bar overview)"
 for p in "${pages[@]}"; do
   html="$(cat "$state/$p.html")"
@@ -109,7 +110,7 @@ for p in "${pages[@]}"; do
   [ "$(grep -o '<h1>' "$state/$p.html" | wc -l | tr -d ' ')" -eq 1 ] || fail "$p.html has not one h1"
   expect_grep '<footer class="foot">.*<p>Rendered by <code>fr triage [a-z ]+</code>\.</p></footer>' "$html" "$p.html names its command in the footer"
 done
-expect_grep '<span class="scope">example-org--widgets</span><nav class="pages" aria-label="Triage pages"><a href="overview.html">Overview</a><a href="issues.html">Issues</a><a href="batches.html">Batches</a><a href="origins.html">Origins</a><a href="architecture.html">Architecture</a><a href="history.html">History</a></nav>' \
+expect_grep '<span class="scope">example-org--widgets</span><nav class="pages" aria-label="Triage pages"><a href="overview.html">Overview</a><a href="roadmap.html">Roadmap</a><a href="issues.html">Issues</a><a href="batches.html">Batches</a><a href="origins.html">Origins</a><a href="architecture.html">Architecture</a><a href="history.html">History</a></nav>' \
   "$first" "the bar holds the scope, then every page in registry order"
 
 # triage-shell-source-dates: the names in order, each readable time exact and in UTC.

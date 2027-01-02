@@ -51,7 +51,9 @@ from fr.triage.components import (
     REPORT_CSS,
     Linker,
     fold,
+    noun,
     page,
+    plural,
     show_all,
     stamp_text,
 )
@@ -80,7 +82,7 @@ from fr.triage.model import (
     normalize_key,
 )
 from fr.triage.records import Records, esc, forge_records, issue_title, record
-from fr.triage.render import noun, plural, share
+from fr.triage.render import share
 from fr.triage.shell import Source as PageSource
 from fr.triage.shell import page_shell
 from fr.triage.timestamps import parse_aware, parse_day

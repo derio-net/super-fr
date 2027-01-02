@@ -2006,3 +2006,22 @@ same(storage.data[ISSUES_KEY], filters, "the filters are not lost");
 same(storage.data[VIEWS], views, "nor the views");
 assert.ok(!(PRS_KEY in storage.data) && !(PRS_VIEWS in storage.data));
 """)
+
+
+@needs_node
+def test_the_old_address_of_the_ranked_features_shows_its_line_beside_either_side() -> None:
+    """roadmap-priority R17 on a page of two sides: the line the old address lands on is in
+    neither side, so it shows beside both and a link to it turns none."""
+    _sided("""
+const gone = (n) => {
+  for (; n; n = n.parentElement) { if (n.hidden) { return true; } }
+  return false;
+};
+let p = load({ hash: "#ranked-features" });
+same(pressed(p), ["issues"]);
+assert.ok(!gone(p.get("ranked-features")), "on load");
+p = load({ hash: "#show=prs" });
+p.go("#ranked-features");
+same(pressed(p), ["prs"], "a link to it turns no side");
+assert.ok(!gone(p.get("ranked-features")), "it shows beside the pull requests too");
+""")

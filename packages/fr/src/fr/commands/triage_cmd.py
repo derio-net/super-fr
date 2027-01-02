@@ -4,7 +4,7 @@
 directory (`~/.cache/fr/triage/<scope>/`, a git repository of its own, spec 2026-11-19 R17;
 `--dir` names one outright). `check` reports the
 four sets (unranked, settled, orphaned, unreachable) and exits 0 whatever they hold.
-`overview` writes the Overview and Issues pages (`backlog` and `render` are its old names),
+`overview` writes the Overview, Roadmap and Issues pages (`backlog` and `render` are its old names),
 and `--open` hands Overview to `webbrowser`.
 The `batch` sub-app's verbs live in `fr.commands.triage_batch_cmd` (spec
 2026-09-25-triage-batches). The engine lives in `fr.triage`; this module only
@@ -66,18 +66,28 @@ from fr.triage.collect import (
     collect_facts_counted,
     read_declared_state_repo,
 )
-from fr.triage.components import fragment_dir, page, pages_present, refresh_navs, remove_legacy
+from fr.triage.components import (
+    fragment_dir,
+    page,
+    pages_present,
+    plural,
+    refresh_navs,
+    remove_legacy,
+)
 from fr.triage.drive_errors import fail_exit
 from fr.triage.driver_record import view_inputs
+from fr.triage.epics import EpicRelationships, ranked_epics
 from fr.triage.errors import TriageError
 from fr.triage.fragments import appended_notes, moved_notes, renamed_notes, resolve_manifest
 from fr.triage.intake import issue_reason
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import (
+    FACTS_SCHEMA,
     Batch,
     CloseoutEvent,
     CursorReader,
     Facts,
+    Feature,
     Issue,
     Judgements,
     PullRequest,
@@ -107,7 +117,6 @@ from fr.triage.render import (
     ISSUES_RENAMED_AS,
     OVERVIEW_GENERATED,
     OVERVIEW_MOVED,
-    plural,
     render_issues,
     render_overview,
 )
@@ -660,6 +669,7 @@ def collect_into(
     anchor_views: ViewLookup | None = None,
     workspace: Path | None = None,
     before_write: Callable[[], None] | None = None,
+    checkouts: Mapping[str, Path | None] | None = None,
 ) -> tuple[Facts, Path, CollectStats]:
     """Collect *scope* through `make_forge()` and write `<target_dir>/facts.json`.
 
@@ -691,8 +701,13 @@ def collect_into(
     collect only, and carried from the previous facts by the loops, so a paced pass spends no
     read on it; *workspace* (else the working directory) is where the stealth rule (R19)
     looks for a stealth marker.
+
+    A ranked entry's `chart` is resolved through the previous facts' indexes, else through the
+    landed charts of the clones in *checkouts* or the one it runs in (roadmap-priority R20),
+    with no fetch; one that resolves to no issue is a warning.
     """
     from fr.config.protection import forget
+    from fr.triage.charts import read_charts
 
     forget()  # R7: each pass (each collect) reads every branch's protection afresh
     judgements = target_dir / "judgements.yaml"
@@ -715,12 +730,16 @@ def collect_into(
     ]
     ledger = ledger_branches(loaded.batches if loaded else [])
     previous = _previous_facts(target_dir / "facts.json", scope)
+    features = loaded.features if loaded else []
+    ranked, unresolved = ranked_epics(
+        features, _known_repos(scope, previous, features), lambda f: read_charts(f, checkouts)
+    )
     facts, stats = collect_facts_counted(
         make_forge(),
         scope,
         now=datetime.now(UTC),
         judged=judged,
-        ranked_epics=(f.epic for f in loaded.features if f.epic is not None) if loaded else (),
+        ranked_epics=ranked,
         batch_branches=branches,
         known_batch_prs=previous.batch_prs if previous else [],
         pr_limit=pr_limit,
@@ -732,6 +751,23 @@ def collect_into(
         anchor_views=anchor_views,
         known_labels=known_settled_labels(previous),
     )
+    now_known = EpicRelationships(facts)  # an open epic's index can have come with this collect
+    for feature, why in unresolved:
+        found = now_known.resolve(feature)
+        if found.issue is not None:
+            continue
+        advice = "Correct or drop that entry."
+        if found.chart is not None:  # its repo is one of the scope
+            repo = next(r for r in facts.repos if r.lower() == found.chart[0])
+            advice = (
+                "Collect cannot read it once it is closed. Run `fr triage collect` in a clone of "
+                f"{repo} that has fetched its charts, or rank the entry by "
+                f'`epic: "{repo.partition("/")[2]}#<issue>"`'
+            )
+        _say_err(
+            f"warning: no epic issue is known for chart {feature.chart}, ranked as "
+            f'"{feature.title}": {"; ".join(found.problems) or why}. {advice}'
+        )
     if scope.kind == "repo":
         try:
             declared = (
@@ -984,6 +1020,24 @@ def rate_limit_reason(facts: Facts) -> str | None:
         if is_rate_limited(reason):
             return reason
     return None
+
+
+def _known_repos(scope: Scope, previous: Facts | None, features: Iterable[Feature]) -> Facts:
+    """*previous*, or facts of nothing, over every repo *scope* is known to hold before the
+    forge is read: those of *previous* and the scope's own, and in an org the repos ranked
+    charts name."""
+    own: Sequence[str] = [scope.target] if scope.kind == "repo" else scope.repos
+    if scope.kind == "org":
+        named = [f.chart.partition(":")[0] for f in features if f.chart is not None]
+        own = [f"{scope.owner}/{name}" for name in named]
+    known = {r.lower(): r for r in [*own, *(previous.repos if previous else ())]}
+    repos = list(known.values())
+    if previous is not None:
+        return previous.model_copy(update={"repos": repos})
+    return Facts(
+        schema=FACTS_SCHEMA, scope=scope.target, kind=scope.kind, collected_at="", repos=repos,
+        issues=[],
+    )  # fmt: skip
 
 
 def _previous_facts(path: Path, scope: Scope) -> Facts | None:
@@ -1472,10 +1526,13 @@ def write_overview(
     told: DriverVerdicts | None = None,
     scope_args: Sequence[str] | None = None,
 ) -> PageWritten:
-    """Render the Overview and Issues pages into the state directory *target* from the
-    facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
-    render time. Needs you now reads sessions through *loader* and *prefix*, and the repos
-    judged `ci none` from *ci_none* (the local clone's when None). *matrix* is the checkout
+    """Render the Overview, Roadmap and Issues pages into the state directory *target* from
+    the facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
+    render time. The scope's charts are read once, from the clones in *checkouts* or the one
+    it runs in, and the initiatives built once, for Roadmap and Next up (roadmap-priority
+    R1, R18); a clone that cannot be read is a Roadmap note. Needs you now reads sessions
+    through *loader* and *prefix*, and the repos judged `ci none` from *ci_none* (the local
+    clone's when None). *matrix* is the checkout
     whose acceptance rows the snapshot counts. Needs you now judges by the driver's live answers
     (triage-board-fixes R4), read through the clones in *checkouts* or the one it runs in
     and with what a driver knows (*rerun_memo*, *told*); what could not be read is a page
@@ -1490,8 +1547,10 @@ def write_overview(
         read_sessions,
         session_page_notes,
     )
-    from fr.triage import drive_limits, page_notes
+    from fr.triage import charts, drive_limits, page_notes
     from fr.triage.activity import wait_rows
+    from fr.triage.roadmap import initiatives
+    from fr.triage.roadmap_render import render_roadmap
     from fr.triage.session_watch import page_record
 
     _, facts, judgements = _load_state(scope, target, None, read_only=True)
@@ -1514,7 +1573,9 @@ def write_overview(
         if (repo := batch_repo(b, facts)) is not None
         and (status := session_reads.statuses.get(batch_item_id(repo, b.id))) is not None
     }  # fmt: skip
-    present = pages_present(target, "overview", "issues")
+    present = pages_present(target, "overview", "roadmap", "issues")
+    read = charts.read_charts(facts, checkouts)
+    found = initiatives(facts, judgements, read)
     out = target / page("overview").file
     if ci_none is None:
         ci_none, unread = local_ci_none(facts)
@@ -1538,13 +1599,15 @@ def write_overview(
                *page_notes.limits_notes(limits, unusable, unread_notes, session_reads.unread)],
         rendered_at=now,
         driver=view_inputs(target), sessions=sessions, final_envs=final_envs,
-        gated=gated, reads=reads, waits=wait_rows(record, now), limits=limits,
+        gated=gated, reads=reads, waits=wait_rows(record, now), limits=limits, roadmap=found,
     )  # fmt: skip
+    roadmap = render_roadmap(facts, judgements, found, read, present=present, rendered_at=now)
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,
         rendered_at=now,
     )  # fmt: skip
     write_text_atomic(out, overview)
+    write_text_atomic(target / page("roadmap").file, roadmap)
     write_text_atomic(target / page("issues").file, issues)
     for key in ("overview", "issues"):
         try:
@@ -1552,7 +1615,10 @@ def write_overview(
         except OSError as exc:
             warn(f"the {page(key).title} page's old file was not removed: {exc}")
     refresh_navs(target, "overview", warn=warn_nav)
-    detail = f"{out} and {page('issues').file} ({plural(len(facts.issues), 'issue')})"
+    detail = (
+        f"{out}, {page('roadmap').file} and {page('issues').file} "
+        f"({plural(len(facts.issues), 'issue')}, {plural(len(found), 'initiative')})"
+    )
     return PageWritten(out, detail, snap)
 
 
@@ -1565,7 +1631,10 @@ def overview_command(
     open_: OpenOverviewOpt = False,
     matrix: MatrixOpt = None,
 ) -> None:
-    """Write the Overview and Issues pages from facts.json and judgements.yaml.
+    """Write the Overview, Roadmap and Issues pages from facts.json, judgements.yaml and the charts.
+
+    Roadmap reads the scope's charts from the clone this command runs in, at the last fetched
+    commit of the branch that holds them; it fetches nothing.
 
     Also stores a snapshot of what the board shows under `snapshots/` in the state
     directory (the latest 30 are kept; one identical to the latest is not stored);

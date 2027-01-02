@@ -95,7 +95,7 @@ Under `repo`, commit the chart alongside the journal commits for review under re
 Publishing needs separate issue read/write authority and compatible tracking, git and issue policies; never render or publish under stealth. Recheck offline first. For new numbers use a named non-default branch and a committed chart (`repo`) or current saved chart (quiet). Abandoning a PR cannot undo creation. Keep the parent open. After any interruption inspect printed and saved numbers and forge state before another offer or preview. Never match by title or recreate uncertain issues.
 
 **A parent before the split:** for a valid saved chart with no `S` row, no `issue:` and no `parent-unpublished` entry, offer to publish a tracking parent or keep the chart unpublished; after a decline offer again only when the operator asks.
-Say that after collection `fr triage check` lists an open epic without a feature; that ranking it needs the operator's own judgement, and the board then shows it as awaiting design; that an overview or early exploration can stay a chart only; and that under quiet an unpublished chart is not private: anyone who reads the repository reads it on the `fr` branch.
+Say that after collection `fr triage check` lists an open epic without a feature; that ranking it needs the operator's own judgement, and Roadmap shows it as awaiting design, ranked or not; that an overview or early exploration can stay a chart only; and that under quiet an unpublished chart is not private: anyone who reads the repository reads it on the `fr` branch.
 Show `fr epic render "$slug"` and the preview `fr epic publish "$slug" --parent-only`. Only on explicit approval of the creation run it with `--yes`, which saves the number and the empty index, then `fr epic check "$slug"`. No answer publishes nothing.
 On a decline append a `discovery` with id `parent-unpublished` (`-2` and on when taken) that states the choice, and stop. It covers the parent alone: once the chart has an `S` row the steps below are open again. On resume an `issue:` is the parent: never offer or create another. Publication implies no rank, readiness, batch or run.
 
@@ -114,7 +114,7 @@ Stop on unknown issue state, blocking Q, open or unreadable need (in this chart 
 Add `epic: <slug>#S<n>` to the new spec and cite implemented decisions as `epic:<slug>#D<n>`.
 
 For board ranking, offer a Feature with the operator's rank, title, why and start and `epic: <repo-name>#N` (parent issue), not `ids`.
-Native children give membership: an unavailable parent or child list reads **epic not collected**, not empty; an open epic with none reads **awaiting design**. `Needs` come from the trusted index: without it the order is unknown, not free.
+Native children give membership: an unavailable parent or child list reads **child list not collected** on Roadmap, not empty; an open epic with none, and no sub-feature in its index or chart, reads **awaiting design**. `Needs` come from the trusted index: without it the order is unknown, not free.
 Without an authorized, supported handoff print the proposal only. Never create state, collect, schedule, dispatch or change batches. Neither a wave nor `after` proves readiness.
 
 Inspired by [Matt Pocock's wayfinder](https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/wayfinder/SKILL.md) ([MIT](https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/LICENSE)); no upstream dependency.

@@ -30,7 +30,7 @@ from fr.commands.triage_cmd import (
     triage_app,
 )
 from fr.triage import dwell
-from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
+from fr.triage.components import fragment_dir, page, pages_present, plural, refresh_navs
 from fr.triage.errors import TriageError
 from fr.triage.fragments import appended_notes, moved_notes, renamed_notes, resolve_manifest
 from fr.triage.history import GENERATED, MOVED, RENAMED, render_history
@@ -101,8 +101,8 @@ def write_history(
     done = finished_waves(judgements.batches, batch_stages(facts, judgements))
     return PageWritten(
         out,
-        f"{out} ({len(done)} finished wave{'' if len(done) == 1 else 's'}, "
-        f"{len(resolved.fragments)} fragment{'' if len(resolved.fragments) == 1 else 's'})",
+        f"{out} ({plural(len(done), 'finished wave')}, "
+        f"{plural(len(resolved.fragments), 'fragment')})",
     )
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from contextlib import nullcontext
-from dataclasses import fields
+from dataclasses import fields, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -117,6 +117,24 @@ def test_a_pass_reads_plans_and_acts_through_explicit_ports_alone(tmp_path: Path
     assert acted and summary == plan.summary and stuck == []
     assert any("acted on the loose PR" in line for line in fake.said), fake.said
     assert any(line.startswith("pass ") for line in fake.said), fake.said
+
+
+def test_a_pass_collects_with_the_drive_s_own_clones(tmp_path: Path) -> None:
+    """They resolve a ranked chart no index names (roadmap-priority R20)."""
+    world = World()
+    world.issues = {1: "open"}
+    state = _state(tmp_path, world)
+    plan = Pass(actions=(), summary=Summary(in_flight=0, merged=0, pending=0, closing=0))
+    asked: list[dict[str, Any]] = []
+    ports = replace(
+        FakePorts(state, world, plan).build(), recollect=lambda *a, **k: asked.append(k) or {}
+    )
+    clones = {REPO: tmp_path / "clone"}
+    make_driver(
+        Scope(kind="repo", target=REPO), state, named=None, checkouts=clones, max_inflight=1,
+        yes=False, ports=ports,
+    ).run_pass()  # fmt: skip
+    assert [k["checkouts"] for k in asked] == [clones]
 
 
 # ------------------------------------------------- R2: every wired name exists on the module

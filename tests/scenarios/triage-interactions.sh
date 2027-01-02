@@ -2,7 +2,7 @@
 # Rows triage-inspect-issue, triage-inspect-content, triage-inspect-keys,
 # triage-inspect-phone, triage-filter-bar and triage-interactions-offline (spec
 # 2026-12-batch-triage-interactions R1-R15, R20-R22), the files their pages carry: the
-# installed fr writes the six pages from one
+# installed fr writes the seven pages from one
 # fixture state of two repositories of different names that share an issue number, with a
 # withheld title, an unranked issue, a duplicate, a parked issue, an open pull request and a
 # published Batches copy. Checked here: which keys are marked, one template per marked key (on
@@ -80,7 +80,7 @@ run_fr out triage batches --publish "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage origins render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage architecture render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage history render "${scope[@]}"; require_exit 0 "$out"
-pages=(overview issues batches origins architecture history)
+pages=(overview roadmap issues batches origins architecture history)
 
 # The keys a page's body marks, in order of first use, each once; the templates after main.
 marked() { sed -n '1,/<\/main>/p' "$1" | grep -o ' data-inspect="[^"]*"' | sed 's/.*="//; s/"$//' | awk '!seen[$0]++'; }

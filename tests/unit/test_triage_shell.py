@@ -106,11 +106,14 @@ def test_nothing_in_the_document_loads_from_the_network() -> None:
     assert "googleapis" not in page and "http://" not in page and "https://" not in page
 
 
-# ------------------------------------------------------------ all six pages (R1-R3)
+# ---------------------------------------------------------- all seven pages (R1-R3)
 
 AT = datetime(2026, 12, 29, 22, 37, tzinfo=UTC)
 KEYS = tuple(p.key for p in PAGES)
-RENDERERS = ("render.py", "kanban_render.py", "history.py", "origins.py", "architecture.py")
+RENDERERS = (
+    "render.py", "roadmap_render.py", "kanban_render.py", "history.py", "origins.py",
+    "architecture.py",
+)  # fmt: skip
 
 
 def _origins_facts(scope: str, collected_at: str = "2026-12-29T22:00:00Z") -> OriginsFacts:
@@ -134,7 +137,7 @@ def six(
     collected: str | None = None,
     snapshots: Sequence[tuple[datetime, Snapshot]] | None = None,
 ) -> dict[str, str]:
-    """The six pages from the shared fixtures, each linking *present*; *collected* replaces
+    """The seven pages from the shared fixtures, each linking *present*; *collected* replaces
     both facts files' collect time and *snapshots* the ones History reads."""
     from fr.triage.architecture import GENERATED as A
     from fr.triage.architecture import render_architecture
@@ -147,6 +150,8 @@ def six(
     from fr.triage.origins import Origins, render_origins
     from fr.triage.records import forge_records
     from fr.triage.render import render_issues, render_overview
+    from fr.triage.roadmap import initiatives
+    from fr.triage.roadmap_render import render_roadmap
 
     from tests.unit.test_triage_architecture import _subsystems
 
@@ -159,6 +164,9 @@ def six(
     linker, records = forge_records(f, jd, issues_link="issues" in present)
     return {
         "overview": render_overview(f, jd, present=present, rendered_at=at),
+        "roadmap": render_roadmap(
+            f, jd, initiatives(f, jd, {}), {}, present=present, rendered_at=at
+        ),
         "issues": render_issues(f, jd, present=present, rendered_at=at),
         "batches": render_board(
             build_board(f, jd, {}, now=at), scope_args=["--repo", f.scope], rendered_at=at or AT,
@@ -222,7 +230,7 @@ def test_origins_names_its_scope_as_every_other_page_does(
     tmp_path: Path, scope: Scope, name: str
 ) -> None:
     """The origins facts hold the scope's target; the bar and the key its folds are stored
-    under hold its name, as the forge facts of the other five pages do."""
+    under hold its name, as the forge facts of the other pages do."""
     from fr.commands.triage_origins_cmd import write_origins
     from fr.triage.origins import write_facts
 
@@ -279,6 +287,7 @@ def page_goal(key: str) -> str:
 
 SOURCES = {
     "overview": ["forge facts", "ranking", "rendered"],
+    "roadmap": ["forge facts", "chart branch not read", "ranking", "rendered"],
     "issues": ["forge facts", "ranking", "rendered"],
     "batches": ["forge facts", "rendered"],
     "origins": ["defect facts", "classification", "forge facts", "rendered"],

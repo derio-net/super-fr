@@ -201,7 +201,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr triage collect`: Read the forge and write facts.json for the scope.
   - `fr triage check`: Report unranked issues and PRs, settled, orphaned, unreachable, stale, unplaced, duplicate candidates, duplicates, awaiting live and more.
   - `fr triage clean-labels`: Remove `fr:in-progress` and `fr:claimed` from closed issues that still carry them.
-  - `fr triage overview`: Write the Overview and Issues pages from facts.json and judgements.yaml.
+  - `fr triage overview`: Write the Overview, Roadmap and Issues pages from facts.json, judgements.yaml and the charts.
   - `fr triage admit`: Admit an outside author's issue for batching: label it ready-fr and pin its content.
   - `fr triage batches`: Write the Batches page: one card per batch in its lifecycle column (`fr.triage.kanban.COLUMN_TITLES`), with live session status and a jump command.
   - `fr triage reconcile-closeout`: Preview or record the outcome of one legacy collected close-out holding a move.

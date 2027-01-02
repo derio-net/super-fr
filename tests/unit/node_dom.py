@@ -101,6 +101,10 @@ class El {
   removeAttribute(n) { delete this.attrs[n]; }
   hasAttribute(n) { return n in this.attrs; }
   get firstElementChild() { return this.children[0] || null; }
+  get nextElementSibling() {
+    const kin = this.parentElement ? this.parentElement.children : [];
+    return kin.slice(kin.indexOf(this) + 1).find((k) => k.tagName !== "#TEXT") || null;
+  }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
   fire(t, e) { (this.on[t] || []).forEach((f) => f(e)); return e; }
   focus(opts) { focused = this; this.focusScrolls = !(opts && opts.preventScroll); }

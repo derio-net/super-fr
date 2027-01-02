@@ -18,6 +18,8 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.batch_drive import drive_pass
 from fr.triage.model import Facts, Judgements
 from fr.triage.render import render_issues, render_overview, wave_table
+from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_render import render_roadmap
 from fr.triage.snapshot import diff_snapshots, take_snapshot
 from fr.triage.views import (
     batch_stages,
@@ -87,16 +89,16 @@ def test_overview_is_ordered_needs_waves_next_then_the_closed_folds() -> None:
     assert at == sorted(at) and len(set(at)) == len(at)
 
 
-def test_the_issues_page_is_ordered_the_list_with_parked_in_it_features_patterns_then_prs() -> None:
+def test_the_issues_page_is_the_list_parked_in_it_patterns_prs_then_the_roadmap_line() -> None:
     page = render_issues(*_with_pattern())
     at = _order(
         page,
         'class="mast"',
         'id="backlog-by-tier"',
         'id="parked"',
-        'id="ranked-features"',
         'id="patterns"',
         'id="prs"',
+        'id="ranked-features"',
     )
     assert at == sorted(at) and len(set(at)) == len(at)
 
@@ -104,7 +106,7 @@ def test_the_issues_page_is_ordered_the_list_with_parked_in_it_features_patterns
 @pytest.mark.parametrize(
     ("render_page", "sids"),
     [
-        (render_issues, ("ranked-features", "parked", "patterns")),
+        (render_issues, ("parked", "patterns")),
     ],
 )
 def test_the_issues_page_sections_are_closed_folds_with_their_count(
@@ -151,7 +153,7 @@ def test_the_backlog_has_one_nested_fold_per_tier_and_unranked_with_the_filter_b
 ):
     page = render_issues(*busy())
     start = page.index('<details id="backlog-by-tier"')
-    end = page.index('id="ranked-features"')
+    end = page.index('<details id="parked"')
     backlog = page[start:end]
     assert page.count('class="fbar-q"') == 2, "a bar for each side"
     bar = page[page.rindex('<div class="fbar"', 0, start) : start]
@@ -510,13 +512,15 @@ def test_the_closing_order_counts_kinds_and_draws_waves_features_and_parked() ->
     for header in ("Batch", "Skill", "Issues", "Why", "Size", "Depends on", "Stage"):
         assert f"<th>{header}</th>" in sect, header
     assert "needs z" in sect and "z-cancelled" in sect
-    # the ranked features and the parked list are their own folds, on the Issues page
-    issues = render_issues(*busy())
-    features = re.search(r'<details id="ranked-features".*?</details>', issues, re.S)
-    assert features and features.group(0).index("First feature") < features.group(0).index(
+    # the ranked features are on Roadmap, the parked list its own fold on the Issues page
+    f, jd = busy()
+    roadmap = render_roadmap(f, jd, initiatives(f, jd, {}), {})
+    ranked = re.search(r'<details id="ranked".*?</details>', roadmap, re.S)
+    assert ranked and ranked.group(0).index("First feature") < ranked.group(0).index(
         "Second feature"
     )
     assert "First feature" not in sect
+    issues = render_issues(f, jd)
     parked = re.search(r'<details id="parked".*?</details>', issues, re.S)
     assert parked and "widgets#10" in parked.group(0)
 
