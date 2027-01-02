@@ -119,9 +119,10 @@ def test_a_parked_issue_says_why_in_the_rankings_own_words(
 GEARS = "example-org/gears"
 
 
-def scope(*, several: bool = True) -> tuple[Facts, Judgements]:
+def scope(*, several: bool = True, empty_tier: bool = False) -> tuple[Facts, Judgements]:
     """One issue of each group of the list, a debt report, two repos (or one) and two open pull
-    requests: the fixture of the render tests and of the script's tests under node."""
+    requests, the first conflicting: the fixture of the render tests and of the script's tests
+    under node. *empty_tier*: the ranking also holds a tier 3 no issue is in."""
     issues = [
         issue(1, title="alpha core", created_at="2026-09-01T00:00:00Z"),
         issue(2, title="beta ui", labels=["fr:in-progress"], created_at="2026-09-03T00:00:00Z"),
@@ -140,7 +141,7 @@ def scope(*, several: bool = True) -> tuple[Facts, Judgements]:
     if several:
         issues.append(issue(9, repo=GEARS, title="iota gears", url=f"{GEARS_URL}/issues/9"))
     prs = [
-        pr(20, "fix/a", title="pull twenty"),
+        pr(20, "fix/a", title="pull twenty", mergeable="CONFLICTING"),
         pr(21, "fix/b", title="pull twenty-one", checks={"pass": 0, "fail": 1, "pending": 0},
            created_at="2026-09-30T00:00:00Z"),
     ]  # fmt: skip
@@ -157,7 +158,10 @@ def scope(*, several: bool = True) -> tuple[Facts, Judgements]:
     }
     if several:
         judged["gears#9"] = j(2, theme="ui", kind="feature")
-    return f, judgements(judged)
+    tiers = [{"n": 1, "title": "Now"}, {"n": 2, "title": "Later"}]
+    if empty_tier:
+        tiers.append({"n": 3, "title": "Someday"})
+    return f, judgements(judged, tiers=tiers)
 
 
 GEARS_URL = f"https://github.com/{GEARS}"

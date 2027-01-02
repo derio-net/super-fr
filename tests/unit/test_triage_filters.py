@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 from fr.triage.filters import (
@@ -1030,14 +1031,14 @@ assert.strictEqual(p.note(), "Saved the view Mine.", "said by the bar once the m
 # ------------------------------------- two sides, groupings and counts (2027-01 issue filters)
 
 
-def _sided_page() -> str:
-    """The main of an Issues page of two repos, one issue of each group of the list and two pull
-    requests (`test_triage_issue_list.scope`), as the renderer writes it."""
+def _sided_page(page: str = "") -> str:
+    """The main of *page*, by default an Issues page of two repos, one issue of each group of
+    the list and two pull requests (`test_triage_issue_list.scope`), as the renderer writes it."""
     from fr.triage.render import render_issues
 
     from tests.unit.test_triage_issue_list import scope
 
-    page = render_issues(*scope())
+    page = page or render_issues(*scope())
     return page.split("<main>\n", 1)[1].split("</main>", 1)[0]
 
 
@@ -1061,11 +1062,18 @@ const EVERY = ["widgets#6", "widgets#1", "widgets#3", "widgets#2", "gears#9", "w
   "widgets#12", "widgets#13", "widgets#5", "widgets#7", "widgets#8", "widgets#14", "widgets#10",
   "widgets#11"];
 const PULLS = ["widgets#20", "widgets#21"];
+// The id of the fold, or the grouping, whose list holds the row of *key*.
+const rowBox = (p, key) => {
+  const n = p.document.body.querySelectorAll("details.row")
+    .find((r) => r.getAttribute("data-key") === key);
+  const at = n.parentElement.closest("details, [data-group]");
+  return at.id || at.getAttribute("data-group");
+};
 """
 
 
-def _sided(scenario: str, script: str = ADDRESS_SCRIPT + FILTER_SCRIPT) -> None:
-    run_node(DOM + HARNESS % (json.dumps(script), json.dumps(_sided_page())) + SIDED + scenario)
+def _sided(scenario: str, script: str = ADDRESS_SCRIPT + FILTER_SCRIPT, page: str = "") -> None:
+    run_node(DOM + HARNESS % (json.dumps(script), json.dumps(_sided_page(page))) + SIDED + scenario)
 
 
 WITH_INSPECTOR = ADDRESS_SCRIPT + FILTER_SCRIPT + INSPECT_SCRIPT
@@ -1109,6 +1117,7 @@ def test_the_address_opens_the_side_it_names_or_derives() -> None:
 for (const [hash, side] of [["#show=prs", "prs"], ["#ci=fail", "prs"],
     ["#conflicts=no&sort=priority", "prs"], ["#stage=backlog&sort=priority", "issues"],
     ["#filter=none", "issues"], ["#inspect=widgets%2321", "prs"],
+    ["#repo=example-org%2Fwidgets&sort=priority", "issues"],
     ["#inspect=widgets%231", "issues"],
     ["#prs", "prs"], ["#parked", "issues"], ["", "issues"]]) {
   const p = load({ hash: hash });
@@ -1280,6 +1289,9 @@ p.on("prs").groupBy("ci");
 same(p.document.body.querySelector('div[data-group="ci"]').children.map((f) => f.id),
   ["group-ci-pass", "group-ci-fail"]);
 same(shownKeys(p), PULLS);
+p.on("prs").groupBy("conflicts");
+same([rowBox(p, "widgets#20"), rowBox(p, "widgets#21")],
+  ["group-conflicts-yes", "group-conflicts-no"], "each pull request in the fold it holds");
 """)
 
 
@@ -1343,7 +1355,7 @@ same(left(), "7 groups have no match.", "the groups with a row that all fail");
 p.search("nothing like it");
 same(left(), "Nothing in the list matches the filters.");
 p.search("");
-same(groupsShown().length, 8, "back, the empty ones too");
+same(groupsShown().length, 8, "back, all of them");
 p.groupBy("theme");
 p.search("gears");
 same(p.document.body.querySelector('div[data-group="theme"]').children
@@ -1413,6 +1425,7 @@ assert.ok(pairs(p).every((x) => x.indexOf("group=") !== 0), "the default is not 
 p.views();
 p.pick("by kind");
 assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "kind", "a saved view's");
+assert.strictEqual(rowBox(p, "widgets#1"), "group-kind-not-set", "and the rows in its folds");
 p.views();
 p.pick("Done");
 assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "kind",
@@ -1651,6 +1664,7 @@ assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "theme", "the
 p.go("#group=size");
 same(p.chips(), ["Stage: backlog"], "a link too");
 assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "size");
+assert.strictEqual(rowBox(p, "widgets#2"), "group-size-M", "its rows in its folds");
 """)
 
 
@@ -1776,4 +1790,192 @@ same(pressed(load({ after: [], storage: storage, hash: p.location.hash })), ["pr
   "Back, reloaded " + p.location.hash);
 """,
         WITH_INSPECTOR,
+    )
+
+
+DEBT_LINK = "#backlog-by-tier&debt=owed,report&repo=example-org%2Fwidgets&group=none"
+
+
+@needs_node
+def test_the_debt_link_shows_its_issues_in_one_list_however_it_is_reached() -> None:
+    _sided(
+        """
+const OWED = ["widgets#14", "widgets#5", "widgets#8"];
+const none = (p) => p.document.body.querySelector(
+  'div[data-side="issues"] div[data-group="none"] div.rows').children
+  .filter((n) => !n.hidden).map((n) => n.getAttribute("data-key")).sort();
+const check = (p, why) => {
+  same(pressed(p), ["issues"], why);
+  same(shownKeys(p).slice().sort(), OWED, why + ": the owed issues and the report show");
+  same(none(p), OWED, why + ": in the one list");
+};
+check(load({ hash: LINK }), "on load");
+let p = load();
+p.groupBy("theme");
+p.go(LINK);
+check(p, "from the issues' side");
+p = load({ hash: "#show=prs" });
+p.go(LINK);
+check(p, "from the pull requests' side");
+""".replace("LINK", json.dumps(DEBT_LINK))
+    )
+
+
+@needs_node
+def test_a_menu_value_counts_with_the_search_and_the_other_filters_but_not_its_own() -> None:
+    _sided("""
+const p = load();
+const counts = () => p.menu().querySelectorAll("button").map((b) => [b.textContent,
+  b.getAttribute("data-n")]);
+p.edit("State");
+same(counts(), [["not done", "11 (11)"], ["awaiting live", "1 (1)"], ["done", "2 (2)"]],
+  "the chosen values of the filter itself do not count");
+p.esc();
+p.search("alpha");
+p.edit("State");
+same(counts(), [["not done", "11 (1)"], ["awaiting live", "1 (0)"], ["done", "2 (0)"]],
+  "the search does");
+""")
+
+
+@needs_node
+def test_old_memory_moves_with_a_sort_the_side_has_and_never_over_its_own() -> None:
+    _sided("""
+const VIEWS = "fr-triage:o/r:issues:views", PRS_VIEWS = "fr-triage:o/r:issues:prs:views";
+let storage = memory({
+  [ISSUES_KEY]: JSON.stringify({ f: { ci: ["fail"] }, sort: "priority" }),
+  [VIEWS]: JSON.stringify([{ name: "old", f: { ci: ["fail"] }, q: "", sort: "oldest" }]) });
+let p = load({ storage: storage });
+same(p.kept(PRS_KEY), { f: { ci: ["fail"] }, sort: "" }, "the old default is none of its sorts");
+same(p.on("prs").chips(), ["CI: failing"]);
+assert.strictEqual(p.on("prs").bar.querySelector("select.fbar-sort").value, "listed");
+same(p.on("prs").note(), "", "with no word");
+same(JSON.parse(storage.data[PRS_VIEWS]), [{ name: "old", f: { ci: ["fail"] }, q: "",
+  sort: "oldest" }], "a view's sort the side has stays");
+const own = JSON.stringify({ f: { conflicts: ["no"] }, sort: "number" });
+storage = memory({ [ISSUES_KEY]: JSON.stringify({ f: { ci: ["fail"] }, sort: "priority" }),
+  [PRS_KEY]: own });
+p = load({ storage: storage });
+same(storage.data[PRS_KEY], own, "what the side remembered itself is kept");
+same(p.on("prs").chips(), ["Merge conflicts: no conflicts"]);
+""")
+
+
+@needs_node
+def test_leaving_the_pull_requests_side_reached_by_its_anchor_drops_the_anchor() -> None:
+    _sided("""
+const p = load({ hash: "#prs" });
+showSide(p, "issues");
+assert.ok(p.location.hash.indexOf("#prs") !== 0, p.location.hash);
+same(pressed(load({ hash: p.location.hash })), ["issues"], "a reload shows the side chosen");
+""")
+
+
+@needs_node
+def test_most_severe_and_newest_order_by_severity_and_by_the_filing_date() -> None:
+    _sided("""
+const p = load({ hash: "#filter=none&group=none" });
+const list = () => p.document.body.querySelector(
+  'div[data-side="issues"] div[data-group="none"] div.rows').children
+  .map((n) => n.getAttribute("data-key"));
+same(list(), EVERY, "priority");
+p.sortBy("severity");
+same(list(), ["widgets#1", "widgets#2", "widgets#6", "widgets#3", "gears#9", "widgets#4",
+  "widgets#12", "widgets#13", "widgets#5", "widgets#7", "widgets#8", "widgets#14", "widgets#10",
+  "widgets#11"], "high, then low, then by priority");
+p.sortBy("newest");
+same(list(), ["widgets#14", "widgets#13", "widgets#12", "widgets#11", "widgets#10", "gears#9",
+  "widgets#8", "widgets#7", "widgets#6", "widgets#5", "widgets#4", "widgets#2", "widgets#3",
+  "widgets#1"], "filed last first, then the higher number");
+""")
+
+
+@needs_node
+def test_each_side_shows_its_own_sections_and_an_authored_one_shows_on_both(
+    tmp_path: Path,
+) -> None:
+    from fr.triage.fragments import resolve_manifest
+    from fr.triage.render import ISSUES_GENERATED, ISSUES_MOVED, ISSUES_RENAMED, render_issues
+
+    from tests.unit.test_triage_issue_list import scope
+
+    (tmp_path / "manifest.yaml").write_text("sections: [backlog, note.html, prs]\n", "utf-8")
+    (tmp_path / "note.html").write_text('<p id="authored">Read me.</p>', "utf-8")
+    resolved = resolve_manifest(tmp_path, ISSUES_GENERATED, ISSUES_MOVED, ISSUES_RENAMED)
+    _sided(
+        """
+const p = load();
+const sides = (s) => p.document.body.querySelectorAll('[data-side="' + s + '"]');
+const gone = (n) => { for (; n; n = n.parentElement) { if (n.hidden) { return true; } } };
+for (const [on, off] of [["issues", "prs"], ["prs", "issues"], ["issues", "prs"]]) {
+  showSide(p, on);
+  assert.ok(sides(off).length > 1 && sides(off).every((n) => n.hidden), off + " hides");
+  assert.ok(sides(on).every((n) => !gone(n)), on + " shows");
+  assert.ok(!gone(p.get("authored")), "an authored section shows on " + on);
+}
+""",
+        page=render_issues(*scope(), resolved=resolved),
+    )
+
+
+@needs_node
+def test_at_a_phone_the_views_menu_groups_the_list() -> None:
+    _sided("""
+const p = load();
+const grouper = p.bar.querySelector("select.fbar-group");
+grouper.getClientRects = () => [];
+p.views();
+const radios = () => p.menu().querySelectorAll('[role="menuitemradio"]')
+  .filter((b) => b.getAttribute("aria-label").indexOf("Group by: ") === 0);
+same(radios().map((b) => b.getAttribute("aria-checked"))[0], "true", "Tier is checked");
+p.pick("Theme");
+assert.ok(!p.document.body.querySelector('div[data-side="issues"] div[data-group="theme"]')
+  .hidden, "the list is grouped by theme");
+assert.strictEqual(grouper.value, "theme", "the select follows, for a wider window");
+assert.ok(p.menu().hidden && p.document.activeElement === p.bar.querySelector(
+  "button.fbar-views"), "the focus is back on Views");
+""")
+
+
+@needs_node
+def test_an_unknown_grouping_is_named_and_a_search_typed_on_a_side_left_writes_nothing() -> None:
+    _sided("""
+for (const hash of ["#group=zzz", "#filter=none&group=zzz"]) {
+  const p = load({ hash: hash });
+  assert.ok(p.note().indexOf("group zzz") > 0, hash + ": " + p.note());
+  assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "tier", hash);
+}
+const p = load();
+const q = p.on("issues").bar.querySelector("input.fbar-q");
+q.value = "alpha";
+q.fire("input", { target: q });
+showSide(p, "prs");
+p.settle();
+assert.ok(pairs(p).indexOf("show=prs") >= 0 && pairs(p).indexOf("q=alpha") < 0,
+  pairs(p).join("&"));
+same(p.kept(ISSUES_KEY), null, "nor remembers it");
+""")
+
+
+@needs_node
+def test_an_empty_tier_shows_while_nothing_filters_and_is_not_counted_as_left_out() -> None:
+    from fr.triage.render import render_issues
+
+    from tests.unit.test_triage_issue_list import scope
+
+    _sided(
+        """
+const p = load({ hash: "#filter=none" });
+const left = () => {
+  const n = p.document.body.querySelector('div[data-side="issues"] p[data-f-left]');
+  return n.hidden ? "" : n.textContent;
+};
+assert.ok(!p.get("backlog-tier-3").hidden, "an empty tier shows while nothing filters");
+p.search("zeta");
+assert.ok(p.get("backlog-tier-3").hidden, "and is left out under a search");
+same(left(), "7 groups have no match.", "without being counted");
+p.search("");
+assert.ok(!p.get("backlog-tier-3").hidden, "back");
+""",
+        page=render_issues(*scope(empty_tier=True)),
     )
