@@ -412,10 +412,11 @@ def cpus_filled(command: str, mark: str) -> bool:
     """Whether a `fr hosts run` with `--cpus` fills in every *mark* (where `{cpus}` stands) of
     the shell line *command* (spec 2027-01-batch-custom-compute-budget R4): the nearest one
     before it in its own simple command. A quoted text is one argument of the command around it,
-    or a command itself (`sh -c '…'`). A `$( )` is a command of its own, except in double
-    quotes, where it is read as part of the argument. Backquotes, `${ }` and comments are read
-    as plain text. `fr.ops.lint.simple_commands` does not fit: it reads a quoted operator that
-    stands alone, as in `find … -exec … ';'`, as a real one, which ends the command."""
+    or a command itself (`sh -c '…'`). A `$( )` and a text in backquotes are commands of their
+    own, except in double quotes, where they are read as part of the argument. `${ }` and
+    comments are read as plain text. `fr.ops.lint.simple_commands` does not fit: it reads a
+    quoted operator that stands alone, as in `find … -exec … ';'`, as a real one, which ends
+    the command."""
     said, i = "", 0  # the simple command so far, with "x" for what was quoted or substituted
     while i < len(command):
         char, pair = command[i], command[i : i + 2]
@@ -431,9 +432,9 @@ def cpus_filled(command: str, mark: str) -> bool:
             if mark in inner and not (_fills(said) or cpus_filled(inner, mark)):
                 return False
             said, i = said + "x", end + 1
-        elif char == "(" or pair in ("$(", "<(", ">("):
-            start = i + (1 if char == "(" else 2)
-            end = _end(command, start, ")")
+        elif char in "(`" or pair in ("$(", "<(", ">("):
+            start = i + (1 if char in "(`" else 2)
+            end = _end(command, start, "`" if char == "`" else ")")
             if not cpus_filled(command[start:end], mark):
                 return False
             said, i = "" if char == "(" else said + "x", end + 1
@@ -445,8 +446,8 @@ def cpus_filled(command: str, mark: str) -> bool:
 
 
 def _end(text: str, i: int, closer: str) -> int:
-    """The index of the *closer* (a quote or `)`) of what was opened just before *i*, the end
-    of *text* without one."""
+    """The index of the *closer* (a quote, a backquote or `)`) of what was opened just before
+    *i*, the end of *text* without one."""
     while i < len(text) and text[i] != closer:
         if closer == "'":
             i += 1

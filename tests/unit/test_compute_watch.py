@@ -28,7 +28,7 @@ from fr.capacity.alive import lock_state
 from fr.capacity.ledger import ledger_dir
 from fr.capacity.model import Unread
 from fr.capacity.use import Proc, Use
-from fr.capacity.use_file import read_use
+from fr.capacity.use_file import FAILED, read_use
 from fr.capacity.watch import EndOf, Watch, _holds, start
 
 from tests.unit.compute_helpers import a_hold, held, no_helper_left
@@ -239,6 +239,8 @@ def test_three_failed_readings_in_a_row_after_the_command_ended_end_it() -> None
     assert fake.watch().run() == "nothing readable"
     # 0 s, failed 10-50 s, failed at the end and once more, one that worked, three that failed
     assert len(fake.taken) == 12
+    # l-errors-r6: why it ended is what is told of it then
+    assert fake.records[-1][0] == Use("unknown", f"{FAILED}: ps did not answer")
 
 
 def test_an_unreadable_ledger_is_unknown_and_it_ends_with_its_tree() -> None:

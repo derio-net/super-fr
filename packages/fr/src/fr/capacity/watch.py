@@ -256,6 +256,7 @@ class Watch:
             if isinstance(reading, Unread):
                 unread += ended
                 if unread >= UNREAD:
+                    self.record(Use("unknown", f"{FAILED}: {reading.reason}"), interval)
                     return "nothing readable"
                 usage.failed(started, reading.reason)
             else:

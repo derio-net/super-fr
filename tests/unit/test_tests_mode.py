@@ -144,6 +144,7 @@ UNFILLED = "fills in {cpus}. Fix: start the command that takes it as `fr hosts r
         "fr hosts run --cpus 2 -- node -e 'run({cpus})'",
         "fr hosts run --cpus 2 -- ./sweep.sh --grep '(' {cpus}",
         'fr hosts run --cpus 2 -- ./sweep.sh --grep "it\'s (" {cpus}',
+        "fr hosts run --cpus 2 -- ./sweep.sh `git diff | head` {cpus}",  # l-simplicity-r2
         # review p1-r13: a line that goes on
         "fr hosts run \\\n  --cpus 2-6 -- ./sweep.sh {cpus}",
         "fr hosts run --cpus 2 -- diff <(ls a) <(ls b) {cpus}",
@@ -179,6 +180,8 @@ def test_cpus_behind_fr_hosts_run_with_cpus_is_kept(tmp_path: Path, value: str) 
         ("sh -c 'fr hosts run --cpus 2 -- true' {cpus}", UNFILLED),
         ("echo $(fr hosts run --cpus 2 -- true) {cpus}", UNFILLED),
         ("fr hosts run --cpus 2 -- ./sweep.sh $(echo {cpus})", UNFILLED),
+        ("fr hosts run --cpus 2 -- ./sweep.sh `echo {cpus}`", UNFILLED),  # l-simplicity-r2
+        ("` fr hosts run --cpus 2 -- true ` {cpus}", UNFILLED),
         ("(fr hosts run --cpus 2 -- true) {cpus}", UNFILLED),
         # review p1-r12: a backslash in single quotes escapes nothing
         ("fr hosts run --cpus 2 -- tr '\\' / && ./sweep.sh {cpus}", UNFILLED),
