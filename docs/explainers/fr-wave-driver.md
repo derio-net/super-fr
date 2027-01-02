@@ -598,7 +598,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     open work. A pass that finds none of this is quiet: it reads no repo, plans nothing and acts
     on no batch. With `--yes` it still shows workers that have no tab (see below).
     On your machine, a looping driver also prints what the sessions do on a quiet pass. It also
-    writes the Batches and Overview pages once when a wait for your answer or its notice changed,
+    writes the Batches, Overview, Roadmap and Issues pages once when a wait for your answer or its
+    notice changed,
     or when the driver has just started with batches in flight, unless the quota is low. It
     tries again on the next pass when a page could not be written or published. The cloud driver
     has no session watch: its quiet pass says nothing about sessions and writes no page.
@@ -1308,8 +1309,8 @@ with four "Needs you" lanes (developer, reviewer, tester, devops). While a drive
 `--yes` it re-renders that page on every pass that collected. A pass that stands quiet because
 nothing changed, and an essential-only one (the quota is low), leave the last page as it is.
 There is one exception, on your machine only. After a wait for your answer opened, ended or got
-a new notice line, the next quiet pass of a looping driver writes the Batches and Overview pages
-once, unless the quota is low. The cloud driver's quiet pass writes no page.
+a new notice line, the next quiet pass of a looping driver writes the Batches, Overview, Roadmap
+and Issues pages once, unless the quota is low. The cloud driver's quiet pass writes no page.
 (`fr triage board` is the old name of the
 command and still works.)
 
@@ -1336,8 +1337,9 @@ classifies, so its render date is always recent; the page also dates its defect 
 classification and the scope's forge facts, and its Coverage section names the commands that
 refresh it, with the driver's own scope options. A pass that only plans (no `--yes`), one that
 stands quiet because nothing changed, and an essential-only one (the quota is low) render no
-page, except the Batches and Overview pages that a quiet pass on your machine writes after a wait
-or its notice changed (above). A page that cannot be written gives one warning for each distinct
+page, except the Batches, Overview, Roadmap and Issues pages that a quiet pass on your machine
+writes after a wait or its notice changed (above). A page that cannot be written gives one
+warning for each distinct
 cause, and the pass goes on.
 
 Architecture counts lines with git, so the driver measures only on the first pass of a
