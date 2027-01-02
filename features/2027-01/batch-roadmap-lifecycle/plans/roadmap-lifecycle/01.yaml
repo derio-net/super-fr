@@ -9,7 +9,6 @@ phase:
   - roadmap-lifecycle-stages
   - roadmap-merged-not-verified
   - roadmap-counts-once
-  - roadmap-stage-dependency-filter
   - roadmap-lifecycle-docs
   - triage-roadmap-completed-unknown
   skeleton: true
