@@ -64627,6 +64627,17 @@ batches:
     head: 54bdad0c34ae14240593c154f300f265a8d619d0
     patch_id: bf794426eeafd345c1167ac1a6478e2533b55f8f
     fragment: 9276b21c343da4fc143a1c10d381ac10905d93d3b0e9916c32397b0e8d892001
+  - kind: closeout_hold
+    at: '2027-01-02T08:21:56.848043Z'
+    item: feat__batch-roadmap-priority
+    reason: 'refused: the close-out of 2027-01-batch-roadmap-priority did not land (placement quiet: another
+      fr command holds /Users/idermitzakis/Docs/projects/super-fr/.git/worktrees/fr/fr-worktree.lock (it
+      is committing or pushing on the shared `fr` worktree); retry when it is done); nothing of it is
+      recorded on `fr`, so run it again'
+  - kind: claims_released
+    at: '2027-01-02T08:23:21.355542Z'
+    keys:
+    - super-fr#2315
 - id: roadmap-lifecycle
   title: 'Roadmap: lifecycle, dependencies and downstream impact'
   ids:
@@ -64649,6 +64660,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2027-01-02T08:22:36.510555Z'
+    runner: herdr-core
+    handle: t1t8
+    branch: feat/batch-roadmap-lifecycle
 - id: roadmap-dependencies
   title: 'Triage experience S8: Inspect roadmap dependencies and evidence'
   ids:
@@ -64890,6 +64907,15 @@ batches:
     head: caf138e6d384540747ed7e54d876a43f93f0f8dd
     patch_id: 01567390bb40298f78ecd8f1742fa371aa25500b
     fragment: a4016b11dacf32a0b54afdf9db9e701a2b577c8a25f55fc27702682b09e9f677
+  - kind: closeout
+    at: '2027-01-02T08:22:06.707900Z'
+    runner: hand
+    handle: archived
+    archived: 0
+  - kind: claims_released
+    at: '2027-01-02T08:23:21.355542Z'
+    keys:
+    - super-fr#2354
 - id: compute-admission
   title: 'S4-G: Host-wide compute admission for tests and builds'
   ids:
@@ -71247,6 +71273,17 @@ queues:
   - kind: train_end
     at: '2027-01-02T08:13:36.701303Z'
     detail: 'the train ends: landed roadmap-priority'
+  - kind: queue_merged
+    at: '2027-01-02T08:20:10.082990Z'
+    main: a1fe5917e9c18c82687d43ad0d02f48e66f3a901
+  - kind: release_train
+    at: '2027-01-02T08:21:21.235485Z'
+    base: a1fe5917e9c18c82687d43ad0d02f48e66f3a901
+    slot: 1
+    release:
+      sha: 9a38073be462c0996fa6056d98af40b2225a6bc1
+      kind: final
+      version: 11.22.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
@@ -71628,13 +71665,4 @@ queue_requests:
   scope: s-f7ea4061
   pr: 2406
   by: YiannisDermitzakis
-baselines:
-- repo: derio-net/super-fr
-  pr: 2396
-  head: caf138e6d384540747ed7e54d876a43f93f0f8dd
-  merge_commit: ad9f31a08f71e8ff090c9ec8fb579b50a9e15f09
-  merged_at: '2027-01-01T16:36:53Z'
-  placement: quiet
-  commit: 8dfd86df1aa9153c774259fa2ba910fb36717f26
-  feature: 2026-12-batch-ci-reliability
-  run: 2026-12-batch-ci-reliability
+baselines: []
