@@ -14,6 +14,7 @@ from fr.triage.components import FOLD_SCRIPT
 from fr.triage.inspector import ADDRESS_SCRIPT
 from fr.triage.kanban import Board, Card, ColumnView, QueueEntry, build_board
 from fr.triage.kanban_render import SCRIPT as KANBAN_SCRIPT
+from fr.triage.lanes import LaneVerdict
 from fr.triage.operations_render import SCRIPT, VIEW_SCRIPT, commit_checks, render_operations
 
 from tests.unit.node_dom import DOM, needs_node, run_node
@@ -186,6 +187,33 @@ def test_a_wave_is_a_fold_whose_line_counts_its_batches() -> None:
     assert re.search(r'<details id="flow-wave-1" class="fold" data-rev="[0-9a-f]{12}" open>', page)
     line = re.search(r'id="flow-wave-2".*?<span class="fold-line">([^<]*)</span>', page)
     assert line and line.group(1) == "3 in flight, 3 waiting · 4 wait for you"
+
+
+def test_a_waves_fold_is_marked_changed_by_what_a_row_of_it_says() -> None:
+    """R21, S1's `changed` mark: another stage or party of a batch is another set of items; the
+    same rows are the same set."""
+
+    def mark(card: Card) -> str:
+        m = re.search(r'id="flow-wave-40" class="fold" data-rev="([0-9a-f]+)"',
+                      _page(_board_of(card)))  # fmt: skip
+        assert m
+        return m.group(1)
+
+    card = _queued_card()
+    assert mark(card) == mark(_queued_card())
+    waits = replace(card, queue=None, lane=None, status="working")
+    assert mark(card) != mark(waits), "another stage"
+    held = replace(waits, lane=LaneVerdict("needs-developer", "r"))
+    assert mark(waits) != mark(held), "another party at the same stage"
+
+
+def test_flow_says_when_no_batch_owes_anything() -> None:
+    """The state `no-active-wave`: Flow is one sentence, and the finished wave is a line."""
+    done = replace(_queued_card(), stage="cancelled", queue=None)
+    page = _page(_board_of(done))
+    flow = page[page.index('id="flow"') : page.index('id="kanban"')]
+    assert '<p class="quiet">No batch owes anything now.</p>' in flow
+    assert "<tr data-batch=" not in flow and "1 finished wave: " in flow
 
 
 # ------------------------------------------------------------- the view control

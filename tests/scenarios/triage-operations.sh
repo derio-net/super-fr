@@ -141,15 +141,35 @@ expect_grep 'fold-line">[0-9]+ waves?<' "$(fold wave-time)" "Time per wave is on
 refuse_grep '<(script|link|img|iframe)[^>]+(src|href)="https?:' "$page" "nothing loads from the network"
 refuse_grep '<script>[^<]*a reason' "$page" "no log text reaches a script"
 
-# --- the same inputs give the same bytes (but for the render time and the ages it measures) -------------
-same() {
-  sed -E 's/<span class="source">rendered <time[^>]*>[^<]*<\/time>//; s/[0-9]+d [0-9]+h|[0-9]+h [0-9]+m|≥?[0-9]+m//g' \
-    "$1"
+# --- the same inputs give the same bytes, the page's and the copy's (R24) -------------------------------
+# The render time is an input too, and every stamp and age of the page comes from it, so the two
+# renders are given one: whatever differs is then a difference of the render itself.
+at="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
+render() {
+  "$(candidate_python)" - "$state" "$at" "$1" <<'PY' || fail "the $1 render at $at"
+import shutil
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import fr.cli  # noqa: F401 - the command modules load in the CLI's order
+from fr.commands.triage_kanban_cmd import write_board
+from fr.triage.model import Scope
+
+state, at, name = Path(sys.argv[1]), datetime.fromisoformat(sys.argv[2]), sys.argv[3]
+scope = Scope(kind="org", target="example-org")
+args = ["--org", "example-org", "--dir", str(state)]
+written = write_board(scope, state, scope_args=args, now=at)
+shutil.copy(written.path, state.parent / f"{name}.html")
+(state.parent / f"{name}-copy.html").write_text(written.copy(), encoding="utf-8")
+PY
 }
-cp "$state/operations.html" "$work/first.html"
-run_fr out triage operations "${scope[@]}"; require_exit 0 "$out"
-[ "$(same "$work/first.html")" = "$(same "$state/operations.html")" ] \
-  || fail "a second render of the same state wrote other bytes"
+render first
+render second
+for html in "" -copy; do
+  cmp "$work/first$html.html" "$work/second$html.html" \
+    || fail "a second render of the same state wrote other bytes"
+done
 
 # --- batches in the inspector (R4, R16-R19) ----------------------------------------------------------
 template() { printf '%s' "$page" | grep -o "<template data-record=\"batch:$1\">.*" | sed 's#</template>.*##'; }
@@ -202,7 +222,7 @@ expect_grep 'PR CI <a href="https://github\.com/example-org/widgets/pull/102/che
 expect_grep 'Queue: in train 999999999999 slot 1' "$published" "the queue's state stays"
 # A PR whose run is at a step, a blocked, a gone and an unread session: no status, no party and
 # no command that a session could tell, and no link to a page that is not published.
-for said in 'batch focus' 'the session' 'session running' '<dt>Whose move</dt>' '<dt>Command</dt>' \
+for said in 'batch focus' 'the session' 'session running' 'Whose move' '>Command</dt>' \
   'held by the' 'href="history\.html"'; do
   refuse_grep "$said" "$published" "the copy says no $said"
 done

@@ -223,6 +223,18 @@ def test_the_session_panel_names_the_place_a_person_reads_and_the_command_that_r
     assert "<b>r-run</b>" not in session
 
 
+def test_the_session_panel_holds_the_close_out_session_and_the_command_that_focuses_it() -> None:
+    """R17, R19: with no record here, both sessions this page read are in the tab, each with its
+    role, status and focus command."""
+    board, _, _ = _world()
+    session = _panel(_template(_page(board), "batch:c-session"), "session")
+    roles = re.findall(r"<dt>Role</dt><dd>([a-z]+)</dd><dt>Status</dt><dd>([a-z]+)</dd>", session)
+    assert roles == [("batch", "done"), ("closeout", "idle")]
+    commands = re.findall(r'Focus it: <code class="cmd">([^<]*)</code>', session)
+    assert [" --closeout" in c for c in commands] == [False, True]
+    assert all("c-session" in c for c in commands)
+
+
 def test_what_the_page_does_not_hold_is_said() -> None:
     board, _, _ = _world()
     page = _page(board)
