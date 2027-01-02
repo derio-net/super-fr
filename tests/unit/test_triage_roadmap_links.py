@@ -1309,6 +1309,8 @@ def test_p2_r21_two_indexes_with_one_slug_keep_their_sub_features_apart() -> Non
         assert _keys(card.impact.unknown) == {f"{REPO}#{waits}"}, epic
         key = got.dep(f"product#{waits - 1} L1").prerequisite.key
         assert key == f"{REPO}#{epic}/S1" and key in got.links.starts[f"initiative-product-{epic}"]
+        stream = got.dep(f"product#{waits - 1} L1").prerequisite.stream
+        assert stream is not None and stream.key == "S1", "the epic's own sub-feature, one key"
 
 
 def test_p2_r21_an_index_slug_beside_another_epic_s_chart_is_keyed_by_its_epic() -> None:
