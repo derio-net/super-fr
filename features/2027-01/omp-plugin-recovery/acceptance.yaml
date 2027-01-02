@@ -45,8 +45,9 @@ rows:
     - spec:2027-01-omp-plugin-recovery#R5
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario planned in phase 1
     verify: candidate
+    scenario: tests/scenarios/omp-upgrade-live.sh
   - id: omp-subagents-keep-rules
     capability: omp subagents always get fr's rules
     acceptance: A subagent started while the plugin directory is missing still gets
