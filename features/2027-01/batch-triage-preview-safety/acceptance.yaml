@@ -17,9 +17,15 @@ rows:
     - spec:2027-01-batch-triage-preview-safety#R1
     - spec:2027-01-batch-triage-preview-safety#R4
     - spec:2027-01-batch-triage-preview-safety#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_state_ref_sync.py#test_a_copy_renders_and_edits_its_own_files_and_moves_nothing
+      - super-fr:tests/unit/test_triage_state_writer.py#test_a_full_copy_is_no_writer_with_the_original_present_or_deleted
+      - super-fr:tests/unit/test_triage_writer_acts.py#test_a_copy_never_publishes_and_the_exit_is_unchanged
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_preview_copy
+    status: ci
+    notes: unit tests and the triage-preview-copy scenario over the installed build
     verify: candidate
     scenario: tests/scenarios/triage-preview-copy.sh
   - id: triage-preview-copy-cannot-act
