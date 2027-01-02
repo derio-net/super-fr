@@ -543,21 +543,26 @@ links` use, so a link reads the same on the page as in a terminal:
   with no decision whose `To` names nothing is still a suggestion. A suggestion never blocks and
   nothing waits on it. A shared overview, a wave, a batch order or related work is never a
   prerequisite.
-- **Of finished work** lists the links of its workstreams that are finished: they hold nothing,
-  set no filter value and are never shown as blocking, and keep their evidence.
+- **Of finished work** lists the links whose work, of the workstreams this card holds of them, is
+  finished: they hold nothing, set no filter value and are never shown as blocking, and keep
+  their evidence. A row that holds several workstreams may be finished on one card and not on
+  another.
 - **Waiting on this** says how many unfinished workstreams of other initiatives wait on its
   work, through confirmed links that are not satisfied, directly and through others, each
   counted once however many paths reach it, and names every initiative they are workstreams of;
   **Workstreams of other initiatives waiting** lists them. A cycle ends the count. What waits
-  only through a link of unknown state is counted apart, as what may wait. Its own workstreams
-  that wait on others of its own are counted apart again, in a sentence of their own. Then each
+  only through a link of unknown state is counted apart, as what may wait. Its own unfinished
+  workstreams that wait on others of its own are counted apart again, in a sentence of their
+  own, those that wait only through a link of unknown state apart from the rest. Then each
   link of another card that needs its work, with a link to that link's evidence.
 - **Overview** and **Related** name the chart it is part of and its related work, under their
-  own names; related work that is an epic with a card of its own links to that card, which
-  lists the relation too.
+  own names, on the card of the chart that declares them only; related work that is an epic
+  with a card of its own links to that card, which lists the relation too.
 
 Each link names the workstream at both ends, with its issue, its stage and whether it is parked,
-and links to the other initiative's card. Under it is its evidence: the row's reason and the
+and links to the card of the chart or index that names that end: one issue is one workstream,
+counted once, on every card that holds it, but an end a chart names belongs to that chart's
+initiative. Under it is its evidence: the row's reason and the
 decision that confirmed it, or that no decision confirms it, or that the chart's `Needs` column
 declares it; where it was read, the chart and the commit date of its branch; what its state
 rests on, in the words of the rule; and, for a satisfied prerequisite, what its work still owes
@@ -571,14 +576,16 @@ that cannot be read or is not there, a child the chart does not hold, an issue w
 not collected, and a target with no issue when an archived spec that could deliver it cannot be
 read. A target in a chart that cannot be read is placed through that epic's published index when
 there is one, so what waits on it counts on its card. A card whose chart was not read says its
-links were not read, and when any chart of the scope was not read, every sentence that says
-nothing waits, or nothing is linked, says it of the charts that were read and names each one
-that was not. For an epic whose chart was not read but whose index is published, the card reads
+links were not read. When any chart that could hold a link was not read, its own chart file
+apart, a whole branch of its own repo or another included, or which chart is its own is
+ambiguous, every sentence that says nothing waits, or nothing is linked, says it of the charts
+that were read and names what was not. For an epic whose chart was not read but whose index is published, the card reads
 the index instead and says so: an index gives no reason, does not name a target chart that has
 no issue (that prerequisite is unknown) and cannot list what charts that are not published need
 of it, so links may be missing. An index is never read when a chart of its epic was: when two
 charts name one epic, or its index names a chart that does not name it, the card says which
-chart is its own is ambiguous, and its links stand on the charts' cards. A chart nobody ranked
+chart is its own is ambiguous, so its links are not known here: they stand on the charts'
+cards. A chart nobody ranked
 or published still has its card, and is named as the other end of a link, on Roadmap only.
 
 Charts are read from the clone the command runs in (or the driver's), at the last fetched commit
