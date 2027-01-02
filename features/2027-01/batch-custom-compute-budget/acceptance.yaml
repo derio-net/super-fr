@@ -50,9 +50,16 @@ rows:
     - spec:2027-01-batch-custom-compute-budget#R6
     - spec:2027-01-batch-custom-compute-budget#R7
     - spec:2027-01-batch-custom-compute-budget#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_compute_use.py
+      - super-fr:tests/unit/test_cpu_time.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_overuse
+    status: ci
+    notes: made-up readings prove who belongs, the CPU time counted and when use is
+      over; the scenario flags a busy job, compares the use shown with what its workers
+      report, and clears it
     verify: candidate
     scenario: tests/scenarios/host-overuse.sh
   - id: overuse-unknown
