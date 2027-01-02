@@ -1171,3 +1171,14 @@ def test_the_scan_of_a_long_run_stays_linear(text: str) -> None:
         return time.process_time() - start
 
     assert spent(text) < 5, "a quadratic scan takes minutes"
+
+
+@pytest.mark.parametrize(
+    ("repo", "text"), [("a/er", "the charter:foo"), ("a/s", "charts:foo is"), ("a/s", "Charts:x")]
+)
+def test_a_word_that_starts_with_chart_is_no_chart_reference(repo: str, text: str) -> None:
+    from fr.triage.privacy import repo_patterns
+
+    pattern = repo_patterns([repo], {repo: "private"})[repo]
+    assert pattern.search(text) is None
+    assert pattern.search(f"chart:{repo.partition('/')[2]}:foo")

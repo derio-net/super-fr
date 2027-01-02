@@ -367,10 +367,10 @@ def guard_state(
 
 _BEFORE = r"(?<![\w.-])"
 _AFTER = r"(?![\w-])(?!\.\w)"
-_CHART_GAP = r"(?:[\s:\"'`*\\]|</?(?:code|strong|b|em)>|&(?:quot|#x27|#39);)*+"
-"""What may stand between `chart` and its value: the colon, quotes, spaces and marks, as written
-in YAML, JSON, Markdown or HTML. Possessive, and no two of its parts start alike, so a long run
-is read once."""
+_CHART_GAP = r"(?:[\s:\"'`*\\]|</?(?:code|strong|b|em)>|&(?:quot|#x27|#39);)++"
+"""What stands between `chart` and its value: the colon, quotes, spaces and marks, as written in
+YAML, JSON, Markdown or HTML, at least one, so the word `charter:` names no repo `er`. Possessive,
+and no two of its parts start alike, so a long run is read once."""
 
 
 def repo_patterns(
