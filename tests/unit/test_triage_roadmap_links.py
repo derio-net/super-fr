@@ -8,7 +8,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -875,6 +875,9 @@ def test_p2_r10_a_related_issue_that_is_an_epic_links_to_its_card_and_shows_ther
     assert dep in got.card("b").related
     row = _card(got.page(), "initiative-product-a").split("<h5>Related</h5>", 1)[1]
     assert 'href="#initiative-product-b"' in row
+    nested = {**texts, "n": _one(s1="#20")}  # chart n lists the epic #20 as its child
+    got = scope(nested, {1: "open", 20: "open", 21: "open"})
+    assert got.dep("a#L1").prerequisite.owner == "initiative-product-b", "the epic it is"
 
 
 def test_p2_r11_the_impact_names_every_initiative_a_shared_workstream_is_on() -> None:
@@ -928,3 +931,203 @@ def test_p2_r12_an_end_shows_its_parking_and_its_label_as_text() -> None:
     l5 = re.search(rf'<li id="{got.dep("triage#L5").id}">.*?</li>', page, re.S)
     assert l5 and "&lt;b&gt;x&lt;/b&gt;" in l5[0] and "<b>x</b>" not in l5[0]
     assert "confirmed by decision D9, which the chart lacks" in _text(l5[0])
+
+
+# ------------------------------------------------------------ the first fix check (p2-r2 to r16)
+
+BROKEN = f"chart broken of {REPO} (line 1: an epic starts with a `---` front matter block)"
+OWN_BRANCH = f"the charts of {REPO} ({NO_CLONE})"
+OTHER_BRANCH = f"the charts of {OTHER} ({NO_CLONE})"
+NOTHING = "Nothing waits on it, and it waits on nothing that is recorded"
+INDEXED = (
+    "Its links are read from the published index on product#10, as its chart was not read: "
+    "links from charts that are not published may be missing. "
+)
+UNREAD_MINE = (
+    "Its links were not read: chart mine cannot be read: line 1: an epic starts with a `---` "
+    "front matter block."
+)
+AMBIGUOUS = (
+    "Which chart is its own is ambiguous, so its links are not known here: team/product#10 is "
+    "named by more than one chart: mine, twin."
+)
+
+
+def _limited(*unread: str) -> str:
+    return f"{NOTHING} in the charts that were read; not read: {'; '.join(unread)}."
+
+
+CLAIMS = {
+    # (own chart, the other charts, its index): what a card with no link says
+    ("read", "all read", "none"): f"{NOTHING}.",
+    ("read", "all read", "index"): f"{NOTHING}.",
+    ("read", "one unread", "none"): _limited(BROKEN),
+    ("read", "one unread", "index"): _limited(BROKEN),
+    ("read", "other branch", "none"): _limited(OTHER_BRANCH),
+    ("read", "other branch", "index"): _limited(OTHER_BRANCH),
+    ("unread", "all read", "none"): UNREAD_MINE,
+    ("unread", "all read", "index"): INDEXED + f"{NOTHING}.",
+    ("unread", "one unread", "none"): UNREAD_MINE,
+    ("unread", "one unread", "index"): INDEXED + _limited(BROKEN),
+    ("unread", "other branch", "none"): UNREAD_MINE,
+    ("unread", "other branch", "index"): INDEXED + _limited(OTHER_BRANCH),
+    ("none", "all read", "none"): f"{NOTHING}.",
+    ("none", "all read", "index"): INDEXED + f"{NOTHING}.",
+    ("none", "one unread", "none"): _limited(BROKEN),
+    ("none", "one unread", "index"): INDEXED + _limited(BROKEN),
+    ("none", "own branch", "none"): f"Its links were not read: the charts of {REPO} were not "
+    f"read: {NO_CLONE}.",
+    ("none", "own branch", "index"): INDEXED + _limited(OWN_BRANCH),
+    ("none", "other branch", "none"): _limited(OTHER_BRANCH),
+    ("none", "other branch", "index"): INDEXED + _limited(OTHER_BRANCH),
+    ("ambiguous", "all read", "none"): AMBIGUOUS,
+    ("ambiguous", "all read", "index"): AMBIGUOUS,
+    ("ambiguous", "one unread", "none"): AMBIGUOUS,
+    ("ambiguous", "one unread", "index"): AMBIGUOUS,
+    ("ambiguous", "other branch", "none"): AMBIGUOUS,
+    ("ambiguous", "other branch", "index"): AMBIGUOUS,
+}
+"""A chart's own branch cannot be unread while the chart is read, unreadable or ambiguous."""
+
+
+@pytest.mark.parametrize(("own", "others", "index"), list(CLAIMS), ids="-".join)
+def test_p2_r2_r15_a_claim_of_none_says_what_was_not_read(
+    own: str, others: str, index: str
+) -> None:
+    texts: dict[str, str] | None = {"x": _one(s1="#21")}
+    if own in ("read", "ambiguous"):
+        texts["mine"] = _one(s1="#11", issue="#10")  # type: ignore[index]
+    if own == "unread":
+        texts["mine"] = "no front matter\n"  # type: ignore[index]
+    if own == "ambiguous":
+        texts["twin"] = _one(s1="#12", issue="#10")  # type: ignore[index]
+    if others == "one unread":
+        texts["broken"] = "no front matter\n"  # type: ignore[index]
+    if others == "own branch":
+        texts = None
+    slug = "ten" if own == "none" else "mine"
+    epics = {f"{REPO}#10": _index(slug, [("S1", 11, [])], [])} if index == "index" else None
+    repos = (REPO, OTHER) if others == "other branch" else (REPO,)
+    got = scope(texts, {10: "open", 11: "open", 12: "open", 21: "open"}, epics=epics,
+                repos=repos, features=({"epic": "product#10"},))  # fmt: skip
+    anchor = {"read": "initiative-product-mine", "unread": "initiative-product-mine",
+              "ambiguous": "initiative-product-10"}.get(own)  # fmt: skip
+    anchor = anchor or ("initiative-product-ten" if index == "index" else "initiative-product-10")
+    deps = re.search(r'<div class="deps">.*?</div>', _card(got.page(), anchor), re.S)
+    assert deps and _text(deps[0]) == CLAIMS[own, others, index]
+
+
+def test_p2_r2_a_card_of_an_unread_branch_limits_its_claim_of_none() -> None:
+    index = _index("ten", [("S1", 11, [])], [_link("L1", "related", None, False, issue="#20")])
+    got = scope(None, {10: "open", 11: "open", 20: "open"}, epics={f"{REPO}#10": index},
+                features=({"epic": "product#20"},))  # fmt: skip
+    said = _text(_card(got.page(), "initiative-product-20"))
+    assert "Not known: its links were not read." in said
+    assert "No unfinished workstream of another initiative waits on its work in the charts " \
+        f"that were read; not read: {OWN_BRANCH}." in said  # fmt: skip
+
+
+def test_p2_r3_finished_is_asked_of_the_work_each_card_holds() -> None:
+    texts = {"alpha": _one(_rows("needs |  | epic:b#S1 | x | D1"), s1="#1", s2="#20"),
+             "b": _one(s1="#3")}  # fmt: skip
+    got = scope(texts, {1: "closed", 3: "open", 20: "open"},
+                features=({"title": "Done", "ids": ["product#1"]},))  # fmt: skip
+    done, alpha = got.links.cards["initiative-done"], got.card("alpha")
+    assert [d.link for _, d in done.finished] == ["alpha#L1"] and done.waits_on == ()
+    assert done.values() == [], "its work at the link is finished"
+    assert [d.link for _, d in alpha.waits_on] == ["alpha#L1"] and alpha.finished == ()
+    assert "unknown-prerequisite" in alpha.values(), "#20 of the same row is not finished"
+
+
+def test_p2_r12_two_undisclosed_index_links_keep_their_own_ends() -> None:
+    hidden = [_link("L1", "needs", "S1", True), _link("L2", "needs", "S2", True)]
+    index = _index("t", [("S1", 11, []), ("S2", 12, [])], hidden)
+    got = scope(None, {10: "open", 11: "open", 12: "open"}, epics={f"{REPO}#10": index})
+    one, two = got.dep("product#10 L1").prerequisite, got.dep("product#10 L2").prerequisite
+    assert one.key != two.key and one.cards == two.cards == ()
+
+
+def test_p2_r12_a_nested_epic_s_card_is_among_the_cards_of_its_end() -> None:
+    texts = {"a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1"),
+             "b": _one(s1="#20"), "c": _one(s1="#21", issue="#20")}  # fmt: skip
+    got = scope(texts, {1: "open", 20: "open", 21: "open"})
+    assert "initiative-product-c" in got.dep("a#L1").prerequisite.cards
+    assert f"{REPO}#1" in _keys(got.card("c").impact.waiting)
+
+
+def test_p2_r13_its_own_waiting_leaves_finished_work_out_and_unknown_apart() -> None:
+    got = scope({"a": chart(s1="#1", s2="#2")}, {1: "open", 2: "closed"})
+    assert "of its own" not in _text(_card(got.page(), "initiative-product-a")), "S2 is finished"
+    impact = got.card("a").impact
+    assert (impact.own, impact.own_unknown) == (0, 0)
+    got = scope({"a": chart(s1="#1", s2="#2")}, {2: "open"})
+    impact = got.card("a").impact
+    assert (impact.own, impact.own_unknown) == (0, 1), "#1 is not collected: its link is unknown"
+    said = _text(_card(got.page(), "initiative-product-a"))
+    assert "1 of its own workstreams may wait on others of its own, through a link of unknown " \
+        "state." in said  # fmt: skip
+
+
+def test_p2_r14_overview_and_related_rows_stand_on_the_chart_that_declares_them() -> None:
+    got = scope(fleet(), OPEN, features=({"title": "Shares", "ids": ["product#12"]},))
+    shares = got.links.cards["initiative-shares"]
+    assert shares.overview == () and shares.related == ()
+    assert [d.link for d in got.card("triage").overview] == ["triage#L1"]
+    assert got.card("ops").overview == (), "the overview it names is no overview of its own"
+
+
+def test_p2_r15_an_ambiguous_card_never_says_it_waits_on_nothing() -> None:
+    texts = {"a": _one(_rows("needs | S1 | epic:c#S1 | x | D1"), issue="#5"),
+             "b": _one(s1="#2", issue="#5"), "c": _one(s1="#3")}  # fmt: skip
+    got = scope(texts, {2: "open", 3: "open", 5: "open"}, features=({"epic": "product#5"},))
+    said = _text(_card(got.page(), "initiative-product-5"))
+    assert "waits on nothing" not in said and "Which chart is its own is ambiguous" in said
+    texts["c"] = _one(_rows("related |  | #5 | Also. | "), s1="#3")
+    got = scope(texts, {2: "open", 3: "open", 5: "open"}, features=({"epic": "product#5"},))
+    said = _text(_card(got.page(), "initiative-product-5"))
+    assert "Related" in said, "a card with a link, whose own waits are not known"
+    assert "Not known here: which chart is its own is ambiguous." in said
+    assert "waits on nothing" not in said
+
+
+def test_p2_r16_an_end_belongs_to_the_chart_that_names_it() -> None:
+    texts = {"alpha": _one(s1="#1"), "charlie": _one(s1="#1"),
+             "delta": _one(_rows("needs | S1 | epic:charlie#S1 | x | D1"), s1="#4")}  # fmt: skip
+    got = scope(texts, {1: "open", 4: "open"})
+    end = got.dep("delta#L1").prerequisite
+    assert end.owner == "initiative-product-charlie"
+    assert {"initiative-product-alpha", "initiative-product-charlie"} <= set(end.cards)
+    page = got.page()
+    row = re.search(rf'<li id="{got.dep("delta#L1").id}">.*?</li>', page, re.S)
+    assert row and 'href="#initiative-product-charlie"' in row[0]
+    assert 'href="#initiative-product-alpha"' not in row[0]
+    charlie = _card(page, "initiative-product-charlie").split("<h5>Waiting on this</h5>", 1)[1]
+    assert "initiative-product-alpha" not in charlie and "charlie#S1" in _text(charlie)
+
+
+class _Counted(tuple):  # type: ignore[type-arg]
+    """A table of sub-features that counts how often it is read through."""
+
+    reads = 0
+
+    def __iter__(self):  # type: ignore[no-untyped-def]
+        _Counted.reads += 1
+        return super().__iter__()
+
+
+@pytest.mark.parametrize("n", [400, 800])
+def test_a_large_chart_is_read_through_a_bounded_number_of_times(n: int) -> None:
+    """A chart of *n* children, each needing the one before: its table is read through a fixed
+    number of times, whatever *n*, so the links of the page grow linearly with it."""
+    rows = "".join(f"| S{k} | p{k} | #{k} | {f'S{k - 1}' if k > 1 else ''} | x |\n"
+                   for k in range(1, n + 1))  # fmt: skip
+    start, end = EPIC.index("| S1 | first |"), EPIC.index("\n## Open questions")
+    got = scope({"big": EPIC[:start] + rows + EPIC[end:]}, {k: "open" for k in range(1, n + 1)})
+    chart_ = got.charts[REPO].charts.charts["big"]  # type: ignore[union-attr]
+    epic = replace(chart_.epic, sub_features=_Counted(chart_.epic.sub_features))
+    object.__setattr__(chart_, "epic", epic)
+    chart_.__dict__.pop("_children", None)
+    _Counted.reads = 0
+    links = dependencies(got.found, got.facts, got.charts, got.lifecycles)
+    assert len(links.deps) == n - 1
+    assert _Counted.reads <= 8, _Counted.reads

@@ -241,12 +241,28 @@ def _state_list(rows: Sequence[str], done: Sequence[str], id_: Callable[[], str]
     return out
 
 
-def _none(text: str, card: Card, more: str = "") -> str:
-    """*text*, a claim that nothing is linked, then *more*: of the charts that were read, naming
-    each that was not, when one was not (R13)."""
-    if not card.elsewhere:
+def claim(text: str, card: Card, more: str = "") -> str:
+    """*text*, a claim that nothing is linked (nothing waits, nothing is waited on), then
+    *more*: the one wording of every such claim (R13). It is said of the charts that were read
+    whenever one that could hold the link was not: its own chart when which one that is is
+    ambiguous, and every other chart of the scope that was not read, a whole branch included;
+    its own chart file, which its card says apart, is left out (`Card.elsewhere`)."""
+    limits = ["which chart is its own is ambiguous"] if card.ambiguous else []
+    if card.elsewhere:
+        limits.append(f"not read: {'; '.join(card.elsewhere)}")
+    if not limits:
         return f"{text}{more}."
-    return f"{text} in the charts that were read{more}; not read: {'; '.join(card.elsewhere)}."
+    return f"{text} in the charts that were read{more}; {'; '.join(limits)}."
+
+
+def waits_on_nothing(card: Card) -> str:
+    """What a card whose workstreams wait on no recorded link says: not known when its own
+    links were not read or which chart is its own is ambiguous, else the `claim`."""
+    if card.unread:
+        return "Not known: its links were not read."
+    if card.ambiguous:
+        return "Not known here: which chart is its own is ambiguous."
+    return claim("It waits on nothing that is recorded", card)
 
 
 OTHERS = "of other initiatives"
@@ -275,12 +291,16 @@ def _impact(
         text += "."
     else:
         more = f"; {m} more may, through a link of unknown state" if m else ""
-        text = esc(_none("No unfinished workstream of another initiative waits on its work", card,
+        text = esc(claim("No unfinished workstream of another initiative waits on its work", card,
                          more))  # fmt: skip
-    if impact.own:
-        own = impact.own
+    own, may = impact.own, impact.own_unknown
+    if own:
         text += esc(f" {own} of its own workstreams {'waits' if own == 1 else 'wait'} on others "
-                    "of its own.")  # fmt: skip
+                    "of its own" + (f"; {may} more may, through a link of unknown state" if may
+                                    else "") + ".")  # fmt: skip
+    elif may:
+        text += esc(f" {may} of its own workstreams may wait on others of its own, through a link "
+                    "of unknown state.")  # fmt: skip
     out = f'<p class="impact">{text}</p>'
     if n or m:
 
@@ -321,28 +341,25 @@ def dependencies(
         )
     out += [f'<p class="unknown">Its links were not read: {esc(why)}.</p>' for why in card.unread]
     out += [
-        f'<p class="unknown">Which chart is its own is ambiguous, so its published index is not '
-        f"read and its links stand on the cards of the charts: {esc(why)}.</p>"
+        f'<p class="unknown">Which chart is its own is ambiguous, so its links are not known '
+        f"here: {esc(why)}.</p>"
         for why in card.ambiguous
     ]
     if not (
         card.waits_on or card.suggested or card.finished or card.waiting or card.overview
-        or card.related or card.impact.unknown or card.impact.own
+        or card.related or card.impact.unknown or card.impact.own or card.impact.own_unknown
     ):  # fmt: skip
-        if not card.unread:
+        if not (card.unread or card.ambiguous):
             said = "Nothing waits on it, and it waits on nothing that is recorded"
-            out.append(f"<p>{esc(_none(said, card))}</p>")
+            out.append(f"<p>{esc(claim(said, card))}</p>")
         return "".join(out) + "</div>"
     rows = [link_row(d, i, end) for i, d in card.waits_on if d.state != "satisfied"]
     done = [link_row(d, i, end) for i, d in card.waits_on if d.state == "satisfied"]
     out.append("<h5>Waits on</h5>")
     out.append(
         _state_list(rows, done, lambda: fold(f"{anchor}-satisfied"), "prerequisites")
-        or (
-            "<p>Not known: its links were not read.</p>" if card.unread
-            else f"<p>{esc(_none('It waits on nothing that is recorded', card))}</p>"
-        )
-    )  # fmt: skip
+        or f"<p>{esc(waits_on_nothing(card))}</p>"
+    )
     if card.suggested:
         out.append(
             '<h5>Suggested</h5><p class="quiet">Suggestions: they never block, and nothing '

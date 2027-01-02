@@ -6,6 +6,7 @@ no child, targets that name nothing, issues not collected. Seeded: the same scop
 
 from __future__ import annotations
 
+import html
 import os
 import random
 import re
@@ -52,8 +53,10 @@ class _Scope:
         self.slugs = [f"c{i}" for i in range(n)]
         pool = list(range(1, 3 * n + 4))
         self.epic = {s: (100 + i if rnd.random() < 0.6 else None) for i, s in enumerate(self.slugs)}
+        self.shared: list[str] = []
         if n > 2 and rnd.random() < 0.1:  # two charts that name one epic: an ambiguous join
             self.epic[self.slugs[1]] = self.epic[self.slugs[0]] = 100
+            self.shared = self.slugs[:2]
         self.subs: dict[str, list[Sub]] = {}
         for slug in self.slugs:
             subs: list[Sub] = []
@@ -190,6 +193,7 @@ def _reach(
 
 
 def _check(
+    scope: _Scope,
     found: list[Initiative],
     links: Links,
     facts: Facts,
@@ -228,12 +232,38 @@ def _check(
             for row in chart.epic.relationships:
                 if row.kind not in ("part-of", "related") and row.id in rows:
                     assert rows[row.id].group == ("waits" if row.binding else "suggested")
-    # one owner and one set of cards per key, whatever path reached it
+    # an end belongs to the card of the chart or index that names it, the key to all
+    chart_card = {ini.chart[1]: ini.anchor for ini in found if ini.chart is not None}
+    epic_card = {ini.issue.number: ini.anchor for ini in found if ini.issue is not None}
     for dep in links.deps:
+        if dep.where.startswith("chart "):
+            slug = dep.where.removeprefix("chart ")
+            assert dep.dependent.owner == chart_card[slug], (dep.link, dep.dependent.owner)
+            lid = dep.link.split("#", 1)[1]
+            if ">" in lid:  # a Needs inside the chart
+                assert dep.prerequisite.owner == chart_card[slug], dep.link
+            elif m := re.fullmatch(
+                r"epic:([a-z0-9]+)(#S\d+)?", scope.rows[slug][int(lid[1:]) - 1][2]
+            ):
+                assert dep.prerequisite.owner == chart_card.get(m[1]), (dep.link, m[1])
+        else:
+            epic = int(dep.where.rsplit("#", 1)[1])
+            assert dep.dependent.owner == epic_card[epic], dep.link
         for end in (dep.dependent, dep.prerequisite):
-            if end.keys == (end.key,):
-                assert end.cards == links.ends[end.key].cards, end
-                assert end.owner == links.ends[end.key].owner, end
+            for k in end.keys:
+                assert set(links.ends[k].cards) <= set(end.cards), (end, k)
+    # a chart's overview and related rows are on its own card, related work on the card it
+    # names too, and on no other
+    shown: dict[str, set[str]] = {}
+    for anchor, card in links.cards.items():
+        for dep in (*card.overview, *card.related):
+            shown.setdefault(dep.id, set()).add(anchor)
+    for dep in links.deps:
+        if dep.group == "overview":
+            assert shown[dep.id] == {dep.dependent.owner}, dep.link
+        elif dep.group == "related":
+            assert dep.dependent.owner in shown[dep.id], dep.link
+            assert shown[dep.id] <= {dep.dependent.owner, dep.prerequisite.owner}, dep.link
     # the impact of each card is the brute force's, over the links as placed
     edges = [
         (p, d, dep.state == "blocking")
@@ -246,9 +276,13 @@ def _check(
     for key, end in links.ends.items():
         for card in end.cards:
             held_by[card].add(key)
+    named: dict[str, set[str]] = {a: set() for a in own_streams}
     for dep in links.deps:
         for end in (dep.dependent, dep.prerequisite):
             assert set(end.cards) == {c for k in end.keys for c in links.ends[k].cards}, end
+            if end.owner is not None and not end.key.startswith("?"):
+                named[end.owner] |= set(end.keys)
+    epic_key = {ini.anchor: {str(ini.issue)} for ini in found if ini.issue is not None}
     for anchor, card in links.cards.items():
         starts = set(links.starts[anchor])
         assert starts == held_by[anchor], anchor
@@ -267,12 +301,53 @@ def _check(
         for dep in card.waiting:
             if dep.state in ("blocking", "unknown"):
                 assert any(d in waiting or d in unknown for d in dep.dependent.keys), dep.link
-        # finished work holds nothing; the filter follows the links shown
-        for _, dep in card.waits_on:
-            assert not all(k in finished for k in dep.dependent.keys)
+        # finished is asked of the keys this card holds of a link's dependent
+        own = own_streams[anchor] | named[anchor] | epic_key.get(anchor, set())
+        for row, dep in (*card.waits_on, *card.suggested, *card.finished):
+            if not row:
+                continue  # a suggestion of another card's work
+            mine = [k for k in dep.dependent.keys if k in own]
+            done = all(k in finished for k in (mine or dep.dependent.keys))
+            assert ((row, dep) in card.finished) == done, (anchor, dep.link)
+        # its own waiting on its own: through a blocking link, else only an unknown one
+        waits = unknown_ = 0
+        for k in starts - finished:
+            on = [b for p, d, b in edges if d == k and p in starts and p != k]
+            waits += any(on)
+            unknown_ += bool(on) and not any(on)
+        assert (card.impact.own, card.impact.own_unknown) == (waits, unknown_), anchor
         states = {dep.state for _, dep in card.waits_on}
         assert ("waiting" in card.values()) == ("blocking" in states)
         assert ("waited-on" in card.values()) == bool(card.impact.waiting)
+    # a claim of none names every chart that was not read but the card's own chart file
+    for ini in found:
+        card = links.cards[ini.anchor]
+        want = {"branch"} if scope.no_clone else {
+            s for s in scope.unreadable if ini.chart != (REPO, s)
+        }  # fmt: skip
+        got = {"branch" if e.startswith("the charts of") else e.split()[1] for e in card.elsewhere}
+        assert got == want, (ini.anchor, got, want)
+    if not scope.no_clone and scope.shared and not scope.unreadable & set(scope.shared):
+        if 100 in epic_card:
+            assert links.cards[epic_card[100]].ambiguous, "two charts name one epic"
+
+
+NONE = re.compile(
+    r"(Nothing waits on it[^.]*|It waits on nothing that is recorded[^.]*"
+    r"|No unfinished workstream of another initiative waits on its work[^.]*)\."
+)
+
+
+def _claims(page: str, links: Links) -> None:
+    """Every claim of none a card makes is of the charts that were read when one that could hold
+    the link was not, and plain when none was."""
+    for anchor, card in links.cards.items():
+        body = re.search(rf'<article class="init" id="{anchor}".*?</article>', page, re.S)
+        assert body, anchor
+        text = html.unescape(re.sub(r"<[^>]+>", " ", body[0]))
+        for said in NONE.findall(" ".join(text.split())):
+            limited = "in the charts that were read" in said
+            assert limited == bool(card.elsewhere or card.ambiguous), (anchor, said)
 
 
 def _dep_ids(deps: tuple[Dep, ...]) -> list[str]:
@@ -295,7 +370,7 @@ def test_links_agree_with_a_brute_force_over_random_scopes(seed: int) -> None:
         found = initiatives(facts, judged, charts)
         lifecycles = workstreams(found, facts, charts)
         links = dependencies(found, facts, charts, lifecycles)
-        _check(found, links, facts, charts, lifecycles)
+        _check(scope, found, links, facts, charts, lifecycles)
         seen["scopes"] += 1
         seen["links"] += len(links.deps)
         seen["index"] += sum(d.declared.startswith("index") for d in links.deps)
@@ -309,6 +384,7 @@ def test_links_agree_with_a_brute_force_over_random_scopes(seed: int) -> None:
                                   links=links)  # fmt: skip
             ids = re.findall(r'\sid="([^"]+)"', page)
             assert [i for i, c in Counter(ids).items() if c > 1] == [], seed
+            _claims(page, links)
     assert seen["scopes"] > SCOPES // 8, seen
     for what in ("links", "index", "unknown", "finished", "impact"):
         assert seen[what], (what, seen)
