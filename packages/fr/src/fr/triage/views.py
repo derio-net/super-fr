@@ -126,6 +126,17 @@ CX_RANK = {"XS": 0, "S": 1, "S-M": 2, "M": 3, "L": 4, "-": 5}
 UNWAVED = "none"
 """The key of the pane that holds batches with no `wave`."""
 
+WAVE_COUNTS = (
+    ("merged", ("merged",)),
+    ("merged with issues still open", ("partial",)),
+    ("in flight", ("dispatched", "pr-open")),
+    ("waiting", ("proposed",)),
+    ("ended without merging", ("cancelled", "abandoned", "obsolete", "left-scope")),
+)
+"""What a wave's summary counts (spec 2026-12-batch-triage-shell R13), on Overview and on
+Operations (spec 2027-01-batch-wave-operations R6): each derived batch stage in exactly one
+group, so the counts add up to the wave's batches."""
+
 
 def collected(facts: Facts) -> datetime:
     """The board's "now": when the facts were collected. Never a clock."""
@@ -807,6 +818,24 @@ def needs_you(
                     Need("session-blocked", b.id, f"batch {b.id}'s {what} is blocked: {note}",
                          f"#batch-{b.id}")
                 )  # fmt: skip
+    return out
+
+
+def needs_by_batch(
+    needs: Iterable[Need], batches: Iterable[Batch], facts: Facts
+) -> dict[str, tuple[Need, ...]]:
+    """Each batch's rows of *needs*, by batch id, in their order: those that name its id, its PR
+    (`owner/repo#n`) or one of its issue keys. A batch no row names is left out. Overview's
+    "needs you" counts and Operations read this one match (spec 2026-12-batch-triage-shell
+    R13; spec 2027-01-batch-wave-operations R10)."""
+    rows = list(needs)
+    out: dict[str, tuple[Need, ...]] = {}
+    for b in batches:
+        names = {b.id.lower(), *(k.lower() for k in b.ids)}
+        if (pr := batch_pr(b, facts)) is not None:
+            names.add(f"{pr.repo}#{pr.number}".lower())
+        if mine := tuple(n for n in rows if n.ref.lower() in names):
+            out[b.id] = mine
     return out
 
 

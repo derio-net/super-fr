@@ -26,6 +26,7 @@ NAMES = (
     "roadmap.html",
     "issues.html",
     "batches.html",
+    "operations.html",
     "origins.html",
     "architecture.html",
     "history.html",
@@ -48,7 +49,7 @@ def test_the_registry_names_every_scanned_file_name() -> None:
     from fr.triage.components import PAGES
 
     named = {p.file for p in PAGES} | {
-        name for p in PAGES if p.legacy is not None for name in p.legacy.files
+        name for p in PAGES if p.legacy is not None for name in (*p.legacy.files, *p.legacy.forward)
     }
     assert named == set(NAMES)
 

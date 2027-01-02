@@ -246,10 +246,10 @@ def test_re_rendering_the_only_snapshot_says_nothing_changed(
 def test_the_render_command_links_the_board_only_when_board_html_exists(tmp_path: Path) -> None:
     state = _state(tmp_path)
     _render(state)
-    assert "batches.html" not in (state / "overview.html").read_text(encoding="utf-8")
-    (state / "batches.html").write_text("<html></html>", encoding="utf-8")
+    assert 'href="operations.html"' not in (state / "overview.html").read_text(encoding="utf-8")
+    (state / "operations.html").write_text("<html></html>", encoding="utf-8")
     _render(state)
-    assert 'href="batches.html"' in (state / "overview.html").read_text(encoding="utf-8")
+    assert 'href="operations.html"' in (state / "overview.html").read_text(encoding="utf-8")
 
 
 # ------------------------------------- one name per page (triage-pages-ux R1-R3)

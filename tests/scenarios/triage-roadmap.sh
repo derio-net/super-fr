@@ -10,7 +10,7 @@
 # issue a group names. Roadmap shows each initiative once, in its section, with its words;
 # Issues' old address of the ranked features links to it and Next up links to its cards, a
 # parked one left out; the chart nobody ranked or published is named on Roadmap only (no other
-# page, snapshot, state-branch or export file, nor the published Batches copy); a second render
+# page, snapshot, state-branch or export file, nor the published Operations copy); a second render
 # gives the same bytes but for its render time; and a ranking stamped below 23 that uses a new
 # key is refused. How the page behaves in a browser is unit-tested under node and seen in the
 # browser evidence. Facts: fixtures/roadmap-facts.py. Nothing reaches a forge.
@@ -216,7 +216,7 @@ for p in overview issues roadmap; do
 done
 
 # --- the chart nobody ranked or published is named on Roadmap only (R4) ----------------------
-run_fr out triage batches "${scope[@]}" --publish; require_exit 0 "$out"
+run_fr out triage operations "${scope[@]}" --publish; require_exit 0 "$out"
 [ -s "$world/published.html" ] || fail "the publish command got no copy: $out"
 expect_grep "$SECRET" "$roadmap" "Roadmap names it"
 leaks="$(grep -rlF -e "$SECRET" -e "$SECRET_TITLE" "$state" "$world/published.html" | grep -v '/roadmap.html$')"

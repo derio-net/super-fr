@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from fr.cli import app
-from fr.triage import kanban_render, render
+from fr.triage import operations_render, render
 from fr.triage.batch import left_scope
 from fr.triage.kanban import PILL_STAGES, build_board, column_of, fallback_hint, pill_of
 from fr.triage.lanes import lane_of
@@ -53,7 +53,7 @@ def test_the_card_is_terminal_with_no_jump(dispatched: bool) -> None:
     card = build_board(f, jd, {"example-org/other/run/batch-a": "working"}).card("a")
     assert card.terminal and card.show_jump is False
     assert card.column == "done" and card.pill == TEXT
-    page = kanban_render.render_board(
+    page = operations_render.render_operations(
         build_board(f, jd, {}),
         scope_args=["--org", "example-org"],
         rendered_at=AT,

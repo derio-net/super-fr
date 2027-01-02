@@ -308,7 +308,7 @@ each session's status, and `SessionNotes` says why a session is blocked.
 `SessionObserver` reports what each session does now: its status, whether a block is a
 question or a permission prompt, and since when. It never reports what the session says. It
 also says which idle sessions still have background shells, monitors or subagents running,
-and the Batches page shows those as `waits for background`. The classic herdr runner tells
+and the Operations page shows those as `waits for background`. The classic herdr runner tells
 that by reading the screen of each idle Claude pane.
 `OrchestratorAlerter` gives a notice to the orchestrator when a worker waits for an answer.
 The `herdr-core` runner implements both (see

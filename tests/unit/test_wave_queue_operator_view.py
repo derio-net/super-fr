@@ -240,7 +240,7 @@ def test_the_wave_report_lists_landed_ejected_and_deferred_with_cycles_time_and_
 def test_the_batches_page_shows_the_queue_line_and_the_wave_report() -> None:
     from datetime import UTC, datetime
 
-    from fr.triage.kanban_render import render_board
+    from fr.triage.operations_render import render_operations
 
     f, jd = _board(
         {"kind": "queue_open", "at": AT},
@@ -254,9 +254,10 @@ def test_the_batches_page_shows_the_queue_line_and_the_wave_report() -> None:
     board = build_board(f, jd, {})
     assert board.queue_lines and board.queue_lines[0].startswith(f"queue {REPO_B}:")
     assert "landed a" in board.queue_lines[0]
-    html = render_board(board, scope_args=[], rendered_at=datetime(2026, 11, 20, tzinfo=UTC),
+    html = render_operations(board, scope_args=[], rendered_at=datetime(2026, 11, 20, tzinfo=UTC),
                         refresh=0, notes=[])  # fmt: skip
-    assert '<section class="queue"><h2>Merge queue</h2>' in html and "landed a" in html
+    assert '<summary><h2>Merge queue</h2> <span class="fold-line">1 landed</span>' in html
+    assert '<section class="queue">' in html and "landed a" in html
     assert "<th>CI cycles</th>" in html  # no drain asks for a release any more (R28)
 
 

@@ -22,7 +22,6 @@ from fr.triage.epics import EpicRelationships, UnmetNeed
 from fr.triage.errors import ForgeError
 from fr.triage.intake import stored_reason
 from fr.triage.kanban import build_board
-from fr.triage.kanban_render import render_board
 from fr.triage.model import (
     FACTS_SCHEMA,
     JUDGEMENTS_SCHEMA,
@@ -33,6 +32,7 @@ from fr.triage.model import (
     TriageConfig,
     load_judgements,
 )
+from fr.triage.operations_render import render_operations
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable, guard_state, state_keys
 from fr.triage.render import epic_order_warning, render_issues, render_overview
 from fr.triage.roadmap import initiatives
@@ -888,7 +888,7 @@ def test_noncanonical_legacy_keys_do_not_cover_a_real_prerequisite(legacy):
     warning = "team/product#12 needs team/product#11 still open"
     assert warning in render_overview(facts, judged)
     board = build_board(facts, judged, {})
-    assert warning in render_board(board, scope_args=(), rendered_at=NOW, refresh=0, notes=())
+    assert warning in render_operations(board, scope_args=(), rendered_at=NOW, refresh=0, notes=())
 
 
 def test_trusted_unmet_need_changes_the_warning_only_not_the_board_or_driver_decision():
@@ -964,7 +964,7 @@ def test_ranked_groups_share_membership_and_open_batch_warnings():
     assert "team/product#12 needs team/product#11, team/product#13 still open" in overview
     board = build_board(facts, judgements, {})
     assert (
-        render_board(board, scope_args=(), rendered_at=NOW, refresh=0, notes=()).count(
+        render_operations(board, scope_args=(), rendered_at=NOW, refresh=0, notes=()).count(
             "Epic order warning"
         )
         == 1

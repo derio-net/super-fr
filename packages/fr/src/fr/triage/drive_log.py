@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import fcntl
 import os
+import re
 import time
 import traceback
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
@@ -151,6 +153,96 @@ class DriveLog:
         data = pending + chunk
         *whole, rest = data.split(b"\n")
         return [raw.decode("utf-8", errors="replace") for raw in whole], rest
+
+
+ROUTINE: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("collect", "action", re.compile(r"collect: \d+ issues? viewed, \d+ carried over")),
+    ("quiet pass", "pass", re.compile(r"quiet: \d+ probes? unchanged(; in flight .*)?")),
+    ("claim refresh", "action", re.compile(r"refresh \S+( \([^)]*\))?: refreshed")),
+    ("adopt", "action", re.compile(r"adopt \S+: archived on the default branch already")),
+)
+"""The closed table of routine lines (spec 2027-01-batch-wave-operations R15): a name, the
+entry's kind and the whole of the line the driver writes when the verb succeeds. A queue line
+(`wave_queue.queue_line`) that repeats the one before it for its repo is routine too
+(`digest`); every other line, a failure or another form of the same verb, is shown whole."""
+
+_QUEUE_LINE = re.compile(r"queue (\S+/\S+): on .*")
+
+SHOWN = 400
+"""The newest lines the Operations page folds and shows."""
+
+TERMINAL_LINES = "its last lines:"
+"""What a runner's error says right before it quotes a terminal's screen (herdr-core's
+`hc_session`, whose errors a test reads through this)."""
+TERMINAL_WITHHELD = f"its last lines are in {LOG_FILE} on this host"
+
+
+def without_terminal(entry: str) -> str:
+    """*entry* up to where it quotes a session's terminal, then where those lines are: no page
+    shows them (spec 2027-01-batch-wave-operations R19, over R15's whole lines)."""
+    said, quoted, _ = entry.partition(TERMINAL_LINES)
+    return said + TERMINAL_WITHHELD if quoted else entry
+
+
+@dataclass(frozen=True)
+class Digested:
+    """One line of the folded log: a whole entry (*count* 1, no times), or the *count* lines of
+    one routine kind with the times of the first and the last."""
+
+    line: str
+    count: int = 1
+    first: str = ""
+    last: str = ""
+
+    @property
+    def folded(self) -> bool:
+        return bool(self.first)
+
+    @property
+    def words(self) -> str:
+        if not self.folded:
+            return self.line
+        lines = "line" if self.count == 1 else "lines"
+        return f"{self.line}: {self.count} {lines}, {self.first} to {self.last}"
+
+
+def _routine(entries: Sequence[str]) -> list[str | None]:
+    """Per entry, the name of its routine kind, or None for a line shown whole."""
+    out: list[str | None] = []
+    before: dict[str, str] = {}
+    for entry in entries:
+        parts = entry.split(" ", 2)
+        kind, text = (parts[1], parts[2]) if len(parts) == 3 else ("", entry)
+        name = next((n for n, k, form in ROUTINE if k == kind and form.fullmatch(text)), None)
+        queue = _QUEUE_LINE.fullmatch(text) if kind == "action" else None
+        if name is None and queue is not None:
+            repo = queue.group(1)
+            if before.get(repo) == text:
+                name = f"queue {repo}, the same line again"
+            before[repo] = text
+        out.append(name)
+    return out
+
+
+def digest(entries: Sequence[str]) -> list[Digested]:
+    """*entries* (oldest first, as `DriveLog.tail` gives them) newest first, the lines of each
+    routine kind (`ROUTINE`, a repeated queue line) folded into one at the place of its newest,
+    with their number and the time of the first and the last, also when other lines are
+    between. Every other line is whole, however many there are (R15), but for a terminal's own
+    text (`without_terminal`, R19)."""
+    names = _routine(entries)
+    folds: dict[str, list[str]] = {}
+    for entry, name in zip(entries, names, strict=True):
+        if name is not None:
+            folds.setdefault(name, []).append(entry.split(" ", 1)[0])
+    out: list[Digested] = []
+    for entry, name in zip(reversed(entries), reversed(names), strict=True):
+        if name is None:
+            out.append(Digested(without_terminal(entry)))
+        elif name in folds:
+            times = folds.pop(name)
+            out.append(Digested(name, len(times), times[0], times[-1]))
+    return out
 
 
 def append_traceback(state_dir: Path, cause: str, exc: BaseException, now: datetime) -> Path:

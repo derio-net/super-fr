@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import shlex
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from fr.labels import APPROVED_FR, OPS_PRE_PASSED, awaiting_ops_pre, pre_merge_held
@@ -86,10 +86,13 @@ from fr.triage.wave_queue import (
     OtherEntry,
     QueueSnapshot,
     base_refusal,
+    current_record,
     entry_key,
+    live_halt,
     old_pre,
     queue_held_reason,
     queue_unproven,
+    retry_command,
     state_kind,
     unheld,
 )
@@ -184,6 +187,8 @@ class Readiness:
     entry: OtherEntry | None = None  # R8: the non-batch queue entry this verdict is about
     uncounted: str = ""  # why the label on it does not count, in a repo with `approvers:`
     unread: str = ""  # that whether it counts was not read, and why (`approval.unread_why`)
+    # whose move it is, the value `whose_move` words (spec 2027-01-batch-wave-operations R10)
+    mover: Mover = field(kw_only=True)
 
 
 def _short(sha: str) -> str:
@@ -368,7 +373,11 @@ def _mover(kind: VerdictKind, d: Delivered) -> Mover:
     """Whose move a verdict is. Not delivered: the session's while its run works; the
     driver's for a head it reads again next pass (another head, or a read never asked); the
     operator's for no cursor (R12), no clone, and a read that failed with a known cause: the
-    driver re-reads it every pass, and it already failed (l-errors-r3, `cursor_remedy`)."""
+    driver re-reads it every pass, and it already failed (l-errors-r3, `cursor_remedy`). A
+    head no run cursor names is the operator's whatever else holds: no run's session works on
+    it, and its next action is to merge it by hand or deliver it (R12, `_next`)."""
+    if d.state == "no-cursor":
+        return "operator"
     if kind in ("approved-not-delivered", "not-delivered"):
         if d.state == "at-step":
             return "session"
@@ -394,6 +403,22 @@ def _whose_move(mover: Mover, batch: Batch, qs: QueueSnapshot) -> str:
     return "the session, working"
 
 
+QUEUE_MERGES = "none: the queue merges it"
+
+
+def _moved(r: Readiness, mover: Mover, batch: Batch | None, qs: QueueSnapshot | None,
+           action: str, link: str, command: str = "") -> Readiness:  # fmt: skip
+    """*r* with whose move it is, the words that say so and the next action, always set
+    together (spec 2027-01-batch-wave-operations R10, R17): a verdict whose kind or mover
+    changes keeps nothing of the old one's. An absent session's move is the operator's."""
+    words = f"the {mover}"
+    if mover == "session" and batch is not None and qs is not None:
+        words = _whose_move(mover, batch, qs)
+        mover = "operator" if qs.sessions.get(batch.id) == "absent" else mover
+    facts = replace(r.facts, whose_move=words, next_action=action, link=link, command=command)
+    return replace(r, mover=mover, facts=facts)
+
+
 def _next(kind: VerdictKind, d: Delivered, mover: Mover, batch: Batch, pr: LivePr,
           qs: QueueSnapshot) -> tuple[str, str, str]:  # fmt: skip
     """R6's next action, its link (the PR or its checks tab) and its command (the pane focus)."""
@@ -414,8 +439,8 @@ def _next(kind: VerdictKind, d: Delivered, mover: Mover, batch: Batch, pr: LiveP
         "approval-voided": "re-label `approved-fr` once the PR reads Ready for approval",
         "approval-unread": UNREAD_ACTION,
         "ready-for-approval": "review the PR and label it `approved-fr`",
-        "merges-next": "none: the queue merges it",
-        "queued-behind": "none: the queue merges it",
+        "merges-next": QUEUE_MERGES,
+        "queued-behind": QUEUE_MERGES,
         "gate-held": "pass the DevOps stage",
         "queue-unproven": (
             UNREAD_ENFORCEMENT_ACTION if qs.enforcement.state == "unread"
@@ -486,7 +511,7 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
     if pr is None or pr.state != "OPEN":
         facts = ReadinessFacts("unknown", "unknown", "unknown", "none", "the driver", "", "")
         return Readiness("not-open", _LINES["not-open"], "", facts, False,
-                         Delivered("unread", "no open PR"))  # fmt: skip
+                         Delivered("unread", "no open PR"), mover="driver")  # fmt: skip
     d = delivered(batch, pr, qs)
     approved = verdict is not None and is_approved(verdict)
     voided = _voided_sha(batch, pr, verdict)
@@ -513,16 +538,16 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
         approval=_approval_fact(
             verdict, voided, voided is None and ended_by_label(batch.events, pr.number), by
         ),
-        whose_move=_whose_move(mover, batch, qs),
-        next_action=action,
-        link=link,
-        command=command,
+        whose_move="",
+        next_action="",
+        link="",
     )
     admits = d.ok and _admission(batch, pr, qs, approved)
     kept = isinstance(verdict, Unlabelled) and verdict.kept and not unread
     uncounted = verdict.why if kept and isinstance(verdict, Unlabelled) else ""
-    return Readiness(kind, _LINES[kind].format(r=reason), reason, facts, admits, d, approved,
-                     uncounted=uncounted, unread=unread)  # fmt: skip
+    made = Readiness(kind, _LINES[kind].format(r=reason), reason, facts, admits, d, approved,
+                     uncounted=uncounted, unread=unread, mover=mover)  # fmt: skip
+    return _moved(made, mover, batch, qs, action, link, command)
 
 
 def snapshot_readiness(snap: Snapshot, batch: Batch) -> Readiness:
@@ -571,19 +596,22 @@ def in_queue_order(
 ) -> Readiness:
     """An approved verdict placed in the plan's entry *order* (R5's last pair): merges next
     when *key* leads it, queued behind the entry before it, and `not-queued` when the plan
-    did not place it (ejected at its live head, by *qs*'s records, or not placed this pass)."""
+    did not place it (ejected at its live head, by *qs*'s records, or not placed this pass).
+    Each is the driver's move, and its next action is its own kind's."""
     if r.kind not in ("merges-next", "queued-behind"):
         return r
     word = "Admitted" if r.entry is not None else "Approved"
     if key not in order:
         why = _ejected(key, qs) or "not in the queue this pass"
         line = _LINES["not-queued"].format(r=why).replace("Approved", word, 1)
-        return replace(r, kind="not-queued", reason=why, verdict=line)
+        out = replace(r, kind="not-queued", reason=why, verdict=line)
+        return _moved(out, "driver", None, qs, f"none: {why}", r.facts.link)
     at = list(order).index(key)
     kind: VerdictKind = "merges-next" if at == 0 else "queued-behind"
     ahead = "" if at == 0 else order[at - 1]
     line = _LINES[kind].format(r=ahead).replace("Approved", word, 1)
-    return replace(r, kind=kind, reason=ahead, verdict=line)
+    placed = replace(r, kind=kind, reason=ahead, verdict=line)
+    return _moved(placed, "driver", None, qs, QUEUE_MERGES, r.facts.link)
 
 
 def merge_refusal(names: Sequence[str], plan: Pass) -> str:
@@ -612,7 +640,8 @@ def held_readiness(key: str, qs: QueueSnapshot, state: str) -> Readiness:
     triage-board-fixes R3): the hold only where nothing else stops the PR, else the verdict it
     has without it, so the card names who really moves next. *state* is its queue state: the
     operator moves only when that is the hold itself; a PR the queue ejected waits for its
-    session, and one that waits for something else keeps its mover."""
+    session, and one that waits for something else keeps its mover: the operator when the queue
+    is halted too, whose next action names the hold, the halt and what lifts it."""
     batch = next((b for b in qs.batches if b.id == key), None)
 
     def judged(at: QueueSnapshot) -> Readiness:
@@ -624,10 +653,15 @@ def held_readiness(key: str, qs: QueueSnapshot, state: str) -> Readiness:
     held = judged(qs)
     if batch is None or state == f"waiting: {qs.config.hold}":
         return held
-    move, action = free.facts.whose_move, f"none: {state}"
+    mover, action = free.mover, f"none: {state}"
     if state_kind(state) in ("red", "conflicts"):
-        move, action = _whose_move("session", batch, qs), f"answer the queue's eject: {state}"
-    return replace(held, facts=replace(held.facts, whose_move=move, next_action=action))
+        mover, action = "session", f"answer the queue's eject: {state}"
+    elif mover == "operator":
+        action = f"queue held: {qs.config.hold}; {free.reason}"
+        record = current_record(qs)
+        if record is not None and live_halt(record, qs) is not None:
+            action += f"; once you fix the cause, run `{retry_command(qs)} --yes`"
+    return _moved(held, mover, batch, qs, action, held.facts.link)
 
 
 def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
@@ -653,11 +687,12 @@ def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
         )  # fmt: skip
         return Readiness(kind, _LINES[kind].format(r=unread), unread or verdict.why, facts, False,
                          Delivered("delivered", ""), uncounted="" if unread else verdict.why,
-                         unread=unread)  # fmt: skip
+                         unread=unread, mover="driver" if unread else "operator")  # fmt: skip
     if entry is None or pr is None or pr.state != "OPEN":
         facts = ReadinessFacts("unknown", "unknown", "unknown", "none", "the driver", "", "")
         return Readiness("not-open", _LINES["not-open"], "", facts, False,
-                         Delivered("unread", "no open PR"), entry=entry)  # fmt: skip
+                         Delivered("unread", "no open PR"), entry=entry,
+                         mover="driver")  # fmt: skip
     refused = base_refusal(pr, qs)
     if held := queue_held_reason(qs):
         kind, reason = "queue-held", held
@@ -680,7 +715,7 @@ def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
         "gate-held": "pass the DevOps stage",
         "other-base": "retarget the PR",
         "conflicting": "resolve the conflict on its branch",
-    }.get(kind, "none: the queue merges it")
+    }.get(kind, QUEUE_MERGES)
     link = f"{pr.url}/checks" if pr.url and kind in ("ci-red", "ci-running") else pr.url
     facts = ReadinessFacts(
         delivered="not a batch: the operator added it",
@@ -693,4 +728,5 @@ def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
     )
     line = _LINES[kind].format(r=reason)
     return Readiness(kind, line, reason, facts, kind == "merges-next",
-                     Delivered("delivered", ""), approved=True, entry=entry)  # fmt: skip
+                     Delivered("delivered", ""), approved=True, entry=entry,
+                     mover=mover)  # fmt: skip

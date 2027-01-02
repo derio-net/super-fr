@@ -144,13 +144,16 @@ class El {
     return { top: this.y + (page ? page.shift(this) : 0) - (page ? page.window.scrollY : 0),
              height: 20 };
   }
+  // `:not([name])` reads `hidden` and `open` from the properties, as the DOM reflects them.
   is(simple) {
-    const m = /^([a-z][a-z0-9]*)?(?:#([\w-]+))?(?:\.([\w-]+))?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/
-      .exec(simple);
+    const m = new RegExp("^([a-z][a-z0-9]*)?(?:#([\\w-]+))?(?:\\.([\\w-]+))?" +
+      "(?:\\[([\\w-]+)(?:=\"([^\"]*)\")?\\])?(?::not\\(\\[([\\w-]+)\\]\\))?$").exec(simple);
     if (!m) { throw new Error("no such selector here: " + simple); }
+    const has = (n) => (n === "hidden" || n === "open" ? this[n] : n in this.attrs);
     return (!m[1] || this.tagName === m[1].toUpperCase()) && (!m[2] || this.id === m[2]) &&
       (!m[3] || this.classList.contains(m[3])) &&
-      (!m[4] || (m[4] in this.attrs && (m[5] === undefined || this.attrs[m[4]] === m[5])));
+      (!m[4] || (m[4] in this.attrs && (m[5] === undefined || this.attrs[m[4]] === m[5]))) &&
+      (!m[6] || !has(m[6]));
   }
   matches(sel) {
     return sel.split(",").some((one) => {

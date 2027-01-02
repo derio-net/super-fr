@@ -18,8 +18,8 @@ from fr.triage.collect import collect_facts_counted
 from fr.triage.components import skew_banner
 from fr.triage.errors import TriageError
 from fr.triage.kanban import Board
-from fr.triage.kanban_render import render_board
 from fr.triage.model import Facts, Judgements, Scope, Skipped, TriageConfig
+from fr.triage.operations_render import render_operations
 from fr.triage.render import render_overview
 from typer.testing import CliRunner
 
@@ -201,7 +201,7 @@ def test_write_board_passes_the_skew_banner_and_places_it_under_the_header(
         skipped=[Skipped(repo="o/r", reason="x")],
     )
     (tmp_path / "facts.json").write_text(json.dumps(facts.to_json()), encoding="utf-8")
-    out, _ = write_board(Scope(kind="org", target="derio-net"), tmp_path, scope_args=[])
+    out, _, _ = write_board(Scope(kind="org", target="derio-net"), tmp_path, scope_args=[])
     page = out.read_text(encoding="utf-8")
     assert page.count('role="alert"') == 1
     mast = page.index('<header class="mast">')
@@ -210,7 +210,7 @@ def test_write_board_passes_the_skew_banner_and_places_it_under_the_header(
 
 
 def test_render_board_without_a_banner_has_no_alert() -> None:
-    assert 'role="alert"' not in render_board(
+    assert 'role="alert"' not in render_operations(
         Board(scope="s", collected_at="2026-10-12T00:00:00Z", columns=()),
         scope_args=[],
         rendered_at=datetime(2026, 10, 12, tzinfo=UTC),

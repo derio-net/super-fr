@@ -280,12 +280,12 @@ def _render(activity: list[str] | None = None) -> str:
     from datetime import UTC, datetime
 
     from fr.triage.kanban import build_board
-    from fr.triage.kanban_render import render_board
     from fr.triage.model import Judgements
+    from fr.triage.operations_render import render_operations
 
     board = build_board(FACTS, Judgements(), {})
     extra = {} if activity is None else {"activity": activity}
-    return render_board(
+    return render_operations(
         board, scope_args=[], rendered_at=datetime(2026, 11, 19, tzinfo=UTC), refresh=0, notes=[],
         **extra,  # type: ignore[arg-type]
     )  # fmt: skip
@@ -297,7 +297,7 @@ def test_the_board_says_no_driver_has_run_without_a_log() -> None:
 
 def test_the_activity_panel_lists_entries_newest_first_and_escapes_them() -> None:
     panel = _panel(
-        _render(["2026-11-19T12:00:02Z pass <b>new</b>", "2026-11-19T12:00:01Z pass old"])
+        _render(["2026-11-19T12:00:01Z pass old", "2026-11-19T12:00:02Z pass <b>new</b>"])
     )
     assert panel.index("&lt;b&gt;new&lt;/b&gt;") < panel.index("old")
     assert "<b>" not in panel and "no driver has run" not in panel
@@ -311,15 +311,16 @@ def test_the_activity_panel_wraps_at_phone_width_with_the_token_styles() -> None
     assert "var(--line)" in re.search(r"\.activity \{[^}]*\}", CSS, re.S).group(0)  # type: ignore[union-attr]
 
 
-def test_write_board_reads_the_newest_fifty_log_entries(tmp_path) -> None:  # type: ignore[no-untyped-def]
+def test_write_board_reads_the_newest_four_hundred_log_entries(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """Spec 2027-01-batch-wave-operations R15: the page folds the newest 400 lines."""
     from datetime import UTC, datetime
 
     from fr.commands.triage_kanban_cmd import _activity_entries
     from fr.triage.drive_log import DriveLog
 
     log = DriveLog(tmp_path)
-    for i in range(60):
+    for i in range(450):
         log.append("action", f"entry {i}", datetime(2026, 11, 19, tzinfo=UTC))
     got = _activity_entries(tmp_path)
-    assert len(got) == 50 and got[0].endswith("entry 59") and got[-1].endswith("entry 10")
+    assert len(got) == 400 and got[0].endswith("entry 50") and got[-1].endswith("entry 449")
     assert _activity_entries(tmp_path / "nowhere") == []

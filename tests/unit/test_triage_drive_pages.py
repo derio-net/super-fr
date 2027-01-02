@@ -37,6 +37,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
 from tests.unit.triage_driver_helpers import make_driver
 
 PAGES = ("overview", "roadmap", "issues", "history")
+BOARD = ("operations", "batches")  # Operations, and the page that forwards its old name
 SUBSYSTEMS = {"subsystems": [{"name": "src", "path": ["src/**"], "then_ref": "HEAD", "themes": []}]}
 CANCEL = "      - {kind: cancel, at: 2026-10-01T12:00:00Z}\n"
 
@@ -117,7 +118,7 @@ def test_a_yes_pass_writes_the_pages_whose_inputs_exist(
     _proposed(world, tmp_path, 1)
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code == 0, out
-    assert _written(tmp_path) == {"batches", *PAGES}
+    assert _written(tmp_path) == {*BOARD, *PAGES}
 
 
 def test_origins_and_architecture_wait_for_their_inputs(
@@ -130,7 +131,7 @@ def test_origins_and_architecture_wait_for_their_inputs(
     _subsystems(tmp_path)
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
     assert code == 0, out
-    assert _written(tmp_path) == {"batches", *PAGES, "origins", "architecture"}
+    assert _written(tmp_path) == {*BOARD, *PAGES, "origins", "architecture"}
 
 
 def test_the_origins_refresh_commands_carry_the_drivers_own_scope_arguments(

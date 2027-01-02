@@ -119,11 +119,13 @@ from fr.triage.stage import IN_FLIGHT
 from fr.triage.views import (
     NEED_LABELS,
     UNWAVED,
+    WAVE_COUNTS,
     Need,
     batch_stages,
     batch_tier,
     cancelled_waves,
     kind_counts,
+    needs_by_batch,
     needs_you,
     next_up,
     page_now,
@@ -737,8 +739,9 @@ def _batches(
         else ""
     )
     link = (
-        f'<p class="tier-desc"><a href="{page("batches").file}">Open the Batches page</a> '
-        "(<code>fr triage batches</code>): the same batches as a Kanban, with session status.</p>"
+        f'<p class="tier-desc"><a href="{page("operations").file}">Open the Operations page</a> '
+        "(<code>fr triage operations</code>): the same batches by wave and as a Kanban, with "
+        "session status.</p>"
         if board
         else ""
     )
@@ -1001,17 +1004,6 @@ def wave_table(
     )
 
 
-WAVE_COUNTS = (
-    ("merged", ("merged",)),
-    ("merged with issues still open", ("partial",)),
-    ("in flight", ("dispatched", "pr-open")),
-    ("waiting", ("proposed",)),
-    ("ended without merging", ("cancelled", "abandoned", "obsolete", "left-scope")),
-)
-"""What a wave's summary counts (spec 2026-12-batch-triage-shell R13): each derived batch
-stage in exactly one group, so the counts add up to the wave's batches."""
-
-
 @dataclass(frozen=True)
 class _Waves:
     """What both wave sections draw from, computed once per render: the unfinished waves
@@ -1024,19 +1016,12 @@ class _Waves:
 
 
 def _waves(facts: Facts, judgements: Judgements, needs: Sequence[Need]) -> _Waves:
-    """The waves of a render. A batch needs you when a row of *needs* names its id, its PR
-    (`owner/repo#n`) or one of its issue keys; it counts once (R13)."""
+    """The waves of a render. A batch needs you when a row of *needs* names it
+    (`needs_by_batch`); it counts once (R13)."""
     stages = batch_stages(facts, judgements)
     active, other = split_unfinished_waves(judgements, stages)
-    refs = {r.ref.lower() for r in needs}
-    needing = set()
-    for b in judgements.batches:
-        names = {b.id.lower(), *(k.lower() for k in b.ids)}
-        if (pr := find_batch_pr(b, facts)) is not None:
-            names.add(f"{pr.repo}#{pr.number}".lower())
-        if names & refs:
-            needing.add(b.id)
-    return _Waves(active, other, stages, frozenset(needing))
+    needing = frozenset(needs_by_batch(needs, judgements.batches, facts))
+    return _Waves(active, other, stages, needing)
 
 
 def _wave_summary(batches: Sequence[Batch], w: _Waves) -> str:
@@ -1542,7 +1527,7 @@ def render_overview(
     (`fragments.resolve_manifest` over `OVERVIEW_GENERATED` and `OVERVIEW_MOVED`): it orders
     the generated sections and places authored fragments among them; None is the default
     order, and a section it names that the Issues page owns is a page note. *board* links
-    the Batches page (`fr triage batches`) from All batches; the caller says
+    the Operations page (`fr triage operations`) from All batches; the caller says
     whether one exists. *session_notes* are blocked sessions' notes by item id
     (cloud-triage R15), listed under Needs you now. *stops* are the driver's recorded merge
     stops: a conflicting export PR's is listed too (merge-truth R12). *notes* are the

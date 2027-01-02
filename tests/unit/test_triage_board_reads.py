@@ -546,7 +546,7 @@ def test_the_batches_page_shows_all_three_answers(board: tuple[Path, Forge]) -> 
     from fr.triage.model import Scope
 
     state, forge = board
-    out, _ = write_board(Scope(kind="repo", target=REPO), state, scope_args=SCOPE_ARGS)
+    out, _, _ = write_board(Scope(kind="repo", target=REPO), state, scope_args=SCOPE_ARGS)
     page = _flat(out)
     assert "label not counted" in page and "holds triage" in page
     assert "re-run CI" in page
@@ -603,7 +603,7 @@ def test_what_was_not_read_is_on_the_pages_and_on_stderr(
 
     monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(nowhere))
     said = f"{REPO}: no local clone here"
-    out, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), state,
+    out, _, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), state,
                                            scope_args=SCOPE_ARGS)  # fmt: skip
     assert said in _flat(out)
     written = write_overview(Scope(kind="repo", target=REPO), state, now=datetime.now(UTC))
@@ -741,7 +741,7 @@ def test_the_drivers_pages_read_through_its_checkouts(
     written = write_overview(Scope(kind="repo", target=REPO), state, now=datetime.now(UTC),
                             checkouts=checkouts)  # fmt: skip
     assert "merge queue is held" in _flat(written.path)
-    out, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), state,
+    out, _, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), state,
                                            scope_args=SCOPE_ARGS, checkouts=checkouts)  # fmt: skip
     page = _flat(out)
     assert "held (git.push: ask" in page and "HTTP 502: checks refused" in page
@@ -927,7 +927,7 @@ def test_a_clone_git_refuses_says_so(
         raise GitError("detected dubious ownership in repository")
 
     monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(refused))
-    out, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), board[0],
+    out, _, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), board[0],
                                            scope_args=SCOPE_ARGS)  # fmt: skip
     page = _flat(out)
     assert "dubious ownership" in page and "no local clone here" not in page
@@ -1014,7 +1014,7 @@ def test_the_pages_a_driver_writes_use_its_rerun_memo(board: tuple[Path, Forge])
     scope = Scope(kind="repo", target=REPO)
 
     def pages(memo: RerunMemo | None) -> tuple[str, str]:
-        out, _ = write_board(scope, board[0], scope_args=SCOPE_ARGS, rerun_memo=memo)
+        out, _, _ = write_board(scope, board[0], scope_args=SCOPE_ARGS, rerun_memo=memo)
         written = write_overview(scope, board[0], now=datetime.now(UTC), rerun_memo=memo)
         return _flat(out), written.path.read_text("utf-8")
 
@@ -1042,7 +1042,7 @@ def test_every_surface_hands_ci_none_to_the_live_reads(
 
     state, forge = board
     scope = Scope(kind="repo", target=REPO)
-    out, _ = write_board(scope, state, scope_args=SCOPE_ARGS, ci_none={REPO})
+    out, _, _ = write_board(scope, state, scope_args=SCOPE_ARGS, ci_none={REPO})
     assert "re-run CI" not in _flat(out)
     write_overview(scope, state, now=datetime.now(UTC), ci_none={REPO})
     monkeypatch.setattr(triage_queue_cmd, "local_ci_none", lambda facts: (frozenset({REPO}), []))

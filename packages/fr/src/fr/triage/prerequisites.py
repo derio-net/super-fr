@@ -123,13 +123,16 @@ def clean_text(text: str) -> str:
 class Hold:
     """Why a batch's landings or its start are not proven (R4, R12): the prerequisite it is
     about ("" for the batch's own start), what was expected, what was found, and the step that
-    recovers it. *expected* and *found* may carry forge and git text, cleaned here."""
+    recovers it. *expected* and *found* may carry forge and git text, cleaned here. *yours*: that
+    step is the operator's, not only the next pass's own (spec 2027-01-batch-wave-operations
+    R10); no text and no decision reads it but Operations' party."""
 
     kind: HoldKind
     prerequisite: str
     expected: str
     found: str
     recovery: str
+    yours: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "expected", clean_text(self.expected))
@@ -449,6 +452,7 @@ def _landing(batch: Batch, dep: Batch, facts: Facts, reads: Reads) -> _Landed | 
             f"{merge} on {pr.repo}'s default branch",
             str(exc),
             _no_clone(batch, dep.id, pr.repo, reads),
+            yours=True,
         )
     except READ_ERRORS as exc:
         return Hold(
@@ -470,6 +474,7 @@ def _landing(batch: Batch, dep: Batch, facts: Facts, reads: Reads) -> _Landed | 
             f"{merge} on {pr.repo}'s default branch",
             f"its default branch could not be named or read: {_words(exc)}",
             f"if origin's default branch changed, {set_head}; then {again}",
+            yours=True,
         )
     base = clean_text(str(answer.get("base_ref") or ""))
     if base != name:
@@ -480,6 +485,7 @@ def _landing(batch: Batch, dep: Batch, facts: Facts, reads: Reads) -> _Landed | 
             f"merged into {base or '?'}",
             f"if origin's default branch is now {base or 'that branch'}, {set_head}, then "
             f"{again}; else bring {base or 'that branch'} into {name}, then waive it with {waive}",
+            yours=True,
         )
     landing = Landing(merge, dep.id)
     expected = f"{merge} on origin/{name}"
@@ -500,6 +506,7 @@ def _landing(batch: Batch, dep: Batch, facts: Facts, reads: Reads) -> _Landed | 
             expected,
             f"the shallow clone {checkout.path} cannot tell",
             f"{unshallow}, then {again}",
+            yours=True,
         )
     found = "it is not in the clone" if gap.why == "absent" else f"origin/{name} at {tip} lacks it"
     return Hold("not-landed", dep.id, expected, found, again)
@@ -518,6 +525,7 @@ def taken_hold(batch: Batch, branch: str, scope: Sequence[str]) -> Hold:
         f"{batch.id} --tab <tab> --branch {branch}{args}`; else cancel this batch with `fr triage "
         f"batch cancel {batch.id}{args}` (add `--yes` once the plan is right), or give the work "
         "on origin another home",
+        yours=True,
     )
 
 
@@ -569,7 +577,8 @@ def _start_hold(
               default=name, offline=offline)  # fmt: skip
     except StartRefusedError as exc:
         steps = " ".join(f"{i}. {s[:1].upper()}{s[1:]}." for i, s in enumerate(exc.steps, 1))
-        return Hold("stale-start", gaps[0].landing.label, expected, found, f"{steps} Then {again}.")
+        way = f"{steps} Then {again}."
+        return Hold("stale-start", gaps[0].landing.label, expected, found, way, yours=True)
     except READ_ERRORS as exc:
         return Hold(
             "start-unread",
@@ -655,8 +664,9 @@ def _record_hold(
     that names no landing gives the one command that removes it instead (l-errors-r6)."""
     if isinstance(exc, MalformedRecordError):
         return Hold(
-            "start-unread", label, where, exc.problem, f"remove it with `{exc.fix}`, then {again}"
-        )
+            "start-unread", label, where, exc.problem, f"remove it with `{exc.fix}`, then {again}",
+            yours=True,
+        )  # fmt: skip
     return Hold("start-unread", label, where, found, way)
 
 

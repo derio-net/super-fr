@@ -220,6 +220,25 @@ assert.ok(p.open(), "the anchor a load announces leaves the issue its address na
 
 
 @needs_node
+def test_opening_an_issue_after_an_anchor_drops_it_from_the_address_on_every_page() -> None:
+    """S2 (The address): opening is a change the reader makes, so the anchor goes (p1-r18's
+    fix must not keep it); a fresh visit to an address with both an anchor and an issue opens
+    the issue and the sections around the anchor."""
+    _node("""
+for (const page of ["overview", "issues", "history", "operations"]) {
+  let p = load({ page: page });
+  p.go("#fold");
+  p.click(p.links("k3")[0]);
+  assert.strictEqual(p.location.hash, "#inspect=k3", page);
+  p = load({ page: page, hash: "#fold&inspect=k9" });
+  assert.ok(p.open() && p.shows() === "title k9", page + ": the issue the address names");
+  assert.ok(p.get("fold").open, page + ": the sections around the anchor");
+  assert.strictEqual(p.location.hash, "#fold&inspect=k9", page);
+}
+""")
+
+
+@needs_node
 def test_in_full_width_the_covered_page_takes_no_focus_and_slash_leaves_full_width() -> None:
     _node("""
 const p = load();
@@ -669,7 +688,7 @@ def test_a_page_with_nothing_to_inspect_gets_no_panel_and_no_keys() -> None:
     _node("""
 const bar = new El("div", { class: "topbar" }, [new El("div", { class: "topbar-in" })]);
 const plain = new El("a", { href: "https://forge/o/r/issues/1" });
-const p = openPage(new El("body", { "data-scope": "o/r", "data-page": "batches" },
+const p = openPage(new El("body", { "data-scope": "o/r", "data-page": "operations" },
   [bar, new El("main", {}, [plain])]), SCRIPT, { storage: memory() });
 assert.strictEqual(p.document.body.querySelector("aside.inspector"), null);
 assert.strictEqual(p.document.body.querySelector("button.keys-btn"), null);
@@ -972,4 +991,91 @@ for (const [top, want] of [[62, 95], [95, 95], [300, 300], [50, 50]]) {
   assert.strictEqual(p.top(k3), want, "the bar grew from 60 to 95 over an item at " + top);
 }
 """
+    )
+
+
+# ------------------------------------------ Operations' view and the inspector (p1-r17)
+
+VIEWS = """
+function operations(opts) {
+  opts = opts || {};
+  const flowBtn = new El("button", { "data-view": "flow" });
+  const kanbanBtn = new El("button", { "data-view": "kanban" });
+  const control = new El("div", { id: "views", hidden: "" }, [flowBtn, kanbanBtn]);
+  const flow = new El("section", { id: "flow" }, [new El("a", { href: "#card-b1" })]);
+  const kanban = new El("section", { id: "kanban" }, [new El("details", { id: "card-b1" })]);
+  const p = load(Object.assign({ page: "operations", extra: [control, flow, kanban] }, opts));
+  p.flowBtn = flowBtn; p.kanbanBtn = kanbanBtn;
+  p.shown = () => (flow.hidden ? "kanban" : "flow");
+  p.viewed = () => (/view=(\\w+)/.exec(p.location.hash) || [])[1];
+  p.reload = () => operations({ storage: opts.storage, hash: p.location.hash,
+    state: p.context.history.state, navigation: "reload" });
+  return p;
+}
+"""
+
+
+@needs_node
+def test_the_readers_last_view_survives_the_inspectors_own_close() -> None:
+    """p1-r17: a view chosen while an issue is inspected wins over the entry that Esc or the
+    Close control goes back to, in either order and through a reload; the browser's Back
+    still returns to the view of the entry it reaches (p1-r10), and a link's view survives
+    inspecting (p1-r4)."""
+    from fr.triage.operations_render import VIEW_SCRIPT
+
+    _node(
+        VIEWS
+        + """
+const shut = {
+  esc: (p) => p.key(p.document.body, "Escape"),
+  close: (p) => p.button("insp-close").click(),
+};
+for (const [first, then] of [["kanban", "flow"], ["flow", "kanban"]]) {
+  for (const how of Object.keys(shut)) {
+    const storage = memory();
+    let p = operations({ storage: storage });
+    p.click(first === "kanban" ? p.kanbanBtn : p.flowBtn);
+    p.click(p.links("k3")[0]);
+    assert.ok(p.open(), "opened by a click");
+    p.click(then === "kanban" ? p.kanbanBtn : p.flowBtn);
+    shut[how](p);
+    const at = first + " then " + then + " by " + how;
+    assert.ok(!p.open(), at);
+    assert.strictEqual(p.shown(), then, at);
+    assert.strictEqual(p.viewed(), then, at);
+    p.forward();
+    assert.ok(p.open() && p.shown() === then, "Forward: the issue, in the view left: " + at);
+    p.back();
+    assert.strictEqual(p.shown(), then, at);
+    p = p.reload();
+    assert.strictEqual(p.shown(), then, "a reload keeps it: " + at);
+  }
+}
+// an issue the address opened: its close replaces the entry, the choice stays
+let p = operations({ storage: memory(), hash: "#inspect=k3&view=kanban" });
+assert.ok(p.open() && p.shown() === "kanban");
+p.click(p.flowBtn);
+p.key(p.document.body, "Escape");
+assert.ok(!p.open() && p.shown() === "flow" && p.viewed() === "flow");
+assert.strictEqual(p.reload().shown(), "flow");
+// the browser's Back returns to the entry's view (p1-r10)
+p = operations({ storage: memory() });
+p.click(p.kanbanBtn);
+p.click(p.links("k3")[0]);
+p.click(p.flowBtn);
+p.back();
+assert.ok(!p.open() && p.shown() === "kanban" && p.viewed() === "kanban", "Back: its entry");
+p = operations({ storage: memory() });
+p.click(p.flowBtn);
+p.go("#card-b1");
+assert.strictEqual(p.shown(), "kanban");
+p.back();
+assert.ok(p.shown() === "flow" && p.viewed() === "flow", "Back after a link: its entry");
+// a link's view survives inspecting and a reload (p1-r4)
+p = operations({ storage: memory(), hash: "#card-b1" });
+p.click(p.links("k3")[0]);
+assert.strictEqual(p.viewed(), "kanban");
+assert.strictEqual(p.reload().shown(), "kanban");
+""",
+        ADDRESS_SCRIPT + VIEW_SCRIPT + INSPECT_SCRIPT,
     )

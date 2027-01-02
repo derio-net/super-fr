@@ -368,7 +368,7 @@ def queue_list_command(
     reads = board_reads(facts, judgements, ci_none, proofs=False)  # it shows no proof
     for note in (*unread_ci, *reads.notes):
         err_console.print(f"note: {note}", markup=False, soft_wrap=True)
-    unread = "fr triage queue list does not read it; the Batches page does, in this repo's clone"
+    unread = "fr triage queue list does not read it; the Operations page does, in this repo's clone"
     _, plan = _default_plan(
         facts, judgements, ci_none, facts_scope_args(facts), reads=reads,
         gated=GatedInputs(since_unread=dict.fromkeys(facts.repos, unread)),

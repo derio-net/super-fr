@@ -61,7 +61,7 @@ def test_the_registry_names_every_page_once_in_nav_order() -> None:
         ("overview", "overview.html", "Overview"),
         ("roadmap", "roadmap.html", "Roadmap"),
         ("issues", "issues.html", "Issues"),
-        ("batches", "batches.html", "Batches"),
+        ("operations", "operations.html", "Operations"),
         ("origins", "origins.html", "Origins"),
         ("architecture", "architecture.html", "Architecture"),
         ("history", "history.html", "History"),
@@ -79,10 +79,11 @@ def test_the_registry_names_every_page_once_in_nav_order() -> None:
     assert page("overview").legacy == Legacy(("backlog.html", "triage.html"), ("backlog", "board"))
     assert page("overview").goal == "What do I do next?"
     assert page("issues").legacy == Legacy(dirs=("board",))
-    assert page("batches").legacy == Legacy(files=("board.html",))
+    # spec 2027-01-batch-wave-operations R1, R2: the old file is rewritten as a forwarding page
+    assert page("operations").legacy == Legacy(files=("board.html",), forward=("batches.html",))
     assert all(page(k).legacy is None for k in ("origins", "architecture", "history"))
     assert page("issues").goal == "What is open, and how is it ranked?"
-    for gone in ("board", "backlog"):
+    for gone in ("board", "backlog", "batches"):
         with pytest.raises(KeyError):
             page(gone)
 
@@ -92,34 +93,35 @@ def test_pages_present_is_the_files_that_exist_plus_the_current_page(tmp_path: P
     (tmp_path / "overview.html").write_text("x", encoding="utf-8")
     (tmp_path / "origins.html").write_text("x", encoding="utf-8")
     (tmp_path / "board").mkdir()  # the fragments directory is not the page
-    assert pages_present(tmp_path, "batches") == ("overview", "batches", "origins")
+    (tmp_path / "batches.html").write_text("x", encoding="utf-8")  # a forwarding page is none
+    assert pages_present(tmp_path, "operations") == ("overview", "operations", "origins")
     assert pages_present(tmp_path, "origins") == ("overview", "origins")
 
 
 def test_the_top_bar_links_only_present_pages_and_marks_the_current_one() -> None:
     from fr.triage.shell import top_bar
 
-    h = top_bar("batches", ("overview", "batches", "history"), "o/r")
-    assert _links(h) == ["overview.html", "batches.html", "history.html"]
+    h = top_bar("operations", ("overview", "operations", "history"), "o/r")
+    assert _links(h) == ["overview.html", "operations.html", "history.html"]
     assert h.count('aria-current="page"') == 1
-    assert re.search(r'<a href="batches.html" aria-current="page">Batches</a>', h)
+    assert re.search(r'<a href="operations.html" aria-current="page">Operations</a>', h)
     assert "origins.html" not in h and "architecture.html" not in h
 
 
 # ----------------------------------------------------------------- the board page
 
 
-def test_the_board_carries_its_nav_its_goal_and_the_batches_title(
+def test_the_board_carries_its_nav_its_goal_and_the_operations_title(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _state_dir(tmp_path)
     _use(monkeypatch, _Inspector())
-    code, said = _cli(tmp_path, "batches")
+    code, said = _cli(tmp_path, "operations")
     assert code == 0, said
-    page = (tmp_path / "batches.html").read_text(encoding="utf-8")
-    assert "<h1>Batches</h1>" in page and "<title>Batches · " in page
+    page = (tmp_path / "operations.html").read_text(encoding="utf-8")
+    assert "<h1>Operations</h1>" in page and "<title>Operations · " in page
     assert "Batch board" not in page
-    assert _links(page) == ["batches.html"]  # nothing else rendered yet
+    assert _links(page) == ["operations.html"]  # nothing else rendered yet
     assert 'class="goal">What is running, and what needs me?<' in page
     assert page.index('class="pages"') < page.index('class="goal"') < page.index("</header>")
 
@@ -132,8 +134,8 @@ def test_the_skew_banner_sits_under_the_nav(
     monkeypatch.setattr(triage_kanban_cmd, "skew_banner", lambda facts: '<div class="skew">S</div>')
     _state_dir(tmp_path)
     _use(monkeypatch, _Inspector())
-    assert _cli(tmp_path, "batches")[0] == 0
-    page = (tmp_path / "batches.html").read_text(encoding="utf-8")
+    assert _cli(tmp_path, "operations")[0] == 0
+    page = (tmp_path / "operations.html").read_text(encoding="utf-8")
     assert page.index('class="goal"') < page.index('class="skew"')
     assert c.NAV_BLOCK.search(page)
 
@@ -151,15 +153,16 @@ def test_rendering_the_board_updates_the_other_pages_navs(
     history = (tmp_path / "history.html").read_text(encoding="utf-8")
     assert _links(history) == ["overview.html", "roadmap.html", "issues.html", "history.html"]
 
-    assert _cli(tmp_path, "batches")[0] == 0
+    assert _cli(tmp_path, "operations")[0] == 0
     history = (tmp_path / "history.html").read_text(encoding="utf-8")
     overview = (tmp_path / "overview.html").read_text(encoding="utf-8")
     issues = (tmp_path / "issues.html").read_text(encoding="utf-8")
-    board = (tmp_path / "batches.html").read_text(encoding="utf-8")
+    board = (tmp_path / "operations.html").read_text(encoding="utf-8")
     for page in (history, overview, issues, board):
         assert _links(page) == [
-            "overview.html", "roadmap.html", "issues.html", "batches.html", "history.html",
+            "overview.html", "roadmap.html", "issues.html", "operations.html", "history.html",
         ]  # fmt: skip
+    assert "batches.html" not in NAV_BLOCK.search(board).group(0)  # type: ignore[union-attr]
     assert re.search(r'<a href="history.html" aria-current="page">', history)
     assert re.search(r'<a href="overview.html" aria-current="page">', overview)
     for page in (history, overview, issues, board):
@@ -248,12 +251,12 @@ def test_the_publish_command_gets_a_copy_without_the_nav_and_the_local_board_kee
     )
     cfg = {"publish": [sys.executable, "-c", code, str(sent), str(cwd), "{board}"]}
     (tmp_path / "scope.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
-    code_, said = _cli(tmp_path, "batches", "--publish")
+    code_, said = _cli(tmp_path, "operations", "--publish")
     assert code_ == 0, said
     copy = sent.read_text(encoding="utf-8")
-    assert '<nav class="pages"' not in copy and "<h1>Batches</h1>" in copy
-    local = (tmp_path / "batches.html").read_text(encoding="utf-8")
-    assert _links(local) == ["overview.html", "roadmap.html", "issues.html", "batches.html"]
+    assert '<nav class="pages"' not in copy and "<h1>Operations</h1>" in copy
+    local = (tmp_path / "operations.html").read_text(encoding="utf-8")
+    assert _links(local) == ["overview.html", "roadmap.html", "issues.html", "operations.html"]
     assert Path(cwd.read_text(encoding="utf-8")).resolve() == tmp_path.resolve()
 
 
@@ -376,8 +379,8 @@ def test_the_no_nav_warning_is_said_once_across_passes(
     _state_dir(tmp_path)
     _use(monkeypatch, _Inspector())
     (tmp_path / "history.html").write_text("<html>old</html>\n", encoding="utf-8")
-    first = _cli(tmp_path, "batches")[1]
-    second = _cli(tmp_path, "batches")[1]
+    first = _cli(tmp_path, "operations")[1]
+    second = _cli(tmp_path, "operations")[1]
     assert first.count("no nav block") == 1 and second.count("no nav block") == 0
 
 
@@ -393,16 +396,80 @@ def test_the_publish_copy_is_gone_once_the_command_returns(
     code = "import sys; open(sys.argv[1], 'w').write(sys.argv[2])"
     cfg = {"publish": [sys.executable, "-c", code, str(seen), "{board}"]}
     (tmp_path / "scope.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
-    assert _cli(tmp_path, "batches", "--publish")[0] == 0
+    assert _cli(tmp_path, "operations", "--publish")[0] == 0
     copy = Path(seen.read_text(encoding="utf-8"))
+    # spec 2027-01-batch-wave-operations R20: the published name does not change
     assert copy.name == "batches.html" and copy != tmp_path / "batches.html"
     assert not copy.exists() and not copy.parent.exists()
 
 
-def test_overview_names_the_batches_page_not_the_board() -> None:
+def test_overview_names_the_operations_page_not_the_board() -> None:
     from fr.triage.render import render_overview
 
     from tests.unit.triage_board_fixtures import busy
 
     page = render_overview(*busy(), board=True)
-    assert "Open the Batches page</a>" in page and "live board" not in page
+    assert '<a href="operations.html">Open the Operations page</a>' in page
+    assert "fr triage operations" in page and "live board" not in page
+
+
+# ------------------------------------------- the forwarding page (spec 2027-01 R1, R2)
+
+
+def test_a_render_writes_the_forwarding_page_that_keeps_the_part_after_the_hash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage.components import forward_page
+
+    _state_dir(tmp_path)
+    _use(monkeypatch, _Inspector())
+    (tmp_path / "board.html").write_text("stale", encoding="utf-8")
+    (tmp_path / "batches.html").write_text("an older fr's page", encoding="utf-8")
+    assert _cli(tmp_path, "operations")[0] == 0
+    assert not (tmp_path / "board.html").exists()
+    forward = (tmp_path / "batches.html").read_text(encoding="utf-8")
+    assert forward == forward_page("operations")
+    assert '<script>location.replace("operations.html" + location.hash);</script>' in forward
+    assert '<a href="operations.html">Operations</a>' in forward  # scripts off
+    assert NAV_BLOCK.search(forward) is None and "http" not in forward
+    page = (tmp_path / "operations.html").read_text(encoding="utf-8")
+    assert "batches.html" not in page
+
+
+def test_a_forwarding_page_that_cannot_be_written_is_a_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R2: Operations is written and its links are refreshed; the old file's trouble is said."""
+    _state_dir(tmp_path)
+    _use(monkeypatch, _Inspector())
+    (tmp_path / "batches.html").mkdir()
+    (tmp_path / "overview.html").write_text(nav_html("overview", ("overview",)), encoding="utf-8")
+    code, said = _cli(tmp_path, "operations")
+    assert code == 0, said
+    assert "old file was not removed or forwarded" in " ".join(said.split())
+    assert "<h1>Operations</h1>" in (tmp_path / "operations.html").read_text(encoding="utf-8")
+    assert "operations.html" in (tmp_path / "overview.html").read_text(encoding="utf-8")
+
+
+def test_an_older_frs_batches_page_is_left_alone_until_operations_is_rendered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _state_dir(tmp_path)
+    _use(monkeypatch, _Inspector())
+    old = nav_html("history", ("history",)).replace("history", "batches")
+    (tmp_path / "batches.html").write_text(f"<html>{old}</html>\n", encoding="utf-8")
+    assert _cli(tmp_path, "overview")[0] == 0
+    assert (tmp_path / "batches.html").read_text(encoding="utf-8") == f"<html>{old}</html>\n"
+    overview = (tmp_path / "overview.html").read_text(encoding="utf-8")
+    assert _links(overview) == ["overview.html", "roadmap.html", "issues.html"]
+    assert 'href="operations.html"' not in overview
+
+
+def test_the_forwarding_page_is_in_no_pages_links(tmp_path: Path) -> None:
+    from fr.triage.components import forward_legacy
+
+    (tmp_path / "overview.html").write_text(nav_html("overview", ("overview",)), encoding="utf-8")
+    forward_legacy(tmp_path, "operations")
+    refresh_navs(tmp_path, "history")
+    assert "batches.html" not in (tmp_path / "overview.html").read_text(encoding="utf-8")
+    assert all("batches.html" not in nav_html(k, ALL) for k in ALL)

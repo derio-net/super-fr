@@ -139,7 +139,7 @@ def test_a_waiting_herdr_core_worker_says_its_age_and_whether_a_tab_shows_it(
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: HerdrCoreRunner())
 
     backlog = html.unescape(write_overview(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text())
-    board, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
+    board, _, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
     card = html.unescape(board.read_text())
 
     hidden = {
@@ -186,7 +186,7 @@ def test_the_card_shows_one_age_per_fact_and_no_second_waits_for(
     monkeypatch.setattr(
         triage_kanban_cmd, "load_runner", lambda name: Observing({B1: _observation(ASKS)})
     )
-    out, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
+    out, _, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
     line = _card_line(out.read_text())
     assert line.endswith("· waits for your answer (question) 7m"), line
     assert line.count("waits for") == 1 and line.startswith("in "), line
@@ -197,7 +197,7 @@ def test_a_card_with_no_activity_keeps_its_dwell_line(
 ) -> None:
     facts, judgements = _one_dispatched(tmp_path)
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: _Inspector({}))
-    out, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
+    out, _, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
     assert "session gone" in _card_line(out.read_text())  # the runner holds none: a fact
 
 
@@ -210,7 +210,7 @@ def test_a_page_observes_the_record_with_its_own_reads_and_leaves_the_file(
     before = (tmp_path / activity.ACTIVITY_FILE).read_bytes()
     answered = SessionObservation(status="working", changed_at=NOW, handle="t12")
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: Observing({B1: answered}))
-    board, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
+    board, _, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
     backlog = write_overview(SCOPE_OF(facts), tmp_path, now=NOW).path.read_text()
     assert "working" in _card_line(board.read_text())
     assert "waits for your answer" not in html.unescape(backlog)
@@ -271,7 +271,7 @@ def test_a_card_says_a_steps_age_as_drive_status_does(
     record = record.model_copy(update={"batches": {"b1": entry}})
     activity.save(tmp_path, record)
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: Observing({B1: works}))
-    out, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
+    out, _, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
     line = f"working: implementing 7m{said}"
     assert _card_line(out.read_text()).endswith(f" · {line}")
     assert activity.status_lines(record, NOW)[-1] == f"    {line}"
@@ -290,7 +290,7 @@ def test_with_no_record_the_card_has_the_pages_own_forge_facts_and_no_ages(
     facts = load_facts(tmp_path / "facts.json")
     idle = SessionObservation(status="idle", handle="t12")  # a runner that gives no time
     monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: Observing({B1: idle}))
-    out, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
+    out, _, _ = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
     column, facts_part = _card_line(out.read_text()).split(" · ", 1)
     assert column.startswith("in ")  # the dwell line's column part, as before
     assert facts_part == "CI running, age unknown"

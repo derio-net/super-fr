@@ -591,6 +591,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "queue-delivery-evidence",
         "triage-shell",
         "triage-interactions",
+        "triage-operations",
         "issue-filters",
         "triage-roadmap",
         "ci-timings-handoff",
@@ -1472,6 +1473,16 @@ def test_triage_interactions(installed: Path, tmp_path: Path) -> None:
     record from the facts and the ranking, keep their anchors, load nothing, and publish a
     Batches copy with no inspector content, the same bytes from a second render."""
     _scenario("triage-interactions", installed, tmp_path)
+
+
+def test_triage_operations(installed: Path, tmp_path: Path) -> None:
+    """Rows triage-operations-flow, -owner, -ci, -gates, -summaries, -everywhere, -safe,
+    -inspect-batch, -links and -published (spec 2027-01-batch-wave-operations R1-R25): the
+    installed fr writes Operations from one fixture state with each stage, party, gate and
+    section the spec names and each batch's record with its four tabs, forwards the old file,
+    answers the old commands, loads nothing, writes the same bytes twice and publishes a copy,
+    still called batches.html, that holds none of the fixture's session values."""
+    _scenario("triage-operations", installed, tmp_path)
 
 
 def test_issue_filters(installed: Path, tmp_path: Path) -> None:

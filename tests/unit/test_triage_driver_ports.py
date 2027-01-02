@@ -75,7 +75,9 @@ class FakePorts:
             ),
             "act_loose": lambda driver, action, facts: ("acted on the loose PR", True),
             "loose_ledgers": lambda *a: (),
-            "write_board": lambda *a, **k: (self.target / "batches.html", 0),
+            "write_board": lambda *a, **k: SimpleNamespace(
+                path=self.target / "operations.html", cards=0, copy=lambda: ""
+            ),
             "write_overview": lambda *a, **k: SimpleNamespace(snapshot=None),
             "write_history": lambda *a, **k: SimpleNamespace(snapshot=None),
             "say": lambda line: self.said.append(line),

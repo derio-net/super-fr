@@ -304,8 +304,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     one-repo scope may name its state repo as `triage.state_repo` in `.fr/settings.yaml`
     (`schema: 2`, R20): `facts.json` (collect), `judgements.yaml` (the
     agent's, shape in spec §3.D), the pages (`fr triage overview` writes Overview,
-    Roadmap and Issues, `batches` the Batches page; one name each, read from
-    `components.PAGES`, spec 2026-11-18-triage-pages-ux). Roadmap (spec
+    Roadmap and Issues, `operations` the Operations page, whose old `batches.html` forwards to
+    it; one name each, read from `components.PAGES`, spec 2026-11-18-triage-pages-ux). Operations
+    is `operations.py` (the pure model of Flow: stage, party, time, order) and
+    `operations_render.py` (the page and each batch's record); `operations_copy.py` lists
+    what both renders are given, and the published copy is made from that alone (spec
+    2027-01-batch-wave-operations R20). Roadmap (spec
     2027-01-batch-roadmap-priority) is `roadmap_render.py` over `roadmap.initiatives`, the
     one join of ranked entries, published indexes and the charts `charts.read_charts` reads
     at render time; `write_overview` reads the charts and builds the initiatives once, for
@@ -369,7 +373,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `drive_limits.looked_at` is the one rule of which batches the driver still reads (an
     archived close-out and a claim release are records, not a worker's activity: `is_record`),
     and an archived `closeout` event is final (`batch_drive.closeout_of`, super-fr#2383).
-    `fr/triage/page_notes.py` (pure) words every note Batches and Overview give of unread
+    `fr/triage/page_notes.py` (pure) words every note Operations and Overview give of unread
     sessions and of the limits, as a warning or information (`Note`), from
     `read_sessions`' `Unread` and that rule; both pages ask every runner.
     `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
@@ -1395,7 +1399,7 @@ the steps in words: `check(offline=True)`, no `ls-remote`), `adopt_proof` `batch
 `board_reads.board_proofs` the pages' (no fetch, no `set-head`: a clone with no `origin/HEAD`, or one it
 cannot read, is not checked; one view per merged PR per render, a failure too; the page's own
 `scope_args` from `BoardReads`, and the typed obligations it read in `BoardReads.lifecycle`, which
-the page's snapshot judges by; `queue list` asks none). A gate that waits puts its Batches card in
+the page's snapshot judges by; `queue list` asks none). A gate that waits puts its Kanban card in
 Waiting with the reason and the dependency as its party (`kanban._card` asks `pass_gate` on the
 page's snapshot, as `next_up` does, whether or not the page proved the batch, and for a card its
 prerequisite's labels put in Waiting too).

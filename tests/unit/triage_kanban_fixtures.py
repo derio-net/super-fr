@@ -39,10 +39,11 @@ def closeout_item(bid: str) -> str:
 
 
 def world(
-    *, title: str = "issue", hostile: bool = False
+    *, title: str = "issue", hostile: bool = False, at_step: bool = False
 ) -> tuple[Facts, Judgements, dict[str, str], list[str]]:
     """Every column populated: 2 proposed, 2 waiting (one blocked), 3 running (one blocked
-    session, one with no session), 3 PR open, 3 closing out and 3 done."""
+    session, one with no session), 3 PR open, 3 closing out and 3 done. *at_step*: a fourth
+    open PR, `o-step`, whose run is at a step and whose session works."""
     merged = pr(10, "feat/batch-c-session", state="MERGED", merged_at="2026-10-01T09:00:00Z")
     merged2 = pr(11, "feat/batch-c-hand", state="MERGED", merged_at="2026-10-01T09:00:00Z")
     merged3 = pr(12, "feat/batch-c-none", state="MERGED", merged_at="2026-10-01T09:00:00Z")
@@ -51,6 +52,9 @@ def world(
     red = pr(21, "feat/batch-o-red", checks={"pass": 1, "fail": 2, "pending": 0})
     ready = pr(22, "feat/batch-o-ready", mergeable="MERGEABLE", review="APPROVED")
     half = pr(14, "feat/batch-d-partial", state="MERGED", merged_at="2026-09-30T10:00:00Z")
+    cursor = {"run": "r2", "step": "implement-phase", "kind": "none", "unit": None,
+              "pre_ops": False, "queue_evidence": False}  # fmt: skip
+    stepping = pr(23, "feat/batch-o-step", cursor=cursor, cursor_read="read")
     nums = iter(range(1, 100))
     issues: list[dict[str, Any]] = []
     batches: list[dict[str, Any]] = []
@@ -86,6 +90,8 @@ def world(
     add("o-ready", [ready], wave=2, members=3,
         events=[{**dispatch("o-ready"), "reserved_version": "5.6.0"}],
         launch={"harness": "claude", "model": "claude-opus-5-5"})  # fmt: skip
+    if at_step:
+        add("o-step", [stepping], wave=2, events=[dispatch("o-step")])
     add("c-session", [merged], closed=True, wave=3, members=2,
         events=[dispatch("c-session"), POST_MERGE, CLOSEOUT])  # fmt: skip
     add("c-hand", [merged2], closed=True, wave=3, events=[dispatch("c-hand"), HAND])
@@ -96,8 +102,13 @@ def world(
 
     f = facts(
         issues,
-        prs=[draft, red, ready],
-        config={REPO: {"defaults": {"launch": {"harness": "codex", "model": "gpt-5"}}}},
+        prs=[draft, red, ready, *([stepping] if at_step else [])],
+        config={
+            REPO: {
+                "defaults": {"launch": {"harness": "codex", "model": "gpt-5"}},
+                **({"queue": {"ci": "push"}} if at_step else {}),
+            }
+        },
     )
     judged = {k: j(1) for b in batches for k in b["ids"]}
     jd = judgements(judged, batches)
@@ -112,6 +123,7 @@ def world(
         closeout_item("c-session"): "idle",
         item("c-hand"): "done",
         item("d-cancelled"): "absent",
+        **({item("o-step"): "working"} if at_step else {}),
     }
     notes = ["runner `ghost` could not be loaded (no such runner); its sessions show unknown"]
     return f, jd, statuses, notes  # type: ignore[return-value]

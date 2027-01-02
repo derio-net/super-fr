@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # An archived close-out is final and holds no worker slot (super-fr#2383; candidate scenario):
-# the INSTALLED `fr triage batch drive`, `fr triage drive status`, `fr triage batches` and
+# the INSTALLED `fr triage batch drive`, `fr triage drive status`, `fr triage operations` and
 # `fr triage overview` against the fake REST forge of merge-train-label-gate, a stub hc
 # (tests/scenarios/fixtures/herdr-core.py) and an old `herdr` runner whose every read fails, in
 # scratch directories, with the world of tests/scenarios/fixtures/archived-worker-slots.py:
@@ -49,8 +49,8 @@ act() {  # act: one acting pass of a driver started now, into `out`
   case "$RC" in 0 | 3) ;; *) printf '%s\n' "$out" >&2; fail "a pass exited $RC" ;; esac
 }
 pages() {  # pages: write Batches and Overview with the installed commands
-  run_fr page triage batches --repo "$repo" --dir "$state"
-  [ "$RC" -eq 0 ] || { printf '%s\n' "$page" >&2; fail "fr triage batches exited $RC"; }
+  run_fr page triage operations --repo "$repo" --dir "$state"
+  [ "$RC" -eq 0 ] || { printf '%s\n' "$page" >&2; fail "fr triage operations exited $RC"; }
   run_fr page triage overview --repo "$repo" --dir "$state"
   [ "$RC" -eq 0 ] || { printf '%s\n' "$page" >&2; fail "fr triage overview exited $RC"; }
 }
@@ -102,7 +102,7 @@ pass_counts="$(counts "$out")"
 run_fr status triage drive status --repo "$repo" --dir "$state"
 [ "$(counts "$status")" = "$pass_counts" ] || fail "drive status: $status (pass: $pass_counts)"
 pages
-for p in batches.html overview.html; do
+for p in operations.html overview.html; do
   [ "$(counts "$(informs "$p")")" = "$pass_counts" ] || fail "$p counts other than the pass"
   # as a note names them: a routine warning prints the scratch path, whose random name may hold "a2"
   refuse_grep '(a1|a2) \(wave|`herdr`' "$(warnings "$p")" "$p warns of the archived batches"
@@ -120,7 +120,7 @@ expect_grep '"live": "state unknown: ' "$(cat "$state/drive-limits.json")" \
   "the unread session in flight keeps its worker slot"
 refuse_grep '"a1"|"a2"' "$(cat "$state/drive-limits.json")" "the archived batches hold none"
 pages
-for p in batches.html overview.html; do
+for p in operations.html overview.html; do
   expect_grep "live \(wave 40\)" "$(warnings "$p")" "$p warns of the session in flight"
   refuse_grep '(a1|a2) \(wave' "$(warnings "$p")" "$p warns of the archived batches"
   expect_grep 'Runner `herdr` also could not be read for 2 batches out of flight' "$(informs "$p")" \

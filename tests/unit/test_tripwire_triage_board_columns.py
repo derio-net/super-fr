@@ -18,7 +18,7 @@ pytestmark = pytest.mark.own_artifacts
 ROOT = Path(__file__).resolve().parents[2]
 SKILL = ROOT / "plugins" / "super-fr" / "skills" / "fr-triage" / "SKILL.md"
 
-BOARD_LINE_MARKER = "`fr triage batches` writes `batches.html`"
+BOARD_LINE_MARKER = "`fr triage operations` writes `operations.html`"
 """Content that identifies the board paragraph; its lead may be renamed."""
 
 COUNT_PHRASE = re.compile(
@@ -66,9 +66,9 @@ def test_the_skill_states_no_column_count() -> None:
 
 
 def test_the_board_command_docstring_states_no_column_count() -> None:
-    from fr.commands.triage_kanban_cmd import batches_command
+    from fr.commands.triage_kanban_cmd import operations_command
 
-    doc = batches_command.__doc__ or ""
+    doc = operations_command.__doc__ or ""
     assert COUNT_PHRASE.search(doc) is None
     assert COLUMN_LIST.search(doc) is None
     assert not [t for t in COLUMN_TITLES.values() if t in doc and t != "Done"], (

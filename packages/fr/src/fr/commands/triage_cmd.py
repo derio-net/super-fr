@@ -1592,7 +1592,7 @@ def write_overview(
     )  # fmt: skip
     overview = render_overview(
         facts, judgements, since, overview_resolved,
-        board=(target / page("batches").file).is_file(), session_notes=noted,
+        board=(target / page("operations").file).is_file(), session_notes=noted,
         ci_none=ci_none, stops=load_stops(target), present=present,
         notes=[*unread_notes, *overview_notes, *reads.notes, *session_reads.notes,
                *record_notes,

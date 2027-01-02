@@ -15,8 +15,8 @@ from typing import Any
 import pytest
 from fr.config.protection import GUARDED_TRIAGE_KEYS
 from fr.triage.kanban import build_board
-from fr.triage.kanban_render import render_board
 from fr.triage.model import FACTS_SCHEMA, Facts, Judgements, TriageConfig, parse_triage_config
+from fr.triage.operations_render import render_operations
 
 from tests.unit.triage_board_fixtures import REPO, batch, dispatch, facts, issue, j, judgements, pr
 
@@ -79,7 +79,7 @@ def _world(owners: dict[str, Any] | None, *, two_repos: bool = False) -> tuple[F
 
 def _page(f: Facts, jd: Judgements) -> str:
     board = build_board(f, jd, {})
-    return render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=30, notes=[])
+    return render_operations(board, scope_args=SCOPE, rendered_at=AT, refresh=30, notes=[])
 
 
 def _column(page: str, key: str) -> str:

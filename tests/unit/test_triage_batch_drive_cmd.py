@@ -1634,7 +1634,7 @@ def test_plan_mode_never_marks_a_draft_archive_ready(
 
 
 def _page(tmp_path: Path) -> str:
-    return (tmp_path / "batches.html").read_text(encoding="utf-8")
+    return (tmp_path / "operations.html").read_text(encoding="utf-8")
 
 
 def test_an_acting_once_pass_writes_the_board_and_shows_its_own_dispatch(
@@ -1679,7 +1679,7 @@ def test_the_board_copies_the_drives_repo_and_dir_only_when_given(
 
     def _spy(scope: Any, target: Path, *, scope_args: Any, **kw: Any) -> Any:
         seen.append(list(scope_args))
-        return target / "batches.html", 0
+        return triage_kanban_cmd.Written(target / "operations.html", 0, lambda: "")
 
     monkeypatch.setattr(triage_kanban_cmd, "write_board", _spy)
     monkeypatch.setattr(
@@ -1704,7 +1704,7 @@ def test_the_driver_writes_the_board_as_the_dwell_ledgers_one_writer(
 
     def _spy(scope: Any, target: Path, **kw: Any) -> Any:
         seen.append(kw.get("writer"))
-        return target / "batches.html", 0
+        return triage_kanban_cmd.Written(target / "operations.html", 0, lambda: "")
 
     monkeypatch.setattr(triage_kanban_cmd, "write_board", _spy)
     _drive(tmp_path, "--once", "--yes", "--single-pass")
@@ -4629,7 +4629,7 @@ def test_the_board_a_pass_writes_counts_an_approval_kept_by_a_clean_merge(
     monkeypatch.setattr(type(world), "head_changes", lambda self, repo, number: pushes)
     _, out = _drive(tmp_path, "--once", "--yes")
     assert "approval of PR #101 recorded at sha-labelled" in out, out
-    page = (tmp_path / "batches.html").read_text("utf-8")
+    page = (tmp_path / "operations.html").read_text("utf-8")
     assert ("This page compares no diff" not in page) is told
     assert ("recorded at sha-labelled" in page) is told
 

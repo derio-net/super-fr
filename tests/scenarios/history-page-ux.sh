@@ -74,9 +74,9 @@ JSON
 printf '<!DOCTYPE html><p>FROZEN ARCHIVE TEXT</p>\n' > "$state/history/archive/2026-10-02.html"
 
 # --- Batches: only the unfinished wave's report and time (R1)
-run_fr out triage batches --repo example-org/widgets --dir "$state"
+run_fr out triage operations --repo example-org/widgets --dir "$state"
 require_exit 0 "$out"
-batches="$(tr '\n' ' ' < "$state/batches.html")"
+batches="$(tr '\n' ' ' < "$state/operations.html")"
 queue="$(printf '%s' "$batches" | grep -o '<section class="queue">.*' | sed 's#</section>.*##')"
 expect_grep 'second-wave' "$queue" "the live wave's queue report is on Batches"
 refuse_grep 'first-wave' "$queue" "the finished wave's queue report is not on Batches"

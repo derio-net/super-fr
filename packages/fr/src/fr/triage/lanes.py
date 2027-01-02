@@ -45,6 +45,12 @@ from fr.triage.model import PLANLESS_HELD, Batch, Facts, PullRequest
 Lane = Literal["needs-developer", "needs-reviewer", "needs-tester", "needs-devops"]
 
 
+def lane_of_gate(gate: str) -> Lane:
+    """The lane whose person passes *gate*: the tester's own, and DevOps for either ops gate
+    (spec 2027-01-batch-wave-operations R13)."""
+    return "needs-tester" if gate == "tester" else "needs-devops"
+
+
 @dataclass(frozen=True)
 class LaneVerdict:
     lane: Lane
@@ -80,17 +86,8 @@ def lane_of(
             )
         if stop is not None:
             return LaneVerdict("needs-reviewer", f"merge stopped: {stop.reason}")
-        # fr-ops R14: the DevOps stage owns the merge; an old `gate:devops` holds it only by the
-        # plan's verdict at this head (gates-and-queue R29b), fail closed when unread
-        old = cursor is None or pr.cursor_read != "read" or cursor.pre_ops
-        # R29c (review p3-r4): the board cannot verify a pass (marker, write-access adder,
-        # current diff); only the driver's settlement admits it, so a pass label alone holds
-        unverified = [n for n in pr.labels or [] if n not in PRE_PASS_LABELS]
-        # review t8-a1 (R29a): a delivered run whose plan has a pre-merge op (or could not be
-        # read) waits for ops-pre with no label, as the queue holds it (`readiness.plan_holds`)
-        planned = (cursor is not None and pr.cursor_read == "read"
-                   and cursor.kind == "deliver-done" and cursor.pre_ops)  # fmt: skip
-        labelled = bool(pre_merge_held(unverified, old_pre=old))
+        unverified = _unverified(pr)
+        labelled, planned = ops_pre_holds(pr)
         if planned and not labelled and cursor is not None:
             if cursor.pre_ops_unread in PLANLESS_HELD:  # gh#2174: a new review first
                 return LaneVerdict("needs-developer", str(cursor.pre_ops_unread))
@@ -130,6 +127,27 @@ def lane_of(
     return None
 
 
+def _unverified(pr: PullRequest) -> list[str]:
+    """R29c (review p3-r4): the board cannot verify a pass (marker, write-access adder,
+    current diff); only the driver's settlement admits it, so a pass label alone holds."""
+    return [n for n in pr.labels or [] if n not in PRE_PASS_LABELS]
+
+
+def ops_pre_holds(pr: PullRequest) -> tuple[bool, bool]:
+    """Whether `gate:ops-pre` holds open *pr*'s merge by a label (*labelled*) and by its run's
+    plan (*planned*), as the DevOps lane reads it: the one rule `lane_of` and Operations' gate
+    holds share (spec 2027-01-batch-wave-operations R13)."""
+    cursor = pr.cursor
+    # fr-ops R14: the DevOps stage owns the merge; an old `gate:devops` holds it only by the
+    # plan's verdict at this head (gates-and-queue R29b), fail closed when unread
+    old = cursor is None or pr.cursor_read != "read" or cursor.pre_ops
+    # review t8-a1 (R29a): a delivered run whose plan has a pre-merge op (or could not be
+    # read) waits for ops-pre with no label, as the queue holds it (`readiness.plan_holds`)
+    planned = (cursor is not None and pr.cursor_read == "read"
+               and cursor.kind == "deliver-done" and cursor.pre_ops)  # fmt: skip
+    return bool(pre_merge_held(_unverified(pr), old_pre=old)), planned
+
+
 TESTER_HINT = (
     "record its Test Plan steps and rows: fr tester gate --run <run> when an fr run "
     "delivered it; or "
@@ -151,7 +169,7 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
     devops command names neither flag and `fr gate pass` resolves the run itself. A gate whose
     pass label collect could not count (`PullRequest.gate_labels`) may have passed: the reason
     says that it was not read and names no command."""
-    doubt = _uncounted_doubt(pr)
+    doubt = uncounted_gates(pr)
     also = f"; {_doubt_note(doubt)}" if doubt else ""
     held = [GateInstance.parse(g) for g in held_gates(pr.labels or [])]
     if all(i.env is None for i in held):
@@ -178,11 +196,11 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
         f"`{pass_command(str(g), pr.number, resolve_run=in_batch)}`)"
         for g in gates
     )
-    lane: Lane = "needs-tester" if gates[0].gate == "tester" else "needs-devops"
+    lane = lane_of_gate(gates[0].gate)
     return LaneVerdict(lane, f"merged, held by {owed}{malformed_note(pr)}{also}")
 
 
-def _uncounted_doubt(pr: PullRequest) -> list[str]:
+def uncounted_gates(pr: PullRequest) -> list[str]:
     """The gate instances on merged *pr* that hold only if their pass label, whose count was not
     read, does not count; none when the count was read."""
     if pr.labels is None or pr.gate_labels() is not None:

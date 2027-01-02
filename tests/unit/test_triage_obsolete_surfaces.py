@@ -10,7 +10,7 @@ from pathlib import Path
 from fr.cli import app
 from fr.triage.check import classify
 from fr.triage.kanban import build_board
-from fr.triage.kanban_render import render_board
+from fr.triage.operations_render import render_operations
 from typer.testing import CliRunner
 
 from tests.unit.triage_board_fixtures import batch, facts, issue, j, judgements
@@ -72,7 +72,7 @@ def test_the_batches_page_shows_an_obsolete_batch_under_its_own_heading() -> Non
     board = build_board(f, jd, {})
     assert [c.batch.id for c in board.column("obsolete").cards] == ["old"]
     assert not board.column("proposed").cards and not board.column("waiting").cards
-    page = render_board(board, scope_args=[], rendered_at=AT, refresh=0, notes=[])
+    page = render_operations(board, scope_args=[], rendered_at=AT, refresh=0, notes=[])
     section = re.search(
         r'<section class="col[^"]*" data-column="obsolete">.*?</section>', page, re.S
     )
@@ -83,8 +83,8 @@ def test_the_batches_page_shows_an_obsolete_batch_under_its_own_heading() -> Non
 def test_a_proposed_card_lists_its_closed_members() -> None:
     f, jd = _world(closed=(1,))
     board = build_board(f, jd, {})
-    page = render_board(board, scope_args=[], rendered_at=AT, refresh=0, notes=[])
-    card = re.search(r'<[^>]*data-batch="old".*?</details>', page, re.S)
+    page = render_operations(board, scope_args=[], rendered_at=AT, refresh=0, notes=[])
+    card = re.search(r'<details[^>]*data-batch="old".*?</details>', page, re.S)
     assert card is not None
     assert "already closed" in card.group(0) and "widgets#1" in card.group(0)
 

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
 import re
 import urllib.parse
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -59,12 +60,14 @@ FONT_TOKENS = (
 
 class Legacy(NamedTuple):
     """What a page was called before (spec 2026-11-18-triage-pages-ux R3,
-    2026-12-batch-triage-shell R10): its old files, each removed by a render, and its old
+    2026-12-batch-triage-shell R10): its old files, each removed by a render, its old
     fragment directories, newest first, the first that exists read when the page's own is
-    absent. Either may be empty."""
+    absent, and its old files a render rewrites as pages that forward to it (*forward*, spec
+    2027-01-batch-wave-operations R2). Any may be empty."""
 
     files: tuple[str, ...] = ()
     dirs: tuple[str, ...] = ()
+    forward: tuple[str, ...] = ()
 
 
 class Page(NamedTuple):
@@ -97,12 +100,12 @@ PAGES = (
         Legacy(dirs=("board",)),
     ),
     Page(
-        "batches",
-        "batches.html",
-        "Batches",
+        "operations",
+        "operations.html",
+        "Operations",
         "What is running, and what needs me?",
         None,
-        Legacy(files=("board.html",)),
+        Legacy(files=("board.html",), forward=("batches.html",)),
     ),
     Page(
         "origins",
@@ -170,6 +173,8 @@ details.fold[open] > summary { border-bottom: 1px solid var(--line); margin-bott
 details.fold > summary > h2, details.fold > summary > h3 { display: inline; margin: 0;
   font-weight: 600; }
 details.fold > summary > .count { margin-left: 8px; }
+details.fold > summary > .fold-line { margin-left: 8px; font-weight: 400; font-size: .88rem;
+  color: var(--muted); overflow-wrap: anywhere; }
 """
 )
 """The shared fold: a section-level `details` with a title and an optional count on its
@@ -255,7 +260,7 @@ WAVE_REPORT_CSS = """
 .wave-scroll { overflow-x: auto; max-width: 100%; }
 .wave-report h3, .wave-report .meta { overflow-wrap: anywhere; }
 """
-"""A queue report and a wave's time table, on the Batches and History pages."""
+"""A queue report and a wave's time table, on the Operations and History pages."""
 
 TABS_CSS = """
 [hidden] { display: none !important; }
@@ -506,7 +511,7 @@ body.inspecting .board { display: grid;
 body.inspecting .col.collapsed { padding: 10px; }
 body.inspecting .col.collapsed h2 { writing-mode: horizontal-tb; transform: none; margin: 0; }
 """
-"""The board's columns, shared by the Batches board and the History replay (gh#1842): every
+"""The board's columns, shared by the Kanban and the History replay (gh#1842): every
 column takes an equal share of the page's width, so a board never scrolls sideways, also
 beside the inspector."""
 
@@ -546,14 +551,18 @@ var frColumns = (function () {
         var collapsed = !col.classList.contains("collapsed");
         set(col, collapsed);
         remember(col, collapsed);
+        document.dispatchEvent(new CustomEvent("fr:column", { detail: { column: col } }));
       });
     }
   });
-  return { count: count };
+  // *set* shows a column collapsed or not without remembering it (a column set aside for a
+  // link, spec 2027-01-batch-wave-operations R2).
+  return { count: count, set: set };
 })();
 """
 """The columns' collapse toggles, each kept in `localStorage` under its scope, its board
-(`data-columns` on the `.board`, `col` by default) and its column key."""
+(`data-columns` on the `.board`, `col` by default) and its column key; a toggle the reader
+uses is announced (`fr:column`)."""
 
 
 def board_column(
@@ -634,6 +643,44 @@ def remove_legacy(state_dir: Path, key: str) -> None:
     entry = page(key)
     for name in entry.legacy.files if entry.legacy else ():
         (state_dir / name).unlink(missing_ok=True)
+
+
+def _forward_script(key: str) -> str:
+    """The forwarding page's one script: the part after `#` is kept, so a link to a card still
+    reaches it (spec 2027-01-batch-wave-operations R2). It holds the registry's file alone."""
+    return f"location.replace({json.dumps(page(key).file)} + location.hash);"
+
+
+def forward_page(key: str) -> str:
+    """The small page an old file of page *key* becomes: it forwards at once, and with scripts
+    off it shows a plain link, which cannot keep the part after `#` (spec
+    2027-01-batch-wave-operations R2). It has no page links, so no nav lists it."""
+    entry = page(key)
+    return (
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"<title>{_esc(entry.title)}</title>\n<script>{_forward_script(key)}</script>\n</head>\n"
+        f'<body>\n<p>This page is now <a href="{_esc(entry.file)}">{_esc(entry.title)}</a>.</p>\n'
+        "</body>\n</html>\n"
+    )
+
+
+def forward_legacy(state_dir: Path, key: str) -> None:
+    """Write each of page *key*'s forwarded old files in *state_dir* as `forward_page`, once
+    the page itself is written: until then an older fr's file stays as it is. A file that
+    cannot be written raises OSError, which the caller reports."""
+    from fr.artifacts.atomic import write_text_atomic
+
+    entry = page(key)
+    for name in entry.legacy.forward if entry.legacy else ():
+        write_text_atomic(state_dir / name, forward_page(key))
+
+
+def published_name(key: str) -> str:
+    """The file name page *key* is handed to `publish` under: its first forwarded old name,
+    so a published address holds (spec 2027-01-batch-wave-operations R20), else its own."""
+    entry = page(key)
+    return entry.legacy.forward[0] if entry.legacy and entry.legacy.forward else entry.file
 
 
 NAV_BLOCK = re.compile(r'<nav class="pages"[^\n>]*>[^\n]*?</nav>')
@@ -750,11 +797,14 @@ def fold(
     open_: bool = False,
     heading: str | None = None,
     items: Iterable[str] | None = None,
+    line: str = "",
     counts: str | None = None,
     filtered: bool = False,
 ) -> str:
     """A section-level collapsible (triage-pages-ux R8): the title and, when known, an item
-    count show on the summary line. It starts open when *open_*. *heading* (`h2`, `h3`)
+    count show on the summary line, then *line*, what the section holds in one line, readable
+    while it is closed (spec 2027-01-batch-wave-operations R6, R14). It starts open when
+    *open_*. *heading* (`h2`, `h3`)
     keeps the title a heading inside the summary, so the section stays a landmark and its
     *id_* a link target. *items* are the identities of what the section holds: `data-rev`
     is their `rev`, which `FOLD_SCRIPT` compares with the set the reader last saw (spec
@@ -763,16 +813,17 @@ def fold(
     (matching)` (spec 2027-01-batch-issue-filters R9); None, a count it leaves as written.
     *filtered*: closed, it opens while the page's filter bar shows an item in it
     (`data-f-open`, roadmap-priority R15).
-    *title* is escaped here; *body* is the caller's and must be safe."""
+    *title* and *line* are escaped here; *body* is the caller's and must be safe."""
     if heading is not None and heading not in ("h2", "h3", "h4"):
         raise ValueError(f"a fold heading is h2, h3 or h4, not {heading!r}")
     label = _esc(title) if heading is None else f"<{heading}>{_esc(title)}</{heading}>"
     n = "" if count is None else f" {count_span(count, counts)}"
+    said = f' <span class="fold-line">{_esc(line)}</span>' if line else ""
     mark = "" if items is None else f' data-rev="{rev(items)}"'
     follows = " data-f-open" if filtered else ""
     return (
         f'<details id="{_esc(id_)}" class="fold"{mark}{follows}{" open" if open_ else ""}>'
-        f"<summary>{label}{n}</summary>{body}</details>"
+        f"<summary>{label}{n}{said}</summary>{body}</details>"
     )
 
 
@@ -842,6 +893,15 @@ def batch_href(batch_id: str) -> str:
     return f"{page('overview').file}#batch-{urllib.parse.quote(batch_id, safe='-_.')}"
 
 
+def batch_key(batch_id: str) -> str:
+    """The inspector's key of batch *batch_id*: `batch:<id>`. A batch id holds neither `#` nor
+    `:`, and an issue's key is `<repo-name>#<n>`, so the two never meet (spec
+    2027-01-batch-wave-operations R16)."""
+    from fr.triage.model import normalize_key
+
+    return normalize_key(f"batch:{batch_id}")
+
+
 _REF = re.compile(
     r"(?<!&amp;)(?<![\w/.&#-])(?:([A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+)#|#)(\d{1,9})\b"
 )
@@ -867,13 +927,19 @@ class Linker:
     inspect: frozenset[str] = frozenset()
     """The issue keys the page can show in its inspector (spec
     2026-12-batch-triage-interactions R2): a link to one carries `data-inspect="<key>"`.
-    Issues only, never a pull request."""
+    Issues, and on Operations batches (`batch_key`), never a pull request."""
 
     def inspecting(self, keys: Iterable[str]) -> Linker:
         """This Linker, marking the issues of *keys* (judgement keys) inspectable."""
         from fr.triage.model import normalize_key
 
         return replace(self, inspect=frozenset(normalize_key(k) for k in keys))
+
+    def batch_mark(self, batch_id: str) -> str:
+        """The marker of a link to batch *batch_id* where the page shows it in its inspector
+        (spec 2027-01-batch-wave-operations R16); "" elsewhere."""
+        key = batch_key(batch_id)
+        return f' data-inspect="{_esc(key)}"' if key in self.inspect else ""
 
     def _mark(self, key: str, href: str) -> str:
         """The marker of a link to *href* for *key*: only an inspectable issue's, never a

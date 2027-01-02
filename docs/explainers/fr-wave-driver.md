@@ -172,7 +172,7 @@ branch holds nothing. fr never changes a branch or workspace that exists, and th
 replace, restart or start afresh a session whose branch lacks a landing recorded for it. `batch
 adopt` of a batch with prerequisites needs the same proof. `batch dispatch` of a batch that is
 already dispatched is refused as before, with no proof asked. A driver stopped at any point launches
-the batch once when it starts again. The Batches and Overview pages show the hold; where they could
+the batch once when it starts again. The Operations and Overview pages show the hold; where they could
 not read the clones, where a clone cannot be read, or where a clone's `origin/HEAD` names no
 default branch, a batch with
 prerequisites reads "its prerequisites' landings were not checked here" and is never shown as
@@ -479,7 +479,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     request for it, and every combination ahead is green, those land and the pull request is
     set aside on an **infrastructure hold**. It keeps its approval, no session is asked for a
     fix, no release is called at fault, and the other pull requests go on without it. The
-    queue line, the Batches page, `fr triage queue list` and the pull request's queue comment
+    queue line, the Operations page, `fr triage queue list` and the pull request's queue comment
     show `infrastructure hold:` with the run, the jobs that timed out, how many runs of CI
     timed out for that head (across rebuilds and moves of the base branch, since the last
     `fr triage queue retry`; a re-run that never started is not one), why it is held and what
@@ -529,7 +529,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
       answered (see **When a job runs out of time**). A release on such a hold shows on the
       line too, after the base.
 
-    A pull request that closes without landing leaves the line. The Batches page shows the
+    A pull request that closes without landing leaves the line. The Operations page shows the
     same lines, and `fr triage queue list` prints them at a terminal. It changes nothing. It
     reads the state that `fr triage collect` wrote and, where they can change a line, the live
     answers that [the board reads too](fr-triage.md); what it could not read is a `note:` line
@@ -543,7 +543,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     on such a hold. The place counts entries that are in testing. The driver trusts only a comment
     that a trusted author wrote. No comment is written where `forge.comments` is `off`. Problems go to **Needs you now**, each with a command to paste. A report lists
     the pull requests that the queue landed or ejected. It shows the CI cycles, the wall time
-    and the approvals of each, and it goes on the Batches page. A record that an older driver
+    and the approvals of each, and it goes on the Operations page. A record that an older driver
     wrote can also name deferred pull requests and the release its drain asked for; the
     report still shows those.
 
@@ -598,8 +598,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     open work. A pass that finds none of this is quiet: it reads no repo, plans nothing and acts
     on no batch. With `--yes` it still shows workers that have no tab (see below).
     On your machine, a looping driver also prints what the sessions do on a quiet pass. It also
-    writes the Batches, Overview, Roadmap and Issues pages once when a wait for your answer or its
-    notice changed,
+    writes the Operations, Overview, Roadmap and Issues pages once when a wait for your answer or
+    its notice changed,
     or when the driver has just started with batches in flight, unless the quota is low. It
     tries again on the next pass when a page could not be written or published. The cloud driver
     has no session watch: its quiet pass says nothing about sessions and writes no page.
@@ -639,7 +639,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     between waves. An instance at an environment that the repo lists with `holds_final:
     false` (`environments:` in `.fr/settings.yaml`) holds only its feature's close-out, so it
     is not counted here. The driver reads that list from each repo's clone. Overview and the
-    Batches page use the same reader, but only for the repo of the clone their command runs
+    Operations page use the same reader, but only for the repo of the clone their command runs
     in. Where the list was not read, every instance counts, and the waiting line says that
     the list was not read. When the repo lists no environments, every instance counts too.
 
@@ -834,7 +834,7 @@ A looping driver sorts every failure into one of two kinds.
   driver holds the scope, the forge cannot do what the driver asked, or a setting fr reads
   strictly is wrong. The driver stops with exit 2 and keeps its lease. It writes the
   cause, the message, the time, the fr version and the command to resume to the scope's
-  `driver.yaml`. It also renders the Batches page once, so the stop shows there.
+  `driver.yaml`. It also renders the Operations page once, so the stop shows there.
   Under **Needs you now** a **Driver stopped** row names the cause and the command to run,
   until the driver passes again.
 
@@ -903,8 +903,13 @@ state directory, one line each with a UTC time and a kind: `pass`, `action`, `tr
 `refusal`, `restart`, `stop` or `wait`. The file stays on this host. At 5 MB it moves to
 `drive.log.1`, and the next file replaces the previous one, so two files at most remain.
 `fr triage drive log` prints the last 50 lines, `-n N` changes the count, and `-f` keeps
-printing new lines until you press Ctrl-C. The Batches page shows the newest 50 entries in
-an **Activity** panel, newest first. With no log, the panel says no driver has run.
+printing new lines until you press Ctrl-C. The Operations page shows the newest 400 lines in
+a closed **Activity** section, newest first. Lines of one routine kind (collect, quiet pass,
+claim refresh, adopt, a queue line that repeats the one before) become one line with their
+number and the time of the first and last; every other line is shown whole. Some errors quote
+the last lines of a session's terminal. The page ends such a line there, so what the driver
+wrote after them (the cause, when the next pass runs) is left out too, and says that they are
+in `drive.log` on this host. With no log, the section says no driver has run.
 
 ## What does each batch in flight do?
 
@@ -997,13 +1002,13 @@ held new: the worker limit (--max-workers 2) is full: a (working), b (waits for 
 
 Each pass that is not quiet ends with both counts, as in `outstanding 3 of 4, workers 2 of
 2`. Such a pass with `--yes` leaves what it counted in `drive-limits.json` in the state
-directory, on this host only. The Batches page and Next up on Overview show both limits
+directory, on this host only. The Operations page and Next up on Overview show both limits
 from that record, with when it was read. So does `fr triage drive status`, unless another
 host holds the lease. Without a record, or with one that cannot be read, they say so and use
 the defaults. When a worker goes idle and both limits then have room, the next pass starts a
 held batch, even when nothing changed on the forge, unless the quota is below its floor.
 
-Each note under the title of the Batches page and Overview is a warning or information:
+Each note under the title of the Operations page and Overview is a warning or information:
 
 - **A warning** starts with the word *Warning* and has an amber bar. It says what fr could not
   read or do, or what it found out of order. It may need you to act.
@@ -1304,15 +1309,21 @@ We built the driver around the few moments that are yours:
   `post_merge` and failing CI on a batch each show under **Needs you now** on Overview. It gives one
   row per item, each linking the pull request or issue.
 
-`fr triage batches` writes the Batches page, `batches.html`: a Kanban of every batch by stage
-with four "Needs you" lanes (developer, reviewer, tester, devops). While a driver runs with
+`fr triage operations` writes the Operations page, `operations.html`. Its Flow view shows each
+wave that owes something, one row per batch with its stage, what happens now and the one party
+it waits for; its Kanban view shows every batch by stage with four "Needs you" lanes
+(developer, reviewer, tester, devops). [fr-triage](fr-triage.md#how-do-you-read-operations)
+says how to read it. While a driver runs with
 `--yes` it re-renders that page on every pass that collected. A pass that stands quiet because
 nothing changed, and an essential-only one (the quota is low), leave the last page as it is.
 There is one exception, on your machine only. After a wait for your answer opened, ended or got
-a new notice line, the next quiet pass of a looping driver writes the Batches, Overview, Roadmap
-and Issues pages once, unless the quota is low. The cloud driver's quiet pass writes no page.
-(`fr triage board` is the old name of the
-command and still works.)
+a new notice line, the next quiet pass of a looping driver writes the Operations, Overview,
+Roadmap and Issues pages once, unless the quota is low. The cloud driver's quiet pass writes no
+page.
+(`fr triage batches` and `fr triage board` are old names of the command and still work, and
+`batches.html` forwards to the new page.) Where the scope publishes the board, the driver hands
+the `publish` command a copy, still called `batches.html`, that holds nothing a session told
+fr: no session status, age, tab or command, no Time per wave and no log.
 
 Every card of a batch with an open pull request starts with one line, its verdict: for example
 "Approved, merges next", "Not ready: CI running", "Approved, not delivered" or "Not ready:
@@ -1328,7 +1339,7 @@ and the base branch can have moved since. A close-out or archive pull request ge
 same lines, with its trust rule where a batch has "delivered": the rule admitted it, or this is
 why it did not.
 
-The driver keeps the other pages current too. After the Batches page, each pass that
+The driver keeps the other pages current too. After the Operations page, each pass that
 collected re-renders Overview, Roadmap (reading the charts from the clones it uses), the Issues
 page and History. It also
 renders Origins when `origins-facts.json` exists, and Architecture when `subsystems.yaml`
@@ -1337,7 +1348,7 @@ classifies, so its render date is always recent; the page also dates its defect 
 classification and the scope's forge facts, and its Coverage section names the commands that
 refresh it, with the driver's own scope options. A pass that only plans (no `--yes`), one that
 stands quiet because nothing changed, and an essential-only one (the quota is low) render no
-page, except the Batches, Overview, Roadmap and Issues pages that a quiet pass on your machine
+page, except the Operations, Overview, Roadmap and Issues pages that a quiet pass on your machine
 writes after a wait or its notice changed (above). A page that cannot be written gives one
 warning for each distinct
 cause, and the pass goes on.

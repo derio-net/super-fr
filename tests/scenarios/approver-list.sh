@@ -121,7 +121,7 @@ expect_grep "approval of PR #1080 at ${head:0:12} not recorded: .*$session is no
   "a session's label is not recorded, and the pass says why"
 [ "$(records)" -eq 0 ] || fail "a session's label recorded an approval"
 expect_grep "its label does not count: .*$session" "$(board)" "the board says why it does not count"
-expect_grep "label not counted: .*$session" "$(cat "$state/batches.html")" "the card says so too"
+expect_grep "label not counted: .*$session" "$(cat "$state/operations.html")" "the card says so too"
 run_fr out triage batch merge b1 --yes --repo "$repo" --dir "$state" --checkout "$PWD"
 require_exit 2 "$out"
 expect_grep "not approved: b1: .*b1: the approved-fr label: $session" "$(printf '%s' "$out" | tr '\n' ' ')" \
@@ -135,7 +135,7 @@ doc["batches"][0]["events"].append(
     {"kind": "approval", "at": "2026-11-30T02:00:00Z", "pr": 1080, "head": sys.argv[2]})
 yaml.safe_dump(doc, open(sys.argv[1], "w"), sort_keys=False)
 EOF2
-refuse_grep "Approved, " "$(board >/dev/null; cat "$state/batches.html")" "no page shows the planted approval"
+refuse_grep "Approved, " "$(board >/dev/null; cat "$state/operations.html")" "no page shows the planted approval"
 drive
 expect_grep "approval of PR #1080 at ${head:0:12} ended: .*$session" "$out" "the planted record is ended"
 expect_grep "voided_at: $head" "$(judged)" "the end is recorded"

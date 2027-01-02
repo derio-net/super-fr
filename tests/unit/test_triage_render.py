@@ -288,13 +288,13 @@ def test_overview_and_the_batches_page_name_the_last_drivers_limits(
                                  workers={"x1": "working", "x2": "working"}))  # fmt: skip
     assert _render_cmd(tmp_path).exit_code == 0
     board = CliRunner().invoke(
-        app, ["triage", "batches", "--repo", "derio-net/super-fr", "--dir", str(tmp_path)]
+        app, ["triage", "operations", "--repo", "derio-net/super-fr", "--dir", str(tmp_path)]
     )
     assert board.exit_code == 0, board.output
-    for name in ("overview.html", "batches.html"):
+    for name in ("overview.html", "operations.html"):
         assert "--max-inflight 5, --max-workers 2" in (tmp_path / name).read_text(), name
     # l-tests-r4: the pages plan with the record's limits and workers, not the defaults
-    assert "held by the worker limit" in (tmp_path / "batches.html").read_text()
+    assert "held by the worker limit" in (tmp_path / "operations.html").read_text()
     assert (
         "the worker limit (--max-workers 2) is full: x1 (working), x2 (working)"
         in (tmp_path / "overview.html").read_text()
@@ -322,10 +322,10 @@ def test_the_pages_count_only_the_records_named_batches_as_outstanding(
     save_record(tmp_path, Record(at=at, max_inflight=1, max_workers=4, named=("b1",),
                                  outstanding={}, workers={}))  # fmt: skip
     board = CliRunner().invoke(
-        app, ["triage", "batches", "--repo", "derio-net/super-fr", "--dir", str(tmp_path)]
+        app, ["triage", "operations", "--repo", "derio-net/super-fr", "--dir", str(tmp_path)]
     )
     assert board.exit_code == 0, board.output
-    assert "held by the outstanding limit" not in (tmp_path / "batches.html").read_text()
+    assert "held by the outstanding limit" not in (tmp_path / "operations.html").read_text()
 
 
 def test_render_open_hands_the_file_uri_to_webbrowser_once(
@@ -664,7 +664,7 @@ def _waved(*waves: tuple[int, list[dict[str, Any]]]) -> tuple[Facts, Judgements]
 def test_the_board_carries_its_nav_and_goal() -> None:
     from tests.unit.triage_board_fixtures import busy
 
-    page = render_overview(*busy(), present=("overview", "batches", "origins", "history"))
+    page = render_overview(*busy(), present=("overview", "operations", "origins", "history"))
     assert re.search(r'<a [^>]*href="overview.html"[^>]*aria-current="page"', page)
     assert 'class="goal">What do I do next?<' in page
     assert (
@@ -816,9 +816,9 @@ def test_the_batches_section_links_the_board_only_when_asked() -> None:
     from tests.unit.triage_board_fixtures import busy
 
     facts, judgements = busy()
-    assert 'href="batches.html"' in render_overview(facts, judgements, board=True)
-    assert 'href="batches.html"' not in render_overview(facts, judgements)
-    assert 'href="batches.html"' not in render_overview(facts, judgements, board=False)
+    assert 'href="operations.html"' in render_overview(facts, judgements, board=True)
+    assert 'href="operations.html"' not in render_overview(facts, judgements)
+    assert 'href="operations.html"' not in render_overview(facts, judgements, board=False)
 
 
 # ------------------------------------------- duplicates on the board (triage-dedupe R8, R9)

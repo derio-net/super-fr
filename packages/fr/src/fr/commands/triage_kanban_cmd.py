@@ -1,4 +1,4 @@
-"""`fr triage batches` and `fr triage batch focus` — the board's only contact with
+"""`fr triage operations` and `fr triage batch focus` — the board's only contact with
 `fr_dispatch` (spec 2026-10-05-triage-batch-board §E; R1, R7, R8).
 
 This module is `fr`'s third sanctioned soft point into `fr_dispatch`
@@ -13,6 +13,7 @@ statuses never refuses: whatever goes wrong is `unknown` plus one page note (R7)
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import tempfile
 import time
@@ -21,7 +22,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, cast, get_args
+from typing import TYPE_CHECKING, Annotated, Any, NamedTuple, cast, get_args
 
 import typer
 from rich.markup import escape
@@ -70,29 +71,32 @@ from fr.triage.check import clearing_rule
 from fr.triage.ci_none import ci_none_at
 from fr.triage.ci_rerun import RerunMemo
 from fr.triage.components import (
+    forward_legacy,
     page,
     pages_present,
     plural,
+    published_name,
     refresh_navs,
     remove_legacy,
     skew_banner,
 )
 from fr.triage.drive_lock import live_driver
 from fr.triage.driver import Mailbox
-from fr.triage.driver_record import stopped, stopped_line, view_inputs
+from fr.triage.driver_record import stopped, stopped_note, view_inputs
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import GatedInputs
 from fr.triage.gitseam import Checkout, NotAClone
-from fr.triage.kanban import BoardStatus, build_board
-from fr.triage.kanban_render import render_board
+from fr.triage.kanban import BoardStatus
 from fr.triage.lease import load_lease
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import Facts, IgnoredLane, Judgements, Scope
+from fr.triage.operations_copy import Shared, once
+from fr.triage.operations_render import render_operations
 from fr.triage.orphan import focus_refusal
 from fr.triage.page_notes import Note, Unread
 from fr.triage.plan_overlap import card_lines, plan_overlap_report, source_for_clones
 from fr.triage.quota import budget_from_json
-from fr.triage.records import forge_records, published_copy
+from fr.triage.records import forge_records
 from fr.triage.scope_config import load_scope_config, publish_board, scope_id
 from fr.triage.session_watch import RunnerAccess, page_record, session_items
 from fr.triage.views import gated_unread_needs
@@ -376,7 +380,7 @@ def read_sessions(
 ) -> SessionReads:
     """Each runner's session statuses and, from one that implements `SessionNotes`, its
     blocked sessions' notes, and each observation from a `SessionObserver` (`observed`). Every
-    runner is asked, for Batches and for Overview alike.
+    runner is asked, for Operations and for Overview alike.
 
     Never refuses and prints nothing: a runner that cannot be loaded, fails its preflight,
     lacks `SessionInspector` or raises leaves its items out of the result (the board shows
@@ -460,7 +464,7 @@ def session_page_notes(
     limits: drive_limits.Record | None,
     now: datetime,
 ) -> tuple[list[Note], bool]:
-    """The notes Batches and Overview give of the sessions they could not read (spec
+    """The notes Operations and Overview give of the sessions they could not read (spec
     2026-12-batch-archived-worker-slots R8-R10), by the rule the driver reads its workers by
     (`drive_limits.looked_at` with this page's facts and clock and the record's `previous()`);
     and whether a session the driver still looks at was not read here, so that the page shows
@@ -621,7 +625,7 @@ def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:
 def gated_notes(facts: Facts) -> list[str]:
     """What the Tester/DevOps columns cannot say by being empty (gate-backfill R13): the
     repos whose gate-labelled PRs were never read, and the gate-labelled lists that may be
-    cut short. Both print on the Batches page, so neither passes for "nothing is held"."""
+    cut short. Both print on the Operations page, so neither passes for "nothing is held"."""
     notes = [n.text for n in gated_unread_needs(facts)]
     for w in facts.warnings:
         if w.source == "gated-prs":
@@ -658,18 +662,25 @@ def lane_owner_notes(facts: Facts) -> list[str]:
     ]
 
 
-ACTIVITY_ENTRIES = 50
-
-
 def _activity_entries(target: Path) -> list[str]:
-    """The newest `drive.log` entries, newest first (batch-train-truth R23); a log that
-    cannot be read is no log: the board is a view."""
-    from fr.triage.drive_log import DriveLog
+    """The newest `drive.log` entries, oldest first (batch-train-truth R23), as many as the
+    page folds (`drive_log.SHOWN`); a log that cannot be read is no log: the page is a view."""
+    from fr.triage.drive_log import SHOWN, DriveLog
 
     try:
-        return DriveLog(target).tail(ACTIVITY_ENTRIES)[::-1]
+        return DriveLog(target).tail(SHOWN)
     except OSError:
         return []
+
+
+class Written(NamedTuple):
+    """What `write_board` wrote: the page, its card count, and the function that renders the
+    copy `--publish` hands out, from the sources no session fills (spec
+    2027-01-batch-wave-operations R20). Nothing renders it but a `publish` command."""
+
+    path: Path
+    cards: int
+    copy: Callable[[], str]
 
 
 def write_board(
@@ -686,11 +697,13 @@ def write_board(
     rerun_memo: RerunMemo | None = None,
     told: DriverVerdicts | None = None,
     writer: bool | None = None,
-) -> tuple[Path, int]:
-    """Render the Batches page into the state directory *target* from the facts and
-    judgements on disk now, with live session statuses, and remove the page's old-named
-    file (triage-pages-ux R3). *now* is the render time and the idle clock (the wall clock when
-    None). Returns the path written and its card count.
+) -> Written:
+    """Render the Operations page into the state directory *target* from the facts and
+    judgements on disk now, with live session statuses, remove the page's old-named file
+    (triage-pages-ux R3) and write its forwarding page (spec 2027-01-batch-wave-operations R2).
+    *now* is the render time and the idle clock (the wall clock when
+    None). Returns the path written, its card count and the published copy's function
+    (`operations_copy.Shared`, R20).
 
     The dwell ledger (spec 2026-11-27-board-session-state R5) is observed at *now* on every
     render and stored only by its one writer: *writer* True (the driver holding
@@ -703,8 +716,9 @@ def write_board(
     is a page note."""
     _, facts, judgements = _load_state(scope, target, None)
     sessions = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
-    statuses = sessions.statuses
-    notes: list[Note | str] = list(sessions.notes)
+    # `notes` are the ones made from the forge, git and the driver's stop alone: the published
+    # copy gets them and nothing a session fills (R20)
+    notes: list[Note | str] = []
     rendered_at = now or datetime.now(UTC)
     # The wall clock by default: session status is read live above, so idle minutes are real.
     try:
@@ -716,8 +730,7 @@ def write_board(
         notes.append(labels_note)
     notes.extend(gated_notes(facts))
     notes.extend(lane_owner_notes(facts))
-    if (refusal := stopped(*view_inputs(target))) is not None:  # batch-train-truth R8
-        notes.insert(0, stopped_line(refusal))
+    refusal = stopped(*view_inputs(target))  # batch-train-truth R8
     try:  # plan file overlap (spec 2026-11-25): the board is a view, never a refusal
         overlap = plan_overlap_report(judgements, facts, source_for_clones(Path.cwd(), checkouts))
         notes.extend(f"plan overlap not checked for {b}: {why}" for b, why in overlap.unread)
@@ -733,29 +746,28 @@ def write_board(
     notes.extend(reads.notes)
     # what each batch in flight does (wait-alerts R8): the record, observed here in memory
     # with this page's own facts and session reads
-    final_envs, gated = board_final_envs(facts), board_gated(facts)  # git reads: once a page
+    final_envs, gated = board_final_envs(facts), once(board_gated(facts))  # git: once a page
     limits, unusable = drive_limits.load_record(target)  # the last driver's here (R11)
     unread_notes, missed = session_page_notes(judgements, facts, sessions, limits, rendered_at)
     record, record_notes = page_record(
         target, facts, judgements, sessions.observed, prefix=prefix, now=rendered_at,
         missed=missed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
     )  # fmt: skip
+    told_copy = [stopped_note(refusal, page=False)] if refusal is not None else []
+    stop = [stopped_note(refusal, page=True)] if refusal is not None else []
+    shared = Shared(
+        facts=facts, judgements=judgements, scope_args=scope_args, rendered_at=rendered_at,
+        refresh=refresh, notes=[*told_copy, *notes], me=me, stops=load_stops(target),
+        ci_none=ci_none, final_envs=final_envs, gated=gated, overlaps=card_overlaps,
+        reads=reads, budget=budget_from_json(pacing_state.load(target)[0].budget),
+        banner=skew_banner(facts),
+    )  # fmt: skip
     # a session to act on comes before the routine notes, after a driver that stopped
-    first = 1 if refusal is not None else 0
-    notes[first:first] = unread_notes
-    notes += record_notes
+    notes = [*stop, *unread_notes, *sessions.notes, *notes, *record_notes]
     notes += page_notes.limits_notes(limits, unusable, unread_notes, sessions.unread)
-    board = build_board(
-        facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
+    board = shared.board(
+        sessions.statuses, notes=sessions.session_notes, background=sessions.background,
         limits=limits,
-        notes=sessions.session_notes,
-        ci_none=ci_none,
-        scope_args=scope_args,
-        final_envs=final_envs,
-        gated=gated,
-        overlaps=card_overlaps,
-        background=sessions.background,
-        reads=reads,
     )  # fmt: skip
     ledger, dwell_note = dwell.load(target)
     if dwell_note is not None:
@@ -770,31 +782,35 @@ def write_board(
             notes.append(
                 f"dwell times are not stored: {target / dwell.DWELL_FILE}: {one_line(exc)}"
             )
-    present = pages_present(target, "batches")
-    linker, records = forge_records(facts, judgements, issues_link="issues" in present)
-    html = render_board(
+    present = pages_present(target, "operations")
+    linker, records = forge_records(
+        facts, judgements, issues_link="issues" in present, inspect_batches=True
+    )
+    html = render_operations(
         board,
         scope_args=scope_args,
         rendered_at=rendered_at,
         refresh=refresh,
         notes=notes,
-        budget=budget_from_json(pacing_state.load(target)[0].budget),
-        banner=skew_banner(facts),
+        budget=shared.budget,
+        banner=shared.banner,
         present=present,
         activity=_activity_entries(target),
         dwell=ledger,
         doing=activity.card_lines(record, rendered_at),
         linker=linker,
         records=records,
+        record=record,
     )
-    out = target / page("batches").file
+    out = target / page("operations").file
     write_text_atomic(out, html)
     try:
-        remove_legacy(target, "batches")
+        remove_legacy(target, "operations")
+        forward_legacy(target, "operations")
     except OSError as exc:
-        warn_nav(f"the Batches page's old file was not removed: {exc}")
-    refresh_navs(target, "batches", warn=warn_nav)
-    return out, len(judgements.batches)
+        warn_nav(f"the Operations page's old file was not removed or forwarded: {exc}")
+    refresh_navs(target, "operations", warn=warn_nav)
+    return Written(out, len(judgements.batches), shared.copy)
 
 
 def _no_driver_anywhere(target: Path, now: datetime, notes: list[Note | str]) -> bool:
@@ -812,19 +828,25 @@ def _no_driver_anywhere(target: Path, now: datetime, notes: list[Note | str]) ->
     return held is None or held.expired(now)
 
 
-def publish(scope: Scope, target: Path, board: Path, failures: set[str]) -> bool:
-    """Run the scope's configured `publish` command for *board* (R14); whether it worked, or
-    there is none. A failure is one warning per distinct cause (*failures* remembers them; a
-    success forgets) and never changes an exit code, and a broken scope.yaml is the same kind
-    of warning."""
+def publish(scope: Scope, target: Path, copy: Callable[[], str], failures: set[str]) -> bool:
+    """Run the scope's configured `publish` command for the copy *copy* renders (`Written`,
+    R14); whether it worked, or there is none, which renders nothing. A failure is one warning
+    per distinct cause (*failures* remembers them; a success forgets) and never changes an exit
+    code, and a broken scope.yaml is the same kind of warning. Rendering the copy is a second
+    board and render: whatever it raises is that warning too, so it never ends a pass, the
+    watch or the command (spec 2027-01-batch-wave-operations R20)."""
     try:
-        # The siblings are not published, so the copy handed over carries no nav (R10), and
-        # no inspector content: its issue keys are links to the forge (interactions R22).
+        config = load_scope_config(target)
+        # The copy holds nothing observed from a session, no nav, since the siblings are not
+        # published (R10), and no inspector content: its issue keys are links to the forge
+        # (interactions R22). It keeps the name it was published under (spec
+        # 2027-01-batch-wave-operations R20), and is rendered only for a command.
         with tempfile.TemporaryDirectory(prefix="fr-board-") as tmp:
-            copy = Path(tmp) / board.name
-            copy.write_text(published_copy(board.read_text(encoding="utf-8")), encoding="utf-8")
-            cause = publish_board(scope, load_scope_config(target), copy, cwd=board.parent)
-    except (TriageError, OSError) as exc:
+            page_copy = Path(tmp) / published_name("operations")
+            if config.publish:
+                page_copy.write_text(copy(), encoding="utf-8")
+            cause = publish_board(scope, config, page_copy, cwd=target)
+    except Exception as exc:  # noqa: BLE001 - the copy is a view; it never fails its caller
         cause = one_line(exc)
     if cause is None:
         failures.clear()
@@ -1004,7 +1026,7 @@ def _watch(
             else:
                 recovered("collect")
                 pacer.clean()
-            if quiet and (target / page("batches").file).exists():
+            if quiet and (target / page("operations").file).exists():
                 _sleep(_until(pace.until, interval) if pace.essential else interval)
                 continue  # nothing was read: the board on disk is still the facts' (R17)
             if driver_holds():
@@ -1012,7 +1034,7 @@ def _watch(
                 continue
             try:
                 with err_console.capture() as said:
-                    out, cards = write_board(scope, target, scope_args=args, refresh=refresh)
+                    out, cards, copy = write_board(scope, target, scope_args=args, refresh=refresh)
             except typer.Exit:
                 text = Text.from_ansi(said.get()).plain.strip().removeprefix("error:").strip()
                 warn_once("render", RuntimeError(text or "refused"))
@@ -1027,7 +1049,7 @@ def _watch(
                     _sleep(interval)
                     continue
                 if publish_:
-                    publish(scope, target, out, publish_failures)
+                    publish(scope, target, copy, publish_failures)
                 if open_ and not opened:
                     webbrowser.open(out.resolve().as_uri())
                     opened = True
@@ -1036,8 +1058,8 @@ def _watch(
         console.print("stopped", markup=False)
 
 
-@triage_app.command("batches")
-def batches_command(
+@triage_app.command("operations")
+def operations_command(
     repo: RepoOpt = None,
     org: OrgOpt = None,
     dir_override: DirOpt = None,
@@ -1046,7 +1068,7 @@ def batches_command(
         int,
         typer.Option("--refresh", min=0, help="Reload the page every N seconds (0: never)."),
     ] = DEFAULT_REFRESH,
-    open_: Annotated[bool, typer.Option("--open", help="Open the board in a browser.")] = False,
+    open_: Annotated[bool, typer.Option("--open", help="Open the page in a browser.")] = False,
     watch: Annotated[
         bool,
         typer.Option(
@@ -1062,14 +1084,18 @@ def batches_command(
         bool,
         typer.Option(
             "--publish",
-            help="After each render, run the scope's `publish` command from scope.yaml.",
+            help="After each render, run the scope's `publish` command from scope.yaml on a "
+            f"copy still called {published_name('operations')} that holds nothing observed "
+            "from a session.",
         ),
     ] = False,
     quota_floor: QuotaFloorOpt = None,
 ) -> None:
-    """Write the Batches page: one card per batch in its lifecycle column
-    (`fr.triage.kanban.COLUMN_TITLES`), with live session
-    status and a jump command. Reads facts.json and judgements.yaml; collects nothing."""
+    """Write the Operations page: Flow, each wave that still owes something with its batches'
+    stage, what happens now and whom they wait for, and the Kanban, one card per batch in its
+    lifecycle column (`fr.triage.kanban.COLUMN_TITLES`) with live session status and a jump
+    command. A batch opens in the inspector with its Summary, Session, CI and Timeline.
+    Reads facts.json and judgements.yaml; collects nothing."""
     scope = _scope(repo, org)
     target = resolve_state_dir(scope, dir_override, workspace)
     args = scope_args(repo, org, dir_override, workspace)
@@ -1086,48 +1112,29 @@ def batches_command(
             quota_floor=quota_floor,
         )
         return
-    out, cards = write_board(scope, target, scope_args=args, refresh=refresh)
+    out, cards, copy = write_board(scope, target, scope_args=args, refresh=refresh)
     console.print(f"wrote {out} ({plural(cards, 'batch')})", markup=False, soft_wrap=True)
     if publish_:
-        publish(scope, target, out, set())
+        publish(scope, target, copy, set())
     if open_:
         webbrowser.open(out.resolve().as_uri())
 
 
-@triage_app.command("board", hidden=True)
-def board_command(
-    repo: RepoOpt = None,
-    org: OrgOpt = None,
-    dir_override: DirOpt = None,
-    workspace: WorkspaceOpt = None,
-    refresh: Annotated[
-        int,
-        typer.Option("--refresh", min=0, help="Reload the page every N seconds (0: never)."),
-    ] = DEFAULT_REFRESH,
-    open_: Annotated[bool, typer.Option("--open", help="Open the board in a browser.")] = False,
-    watch: Annotated[
-        bool,
-        typer.Option(
-            "--watch",
-            help="Every --interval seconds, re-collect and re-render when something changed or 15 "
-            "minutes have passed, until interrupted.",
-        ),
-    ] = False,
-    interval: Annotated[
-        int, typer.Option("--interval", min=1, help="Seconds between --watch iterations.")
-    ] = DEFAULT_WATCH_INTERVAL,
-    publish_: Annotated[
-        bool,
-        typer.Option(
-            "--publish",
-            help="After each render, run the scope's `publish` command from scope.yaml.",
-        ),
-    ] = False,
-    quota_floor: QuotaFloorOpt = None,
-) -> None:
-    """The old name of `fr triage batches` (triage-pages-ux R2): says so, then runs it."""
-    err_console.print("fr triage board is now fr triage batches", markup=False, soft_wrap=True)
-    batches_command(
-        repo=repo, org=org, dir_override=dir_override, workspace=workspace, refresh=refresh,
-        open_=open_, watch=watch, interval=interval, publish_=publish_, quota_floor=quota_floor,
-    )  # fmt: skip
+def _old_name(old: str) -> Callable[..., None]:
+    """`fr triage <old>`, an old name of `fr triage operations` (triage-pages-ux R2, spec
+    2027-01-batch-wave-operations R1): it takes the same options, says the new name, then
+    runs it."""
+
+    @functools.wraps(operations_command)
+    def command(**options: Any) -> None:
+        err_console.print(
+            f"fr triage {old} is now fr triage operations", markup=False, soft_wrap=True
+        )
+        operations_command(**options)
+
+    command.__doc__ = "The old name of `fr triage operations`: says so, then runs it."
+    return command
+
+
+for _old in ("batches", "board"):
+    triage_app.command(_old, hidden=True)(_old_name(_old))

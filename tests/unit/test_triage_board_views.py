@@ -588,7 +588,7 @@ def test_each_wave_block_has_its_heading_its_summary_and_its_table() -> None:
 
 def test_wave_counts_put_every_stage_in_one_group() -> None:
     from fr.triage.batch import BATCH_STAGES
-    from fr.triage.render import WAVE_COUNTS
+    from fr.triage.views import WAVE_COUNTS
 
     grouped = [s for _, stages in WAVE_COUNTS for s in stages]
     assert sorted(grouped) == sorted(BATCH_STAGES) and len(grouped) == len(set(grouped))

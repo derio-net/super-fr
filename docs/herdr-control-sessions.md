@@ -314,7 +314,7 @@ addresses.
 **The board.** A worker can wait for an answer while it has no pane, or while fr cannot tell.
 Then its row under **Needs you now** on Overview says so after the wait's age, and
 gives `hc attach <address>`. This holds for each session of a batch, its conflict sessions
-too. The hint on the batch's card in the Batches page says the same for the batch's own
+too. The hint on the batch's card on the Operations page says the same for the batch's own
 session and its close-out session. A worker in a tab has no such note. Reading the board
 changes nothing. The session watch, which reads the workers every 15 seconds, does not ask
 the window ([waits and notices](#waits-and-notices)).
@@ -412,7 +412,7 @@ alert: ["terminal-notifier", "-title", "fr: {count} waiting ({level})", "-messag
 ```
 
 **Where you see it.** Every notice is a line in the driver's output and in `drive.log`. The
-Batches and Overview pages show each open wait with its last notice: the terminal it went to,
+Operations and Overview pages show each open wait with its last notice: the terminal it went to,
 or why it did not arrive. `fr triage drive status` shows them too, and the orchestrator's
 terminal or why there is none. When the `alert` command failed for the wait's last notice, all
 three say so. The wait's line then ends with `; the alert command failed: <cause>`.

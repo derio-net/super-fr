@@ -243,6 +243,7 @@ def test_a_fan_in_with_one_of_two_landed_is_held_on_the_other(tmp_path: Path) ->
     world = facts((REPO, 1, "a"), (REPO, 2, "b"), open_=(3,))
     proof = proof_of(c, [merged("a", 1), merged("b", 2)], world, forge, {REPO: o})
     assert proof.hold is not None and proof.hold.kind == "not-landed"
+    assert not proof.hold.yours, "the next pass checks it again by itself"
     assert proof.hold.prerequisite == "b" and two in proof.hold.expected
     assert "lacks it" in proof.hold.found and proof.hold.recovery == AGAIN
 
@@ -333,6 +334,7 @@ def test_a_remote_runners_proof_never_reads_the_start(tmp_path: Path) -> None:
         batch("b", 2, after=["a"]), [merged("a", 1)], world, forge, {REPO: o}, local=False
     )
     assert local.hold is not None and local.hold.kind == "stale-start"
+    assert local.hold.yours, "its steps are the operator's"
     assert remote.hold is None and remote.start is None and remote.landings == local.landings
 
 

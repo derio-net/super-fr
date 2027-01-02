@@ -235,10 +235,10 @@ def test_a_card_in_no_lane_has_no_lane_need() -> None:
 def test_the_rendered_board_shows_the_lane_columns() -> None:
     from datetime import UTC, datetime
 
-    from fr.triage.kanban_render import render_board
+    from fr.triage.operations_render import render_operations
 
     f, jd = _open(_cursor("gate"))
-    page = render_board(
+    page = render_operations(
         build_board(f, jd, {}),
         scope_args=["--repo", "example-org/widgets"],
         rendered_at=datetime(2026, 10, 5, tzinfo=UTC),
@@ -433,10 +433,10 @@ def test_an_unread_gate_listing_is_a_need() -> None:
 def test_the_rendered_board_shows_a_gated_pr_card() -> None:
     from datetime import UTC, datetime
 
-    from fr.triage.kanban_render import render_board
+    from fr.triage.operations_render import render_operations
 
     f, jd = _only_gated(_gated(30, ["gate:tester"]))
-    page = render_board(
+    page = render_operations(
         build_board(f, jd, {}),
         scope_args=["--repo", "example-org/widgets"],
         rendered_at=datetime(2026, 10, 5, tzinfo=UTC),
@@ -513,14 +513,14 @@ def test_p4_r1_the_board_page_shows_unread_repos_and_gated_truncations() -> None
     from datetime import UTC, datetime
 
     from fr.commands.triage_kanban_cmd import gated_notes
-    from fr.triage.kanban_render import render_board
     from fr.triage.model import Truncation
+    from fr.triage.operations_render import render_operations
 
     f, jd = _only_gated(unread=[{"repo": "example-org/widgets", "why": "HTTP 502"}])
     doc = f.model_dump(by_alias=True)
     doc["warnings"] = [Truncation(source="gated-prs", target="example-org/widgets", limit=30)]
     f = type(f).model_validate(doc)
-    page = render_board(
+    page = render_operations(
         build_board(f, jd, {}),
         scope_args=["--repo", "example-org/widgets"],
         rendered_at=datetime(2026, 10, 5, tzinfo=UTC),

@@ -94,10 +94,10 @@ def _issues(at: datetime) -> str:
 
 def _board(at: datetime) -> str:
     from fr.triage.kanban import build_board
-    from fr.triage.kanban_render import render_board
+    from fr.triage.operations_render import render_operations
 
     f, jd = busy()
-    return render_board(
+    return render_operations(
         build_board(f, jd, {}), scope_args=["--repo", "x/y"], rendered_at=at, refresh=0, notes=[]
     )
 
@@ -140,18 +140,18 @@ def _history(at: datetime) -> str:
 RENDERERS: dict[str, Callable[[datetime], str]] = {
     "overview": _overview,
     "issues": _issues,
-    "batches": _board,
+    "operations": _board,
     "origins": _origins,
     "architecture": _architecture,
     "history": _history,
 }
 
 
-@pytest.mark.parametrize("name", ["overview", "issues", "batches"])
+@pytest.mark.parametrize("name", ["overview", "issues", "operations"])
 def test_each_footer_names_the_command_by_its_new_name(name: str) -> None:
     """R1, R2: a page names the command that writes it by its one name."""
     footer = RENDERERS[name](AT).rsplit("<footer", 1)[1]
-    want = "fr triage batches" if name == "batches" else "fr triage overview"
+    want = "fr triage operations" if name == "operations" else "fr triage overview"
     assert want in footer
     assert "fr triage board" not in footer and "fr triage render" not in footer
 

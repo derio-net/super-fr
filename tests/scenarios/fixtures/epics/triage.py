@@ -177,8 +177,8 @@ def chart_clone(path):
 def render(state):
     with contextlib.chdir(state.parent / "clone"):
         run(state, "overview")
-    run(state, "batches", "--refresh", "0")
-    names = ("issues.html", "overview.html", "batches.html", "roadmap.html")
+    run(state, "operations", "--refresh", "0")
+    names = ("issues.html", "overview.html", "operations.html", "roadmap.html")
     return ((state / name).read_text() for name in names)
 
 
@@ -270,9 +270,8 @@ def main(root):
     (covered / "judgements.yaml").write_text(yaml.safe_dump(judgements))
     _, overview, batches, _ = render(covered)
     assert "Epic order warning" not in overview and "Epic order warning" not in batches
-    print(
-        f"offline epic triage: {root / '1000' / 'issues.html'} and {root / '1000' / 'batches.html'}"
-    )
+    pages = root / "1000"
+    print(f"offline epic triage: {pages / 'issues.html'} and {pages / 'operations.html'}")
 
 
 if __name__ == "__main__":

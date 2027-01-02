@@ -9,6 +9,8 @@ One issue's text, built once for the Issues row and for the inspector of every p
 - **`Records`** maps the key of each issue a page's sources hold to its record, built on
   demand, and writes the `<template data-record>` a page embeds after `main`. The same keys
   are what the page's `Linker` marks inspectable (`data-inspect`), never a pull request.
+  Operations adds its batches, under `batch:<id>` (`batch_key`, spec
+  2027-01-batch-wave-operations R16), a key no issue's can meet.
 - The text helpers every renderer shares (`esc`, `inline`, `issue_title`, `safe_url`) live
   here, so any renderer can import this module.
 
@@ -22,12 +24,12 @@ import html
 import re
 import urllib.parse
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from typing import TYPE_CHECKING
 
 from fr.issue_relations import QualifiedIssue
-from fr.triage.components import NAV_BLOCK, Linker, batch_href, page, stamp_text
+from fr.triage.components import NAV_BLOCK, Linker, batch_href, batch_key, page, stamp_text
 from fr.triage.mergeability import conflicting
 from fr.triage.model import normalize_key
 from fr.triage.views import batch_stages
@@ -142,16 +144,16 @@ def source_line(sources: Sequence[tuple[str, str]]) -> str:
     return f'<p class="record-src">Read from {read}.</p>'
 
 
-def _values(rows: Sequence[tuple[str, str]], cls: str = "record-facts") -> str:
+def record_values(rows: Sequence[tuple[str, str]], cls: str = "record-facts") -> str:
     """The named values *rows* (HTML) of a record; a value no source holds is not passed."""
     values = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in rows)
     return f'<dl class="{cls}">{values}</dl>' if values else ""
 
 
 def row_record(values: str, parts: Sequence[str], source: str) -> str:
-    """The record a row holds: `_values`' *values* and the HTML *parts*, without the heading
-    its summary shows and the source line the page holds once (`Records.lines`), which it
-    names by *source* (`source_id`); the inspector builds both back."""
+    """The record a row holds: `record_values`' *values* and the HTML *parts*, without the
+    heading its summary shows and the source line the page holds once (`Records.lines`), which
+    it names by *source* (`source_id`); the inspector builds both back."""
     return f'<div class="detail record" data-src="{esc(source)}">{values}{"".join(parts)}</div>'
 
 
@@ -175,7 +177,7 @@ def record(
         f'<div class="record-head"><p class="record-key">{ref}</p>'
         f'<h2 class="record-title">{issue_title(title)}</h2></div>'
     )
-    body = [head, _values(rows), *parts, source_line(sources)]
+    body = [head, record_values(rows), *parts, source_line(sources)]
     if issues_link:
         body.append(
             f'<p class="record-issues"><a href="{esc(inspect_href(key))}">'
@@ -247,7 +249,8 @@ def issue_record(
         body.append(f"<p>Labels: {', '.join(esc(label) for label in issue.labels)}</p>")
     if batches:
         items = "".join(
-            f'<li>Batch <a href="{esc(batch_href(b.batch.id))}">{esc(b.batch.id)}</a>'
+            f'<li>Batch <a href="{esc(batch_href(b.batch.id))}"{linker.batch_mark(b.batch.id)}>'
+            f"{esc(b.batch.id)}</a>"
             f"{'' if b.batch.wave is None else f' · wave {b.batch.wave}'}"
             f" · the batch is {esc(b.stage)}</li>"
             for b in batches
@@ -265,7 +268,7 @@ def issue_record(
     if links:
         body.append(f"<p>{' · '.join(links)}</p>")
     if in_row:
-        return row_record(_values(rows), body, source_id(sources))
+        return row_record(record_values(rows), body, source_id(sources))
     return record(
         issue.key, issue.title, issue.url, rows=rows, parts=body, sources=sources,
         issues_link=issues_link,
@@ -305,18 +308,23 @@ def pr_record(pr: PullRequest, judgement: Judgement | None, linker: Linker) -> s
         body.append(f"<p>{inline(note, linker)}</p>")
     if link:
         body.append(f"<p>{link}</p>")
-    return row_record(_values(rows, "record-facts in-summary"), body, FACTS_SOURCE)
+    return row_record(record_values(rows, "record-facts in-summary"), body, FACTS_SOURCE)
 
 
 @dataclass(frozen=True)
 class Records:
-    """The record of each issue a page's sources hold, by its normalised key, built on
-    demand from *builders* (called with `in_row`). Its keys are the page's inspectable ones
-    (`Linker.inspecting`). *lines*: the sources whose line the page's rows name, written once
-    after `main` as `template[data-record-src]`."""
+    """The record of each issue a page's sources hold, and on Operations of each batch
+    (`batch_key`), by its normalised key, built on demand from *builders* (called with
+    `in_row`). Its keys are the page's inspectable ones (`Linker.inspecting`). *lines*: the
+    sources whose line the page's rows name, written once after `main` as
+    `template[data-record-src]`."""
 
     builders: Mapping[str, Callable[[bool], str]]
     lines: Sequence[Sequence[tuple[str, str]]] = ()
+
+    def adding(self, builders: Mapping[str, Callable[[bool], str]]) -> Records:
+        """These records and *builders*' (the batches of Operations, R16)."""
+        return replace(self, builders={**self.builders, **builders})
 
     def record(self, key: str) -> str | None:
         """The record of *key*, or None for a key the sources do not hold."""
@@ -388,13 +396,17 @@ def forge_records(
     *,
     issues_link: bool,
     commands: Mapping[str, str] | None = None,
+    inspect_batches: bool = False,
 ) -> tuple[Linker, Records]:
     """The Linker and the records of a page drawn from the forge facts and the ranking
     (R5): every issue of the facts. *issues_link*: the page links each record to the same
     issue on Issues. *commands* are the duplicates' close commands by key (`classify`'s);
-    None reads them from the classification when the first record needs them."""
+    None reads them from the classification when the first record needs them.
+    *inspect_batches*: the page also shows each batch in the inspector (Operations, spec
+    2027-01-batch-wave-operations R16), so the batch an issue's record names opens there."""
     by_key = {i.key: i for i in facts.issues}
-    linker = Linker.from_facts(facts).inspecting(by_key)
+    held = [batch_key(b.id) for b in judgements.batches] if inspect_batches else []
+    linker = Linker.from_facts(facts).inspecting([*by_key, *held])
     sources, ranked = forge_sources(facts, judgements)
     patterns: dict[str, list[str]] = {}
     for p in judgements.patterns:
@@ -457,8 +469,9 @@ def forge_sources(
 
 def published_copy(page_html: str) -> str:
     """*page_html* as `--publish` hands it out (R22, shell R10): without the nav block, whose
-    siblings are not published, and without inspector content: no template and no marker,
-    so every issue key is a link to the forge as before."""
+    siblings are not published, and without inspector content (no template and no marker, so
+    every issue key is a link to the forge as before). Operations' copy is rendered without
+    the sessions first (spec 2027-01-batch-wave-operations R20)."""
     stripped = NAV_BLOCK.sub("", page_html)
     stripped = re.sub(r'\n?<template data-record="[^"]*">.*?</template>', "", stripped, flags=re.S)
     return MARKER.sub("", stripped)

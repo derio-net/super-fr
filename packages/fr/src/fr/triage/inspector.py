@@ -3,23 +3,27 @@
 Constants only: this module imports nothing from the renderers, so the shell imports it.
 
 - **`ADDRESS_SCRIPT`** is the first script of every page and the one reader and writer of the
-  part of the address after `#`: `#[anchor][&]name=value&name=value`, names and values
-  percent-encoded, a list comma-separated. It marks every history entry it has seen
-  (`history.state.fr`) and so tells a followed link or a typed address (an unmarked entry:
-  it is marked, the current state is added after its anchor, and `fr:anchor` announces the
-  anchor), Back and Forward (a marked entry: only the inspected issue is taken from it, and
-  `fr:state` says so) and a change fr makes (`frAddress.write`) apart. On load it announces
-  the anchor once the page's scripts ran. The browser restores no scroll position, so a step
-  through the history moves nothing (the inspector closes by going back); the position is
-  kept in the entry's state while the page is alive (Chrome drops a write made while the page
-  is left), with the sections that differ from the state the page loaded in, and a return to
-  the page (a reload, or a step back to it from another page) restores those sections, then
-  the position, revealing nothing again. Only a visit reveals the anchor or the issue.
-  It starts with `frDom`, the three element helpers the inspector and the filter bar build
-  their controls with.
+  part of the address after `#`: `#[anchor][&]name=value&name=value`, names and values percent-
+  encoded, a list comma-separated. It marks every history entry it has seen
+  (`history.state.fr`) and so tells a followed link or a typed address (an unmarked entry: it
+  is marked, the current state is added after its anchor, and `fr:anchor` announces the
+  anchor), Back and Forward (a marked entry: only the inspected item, its tab and the view are
+  taken from it, only the item on the inspector's own close, `fr:state` says so and `fr:step`
+  follows) and a change fr makes (`frAddress.write`) apart. What the reader chose for the visit
+  (`frAddress.visit`, a batch's tab) is kept in every entry fr writes. On load it announces the
+  anchor once the page's scripts ran. The browser restores no scroll position, so a step through
+  the history moves nothing (the inspector closes by going back); the position is kept in the
+  entry's state while the page is alive (Chrome drops a write made while the page is left),
+  with the sections that differ from the state the page loaded in, and a return to the page (a
+  reload, or a step back to it from another page) restores those sections, then the position,
+  revealing nothing again. Only a visit reveals the anchor or the issue. It starts with
+  `frDom`, the three element helpers the inspector and the filter bar build their controls
+  with.
 - **`INSPECT_SCRIPT`** and **`INSPECT_CSS`** are the inspector: one panel at the right edge,
   docked from 900px and covering the window below it; the separator that sets its width; the
-  place keeping; the keys and the key list.
+  place keeping; the keys and the key list; and the tabs of a batch's record on Operations
+  (spec 2027-01-batch-wave-operations R16-R18), whose tab is in the address while the batch is
+  shown. An issue has no tabs.
 
 Nothing from the facts, the ranking, the address or the browser's storage is parsed as HTML
 or put in a selector: a record is cloned from its row or its `<template>`, found by comparing
@@ -85,10 +89,35 @@ var frAddress = (function () {
     return p && p[1].length ? p[1][0] : "";
   }
   function marked(state) { return !!state && typeof state === "object" && state.fr === 1; }
+  // The id of what the page shows for a link its entry followed (`state.a`, spec
+  // 2027-01-batch-wave-operations R2): kept with the entry, not in the address, carried to the
+  // entry an issue opened from it pushes, and cleared once the reader moves on (`moveOn`).
+  function held(state) { return marked(state) && typeof state.a === "string" ? state.a : ""; }
+  // The address holds a tab exactly while a batch the page holds is shown (spec
+  // 2027-01-batch-wave-operations R18): an issue, a batch the page does not hold and no item
+  // never carry one, however the address was reached. `put`, the one place that writes the
+  // address, holds to it.
+  function lawful(pairs) {
+    var k = first(pairs, "inspect"), shown = false;
+    if (k.indexOf("batch:") === 0) {
+      each(document.querySelectorAll("template[data-record]"), function (t) {
+        if (t.getAttribute("data-record") === k) { shown = true; }
+      });
+    }
+    return shown ? pairs : pairs.filter(function (p) { return p[0] !== "tab"; });
+  }
   function base() { return location.href.split("#")[0]; }
   function emit(type, detail) {
     document.dispatchEvent(new CustomEvent(type, { detail: detail }));
   }
+  // What an entry of the history owns: a step to it takes these from it (the inspected item,
+  // its tab and the view it showed, spec 2027-01-batch-wave-operations R3, R18), and keeps
+  // every other name.
+  var OWN = ["inspect", "tab", "view"];
+  // The names an address that names only the item holds.
+  var ITEM = ["inspect", "tab"];
+  // The inspector's own close, going back: what its entry still held, or null.
+  var closing = null;
   var how = "navigate";
   try {
     var nav = performance.getEntriesByType("navigation")[0];
@@ -97,6 +126,9 @@ var frAddress = (function () {
   var cur = parse(location.hash);
   var seen = location.href;
   var entry = history.state;
+  // What the reader chose for the visit that the address holds only while it is shown (the
+  // inspector's tab, R18): kept in every entry fr writes, so a step and a reload keep it.
+  var visit = marked(entry) && entry.v && typeof entry.v === "object" ? entry.v : {};
   if (!marked(entry)) {
     try { history.replaceState({ fr: 1 }, "", location.href); } catch (e) { /* none */ }
   }
@@ -165,6 +197,7 @@ var frAddress = (function () {
   var timer = 0;
   function keep(state) {
     state.y = window.scrollY;
+    if (Object.keys(visit).length) { state.v = visit; }
     if (loaded) { state.s = differ(); }
     return state;
   }
@@ -181,6 +214,7 @@ var frAddress = (function () {
   window.addEventListener("scroll", later);
   document.addEventListener("toggle", later, true);
   function put(state, push) {
+    cur = { anchor: cur.anchor, pairs: lawful(cur.pairs) };
     var url = base() + format(cur.anchor, cur.pairs);
     if (push) { remember(); }
     keep(state);
@@ -197,21 +231,35 @@ var frAddress = (function () {
     seen = location.href;
     var next = parse(location.hash);
     var state = history.state;
-    var was = first(cur.pairs, "inspect");
+    var was = first(cur.pairs, "inspect"), tabbed = first(cur.pairs, "tab");
     if (marked(state)) {
-      var others = cur.pairs.filter(function (p) { return p[0] !== "inspect"; });
-      var inspected = find(next.pairs, "inspect");
-      cur = { anchor: next.anchor, pairs: inspected ? [inspected].concat(others) : others };
+      // The inspector's own close takes only the issue back: the view chosen while it was
+      // open stays, and the entry reached is rewritten with it; its anchor and what it held
+      // stay only if the reader had not moved on from them meanwhile.
+      var own = closing !== null ? ["inspect"] : OWN;
+      var stays = closing === null || closing === held(state);
+      closing = null;
+      if (!stays) { delete state.a; }
+      var viewed = first(cur.pairs, "view");
+      var others = cur.pairs.filter(function (p) { return own.indexOf(p[0]) < 0; });
+      var taken = next.pairs.filter(function (p) { return own.indexOf(p[0]) >= 0; });
+      cur = { anchor: stays ? next.anchor : "", pairs: taken.concat(others) };
       put(state, false);
-      if (first(cur.pairs, "inspect") !== was) { emit("fr:state", { how: "history" }); }
+      if (!stays) { emit("fr:moved", {}); }
+      emit("fr:step", {});
+      if (first(cur.pairs, "inspect") !== was || first(cur.pairs, "view") !== viewed ||
+          first(cur.pairs, "tab") !== tabbed) {
+        emit("fr:state", { how: "history" });
+      }
       return;
     }
-    // An address that names only an issue keeps the other names in force (the filters); one
-    // that names anything else replaces them.
-    var only = next.pairs.length && next.pairs.every(function (p) { return p[0] === "inspect"; });
+    // An address that names only an item (and its tab) keeps the other names in force (the
+    // filters, the view); one that names anything else replaces them.
+    var only = next.pairs.length &&
+      next.pairs.every(function (p) { return ITEM.indexOf(p[0]) >= 0; });
     cur = !next.pairs.length ? { anchor: next.anchor, pairs: cur.pairs }
       : only ? { anchor: next.anchor, pairs: next.pairs.concat(cur.pairs.filter(
-        function (p) { return p[0] !== "inspect"; })) }
+        function (p) { return ITEM.indexOf(p[0]) < 0; })) }
       : next;
     put({ fr: 1 }, false);
     // Its own state, when it carries one, wins: the filter bar takes it too. `only`: the link
@@ -248,6 +296,9 @@ var frAddress = (function () {
     document.addEventListener(t, function () { moved = true; });
   });
   document.addEventListener("DOMContentLoaded", function () {
+    if (lawful(cur.pairs).length !== cur.pairs.length) {
+      put(marked(history.state) ? history.state : { fr: 1 }, false);
+    }
     settle();
     if (cur.anchor && !kept) { emit("fr:anchor", { id: cur.anchor }); }
     restore();
@@ -266,6 +317,35 @@ var frAddress = (function () {
     setOpen: setOpen,
     loads: function (id, open) { loads[id] = open; },
     anchor: function () { return cur.anchor; },
+    held: function () { return held(history.state); },
+    // The page shows *id* for the link its entry followed; only ever looked up by id.
+    hold: function (id) {
+      var state = marked(history.state) ? history.state : { fr: 1 };
+      if (state.a === id) { return; }
+      state.a = id;
+      try { history.replaceState(state, "", location.href); } catch (e) { /* none */ }
+    },
+    // The reader moved on (a view, a column or a filter of the page's own): the anchor and
+    // what the entry held go, *changes* are written, and `fr:moved` says so.
+    moveOn: function (changes) {
+      var state = history.state;
+      if (held(state)) {
+        delete state.a;
+        try { history.replaceState(state, "", location.href); } catch (e) { /* none */ }
+      }
+      this.write(changes, "replace");
+      emit("fr:moved", {});
+    },
+    // The visit's choice *name* (a string), or "" when none; with *value*, it is set.
+    visit: function (name, value) {
+      if (arguments.length < 2) { return typeof visit[name] === "string" ? visit[name] : ""; }
+      if (visit[name] === value) { return value; }
+      visit[name] = value;
+      var state = marked(history.state) ? history.state : { fr: 1 };
+      state.v = visit;
+      try { history.replaceState(state, "", location.href); } catch (e) { /* none */ }
+      return value;
+    },
     names: function () { return cur.pairs.map(function (p) { return p[0]; }); },
     value: function (name) { return first(cur.pairs, name); },
     values: function (name) {
@@ -274,8 +354,9 @@ var frAddress = (function () {
     },
     // *changes* maps a name to its values (a list) or to null, which removes it. `push`
     // adds an entry marked as the one that opened; `replace` keeps the entry and its mark;
-    // `close` goes back from the entry that opened, and replaces any other. The anchor is
-    // dropped (the reader has moved on), but with *keepAnchor*.
+    // `close` goes back from the entry that opened, keeping the view in force, and replaces
+    // any other. The anchor is dropped (the reader has moved on), but with *keepAnchor*; what
+    // the entry held goes with the entry an opening pushes and survives a close.
     write: function (changes, how, keepAnchor) {
       var pairs = cur.pairs.map(function (p) { return [p[0], p[1].slice()]; });
       Object.keys(changes).forEach(function (name) {
@@ -287,11 +368,15 @@ var frAddress = (function () {
       });
       cur = { anchor: keepAnchor ? cur.anchor : "", pairs: pairs };
       var state = marked(history.state) ? history.state : { fr: 1 };
-      if (how === "push") { put({ fr: 1, opened: 1 }, true); }
-      else if (how === "close" && state.opened === 1) {
+      var fresh = held(state) ? { fr: 1, a: state.a } : { fr: 1 };
+      if (how === "push") {
+        fresh.opened = 1;
+        put(fresh, true);
+      } else if (how === "close" && state.opened === 1) {
         seen = "";
+        closing = held(state);
         history.back();
-      } else { put(how === "close" ? { fr: 1 } : state, false); }
+      } else { put(how === "close" ? fresh : state, false); }
     }
   };
 })();
@@ -303,7 +388,7 @@ var frAddress = (function () {
 INSPECT_SCRIPT = """
 (function () {
   var A = frAddress, each = frDom.each, el = frDom.el, button = frDom.button;
-  var body = document.body, ISSUES = ISSUES_FILE;
+  var body = document.body, ISSUES = ISSUES_FILE, OPERATIONS = OPERATIONS_FILE;
   A.settle();
   var NARROW = 900, MIN = 320, STEP = 16, FIRST = 480;
   var scope = body.getAttribute("data-scope") || "";
@@ -323,6 +408,10 @@ INSPECT_SCRIPT = """
   // A page with nothing to inspect (the published Batches copy, R22) gets no panel, keys
   // or key list: no control that does nothing.
   if (!Object.keys(rows).length && !Object.keys(tpls).length) { return; }
+  function batchKey(k) { return k.indexOf("batch:") === 0; }
+  // A page that holds batches (Operations) says "item" where the word names what is shown
+  // (spec 2027-01-batch-wave-operations R16); every other page keeps "issue".
+  var ITEM = Object.keys(tpls).some(batchKey) ? "item" : "issue";
   function has(k) { return k in rows || k in tpls; }
   function keyOf(n) { return n.getAttribute("data-inspect") || ""; }
   // An item of the list: a row, or a link outside the panel and outside a row's record (a
@@ -335,7 +424,7 @@ INSPECT_SCRIPT = """
 
   // The panel, built here: a page with scripts off has none.
   var panel = el("aside", "inspector");
-  panel.setAttribute("aria-label", "Issue inspector");
+  panel.setAttribute("aria-label", ITEM.charAt(0).toUpperCase() + ITEM.slice(1) + " inspector");
   panel.hidden = true;
   var edge = el("div", "insp-edge");
   edge.setAttribute("role", "separator");
@@ -344,8 +433,8 @@ INSPECT_SCRIPT = """
   edge.setAttribute("tabindex", "0");
   var bar = el("div", "insp-bar");
   var back = button("insp-back", "Back", { "aria-label": "Back to the list" });
-  var prev = button("insp-prev", "Previous", { "aria-label": "Previous issue" });
-  var next = button("insp-next", "Next", { "aria-label": "Next issue" });
+  var prev = button("insp-prev", "Previous", { "aria-label": "Previous " + ITEM });
+  var next = button("insp-next", "Next", { "aria-label": "Next " + ITEM });
   var pos = el("span", "insp-pos");
   var full = button("insp-full", "Full width", { "aria-pressed": "false" });
   var shut = button("insp-close", "Close", { "aria-label": "Close the inspector" });
@@ -560,23 +649,112 @@ INSPECT_SCRIPT = """
     if (line) { rec.appendChild(line); }
     return rec;
   }
+  // A batch's record holds its panels as `[data-tab]` (spec 2027-01-batch-wave-operations
+  // R17, R18): they become tabs with the ARIA pattern of `TABS_SCRIPT`, by mouse and by the
+  // arrow keys, Home and End. `tabs` is the set shown, null for an issue, which has none. The
+  // tab shown is the one the address names, else the visit's (`frAddress.visit`), else the
+  // first; it is in the address while its batch is shown.
+  var tabs = null;
+  function pick(name, focus) {
+    var at = Math.max(0, tabs.names.indexOf(name));
+    tabs.buttons.forEach(function (t, j) {
+      t.setAttribute("aria-selected", j === at ? "true" : "false");
+      t.setAttribute("tabindex", j === at ? "0" : "-1");
+      tabs.panels[j].hidden = j !== at;
+    });
+    if (focus) { tabs.buttons[at].focus(); }
+    return tabs.names[at];
+  }
+  function wantedTab() {
+    var named = A.value("tab"), kept = A.visit("tab");
+    return tabs.names.indexOf(named) >= 0 ? named : tabs.names.indexOf(kept) >= 0 ? kept
+      : tabs.names[0];
+  }
+  // The tab the address names is the one shown: the visit keeps it, the address is set to it.
+  function settleTab(name) {
+    A.visit("tab", name);
+    if (A.value("tab") !== name) { A.write({ tab: [name] }, "replace", true); }
+  }
+  function choose(name, focus) { settleTab(pick(name, focus)); }
+  function makeTabs() {
+    var panels = [];
+    each(inner.querySelectorAll("[data-tab]"), function (p) { panels.push(p); });
+    if (!panels.length) { return null; }
+    var list = el("div", "insp-tabs");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-label", "Tabs");
+    var set = { buttons: [], panels: panels, names: [] };
+    panels.forEach(function (p, i) {
+      var name = p.getAttribute("data-tab");
+      var t = button("", p.getAttribute("data-label") || name,
+        { role: "tab", id: "insp-tab-" + i, "aria-controls": "insp-panel-" + i });
+      p.id = "insp-panel-" + i;
+      p.setAttribute("role", "tabpanel");
+      p.setAttribute("aria-labelledby", "insp-tab-" + i);
+      p.setAttribute("tabindex", "0");
+      t.addEventListener("click", function () { choose(name, false); });
+      t.addEventListener("keydown", function (e) {
+        var n = panels.length;
+        var to = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i + n - 1) % n
+          : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+        if (to < 0) { return; }
+        e.preventDefault();
+        choose(set.names[to], true);
+      });
+      set.buttons.push(t);
+      set.names.push(name);
+      list.appendChild(t);
+    });
+    var rec = panels[0].parentElement;
+    rec.insertBefore(list, panels[0]);
+    rec.classList.add("tabs");
+    rec.classList.add("js");
+    return set;
+  }
+  // A batch's record holds only what its card lacks: what the card holds (its verdict's
+  // facts, its PR, its timeline: `data-part`) is built here from the card (R17), without what
+  // the card marks as its own (`data-card-only`: Summary has the one party and the one action
+  // of the record, R10).
+  function fromCard(rec) {
+    each(rec.querySelectorAll("[data-from]"), function (slot) {
+      var card = document.getElementById(slot.getAttribute("data-from"));
+      var part = card ? card.querySelector('[data-part="' + slot.getAttribute("data-part") +
+        '"]') : null;
+      if (!part) { return; }
+      var copy = part.cloneNode(true);
+      copy.removeAttribute("data-part");
+      each(copy.querySelectorAll("[data-card-only]"), function (own) {
+        own.parentElement.removeChild(own);
+      });
+      slot.appendChild(copy);
+    });
+    return rec;
+  }
   function fill(k) {
     while (inner.firstChild) { inner.removeChild(inner.firstChild); }
+    tabs = null;
     var rec = null;
     if (k in rows) { rec = fromRow(rows[k]); }
-    else if (k in tpls) { rec = tpls[k].content.cloneNode(true); }
-    if (rec) { inner.appendChild(rec); return true; }
+    else if (k in tpls) { rec = fromCard(tpls[k].content.cloneNode(true)); }
+    if (rec) {
+      inner.appendChild(rec);
+      tabs = makeTabs();
+      return true;
+    }
     var note = el("p", "insp-missing");
     note.appendChild(el("b", "", k));
     note.appendChild(document.createTextNode(" is not on this page."));
     inner.appendChild(note);
-    var issues = null;
+    // A batch is looked for on Operations, an issue on Issues.
+    var home = batchKey(k) ? OPERATIONS : ISSUES, found = null;
+    var name = batchKey(k) ? "operations" : "issues";
     each(document.querySelectorAll("nav.pages a[href]"), function (n) {
-      if (n.getAttribute("href") === ISSUES) { issues = n; }
+      if (n.getAttribute("href") === home) { found = n; }
     });
-    if (issues && body.getAttribute("data-page") !== "issues") {
-      var a = el("a", "", "Look for it on the Issues page");
-      a.setAttribute("href", ISSUES + "#inspect=" + encodeURIComponent(k));
+    if (found && body.getAttribute("data-page") !== name) {
+      var a = el("a", "", "Look for it on the " + (batchKey(k) ? "Operations" : "Issues") +
+        " page");
+      a.setAttribute("href", home + "#inspect=" + encodeURIComponent(k));
       var p = el("p", "");
       p.appendChild(a);
       inner.appendChild(p);
@@ -602,15 +780,21 @@ INSPECT_SCRIPT = """
     var found = false;
     if (covered() && item !== now.item) { strayed = true; }
     if (item && keyOf(item) === k) { last.set(k, item); }
+    var tab = "";
     place(item, function () {
       found = fill(k);
+      if (tabs) { tab = pick(wantedTab(), false); }
       now.key = k;
       now.item = item;
       mark(k);
       layout();
     });
     inner.scrollTop = 0;
-    if (write) { A.write({ inspect: [k] }, opening ? "push" : "replace"); }
+    // The tab is in the address while a batch is shown, and only then (R18).
+    var tabbed = tab ? [tab] : null;
+    if (write) { A.write({ inspect: [k], tab: tabbed }, opening ? "push" : "replace"); }
+    else if (tab !== A.value("tab")) { A.write({ tab: tabbed }, "replace", true); }
+    if (tab) { A.visit("tab", tab); }
     where();
     announce(found);
   }
@@ -624,13 +808,14 @@ INSPECT_SCRIPT = """
     var focus = panel.contains(document.activeElement) || wasCovered;
     var leave = function () {
       now.key = "";
+      tabs = null;
       wide = false;
       mark("");
       layout();
     };
     if (how === "anchor") { leave(); } else { place(item, leave); }
     if (wasCovered) { uncover(how === "anchor" || !item ? null : target(item)); }
-    if (how !== "history") { A.write({ inspect: null }, "close", how === "anchor"); }
+    if (how !== "history") { A.write({ inspect: null, tab: null }, "close", how === "anchor"); }
     // The item is where it was: focusing it must not scroll it below the sticky bars.
     if (item && how !== "anchor" && (focus || how === "user")) {
       target(item).focus({ preventScroll: true });
@@ -691,11 +876,12 @@ INSPECT_SCRIPT = """
   function off() { return read(KEYS_KEY) === "off"; }
   function search() { return showing(document.querySelectorAll('input[type="search"]')); }
   var KEYS = [
-    { keys: ["j"], shown: "j", what: "Next issue", letter: true, run: function () { step(1); } },
-    { keys: ["k"], shown: "k", what: "Previous issue", letter: true,
+    { keys: ["j"], shown: "j", what: "Next " + ITEM, letter: true,
+      run: function () { step(1); } },
+    { keys: ["k"], shown: "k", what: "Previous " + ITEM, letter: true,
       run: function () { step(-1); } },
     { keys: ["Enter"], shown: "Enter",
-      what: "Open the issue in focus; again, move into the inspector", native: true },
+      what: "Open the " + ITEM + " in focus; again, move into the inspector", native: true },
     { keys: ["Escape", "Esc"], shown: "Esc", what: "Close the key list, then the inspector",
       run: function () {
         if (!keyList.hidden) { closeList(); return true; }
@@ -879,7 +1065,10 @@ INSPECT_SCRIPT = """
   // issue into view, as a load does.
   document.addEventListener("fr:state", function (e) {
     var k = A.value("inspect");
-    if (k === now.key) { return; }
+    if (k === now.key) {
+      if (k && tabs) { settleTab(pick(wantedTab(), false)); }
+      return;
+    }
     if (!k) { close("history"); return; }
     var item = e.detail.how === "link" ? reveal(k, true) : used(k);
     show(k, item || now.item, false);
@@ -897,7 +1086,9 @@ INSPECT_SCRIPT = """
   var start = A.value("inspect");
   if (start) { show(start, A.kept ? firstOf(start, true) : reveal(start, !A.returned), false); }
 })();
-""".replace("ISSUES_FILE", json.dumps(page("issues").file))
+""".replace("ISSUES_FILE", json.dumps(page("issues").file)).replace(
+    "OPERATIONS_FILE", json.dumps(page("operations").file)
+)
 """The inspector, its keys and its key list (R1-R12), part of the shell's closing script; the
 Issues page's file comes from the registry."""
 
@@ -935,10 +1126,11 @@ body.inspect-full .inspector { width: 100%; }
 .record .record-key { margin: 0; font: .85rem var(--mono); }
 .record .record-title { margin: 2px 0 10px; }
 .record .record-title .title { font-weight: inherit; }
-.record dl.record-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2px 12px; margin: 8px 0; font-size: .88rem; }
-.record dl.record-facts dt { color: var(--muted); }
-.record dl.record-facts dd { margin: 0; }
+.record dl.record-facts, .record [data-from] dl { display: grid;
+  grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 8px 0;
+  font-size: .88rem; }
+.record dl.record-facts dt, .record [data-from] dt { color: var(--muted); }
+.record dl.record-facts dd, .record [data-from] dd { margin: 0; }
 .record .body { white-space: pre-wrap; font-family: var(--mono); font-size: .8rem;
   color: var(--muted); background: var(--ground); border-radius: 4px; padding: 8px; }
 .record ul { margin: 4px 0 8px; padding-left: 20px; }

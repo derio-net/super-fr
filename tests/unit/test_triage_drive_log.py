@@ -7,7 +7,7 @@ from pathlib import Path
 
 import fr.commands.triage_batch_cmd as batch
 import pytest
-from fr.triage.drive_log import LOG_FILE, DriveLog
+from fr.triage.drive_log import KINDS, LOG_FILE, DriveLog
 
 NOW = datetime(2026, 11, 19, 12, 0, 5, tzinfo=UTC)
 
@@ -158,3 +158,229 @@ def test_concurrent_appenders_across_the_limit_never_leave_a_near_empty_previous
     assert len(previous.splitlines()) > 20
     for line in previous.splitlines() + current.splitlines():
         assert line.endswith("p" * 60)  # no torn line
+
+
+# ------------------------------------------------ the folded log (spec 2027-01 R15)
+
+
+def _at(n: int) -> str:
+    return f"2027-01-01T10:{n:02d}:00Z"
+
+
+def test_a_routine_kind_becomes_one_line_with_its_number_and_first_and_last_time() -> None:
+    from fr.triage.drive_log import Digested, digest
+
+    lines = [
+        f"{_at(1)} action collect: 1 issue viewed, 9 carried over",
+        f"{_at(2)} action dispatch b-one: started",
+        f"{_at(3)} action collect: 2 issues viewed, 8 carried over",
+        f"{_at(4)} pass quiet: 5 probes unchanged",
+        f"{_at(5)} action collect: 1 issue viewed, 9 carried over",
+    ]
+    assert digest(lines) == [
+        Digested("collect", 3, _at(1), _at(5)),
+        Digested("quiet pass", 1, _at(4), _at(4)),
+        Digested(f"{_at(2)} action dispatch b-one: started"),
+    ]
+    assert digest(lines)[0].words == f"collect: 3 lines, {_at(1)} to {_at(5)}"
+    assert digest(lines)[2].words == f"{_at(2)} action dispatch b-one: started"
+
+
+def test_each_routine_kind_folds_and_a_queue_line_only_when_it_repeats_the_one_before() -> None:
+    from fr.triage.drive_log import digest
+
+    q1 = "action queue o/r: on abc · a ready"
+    q2 = "action queue o/r: on abc · a in train abc slot 1"
+    lines = [
+        f"{_at(1)} {q1}",
+        f"{_at(2)} action adopt a: archived on the default branch already",
+        f"{_at(3)} {q1}",
+        f"{_at(4)} action refresh o/r#1 (a): refreshed",
+        f"{_at(5)} {q2}",
+        f"{_at(6)} action adopt b: archived on the default branch already",
+        f"{_at(7)} {q2}",
+        f"{_at(8)} {q2}",
+    ]
+    out = digest(lines)
+    assert [(d.line, d.count) for d in out] == [
+        ("queue o/r, the same line again", 3),
+        ("adopt", 2),
+        (f"{_at(5)} {q2}", 1),
+        ("claim refresh", 1),
+        (f"{_at(1)} {q1}", 1),
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "refusal the driver refused: a reason",
+        "stop stopped: interrupted",
+        "transient forge read failed: 502",
+        "wait wait: b (o/r#2) waits for your answer (question) 0m",
+        "action warn b: CI failing",
+        "action dispatch b: started",
+        "action queue-land o/r: landed b",
+        "action something-new: fr lists no such kind",
+        "restart the driver restarted",
+        "pass in flight 4 (4 working)",
+    ],
+)
+def test_every_line_fr_does_not_list_as_routine_is_whole(line: str) -> None:
+    from fr.triage.drive_log import Digested, digest
+
+    lines = [f"{_at(i)} {line}" for i in range(3)]
+    assert digest(lines) == [Digested(f"{_at(i)} {line}") for i in (2, 1, 0)]
+
+
+def test_no_whole_line_is_capped_within_the_lines_it_is_given() -> None:
+    from fr.triage.drive_log import digest
+
+    lines = [f"2027-01-01T{i // 60:02d}:{i % 60:02d}:00Z action warn b{i}: red" for i in range(400)]
+    out = digest(lines)
+    assert len(out) == 400 and out[0].line == lines[-1] and out[-1].line == lines[0]
+
+
+def _driver_lines() -> tuple[list[str], list[str]]:
+    """The lines the driver writes for each routine verb, as its own code words them: the
+    success forms, and every other form of the same verbs (failures, holds, other events)."""
+    from fr.triage.batch_drive import action_line
+    from fr.triage.batch_drive_types import Action
+    from fr.triage.wave_queue import QueuePlan, queue_line
+
+    def refresh(outcome: str) -> str:
+        return action_line(Action("refresh", "b1", "heartbeat due", key="o/r#1"), outcome)
+
+    routine = [
+        "action " + refresh("refreshed"),
+        "action " + action_line(Action("adopt", "b1", "archived on the default branch already")),
+        "action collect: 1 issue viewed, 11 carried over",
+        "action collect: 2 issues viewed, 0 carried over",
+        "pass quiet: 3 probes unchanged",
+        "pass quiet: 1 probe unchanged; in flight 4 (4 working)",
+    ]
+    whole = [
+        "action " + refresh("failed: Post https://api.github.com/graphql: unexpected EOF"),
+        "action " + refresh("s-bbbbbbbb holds o/r#1 for batch theirs until 12:00"),
+        "action " + refresh(""),
+        "action " + action_line(Action("adopt", "b1", "close-out PR #7 merged")),
+        "action " + action_line(Action("adopt", "b1", "archive PR #8 merged")),
+        "action collect failed: rate limited",
+        "pass quiet pass interrupted",
+        "action queue comment on o/r#3 not written: HTTP 502",
+        "action " + queue_line(QueuePlan("o/r", ())).replace("queue o/r: on", "queue o/r: off"),
+    ]
+    return [f"{_at(1)} {x}" for x in routine], [f"{_at(1)} {x}" for x in whole]
+
+
+def test_only_the_drivers_success_form_of_a_routine_verb_is_folded() -> None:
+    """p1-r2: a failed claim refresh, a held one and every other form of a routine verb is
+    whole; each success form the driver writes folds."""
+    from fr.triage.drive_log import digest
+
+    routine, whole = _driver_lines()
+    for line in routine:
+        assert digest([line, line])[0].folded, line
+    for line in whole:
+        assert [d.line for d in digest([line, line])] == [line, line], line
+
+
+def test_a_failed_refresh_between_two_successes_stays_whole() -> None:
+    from fr.triage.drive_log import digest
+
+    ok = f"{_at(1)} action refresh o/r#1 (b1): refreshed"
+    bad = f"{_at(2)} action refresh o/r#1 (b1): failed: unexpected EOF"
+    out = digest([ok, bad, ok.replace(_at(1), _at(3))])
+    assert [(d.line, d.count) for d in out] == [("claim refresh", 2), (bad, 1)]
+
+
+def test_a_repeated_queue_line_is_one_the_driver_writes_for_its_queue() -> None:
+    from fr.triage.drive_log import digest
+    from fr.triage.wave_queue import QueuePlan, queue_line
+
+    line = f"{_at(1)} action {queue_line(QueuePlan('o/r', ()))}"
+    assert digest([line, line])[0].line == "queue o/r, the same line again"
+    comment = f"{_at(1)} action queue comment on o/r#3 not written: HTTP 502"
+    assert [d.line for d in digest([comment, comment])] == [comment, comment]
+
+
+def test_the_routine_verbs_are_the_ones_the_driver_writes() -> None:
+    from typing import get_args
+
+    from fr.triage.batch_drive_types import ActionKind
+    from fr.triage.drive_log import ROUTINE
+    from fr.triage.wave_queue import QueuePlan, queue_line
+
+    verbs = {
+        form.pattern.split(" ", 1)[0].rstrip(":") for _, kind, form in ROUTINE if kind == "action"
+    }
+    assert {"adopt", "refresh"} <= set(get_args(ActionKind))
+    assert verbs - {"adopt", "refresh"} == {"collect"}
+    assert queue_line(QueuePlan("o/r", ())).startswith("queue o/r: ")
+
+
+# --------------------------------------------- a session's terminal (spec 2027-01 R19)
+
+SCREEN = "$ export TOKEN=planted-secret\n> planted-prompt: its last lines: planted-again"
+
+
+def _stalled(monkeypatch: pytest.MonkeyPatch, wait: str) -> str:
+    """The message of herdr-core's own *wait* when its harness never comes up, with `SCREEN` on
+    the terminal."""
+    from itertools import count
+
+    from fr_herdr import hc_session
+
+    monkeypatch.setattr(hc_session, "get", lambda address: {"status": {"state": "idle"}})
+    monkeypatch.setattr(hc_session, "read_text", lambda address: SCREEN)
+    args = ("t12", "s-1") if wait == "wait_prompt_taken" else ("t12", "omp", "s-1")
+    ticks = count()
+    with pytest.raises(hc_session.SessionError) as stalled:
+        getattr(hc_session, wait)(
+            *args, timeout=1, sleep=lambda s: None, clock=lambda: float(next(ticks))
+        )
+    assert "planted-secret" in str(stalled.value), "the error quotes the terminal"
+    return str(stalled.value)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize(
+    "wait", ["wait_ready", "wait_running", "wait_turn_started", "wait_prompt_taken"]
+)
+def test_no_page_quotes_the_terminal_a_stalled_session_error_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wait: str, kind: str
+) -> None:
+    """l-security-r1: both ends of the marker, whatever the event's kind: the entry keeps its
+    time, kind, subject and message up to the terminal's lines, then says where they are;
+    `drive.log` itself keeps them."""
+    from fr.triage.drive_log import digest
+    from fr.triage.kanban_render import activity_section
+
+    error = _stalled(monkeypatch, wait)
+    log = DriveLog(tmp_path)
+    log.append(kind, f"dispatch b1: {error} (dispatch-failed:herdr-core); the pass ended", NOW)
+    entries = log.tail()
+    assert "planted-secret" in entries[0] and "planted-again" in entries[0], "the log keeps all"
+    (shown,) = digest(entries)
+    said = " ".join(error.split("its last lines:")[0].split())
+    stamp = entries[0].split(" ", 1)[0]
+    assert shown.words == (
+        f"{stamp} {kind} dispatch b1: {said} its last lines are in drive.log on this host"
+    )
+    section = activity_section(entries)
+    assert "planted" not in section and "its last lines are in drive.log on this host" in section
+
+
+def test_a_folded_line_quotes_no_terminal_either() -> None:
+    """l-security-r1: a line folded into its routine kind shows the kind alone, and the queue
+    line its repeats fold onto is cut like any other."""
+    from fr.triage.drive_log import digest
+
+    quiet = f"{_at(1)} pass quiet: 3 probes unchanged; in flight b1; its last lines: planted"
+    queue = f"{_at(2)} action queue o/r: on abc; b1; its last lines: planted"
+    shown = [d.words for d in digest([quiet, quiet, queue, queue])]
+    assert shown == [
+        f"queue o/r, the same line again: 1 line, {_at(2)} to {_at(2)}",
+        f"{_at(2)} action queue o/r: on abc; b1; its last lines are in drive.log on this host",
+        f"quiet pass: 2 lines, {_at(1)} to {_at(1)}",
+    ]

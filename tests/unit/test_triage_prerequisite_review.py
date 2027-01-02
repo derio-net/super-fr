@@ -110,6 +110,7 @@ def test_a_default_branch_renamed_on_origin_is_recovered_as_printed(tmp_path: Pa
     world = facts((REPO, 1, "a"), open_=(2,))
     hold = _hold(o, forge, world)
     assert hold.kind == "fetch-failed" and "default branch changed" in hold.recovery
+    assert hold.yours
     [set_head, *_] = commands(hold.recovery)
     assert set_head == f"git -C {o.clone} remote set-head origin --auto"
     subprocess.run(set_head, shell=True, check=True, capture_output=True)  # as printed
@@ -164,6 +165,7 @@ def test_a_command_says_run_it_again_and_what_to_do_for_another_repo(tmp_path: P
     reads = Reads(forge.view, clone, True, {}, lambda d: "", scope, command=True)
     b = batch("b", 2, after=["a"])
     proof = prove(b, [merged("a", 1, repo="other"), b], facts((OTHER, 1, "a"), open_=(2,)), reads)
+    assert proof.hold is not None and proof.hold.yours
     text = proof.reason or ""
     assert "the next pass" not in text and f"--checkout {OTHER}=<path>" in text
     assert f"fr triage batch waive b --after a --reason '<why>' {shlex.join(scope)}" in text
@@ -259,6 +261,7 @@ def test_a_proposed_batch_whose_branch_is_on_origin_is_held_not_refused(tmp_path
     proof = proof_of(batch("b", 2, after=["a"]), [merged("a", 1)], world, forge, {REPO: o})
     hold = proof.hold
     assert hold is not None and hold_text(hold).startswith("its start is not proven (branch-taken)")
+    assert hold.yours
     assert hold.kind == "branch-taken" and hold.found == "feat/batch-b is already on origin"
     text = hold.recovery
     assert "fr triage batch adopt b --tab <tab> --branch feat/batch-b" in text

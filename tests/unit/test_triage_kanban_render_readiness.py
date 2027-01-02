@@ -8,7 +8,8 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from fr.triage.kanban import Board, Card, build_board
-from fr.triage.kanban_render import CSS, render_board
+from fr.triage.kanban_render import CSS
+from fr.triage.operations_render import render_operations
 from fr.triage.readiness import Readiness, ReadinessFacts
 
 from tests.unit.test_triage_board_readiness import _world
@@ -19,7 +20,7 @@ SCOPE = ["--repo", "example-org/widgets"]
 
 
 def _page(board: Board) -> str:
-    return render_board(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
+    return render_operations(board, scope_args=SCOPE, rendered_at=AT, refresh=0, notes=[])
 
 
 def _card_html(page: str, bid: str) -> str:
@@ -50,9 +51,11 @@ def test_the_facts_sit_beneath_the_verdict_in_the_body() -> None:
     f, jd = _world()
     card = _card_html(_page(build_board(f, jd, {})), "a")
     body = card[card.index('<div class="body">') :]
-    assert body.startswith('<div class="body"><div class="readiness">')
-    for label in ("Delivered", "CI", "Merge", "Approval", "Whose move", "Next action"):
+    assert body.startswith('<div class="body"><div data-part="readiness"><div class="readiness">')
+    for label in ("Delivered", "CI", "Merge", "Approval"):
         assert f"<dt>{label}</dt>" in body
+    for label in ("Whose move", "Next action"):
+        assert f"<dt data-card-only>{label}</dt>" in body, "the card's own: no record repeats it"
     assert "<dd>yes</dd>" in body
     assert '<a href="https://github.com/example-org/widgets/pull/11"' in body
 
@@ -92,7 +95,8 @@ def test_an_export_pr_line_renders_in_the_queue_section() -> None:
 
     export = Readiness("merges-next", "Admitted, merges next", "", facts, True,
                        __import__("fr.triage.readiness", fromlist=["Delivered"]).Delivered(
-                           "delivered"), entry=OtherEntry("export#7", "export", 7))  # fmt: skip
+                           "delivered"), entry=OtherEntry("export#7", "export", 7),
+                       mover="driver")  # fmt: skip
     page = _page(replace(board, others=(export,)))
     queue = page[page.index('<section class="queue">') :]
     assert "export#7" in queue and "Admitted, merges next" in queue
