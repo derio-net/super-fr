@@ -196,8 +196,7 @@ def test_a_move_omp_refused_prints_no_recovery_steps(fake_home: Path) -> None:  
     _stub(fake_home, "omp", _OMP_STUB)
     _registered(fake_home, _claude_marketplace(fake_home))
     (fake_home / "omp-fails").write_text(
-        f"plugin marketplace remove {MARKETPLACE}\n"
-        f"plugin marketplace add {_copy(fake_home)}\n"
+        f"plugin marketplace remove {MARKETPLACE}\nplugin marketplace add {_copy(fake_home)}\n"
     )
     result = _run_install(fake_home)
     assert result.returncode == 0
