@@ -846,6 +846,7 @@ issues:
     kind: feature
     verified: true
     detail: "S4-D. Runs one marked run on one host with a fresh session per ticket."
+    # Operator, 2027-01-02: after the bug wave, and alone. #2189, #2274 and #1730 wait.
     note: "After #2185, #2186 and #2187."
   "super-fr#2189":
     tier: 3
@@ -65539,13 +65540,13 @@ features:
   why: "Different providers need not mean different model families. Solo runs can benefit before the Router lands."
   start: "Implement #2273 in one harness first. #2274 also needs #2188."
 - rank: 4
-  title: "Python performance"
+  title: "Python performance (after the Local Router)"
   assessed_at: 2027-01-02
   epic: "super-fr#2375"
   why: "Measure frequent commands before changing the work they perform."
   start: "Capture #2376 alongside #1724, before #2361 and #2362. Prefer #2361 before #2380 and leave #2379 until redundant reads are removed."
 - rank: 4
-  title: "Python architecture"
+  title: "Python architecture (after the Local Router)"
   assessed_at: 2027-01-02
   epic: "super-fr#2355"
   why: "Keep core decisions independent of CLI imports without changing outcomes."
@@ -65954,11 +65955,24 @@ features:
   - super-fr#1579
   why: 'The local suite dominates every run''s wall clock; follow-ups wait for PR #1559.'
   start: 'PR #1559 (session suite-cost-1555); follow-ups after it merges'
+- rank: 2
+  title: "Finish the October audit"
+  assessed_at: 2027-01-02
+  epic: "super-fr#1189"
+  why: "Three small to medium fixes close the whole umbrella."
+  start: "Run #1191, #1192 and #1193 with the bug wave. What remains on each is in its latest comment. #1191 may need the operator for repairs to old issues."
 - rank: 3
+  title: "Local Router"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2188"]
+  why: "Operator order, 2027-01-02: bugs first, then this. It is the next step of #1656 and its prerequisites have shipped."
+  start: "Start after the tier 1 and tier 2 bug groups land. Local only: #2189 (beside the wave driver, cloud) and #2274 wait until it has run for a while."
+- rank: 5
   title: "Event-driven, à la carte super-fr"
+  assessed_at: 2027-01-02
   epic: "super-fr#1652"
-  why: "S3 shipped in #2141. S4 routes the steps; S5 handles exceptions. Wayfinding records the decision trail."
-  start: "Review #1656 host admission before #1730. Keep operator approval independent of routing."
+  why: "S1 to S3 shipped. Only the Local Router is scheduled; the rest of S4 and the Orchestrator Station (#1730) are kept separate for now."
+  start: "Review after the Local Router has real use. Keep operator approval independent of routing."
 - rank: 26
   title: "Runner lifecycle"
   ids: ["super-fr#1651"]
