@@ -589,6 +589,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "queue-delivery-evidence",
         "triage-shell",
         "triage-interactions",
+        "triage-roadmap",
         "ci-timings-handoff",
         "queue-ci-timeouts",
         "triage-origins-freshness",
@@ -1436,6 +1437,16 @@ def test_triage_interactions(installed: Path, tmp_path: Path) -> None:
     record from the facts and the ranking, keep their anchors, load nothing, and publish a
     Batches copy with no inspector content, the same bytes from a second render."""
     _scenario("triage-interactions", installed, tmp_path)
+
+
+def test_triage_roadmap(installed: Path, tmp_path: Path) -> None:
+    """Rows triage-roadmap-one-card, -rank, -assessment-age, -parked, -completed-unknown,
+    -filter-links and triage-ranking-names-chart (spec 2027-01-batch-roadmap-priority R1-R20):
+    the installed fr, in a clone whose fetched branch holds the scope's charts, writes Roadmap
+    with one card per initiative, in its section and with its words; Issues and Next up link
+    to it; a chart nobody ranked or published is named on Roadmap only; a second render gives
+    the same bytes; a low stamp with a new key is refused."""
+    _scenario("triage-roadmap", installed, tmp_path)
 
 
 def test_ci_timings_handoff(installed: Path, tmp_path: Path) -> None:
