@@ -233,6 +233,12 @@ MCP_CONFIG="$CLAUDE_DIR/.mcp.json"
 MARKETPLACE_NAME="derio-net--super-fr"
 MARKETPLACE_DIR="$CLAUDE_DIR/plugins/marketplaces/$MARKETPLACE_NAME"
 OMP_PLUGIN_ID="super-fr@$MARKETPLACE_NAME"
+# omp's own copy of the plugin, the marketplace install.sh registers with omp (spec
+# 2027-01-omp-plugin-recovery R1-R4). omp names a plugin's directory after its version and
+# deletes the old one on an upgrade, and an open omp session keeps the directory it started with,
+# so in the copy the version is always `current` (in the catalog and in plugin.json, which omp
+# 19.9.2 reads for a local source) and the real release is in hooks/VERSION.
+OMP_MARKETPLACE_DIR="$HOME/.cache/fr/omp/marketplace"
 # Written only when install.sh itself added herdr's omp integration, so --uninstall removes no more.
 OMP_HERDR_MARKER="$HOME/.cache/fr/install/omp-herdr-integration"
 CACHE_BASE="$CLAUDE_DIR/plugins/cache/$MARKETPLACE_NAME"
@@ -458,6 +464,11 @@ if [[ "${1:-}" == "--uninstall" ]]; then
     omp plugin uninstall "$OMP_PLUGIN_ID" </dev/null || true
     omp plugin marketplace remove "$MARKETPLACE_NAME" </dev/null || true
     echo "  Removed $OMP_PLUGIN_ID and its marketplace from omp"
+  fi
+  if [ -e "$OMP_MARKETPLACE_DIR" ]; then
+    rm -rf "$OMP_MARKETPLACE_DIR"
+    rmdir "$(dirname "$OMP_MARKETPLACE_DIR")" 2>/dev/null || true
+    echo "  Removed omp's copy of the plugin, $OMP_MARKETPLACE_DIR"
   fi
   if [ -f "$OMP_HERDR_MARKER" ]; then
     if command -v herdr >/dev/null 2>&1; then
@@ -1247,11 +1258,13 @@ else
 fi
 
 # 10a. omp delivery (spec 2026-12-15-omp-harness R19) — only when `omp` is on PATH.
-# omp reads the super-fr plugin (skills, rules, agents and hooks/pre/fr-omp.js) from the
-# marketplace copy made above, so this registers that directory and installs or upgrades the
-# plugin. No rules file is written into omp (omp-h3: the extension injects them). With herdr
-# on PATH too, herdr's own omp integration is what lets fr read an omp pane. A failure here
-# warns and never fails the Claude Code install.
+# omp reads the super-fr plugin (skills, rules, agents and hooks/pre/fr-omp.js) from its own
+# copy of the marketplace made above, at a path that never changes (spec
+# 2027-01-omp-plugin-recovery R1-R4), so this builds that copy, registers it and installs or
+# upgrades the plugin. Nothing here lists, inspects or messages a running omp session. No rules
+# file is written into omp (omp-h3: the extension injects them). With herdr on PATH too, herdr's
+# own omp integration is what lets fr read an omp pane. A failure here warns and never fails the
+# Claude Code install.
 if command -v omp >/dev/null 2>&1; then
   echo ""
   echo "Installing super-fr for omp ($MARKETPLACE_NAME)..."
@@ -1263,19 +1276,81 @@ if command -v omp >/dev/null 2>&1; then
   omp_has_plugin() {
     omp plugin list --json </dev/null 2>/dev/null | grep -Eq -- "\"$OMP_PLUGIN_ID\""
   }
-  if omp_has_marketplace; then
-    omp plugin marketplace update "$MARKETPLACE_NAME" </dev/null || warn "  WARNING: omp could not update marketplace $MARKETPLACE_NAME"
+  # The directory omp lists our marketplace at (`  <name>  <source>`), or nothing.
+  omp_marketplace_source() {
+    omp plugin marketplace list </dev/null 2>/dev/null |
+      awk -v name="$MARKETPLACE_NAME" '$1 == name && !seen { seen = 1; sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+/, ""); print }'
+  }
+  # Builds the copy from the marketplace clone, in a staging directory moved into place whole, so
+  # omp never reads a half-written copy and the copy holds no file the new source lacks. Only
+  # super-fr is in its catalog; super-fr-dispatch is Claude Code's.
+  omp_build_copy() {
+    local stage="$OMP_MARKETPLACE_DIR.new.$$" old="$OMP_MARKETPLACE_DIR.old.$$" plugin release
+    plugin="$stage/plugins/super-fr"
+    release="$(jq -r '.version' "$MARKETPLACE_DIR/plugins/super-fr/.claude-plugin/plugin.json")" || return 1
+    rm -rf "$stage" "$old"
+    mkdir -p "$plugin" "$stage/.claude-plugin" &&
+      rsync -a "$MARKETPLACE_DIR/plugins/super-fr/" "$plugin/" &&
+      jq '.plugins |= map(select(.name == "super-fr") | .version = "current")' \
+        "$MARKETPLACE_DIR/.claude-plugin/marketplace.json" >"$stage/.claude-plugin/marketplace.json" &&
+      jq '.version = "current"' "$MARKETPLACE_DIR/plugins/super-fr/.claude-plugin/plugin.json" \
+        >"$plugin/.claude-plugin/plugin.json" &&
+      printf '%s\n' "$release" >"$plugin/hooks/VERSION" || {
+      rm -rf "$stage"
+      return 1
+    }
+    if [ -e "$OMP_MARKETPLACE_DIR" ]; then mv "$OMP_MARKETPLACE_DIR" "$old" || return 1; fi
+    mv "$stage" "$OMP_MARKETPLACE_DIR" || return 1
+    rm -rf "$old"
+    echo "  Built omp's copy of super-fr $release in $OMP_MARKETPLACE_DIR (version current)"
+  }
+  # Registers the copy, given the directory our marketplace is registered at now (or nothing),
+  # and installs or upgrades the plugin from it. omp refuses to add a marketplace over an existing
+  # name, so one registered at another directory (the versioned install before the copy) is
+  # removed and added again: the one-time move.
+  omp_register_copy() {
+    local source="$1"
+    if [ -z "$source" ]; then
+      omp plugin marketplace add "$OMP_MARKETPLACE_DIR" </dev/null || warn "  WARNING: omp could not add marketplace $OMP_MARKETPLACE_DIR"
+    elif [ "$source" = "$OMP_MARKETPLACE_DIR" ]; then
+      omp plugin marketplace update "$MARKETPLACE_NAME" </dev/null || warn "  WARNING: omp could not update marketplace $MARKETPLACE_NAME"
+    else
+      echo "  Moving omp's $MARKETPLACE_NAME from $source to $OMP_MARKETPLACE_DIR"
+      omp plugin marketplace remove "$MARKETPLACE_NAME" </dev/null || warn "  WARNING: omp could not remove marketplace $MARKETPLACE_NAME (registered at $source)"
+      omp plugin marketplace add "$OMP_MARKETPLACE_DIR" </dev/null || warn "  WARNING: omp could not add marketplace $OMP_MARKETPLACE_DIR"
+    fi
+    omp_has_marketplace || warn "  WARNING: omp does not list marketplace $MARKETPLACE_NAME after the add/update"
+    # `omp plugin upgrade [TARGETS...]` takes plugin names; naming ours keeps other plugins alone.
+    if omp_has_plugin; then
+      omp plugin upgrade "$OMP_PLUGIN_ID" </dev/null || warn "  WARNING: omp could not upgrade $OMP_PLUGIN_ID"
+    else
+      omp plugin install "$OMP_PLUGIN_ID" </dev/null || warn "  WARNING: omp could not install $OMP_PLUGIN_ID"
+    fi
+    omp_has_plugin || warn "  WARNING: omp does not list plugin $OMP_PLUGIN_ID after the install/upgrade"
+  }
+  # What an omp session that was open during the move does (R3): the move deleted the directory
+  # it started with, so its next dispatch of an fr agent fails once with `Unknown agent`.
+  omp_recovery_message() {
+    echo ""
+    echo "  omp sessions that were open during this install started on the old plugin directory,"
+    echo "  which omp has removed: their next dispatch of an fr agent fails with Unknown agent. In each:"
+    echo "    1. type /reload keep: the session loads fr's extension, agents, skills and rules from"
+    echo "       the new directory and keeps its conversation;"
+    echo "    2. or, with no operator there, the agent reads skill://fr-goal and repeats the failed"
+    echo "       dispatch (safe: nothing ran). Its subagents then run without fr's rules until the"
+    echo "       session is reloaded with /reload keep."
+    echo "  Later upgrades keep the directory, so open sessions need neither."
+  }
+  if omp_build_copy; then
+    omp_source="$(omp_marketplace_source)" || omp_source=""
+    omp_register_copy "$omp_source"
+    # The message belongs to the move alone: a later install finds the copy registered.
+    if [ -n "$omp_source" ] && [ "$omp_source" != "$OMP_MARKETPLACE_DIR" ]; then
+      omp_recovery_message
+    fi
   else
-    omp plugin marketplace add "$MARKETPLACE_DIR" </dev/null || warn "  WARNING: omp could not add marketplace $MARKETPLACE_DIR"
+    warn "  WARNING: could not build omp's copy of the plugin in $OMP_MARKETPLACE_DIR; omp was left as it was"
   fi
-  omp_has_marketplace || warn "  WARNING: omp does not list marketplace $MARKETPLACE_NAME after the add/update"
-  # `omp plugin upgrade [TARGETS...]` takes plugin names; naming ours keeps other plugins alone.
-  if omp_has_plugin; then
-    omp plugin upgrade "$OMP_PLUGIN_ID" </dev/null || warn "  WARNING: omp could not upgrade $OMP_PLUGIN_ID"
-  else
-    omp plugin install "$OMP_PLUGIN_ID" </dev/null || warn "  WARNING: omp could not install $OMP_PLUGIN_ID"
-  fi
-  omp_has_plugin || warn "  WARNING: omp does not list plugin $OMP_PLUGIN_ID after the install/upgrade"
   if command -v herdr >/dev/null 2>&1; then
     omp_herdr_was_absent=0
     if herdr integration status </dev/null 2>/dev/null | grep -q '^omp: not installed'; then
