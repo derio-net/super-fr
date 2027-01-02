@@ -93,6 +93,18 @@ journal:
       and an expansion, nothing scrolls sideways at 390px (fixture and live), scripts off shows both
       views with no expand control and each list opening on its own, the empty view says so, the
       keyboard selects Lifecycle with the arrow keys and expands all with Enter.
+  - kind: discovery
+    id: unread-list-no-workstream
+    phase: 1
+    title: A workstream list not read in full read "no workstream"; it now says the list was not read
+    body: |
+      Found while capturing triage-roadmap-completed-unknown: a chart that cannot be parsed (and an
+      epic whose child list was not read, with nothing listed) showed "no workstream" beside
+      "sub-features not collected": unread read as none. `roadmap_sections.breakdown` now says "its
+      list was not read in full" whenever the list is incomplete, whatever decided the main stage,
+      and "no workstream" only for a list read in full and empty. Test:
+      test_triage_roadmap_sections.py::test_a_list_not_read_in_full_is_never_no_workstream (red
+      first, then green); commit 3e88d3f5ef. Both scenarios still pass.
 resolves: []
 evidence: {}
 visual:
@@ -125,6 +137,16 @@ visual:
       - {path: /tmp/p1lc/shots/merged-not-recorded.png, shows: [merged-not-recorded]}
       - {path: /tmp/p1lc/shots/verified.png, shows: [verified]}
       - {path: /tmp/p1lc/shots/all-closed-gate-held.png, shows: [all-closed-gate-held]}
+  - row: triage-roadmap-completed-unknown
+    script: /tmp/p1lc/walk2.py
+    shots:
+      - {path: /tmp/p1lc/shots/completed-closed.png, shows: [completed-closed]}
+      - {path: /tmp/p1lc/shots/completed-open.png, shows: [completed-open]}
+      - {path: /tmp/p1lc/shots/completed-stays-open-after-reload.png, shows: [completed-stays-open-after-reload, unknown-progress]}
+      - {path: /tmp/p1lc/shots/unknown-progress.png, shows: [unknown-progress]}
+      - {path: /tmp/p1lc/shots/awaiting-design.png, shows: [awaiting-design]}
+      - {path: /tmp/p1lc/shots/epic-open-children-closed.png, shows: [epic-open-children-closed]}
+      - {path: /tmp/p1lc/shots/charts-not-read.png, shows: [charts-not-read]}
   - row: roadmap-counts-once
     script: /tmp/p1lc/walk.py
     shots:
