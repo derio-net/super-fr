@@ -77,11 +77,12 @@ fr <installed> installed, guards from <loaded>: /reload keep when convenient
 
 Type `/reload keep` when it suits you. omp then runs the new extension in the same session: the
 guards, the rules and the status line come from the installed release, and the notice goes. The
-session keeps its conversation, its prompt cache and its workspace binding. The new guards apply
-at once. Changed rule text is part of the system prompt, which omp does not change under a warm
-prompt cache: the model sees it at the next cache refresh. Plain `/reload` does the same as
-`/reload keep`, but gives the model the new system prompt with the next request, at the cost of
-that cache. Until a reload, a guard fixed in the new release does not apply to that session.
+session keeps its conversation and its workspace binding. The new guards apply at once, and the
+model gets the new rules with its next turn. When the text of a rule changed, that turn rebuilds
+the prompt cache once. When none did, `/reload keep` keeps the cache. omp holds back its own
+changes to the system prompt and the tool list then, such as an edited `AGENTS.md`, until the
+cache refreshes. Plain `/reload` applies those at once too. Until a reload, a guard fixed in the
+new release does not apply to that session.
 
 When the status line warns that the pipeline is not armed, it shows no notice. A reload would
 lift that refusal without arming the pipeline, so restart omp and load the skill again instead.

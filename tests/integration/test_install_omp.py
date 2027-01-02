@@ -83,8 +83,13 @@ def _mutations(lines: list[str]) -> list[str]:
 
 
 REPO = Path(__file__).resolve().parents[2]
-# The recovery message of the one-time move (R3): its three parts, in this order.
-RECOVERY = ("/reload keep", "skill://fr-goal", "without fr's rules until")
+# The recovery message of the one-time move (R3): its parts, in this order.
+RECOVERY = (
+    "/reload keep",
+    "fr isolation up --branch",
+    "skill://fr-goal",
+    "without fr's rules until",
+)
 OLD_VERSION = "11.0.0"
 
 
