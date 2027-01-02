@@ -203,7 +203,7 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr triage clean-labels`: Remove `fr:in-progress` and `fr:claimed` from closed issues that still carry them.
   - `fr triage overview`: Write the Overview and Issues pages from facts.json and judgements.yaml.
   - `fr triage admit`: Admit an outside author's issue for batching: label it ready-fr and pin its content.
-  - `fr triage operations`: Write the Operations page: Flow, each unfinished wave's batches with their stage, what happens now and whom they wait for, and the Kanban, one card per batch in its lifecycle column (`fr.triage.kanban.COLUMN_TITLES`) with live session status and a jump command.
+  - `fr triage operations`: Write the Operations page: Flow, each wave that still owes something with its batches' stage, what happens now and whom they wait for, and the Kanban, one card per batch in its lifecycle column (`fr.triage.kanban.COLUMN_TITLES`) with live session status and a jump command.
   - `fr triage reconcile-closeout`: Preview or record the outcome of one legacy collected close-out holding a move.
   - `fr triage batch`: Batches: groups of judged issues delivered as one run.
     - `fr triage batch focus`: Switch the terminal to a batch's live session, through the runner that dispatched it.

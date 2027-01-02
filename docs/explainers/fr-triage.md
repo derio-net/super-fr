@@ -590,7 +590,8 @@ Flow is the default. The page remembers the view you chose last, per scope.
 
 Flow has one block per wave that still owes something: the waves with a batch in flight come
 first, the highest number first. A wave with nothing in flight starts closed. Its header counts
-its batches (merged, in flight, waiting, ended without merging) and says how many wait for you.
+its batches (merged, merged with issues still open, in flight, waiting, ended without merging)
+and says how many wait for you.
 Each batch that owes something is a row:
 
 - its name and its issues, each issue with its own stage;
@@ -599,18 +600,26 @@ Each batch that owes something is a row:
   stands the current stage, with the run's step when fr knows it (`Design: brainstorm`), or
   `step not read`;
 - what happens now: what the batch's sessions do, its PR CI, its queue CI and the gates that
-  hold it. PR CI and queue CI are two entries, each with a link to its own checks;
+  hold it. PR CI and queue CI are two entries. PR CI links to the pull request's checks. Queue CI
+  names the entry's state. Once the queue has built the entry, it also names the slot, the base
+  and the commit, which on github.com links to its checks, and it says that the results of a
+  queue build are not on the page;
 - whom it waits for, one party: you (with your role), the agent, background work, CI, the
-  merge queue, other batches or the driver. When no source tells, it says `not known`;
+  merge queue, other batches or the driver. A delivered pull request whose CI still runs says
+  `CI, then you · reviewer`; it does not count as waiting for you yet. When no source tells, the
+  row says `not known`;
 - how long it has waited for that party. `≥` marks a time fr first saw already under way, and
   `unknown` a time no source dates.
 
 Rows that wait for you come first, the longest wait on top. The other batches of a wave are
 behind one closed line. Merged pull requests that a gate holds and no batch owns are in one
 closed section after the waves. The merge queue, Time per wave, the issues other scopes hold and
-the driver's log are each a closed section with a one-line summary. The log folds its routine
-lines (collect, quiet pass, claim refresh, adopt) into one line each and shows every other line
-whole.
+the driver's log are each a closed section with a one-line summary. The merge queue starts open
+when it is halted or held, or when its release is on hold. The log section reads the newest 400
+lines. It folds the routine ones (collect, quiet pass, claim refresh, adopt, a queue line that
+repeats the one before) into one line for each kind, and shows every other line whole. Only the
+last lines of a session's terminal, which some errors quote, are left out: the line says that
+they are in `drive.log` on this host.
 
 Click a batch's name in Flow, its card's **inspect** link on the Kanban, or a batch in an
 issue's record, and the batch opens in the inspector. It has four tabs: **Summary** (stage,

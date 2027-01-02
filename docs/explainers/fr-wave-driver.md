@@ -905,8 +905,9 @@ state directory, one line each with a UTC time and a kind: `pass`, `action`, `tr
 printing new lines until you press Ctrl-C. The Operations page shows the newest 400 lines in
 a closed **Activity** section, newest first. Lines of one routine kind (collect, quiet pass,
 claim refresh, adopt, a queue line that repeats the one before) become one line with their
-number and the time of the first and last; every other line is shown whole. With no log, the
-section says no driver has run.
+number and the time of the first and last; every other line is shown whole. Some errors quote
+the last lines of a session's terminal. The page leaves these out and says that they are in
+`drive.log` on this host. With no log, the section says no driver has run.
 
 ## What does each batch in flight do?
 
