@@ -48,17 +48,22 @@ EXPAND_SCRIPT = """
   var panel = document.getElementById("lifecycle");
   var done = document.getElementById("lc-completed");
   var all = Array.prototype.slice.call(panel.querySelectorAll("details.ws"));
-  // The lists it acts on: those outside a closed section; with none (every initiative
-  // completed, their section closed), the completed ones, whose section a click opens.
+  // The lists it acts on: those whose row the filter bar shows, outside a closed section;
+  // with none (every initiative shown completed, their section closed), the completed ones
+  // shown, whose section a click opens. With no list shown, there is no control.
   function lists() {
-    var seen = all.filter(function (d) { return !done || done.open || !done.contains(d); });
-    return seen.length ? seen : all;
+    var shown = all.filter(function (d) {
+      var row = d.closest("[data-item]");
+      return !row || !row.hidden;
+    });
+    var seen = shown.filter(function (d) { return !done || done.open || !done.contains(d); });
+    return seen.length ? seen : shown;
   }
   function expands() { return !lists().every(function (d) { return d.open; }); }
   function label() {
+    button.hidden = !lists().length;
     button.textContent = expands() ? "Expand all workstreams" : "Collapse all workstreams";
   }
-  button.hidden = !all.length;
   button.addEventListener("click", function () {
     var open = expands(), these = lists();
     if (open && done && !done.open && these.some(function (d) { return done.contains(d); })) {
@@ -67,9 +72,10 @@ EXPAND_SCRIPT = """
     these.forEach(function (d) { d.open = open; });
     label();
   });
-  // The lists' state as the reader and the page's memory leave it: at load, once the
-  // remembered folds are applied, and on every toggle.
+  // The lists' state as the reader, the page's memory and the filter bar leave it: at load,
+  // once the remembered folds are applied, on every toggle and on every filter change.
   document.addEventListener("toggle", label, true);
+  document.addEventListener("fr:filtered", label);
   document.addEventListener("DOMContentLoaded", label);
   label();
 })();

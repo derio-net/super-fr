@@ -493,6 +493,30 @@ assert.ok(lists(p).every((d) => d.open), "the click still expands");
 
 
 @needs_node
+def test_under_a_filter_the_expand_control_reads_and_sets_the_lists_shown() -> None:
+    """p1-r18: a list whose row the filter bar hides is left out of the label and the click,
+    and the label is read again when the filters change."""
+    _run(
+        EXPAND_STATE
+        + """
+const p = with_(load("#lifecycle&parking=parked"));
+const list = (id) => p.row(id).querySelector("details.ws");
+assert.ok(p.row("initiative-alpha").hidden && !p.row("initiative-beta").hidden);
+by_hand(p, list("initiative-alpha"));  // left open before the filter hid it
+by_hand(p, list("initiative-beta"));
+assert.strictEqual(label(p), "Collapse all workstreams", "the one list shown is open");
+p.click(p.body.querySelector("button.lc-expand"));
+assert.ok(!list("initiative-beta").open, "the click collapses it");
+assert.ok(list("initiative-alpha").open, "and leaves a hidden one as it was");
+by_hand(p, list("initiative-beta"));
+assert.strictEqual(label(p), "Collapse all workstreams");
+p.clear();
+assert.strictEqual(label(p), "Expand all workstreams", "read again when the filters change");
+"""
+    )
+
+
+@needs_node
 def test_the_expand_control_reads_the_lists_a_reload_remembered_open() -> None:
     _run(
         EXPAND_STATE

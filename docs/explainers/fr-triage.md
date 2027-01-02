@@ -463,7 +463,7 @@ its rank, its breakdown, its workstreams and a link to its card, and the complet
 closed section of their own. `roadmap.html#lifecycle` opens Lifecycle with the view switch in
 sight, and Back and Forward (closing an issue too) show the view the reader left that
 entry in, or the one its address names when none was kept. **Expand all workstreams**
-opens every initiative's list at once without remembering it, and its label always says what a
+opens the list of every initiative the filters show at once without remembering it, and its label always says what a
 click does: **Collapse all workstreams** once every list is open; it leaves the lists of the
 closed Completed section alone unless they are the only ones, when it opens that section. With
 scripts off both views show, one after the other, and each list opens on its own. A view or an
