@@ -17,7 +17,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from fr.epic.links import UNREAD_SPECS
+from fr.epic.links import UNREAD_SPECS, components
 from fr.epic.ready import OfflineIssues, delivered
 from fr.gates import POST_MERGE_GATES
 from fr.issue_relations import QualifiedIssue
@@ -349,23 +349,6 @@ def _unissued(sid: str, ini: Initiative, charts: Mapping[str, RepoCharts]) -> Wo
     return at(sid, None, "exploring")
 
 
-def _loops(edges: Mapping[str, set[str]]) -> set[tuple[str, str]]:
-    """The edges of *edges* that close a loop: each whose end reaches back to its start."""
-
-    def reach(start: str) -> set[str]:
-        seen: set[str] = set()
-        todo = list(edges.get(start, ()))
-        while todo:
-            node = todo.pop()
-            if node not in seen:
-                seen.add(node)
-                todo += edges.get(node, ())
-        return seen
-
-    reached = {node: reach(node) for node in edges}
-    return {(a, b) for a, ends in edges.items() for b in ends if a in reached.get(b, {b})}
-
-
 def workstreams(
     found: Sequence[Initiative], facts: Facts, charts: Mapping[str, RepoCharts]
 ) -> dict[str, Lifecycle]:
@@ -379,17 +362,18 @@ def workstreams(
     cards = {ini.issue: ini.anchor for ini in found if ini.issue is not None}
     by_anchor = {ini.anchor: ini for ini in found}
     nested = {
-        ini.anchor: {cards[m.issue] for m in ini.members if m.issue in cards} for ini in found
+        ini.anchor: [(cards[m.issue], m.key) for m in ini.members if m.issue in cards]
+        for ini in found
     }
-    loops = _loops(nested)
+    part_of: dict[str, set[str]] = {}
     done: dict[str, Lifecycle] = {}
 
     def stream(ini: Initiative, m: Member, merged: Mapping[str, MergedWork]) -> Workstream:
         if m.issue is not None and (card := cards.get(m.issue)) is not None:
-            if (ini.anchor, card) in loops:
+            if card in part_of[ini.anchor]:
                 note = "its card and this one are part of a loop of epics"
                 return at(m.key, m.issue, "unknown", note, parked=m.parked)
-            inner = build(by_anchor[card])
+            inner = done[card]
             return Workstream(
                 m.key, m.issue, inner.stage, inner.phase, "the main stage of its own card",
                 parked=m.parked, card=card,
@@ -405,15 +389,18 @@ def workstreams(
             return at(m.key, m.issue, "unknown", note, parked=m.parked)
         return _open(m.key, issue, m.parked)
 
-    def build(ini: Initiative) -> Lifecycle:
-        if ini.anchor not in done:
+    # A nested card is built before the cards that nest it (`components` lists each component
+    # after every one it reaches); the cards of one component nest each other in a loop.
+    for part in components(nested):
+        for anchor in part:
+            part_of[anchor] = part
+        for anchor in sorted(part):
+            ini = by_anchor[anchor]
             merged = dict(ini.merged)
             streams = [stream(ini, m, merged) for m in ini.members]
             streams += [_unissued(sid, ini, by_repo) for sid in ini.unissued]
             stage, phase = main_stage(
                 streams, complete=ini.listed_in_full, chart_closed=ini.chart_closed
             )
-            done[ini.anchor] = Lifecycle(stage, phase, tuple(streams), ini.listed_in_full)
-        return done[ini.anchor]
-
-    return {ini.anchor: build(ini) for ini in found}
+            done[anchor] = Lifecycle(stage, phase, tuple(streams), ini.listed_in_full)
+    return {ini.anchor: done[ini.anchor] for ini in found}

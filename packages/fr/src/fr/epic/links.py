@@ -14,7 +14,7 @@ rather than free it. Delivery is `fr.epic.ready.delivered`, the rule inside a ch
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from types import MappingProxyType
@@ -366,16 +366,23 @@ def _graph(charts: Charts, kind: str) -> dict[Node, list[tuple[Node, str]]]:
 
 
 def _components(edges: Mapping[Node, list[tuple[Node, str]]]) -> list[set[Node]]:
-    """The strongly connected components of more than one node (Tarjan, without recursion)."""
-    index: dict[Node, int] = {}
-    low: dict[Node, int] = {}
-    stack: list[Node] = []
-    on: set[Node] = set()
-    found: list[set[Node]] = []
+    """The strongly connected components of more than one node."""
+    return [part for part in components(edges) if len(part) > 1]
+
+
+def components[T: Hashable](edges: Mapping[T, Sequence[tuple[T, object]]]) -> list[set[T]]:
+    """Every strongly connected component of *edges* (each node to its targets, each with what
+    it comes from), Tarjan's walk without recursion: each component is listed after every one
+    it reaches, so a reader that needs a node's targets first builds in this order."""
+    index: dict[T, int] = {}
+    low: dict[T, int] = {}
+    stack: list[T] = []
+    on: set[T] = set()
+    found: list[set[T]] = []
     for root in list(edges):
         if root in index:
             continue
-        work: list[tuple[Node, Iterator[tuple[Node, str]]]] = [(root, iter(edges.get(root, ())))]
+        work: list[tuple[T, Iterator[tuple[T, object]]]] = [(root, iter(edges.get(root, ())))]
         index[root] = low[root] = len(index)
         stack.append(root)
         on.add(root)
@@ -396,15 +403,14 @@ def _components(edges: Mapping[Node, list[tuple[Node, str]]]) -> list[set[Node]]
             if work:
                 low[work[-1][0]] = min(low[work[-1][0]], low[node])
             if low[node] == index[node]:
-                part: set[Node] = set()
+                part: set[T] = set()
                 while True:
                     top = stack.pop()
                     on.discard(top)
                     part.add(top)
                     if top == node:
                         break
-                if len(part) > 1:
-                    found.append(part)
+                found.append(part)
     return found
 
 

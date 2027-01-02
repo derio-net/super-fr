@@ -539,6 +539,15 @@ def test_a_nested_epic_takes_the_main_stage_of_its_own_card_and_links_to_it() ->
     assert found["initiative-product-e10"].stage == "building"
 
 
+def test_a_chain_of_two_thousand_nested_epics_takes_the_innermost_stage() -> None:
+    """p1-r6: nested cards are built in the order of the component walk, without recursion."""
+    depth = 2000
+    found = _nested({k: {k + 1: "open"} for k in range(1, depth + 1)},
+                    _issue(depth + 1, "open", labels=("fr:in-progress",)))  # fmt: skip
+    assert len(found) == depth
+    assert {lc.stage for lc in found.values()} == {"building"}
+
+
 def test_a_loop_of_nested_epics_is_unknown() -> None:
     found = _nested({10: {20: "open"}, 20: {10: "open"}})
     for anchor in ("initiative-product-e10", "initiative-product-e20"):
