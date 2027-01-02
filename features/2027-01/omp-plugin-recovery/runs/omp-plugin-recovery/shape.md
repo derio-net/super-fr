@@ -1,7 +1,7 @@
 ```diff
   scripts/install.sh                         # omp section
 +   omp_build_copy          # ~/.cache/fr/omp/marketplace: version `current`, release in hooks/VERSION
-+   omp_register_copy       # add, update, or (registered elsewhere) remove and add; then upgrade
++   omp_register_copy       # add, update, or (registered elsewhere) remove and add; upgrade only from the copy
 +   omp_recovery_message    # only when a versioned plugin became `current` in this install
 ~   --uninstall             # the copy and an interrupted build's directories go too
   packages/fr-omp-extension/src/
@@ -11,7 +11,7 @@
 ~     createExtension: the rules, read at load and shared by every session of the process
 ~     session_shutdown: reason "reload" keeps the workspace binding
 ~     tool_result, before_agent_start: installed release != loaded release -> notice
-~     one place composes the status line: segment or not-armed warning, then the notice
+~     one place composes the status line: segment then notice, or the not-armed warning alone
   plugins/super-fr/hooks/pre/fr-omp.js       # rebuilt bundle
   packages/fr/src/fr/harness/parity.yaml     # omp notes
   docs/omp.md, docs/reference/install.md
