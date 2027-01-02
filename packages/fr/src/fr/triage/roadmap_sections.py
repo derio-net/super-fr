@@ -67,14 +67,16 @@ def stage_pill(stage: StageId) -> str:
 
 def breakdown(lc: Lifecycle) -> str:
     """How many workstreams are at each stage (R4), and what is unknown could change the main
-    stage when the known ones decided it (R3)."""
+    stage when the known ones decided it (R3). A list not read in full says so, and is never
+    "no workstream"."""
     parts = [f"{n} {STAGE[s].name.lower()}" for s, n in lc.breakdown()]
-    text = " · ".join(parts) if parts else "no workstream"
     could = lc.phase in ("under-way", "not-started")
     if could and lc.unknown:
-        text += f"; {plural(lc.unknown, 'unknown workstream')} could change it"
-    if could and not lc.complete:
-        text += "; its list was not read in full, so more could change it"
+        parts[-1] += f"; {plural(lc.unknown, 'unknown workstream')} could change it"
+    if not lc.complete:
+        unread = "its list was not read in full" + (", so more could change it" if could else "")
+        parts[-1:] = [f"{parts[-1]}; {unread}"] if parts else [unread]
+    text = " · ".join(parts) if parts else "no workstream"
     return f'<span class="breakdown">{esc(text)}</span>'
 
 

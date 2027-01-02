@@ -10,7 +10,7 @@ from collections import Counter
 from fr.triage.model import Facts, Issue, PullRequest
 
 from tests.unit.node_dom import DOM, needs_node, run_node
-from tests.unit.test_triage_roadmap import REPO, _facts, _issue
+from tests.unit.test_triage_roadmap import REPO, _facts, _index, _issue, _native
 from tests.unit.test_triage_roadmap_render import (
     FILTERED,
     HOSTILE,
@@ -157,6 +157,17 @@ def test_the_masthead_counts_initiatives_once_whatever_the_views_show() -> None:
     assert masthead == (
         "4 initiatives 3 ranked 0 unranked 1 completed 1 parked 0 of unknown progress"
     )
+
+
+def test_a_list_not_read_in_full_is_never_no_workstream() -> None:
+    """Found in the browser walk: an epic whose child list was not read, with nothing listed,
+    said "no workstream" beside "child list not collected"."""
+    facts = _facts(_issue(10), parents={10: _native("open", {}, complete=False)},
+                   epics={10: _index("demo")})  # fmt: skip
+    page = _page(facts, _judged({"epic": "product#10", "title": "Partial"}))
+    card = _text(_card(page, "initiative-product-demo"))
+    assert "no workstream" not in card
+    assert "its list was not read in full" in card
 
 
 def test_every_initiative_completed_says_so_in_lifecycle() -> None:
