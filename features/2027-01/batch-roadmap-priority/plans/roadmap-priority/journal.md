@@ -956,3 +956,13 @@ Fixed in d3e1744596; the fix check confirmed it.
 ### l-errors-r9-resolved · finding [fixed] · resolves l-errors-r9: An open epic with no children and no published index, ranked by epic, still reads awaiting design with no reason when its repo's charts were not read, though the landed chart names it and lists sub-features; docs/epics.md now says such a parent is unknown
 
 Fixed in d9c5a8e0bc; the fix check confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved-2 created=2027-01-02T03:22:10+00:00 phase=2 state=open resolves=p2-r10 tracked_by=https://github.com/derio-net/super-fr/issues/2412 -->
+### p2-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2412] · resolves p2-r10: At 390px the top bar cuts off the current page's link, because BAR_SCRIPT scrolls too little (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2412.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved-2 created=2027-01-02T03:22:10+00:00 phase=2 state=open resolves=p2-r11 tracked_by=https://github.com/derio-net/super-fr/issues/2413 -->
+### p2-r11-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2413] · resolves p2-r11: A chart whose git object is missing reads as "there is no chart", because ArtifactView drops missing blobs silently (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2413.
