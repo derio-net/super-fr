@@ -56,6 +56,7 @@ from tests.unit.test_triage_driver_pass import (  # noqa: F401 - fixtures
     visibility,
 )
 from tests.unit.triage_fixtures import rate_limit_answer
+from tests.unit.triage_writer import confirm_writer
 
 RATE_LIMITED = "GraphQL: API rate limit exceeded for user ID 1."
 SECONDARY = "You have exceeded a secondary rate limit (HTTP 403)"
@@ -614,6 +615,7 @@ def test_the_cloud_pass_honours_a_recorded_wait(
 def test_an_unusable_quota_floor_is_refused_naming_the_flag(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any
 ) -> None:
+    confirm_writer(tmp_path, REPO)
     result = CliRunner().invoke(
         app,
         ["triage", "batch", "drive", "--yes", "--quota-floor", "1.5", "--repo", REPO,

@@ -32,6 +32,7 @@ from typer.testing import CliRunner
 
 from tests.unit.github_rest_support import FixtureGh
 from tests.unit.triage_fixtures import ISSUES, PRS, FakeForge
+from tests.unit.triage_writer import confirm_writer
 
 SCOPE_ID = "s-0123abcd"
 
@@ -168,7 +169,7 @@ def test_a_restore_recovers_state_repo_and_forge_api_and_writes_forge_yaml_if_ab
     _git(tmp_path, "init", "--quiet", "--bare", str(origin))
     a = _clone(tmp_path, "a", origin)
     state_a = a / ".fr" / "triage-state" / "scope"
-    state_a.mkdir(parents=True)
+    confirm_writer(state_a, SCOPE_ID)
     write_durable(state_a, ScopeDurable(state_repo="derio-net/super-fr", forge_api="rest"))
     push_state(state_a, str(origin), SCOPE_ID, expected_old=None, **PRIVATE)
 
@@ -191,7 +192,7 @@ def test_a_restore_never_overwrites_an_existing_forge_yaml(tmp_path: Path, home:
     _git(tmp_path, "init", "--quiet", "--bare", str(origin))
     a = _clone(tmp_path, "a", origin)
     state_a = a / ".fr" / "triage-state" / "scope"
-    state_a.mkdir(parents=True)
+    confirm_writer(state_a, SCOPE_ID)
     write_durable(state_a, ScopeDurable(state_repo="derio-net/super-fr", forge_api="rest"))
     push_state(state_a, str(origin), SCOPE_ID, expected_old=None, **PRIVATE)
     forge_yaml = home / ".config" / "fr" / "forge.yaml"

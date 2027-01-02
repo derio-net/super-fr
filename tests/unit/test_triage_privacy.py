@@ -484,8 +484,7 @@ def test_a_push_carrying_a_key_outside_the_scope_reads_its_repo(
     tmp_path: Path, origin: Path, gh: FakeGhClient
 ) -> None:
     gh.visibility["derio-net/hidden"] = "private"
-    state = _workspace(tmp_path, origin)
-    state.mkdir(parents=True)
+    state = confirm_writer(_workspace(tmp_path, origin), SCOPE_ID)
     (state / "judgements.yaml").write_text(
         'schema: 6\ntiers: [{n: 1, title: Now}]\nissues:\n  "hidden#3": {tier: 1}\n'
     )

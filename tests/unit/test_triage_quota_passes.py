@@ -53,6 +53,7 @@ from tests.unit.test_triage_driver_pass import (  # noqa: F401 - fixtures
 from tests.unit.test_triage_driver_pass import _world as _cloud_world
 from tests.unit.test_triage_quota_loop import Meter
 from tests.unit.triage_fixtures import FakeForge, rate_limit_answer
+from tests.unit.triage_writer import confirm_writer
 
 OTHER = "derio-net/other"
 PROBES = (issues_probe(REPO), *checks_probes(REPO, "sha-101"))
@@ -359,6 +360,7 @@ def test_below_the_floor_a_forced_full_pass_reads_only_the_live_batch_repos(
         )  # fmt: skip
 
     (tmp_path / "facts.json").write_text(json.dumps(grouped(world.facts()).to_json()), "utf-8")
+    confirm_writer(tmp_path, group)
     rig = Rig(monkeypatch, world, Meter(LOW))
     rig.scope_args = ["--repo", f"{REPO},{OTHER}", "--checkout", f"{REPO}={checkout.path}",
                       "--checkout", f"{OTHER}={checkout.path}"]  # fmt: skip
