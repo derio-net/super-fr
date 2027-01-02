@@ -48,3 +48,98 @@ the scenario is new test code only; its one shared piece, confirm_writer in _com
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 docs, skill, fragment and checks only: no code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2027-01-02T16:25:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · batch replace --yes refuses a default directory that does not exist yet, so older clone-held state is not moved (phase 1)
+
+Raised by PhaseOneReviewer: this change is wrong or incomplete here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2027-01-02T16:25:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · the refusal for a default directory whose .state-ref names another scope says only that .state-writer is missing (phase 1)
+
+Raised by PhaseOneReviewer: this change is wrong or incomplete here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2027-01-02T16:25:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · state writer without --yes on a missing directory exits 1 with an unusable command (phase 1)
+
+Raised by PhaseOneReviewer: this change is wrong or incomplete here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2027-01-02T16:25:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · collect in an unconfirmed directory with a pending debug cutover prints the writer message twice (phase 1)
+
+Raised by PhaseOneReviewer: this change is wrong or incomplete here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2027-01-02T16:25:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · no test covers drive pass on a filled directory without .state-writer (phase 1)
+
+Raised by PhaseOneReviewer: this change is wrong or incomplete here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2027-01-02T16:25:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · the dry-run test passes when the command crashes or prints no plan (phase 1)
+
+Raised by PhaseOneReviewer: this change is wrong or incomplete here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2027-01-02T16:25:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · state_writer.recorded() is dead code (phase 1)
+
+Raised by PhaseOneReviewer: this change is wrong or incomplete here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2027-01-02T16:25:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · the triage page says a stopped driver goes on after the confirm command (phase 1)
+
+Raised by PhaseOneReviewer: this change is wrong or incomplete here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2027-01-02T16:25:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · drive pass refuses an empty directory holding a stale .state-writer (phase 1)
+
+Raised by PhaseOneReviewer: this change is wrong or incomplete here.
+
+<!-- fr:journal kind=review scope=plan id=p1-review-1 created=2027-01-02T16:25:31+00:00 phase=1 -->
+### p1-review-1 · review · independent phase review: 9 findings, all in scope, all fixed (phase 1)
+
+Findings p1-r1 to p1-r9. No route from an unconfirmed directory to the state branch, the forge, a runner, the lease, publish or alert was found. Fixed in bb9a8deb6c; FixChecker confirmed each and raised nothing new.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2027-01-02T16:25:31+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: batch replace --yes refuses a default directory that does not exist yet, so older clone-held state is not moved (phase 1)
+
+batch replace refuses early only for --dir; the preparing call inside the lock carries acts. test_replace_yes_first_moves_clone_held_state_and_goes_on. Commit bb9a8deb6c, checked by FixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2027-01-02T16:25:31+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: the refusal for a default directory whose .state-ref names another scope says only that .state-writer is missing (phase 1)
+
+base_refusal names the other branch and says that confirming starts a new one. test_triage_state_writer.py. Commit bb9a8deb6c, checked by FixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2027-01-02T16:25:31+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: state writer without --yes on a missing directory exits 1 with an unusable command (phase 1)
+
+Both forms exit 2 and print no confirm command. test_the_verb_refuses_a_directory_that_does_not_exist. Commit bb9a8deb6c, checked by FixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2027-01-02T16:25:31+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: collect in an unconfirmed directory with a pending debug cutover prints the writer message twice (phase 1)
+
+collect_into skips the cutover there. test_a_first_collect_in_an_unconfirmed_directory_pushes_nothing. Commit bb9a8deb6c, checked by FixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2027-01-02T16:25:31+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: no test covers drive pass on a filled directory without .state-writer (phase 1)
+
+Two cases; removing either emptiness check fails one. Commit bb9a8deb6c, checked by FixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2027-01-02T16:25:31+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: the dry-run test passes when the command crashes or prints no plan (phase 1)
+
+test_triage_writer_dry_runs.py checks the exit code and the plan of each of the 17 commands. Commit bb9a8deb6c, checked by FixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2027-01-02T16:25:31+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: state_writer.recorded() is dead code (phase 1)
+
+Deleted. Commit bb9a8deb6c, checked by FixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2027-01-02T16:25:31+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: the triage page says a stopped driver goes on after the confirm command (phase 1)
+
+The page says to start the driver again. Commit bb9a8deb6c, checked by FixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2027-01-02T16:25:31+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: drive pass refuses an empty directory holding a stale .state-writer (phase 1)
+
+The record check is dropped; an empty directory is confirmed as R9 says. Test added. Commit bb9a8deb6c, checked by FixChecker.

@@ -3,7 +3,7 @@ run: 2027-01-batch-triage-preview-safety
 workflow: fr-goal-light@2
 branch: feat/batch-triage-preview-safety
 started: '2027-01-02T12:31:24+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -247,8 +247,8 @@ steps:
           returned: '2027-01-02T13:14:13+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2027-01-02T15:38:45+00:00'
+    state: done
+    at: '2027-01-02T16:26:13+00:00'
     members:
     - implement-phase
     - review-phase
@@ -318,7 +318,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-02T15:38:45+00:00'
           ticket:
@@ -369,7 +369,7 @@ steps:
             code_tree: d7ee5ec73462e610aacdc846fb0dcc8acc0cfa3eb20d587ffbe44cd9e440ecac
             changes: []
             predecessor: cd0ed38f2764366cc6b8b4cfdc5a0b3f2b563693cbca927cdf5e64d9e048cee5
-            revision: 31725791162c9050dff75329c8e1ac9498542c8f08ca3c8ea7a5d3a2797f6f1c
+            revision: b87faaabb53dec07818dc97212c119305ccd38c38d404c84733ebf77c4fd44cc
             transitions:
             - predecessor: 11013c39c1bae4005e4a6e533c754e95ed44e45e5d8a71ab736b7289deae7387
               event: fix-check
@@ -381,9 +381,27 @@ steps:
                 findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9
                 opened: '2027-01-02T16:20:23.952535+00:00'
                 session: c5d4751f-bb1d-404e-9173-61c8e923ec93
+            - predecessor: 31725791162c9050dff75329c8e1ac9498542c8f08ca3c8ea7a5d3a2797f6f1c
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixChecker
+                answers: p1-r1=fixed,p1-r2=fixed,p1-r3=fixed,p1-r4=fixed,p1-r5=fixed,p1-r6=fixed,p1-r7=fixed,p1-r8=fixed,p1-r9=fixed
+            receipt: 2509f94017500ff483b7ea7154c722242fb92d5a7f5a16d657b9853b8d4b282d
+            results:
+              journal:plan: df2ca9ed3b3b4429afc0213775bb26e2a1e900b762682b85875cea074494ccfa
             journaled: 10
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: c5d4751f-bb1d-404e-9173-61c8e923ec93
+          returned: '2027-01-02T16:26:11+00:00'
+          outcome: done
+        evidence:
+          review: p1-review-1
+          reviewer: PhaseOneReviewer
+          visual: none
+          findings: tests-not-all-migrated,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9
+          fix_checks: 1:FixChecker:e8b0ca158550..bb9a8deb6ccb
   journal-check:
     state: pending
   lens-review:
