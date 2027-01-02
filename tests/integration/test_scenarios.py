@@ -594,6 +594,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "issue-filters",
         "triage-roadmap",
         "roadmap-lifecycle",
+        "roadmap-dependencies",
         "ci-timings-handoff",
         "queue-ci-timeouts",
         "triage-origins-freshness",
@@ -1501,6 +1502,16 @@ def test_roadmap_lifecycle(installed: Path, tmp_path: Path) -> None:
     a held gate keeps its initiative out of Completed and nothing is Verified without a counted
     pass; each initiative is counted once; a second render gives the same bytes."""
     _scenario("roadmap-lifecycle", installed, tmp_path)
+
+
+def test_roadmap_dependencies(installed: Path, tmp_path: Path) -> None:
+    """Rows roadmap-dependency-states, roadmap-downstream-impact and
+    roadmap-stage-dependency-filter (spec 2027-01-batch-roadmap-lifecycle R9-R17): the installed
+    fr writes on each card what it waits on, satisfied, blocking, unknown or suggested, with the
+    evidence of each link, and how much waits on it; a target that cannot be read is unknown; the
+    dependency filter knows each card's values; a chart nobody published is named on Roadmap only;
+    with no clone the published indexes stand in; a second render gives the same bytes."""
+    _scenario("roadmap-dependencies", installed, tmp_path)
 
 
 def test_ci_timings_handoff(installed: Path, tmp_path: Path) -> None:
