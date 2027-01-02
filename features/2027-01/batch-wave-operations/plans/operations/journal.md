@@ -74,3 +74,234 @@ kanban._landed_gates; test_a_landed_batchs_gates_come_from_its_own_pr_also_outsi
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 a scenario, its fixture builder and a browser pass: the code they found wrong was fixed under its own red test, and nothing of the two new files repeats the other
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · The published copy now carries up to 400 driver log lines instead of 50, with session tabs and reach commands (phase 1)
+
+- **Where:** `commands/triage_kanban_cmd.py:675`, `triage/records.py:472`
+- **Cause:** the page now reads 400 log lines, up from 50, and `published_copy` strips Flow but not Activity.
+- **Input:** on the live copy, the published file held 218 whole log lines, where the base handed out at most 50. They include `wait` lines with the tab name and the command that reaches the session.
+- **Why it matters:** phase 1 must leak no more than `2eed1618cc`. `test_the_published_copy_leaves_flow…` never looks at Activity.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · digest folds failed claim refreshes into the routine "claim refresh" line (phase 1)
+
+- **Where:** `triage/drive_log.py:160`
+- **Cause:** the routine rule matches only the prefix `refresh `. The driver writes `refresh X: failed: …` through the same line (`_claim_write` in `wave_driver_execute.py`).
+- **Input:** one failure between two successes gives a single folded line. The live logs hold 9 such failures.
+- **Why it matters:** R15 folds routine lines only. The tests use only successful refreshes.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · Links to cards in waves the 30-day cutoff hides show nothing, including three live Flow rows that wait for you (phase 1)
+
+- **Where:** `triage/kanban_render.py:206`, `triage/operations_render.py:141`
+- **Cause:** the anchor shows the Kanban, but the "last 30 days" cutoff keeps the card hidden.
+- **Input:** on the live copy, all 16 batch links in waves 9 and 2 are dead. Three are rows that wait for you: `model-bindings`, `opencode-observe-2` and `drive-scoped-collect`. `batches.html#card-arch-card-clip` fails too.
+- **Why it matters:** R2 says the link opens the card and brings it into view. The base hid old cards the same way, but R2 is new, and so are Flow's links.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · A reload loses the Kanban a link opened once an issue is inspected (phase 1)
+
+- **Where:** `triage/operations_render.py:130`
+- **Input:** open `#card-w7-red`, click the issue in the card, reload. Inspecting removes the anchor and nothing records the view, so the page returns to Flow. With `view=flow` in the address the result is the same.
+- **Why it matters:** R21 keeps the view over a reload, and the page reloads itself every 30 seconds by default.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · A delivered PR with no checks reported yet shows PR CI as passed and asks for approval (phase 1)
+
+- **Where:** `triage/operations.py:133`
+- **Input:** a delivered PR with counts 0/0/0 in a repo that has CI. The strip ticks PR CI, the stage is Approval (or Queue when approved), and the party is `you · reviewer`.
+- **Why it matters:** the driver's own rule (`checks_verdict`) treats this as pending, never green. Flow guesses a pass.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · Queue CI attaches an old combination to a PR whose head moved, mixing the PR's own red with queue CI (phase 1)
+
+- **Where:** `triage/kanban.py:1034`, `triage/operations_render.py:212`
+- **Cause:** the combination is picked by batch name and never compared with the PR's current head, as `_state_of` does.
+- **Input:** build at head 1, push head 2 with a red check. The row says `queue CI: red at 2222…: 1 failing check(s), slot 1 on …, checks of c0ffee…`.
+- **Why it matters:** the PR's own failure is presented as queue CI and links to a build of other code. R9 keeps the two apart.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · A malformed gate label that holds a batch is not named on its row, which says finished (phase 1)
+
+- **Where:** `triage/operations.py:431`
+- **Input:** a merged PR labelled `gate:tester@` with its close-out archived. The row reads `you · tester`, while "now" says only `finished` (or `archive PR pending` when the close-out has started).
+- **Why it matters:** R13 requires the gate to be named. `gate_holds` ignores the malformed hold that `gated_pr_lane` reports.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · A gate on a cancelled batch's merged PR is in no row and in no section of Flow (phase 1)
+
+- **Where:** `triage/operations.py:484` and `:544`
+- **Input:** a batch dispatched, then cancelled, its PR merged by hand with `gate:tester`. The batch is no row, and its PR is left out of the no-batch section because it has a batch.
+- **Why it matters:** the Kanban still lists it under Needs you · Tester, so Flow silently drops a held gate.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · The nowrap "for" cell pushes a wave's rows outside their card at 390px and off screen below that (phase 1)
+
+- **Where:** `triage/operations_render.py:68` (`white-space: nowrap`)
+- **Input:** `2d 10h, last seen 2026-12-30 12:30 UTC`. At 390px the card ends at 374 and the content at 384. At 375px and below the text runs past the screen, and the page does not scroll to it.
+- **Why it matters:** R23. A scroll-width check reads 0 here, so it misses this.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r10 · finding [open] (reviewer: in scope) · Back after following a batch link keeps the Kanban while the address says view=flow (phase 1)
+
+- **Where:** `triage/operations_render.py:145`
+- **Input:** choose Flow, click a batch name, press Back. The address says `#view=flow` and the page shows the Kanban.
+- **Why it matters:** the address and the view disagree (R3).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r11 · finding [open] (reviewer: in scope) · gate:ops-pre is not named on a row whose lane is another one in a repo without a queue (phase 1)
+
+- **Where:** `triage/operations.py:435`
+- **Input:** a PR labelled `gate:ops-pre` whose run is blocked on a step gate, in a repo with no queue. The row shows `you · developer` and no gate.
+- **Why it matters:** R13 names each gate that still holds the batch.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r12 · finding [open] (reviewer: in scope) · The queue's closed line omits a release on hold and the section stays closed (phase 1)
+
+- **Where:** `triage/kanban_render.py:641`
+- **Cause:** `queue_summary` reads `halted` and `hold` but not `QueueView.release_hold`.
+- **Input:** a view with a held release returns no stop, and the section stays closed.
+- **Why it matters:** the hidden line is the one that tells the operator to run `fr triage queue retry` (R14).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r13 · finding [open] (reviewer: in scope) · With several open waits the row dates from the first recorded, not the longest (phase 1)
+
+- **Where:** `triage/operations.py:324`
+- **Cause:** it takes the first wait recorded, not the oldest.
+- **Input:** waits of 5 minutes and 10 hours give `5m`.
+- **Why it matters:** this breaks R11, and R12's "longest wait on top".
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r14 · finding [open] (reviewer: in scope) · The scenario never shows the merge queue or other batches as a party, and one unit test is a tautology (phase 1)
+
+- **Scenario:** it never shows `the merge queue` or `other batches` as a party. Its train row reads `you · reviewer` because the offline approval is unread, and nothing asserts that.
+- **Unit test:** `test_the_kanbans_columns_pills_and_the_stored_ledger_do_not_change` (`tests/unit/test_triage_operations.py:500`) only checks that frozen objects did not change, and never checks the ledger.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r15 · finding [open] (reviewer: in scope) · A delivered PR in a repo with no CI now reads "CI, then you · reviewer" and no longer counts as waiting for you (phase 1)
+
+A delivered PR in a repo with no CI now reads "CI, then you · reviewer" and no longer counts as waiting for you
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r16 · finding [open] (reviewer: in scope) · A card in an old wave that a link opened is hidden again by the page's own 30-second reload, while the address still names it (phase 1)
+
+A card in an old wave that a link opened is hidden again by the page's own 30-second reload, while the address still names it
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r17 · finding [open] (reviewer: in scope) · Closing the inspector undoes a view chosen while it was open, because the step back restores the older entry's view (phase 1)
+
+Closing the inspector undoes a view chosen while it was open, because the step back restores the older entry's view
+
+<!-- fr:journal kind=finding scope=plan id=p1-r18 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r18 · finding [open] (reviewer: in scope) · After a card link, a view chosen while the inspector was open is lost at the page's next reload, because the close keeps the older entry's anchor and the anchor wins over view= on load (phase 1)
+
+After a card link, a view chosen while the inspector was open is lost at the page's next reload, because the close keeps the older entry's anchor and the anchor wins over view= on load
+
+<!-- fr:journal kind=finding scope=plan id=p1-r19 created=2027-01-02T01:02:09+00:00 phase=1 state=open review_scope=in -->
+### p1-r19 · finding [open] (reviewer: in scope) · A column the reader collapses, or a cutoff set again, is undone by every reload while the address still names a card it hides (phase 1)
+
+A column the reader collapses, or a cutoff set again, is undone by every reload while the address still names a card it hides
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2027-01-02T01:02:09+00:00 phase=1 -->
+### review-p1 · review · Phase 1 reviewed: 14 findings, then 5 more in fixes; all fixed and checked in three rounds (phase 1)
+
+Reviewer ReviewOperationsP1 raised p1-r1 to p1-r14 on 2eed1618cc..9a3bed159d. FixCheckP1 confirmed them and raised p1-r15 to p1-r17; FixCheckP1b confirmed those and raised p1-r18 and p1-r19; FixCheckP1c confirmed those and raised nothing.
+
+<!-- fr:journal kind=lens scope=plan id=lens-tests-1 created=2027-01-02T01:02:09+00:00 phase=1 lens=tests step=review-phase -->
+### lens-tests-1 · lens · The phase 1 reviewer found several rules tested only on the successful form of their input (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: The published copy now carries up to 400 driver log lines instead of 50, with session tabs and reach commands (phase 1)
+
+3e6fff1ae3: the published copy leaves the Activity section out. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: digest folds failed claim refreshes into the routine "claim refresh" line (phase 1)
+
+9637a831af: a routine kind matches the driver's success form only. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: Links to cards in waves the 30-day cutoff hides show nothing, including three live Flow rows that wait for you (phase 1)
+
+a2b68f96bf: a card an address or a row names is shown though the cutoff hides its wave. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: A reload loses the Kanban a link opened once an issue is inspected (phase 1)
+
+a2b68f96bf: the view a link opened is in the address. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: A delivered PR with no checks reported yet shows PR CI as passed and asks for approval (phase 1)
+
+aec401bcfb: unreported checks are pending by checks_verdict. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: Queue CI attaches an old combination to a PR whose head moved, mixing the PR's own red with queue CI (phase 1)
+
+aec401bcfb: a combination counts only at the PR's head. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: A malformed gate label that holds a batch is not named on its row, which says finished (phase 1)
+
+aec401bcfb: a malformed hold is named with its fix. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: A gate on a cancelled batch's merged PR is in no row and in no section of Flow (phase 1)
+
+aec401bcfb: a gate on a batch's merged PR keeps it a row whatever its stage. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: The nowrap "for" cell pushes a wave's rows outside their card at 390px and off screen below that (phase 1)
+
+aec401bcfb, 0f9f4e2010: the cell wraps; no box leaves its card at 320px. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r10 -->
+### p1-r10-resolved · finding [fixed] · resolves p1-r10: Back after following a batch link keeps the Kanban while the address says view=flow (phase 1)
+
+a2b68f96bf: Back restores the view of the entry it returns to. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r11 -->
+### p1-r11-resolved · finding [fixed] · resolves p1-r11: gate:ops-pre is not named on a row whose lane is another one in a repo without a queue (phase 1)
+
+aec401bcfb: ops-pre by the DevOps lane's own rule. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r12 -->
+### p1-r12-resolved · finding [fixed] · resolves p1-r12: The queue's closed line omits a release on hold and the section stays closed (phase 1)
+
+aec401bcfb: a release on hold is on the closed line and opens the section. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r13 -->
+### p1-r13-resolved · finding [fixed] · resolves p1-r13: With several open waits the row dates from the first recorded, not the longest (phase 1)
+
+aec401bcfb: the oldest wait dates the row. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r14 -->
+### p1-r14-resolved · finding [fixed] · resolves p1-r14: The scenario never shows the merge queue or other batches as a party, and one unit test is a tautology (phase 1)
+
+aec401bcfb, 87b934f0c8: both parties in the scenario, a guard that can fail. Confirmed by FixCheckP1.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r15 -->
+### p1-r15-resolved · finding [fixed] · resolves p1-r15: A delivered PR in a repo with no CI now reads "CI, then you · reviewer" and no longer counts as waiting for you (phase 1)
+
+16b29d6d8b: one answer to whether CI is owed. Confirmed by FixCheckP1b.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r16 -->
+### p1-r16-resolved · finding [fixed] · resolves p1-r16: A card in an old wave that a link opened is hidden again by the page's own 30-second reload, while the address still names it (phase 1)
+
+16e68e805c: a load shows the card the address names. Confirmed by FixCheckP1b.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r17 -->
+### p1-r17-resolved · finding [fixed] · resolves p1-r17: Closing the inspector undoes a view chosen while it was open, because the step back restores the older entry's view (phase 1)
+
+281c123d25: the inspector's own close takes only the issue back. Confirmed by FixCheckP1b.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r18-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r18 -->
+### p1-r18-resolved · finding [fixed] · resolves p1-r18: After a card link, a view chosen while the inspector was open is lost at the page's next reload, because the close keeps the older entry's anchor and the anchor wins over view= on load (phase 1)
+
+80d44207f3, 91cac2b8bb: moving on drops the anchor and what the entry kept for it. Confirmed by FixCheckP1c.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r19-resolved created=2027-01-02T01:02:09+00:00 phase=1 state=fixed resolves=p1-r19 -->
+### p1-r19-resolved · finding [fixed] · resolves p1-r19: A column the reader collapses, or a cutoff set again, is undone by every reload while the address still names a card it hides (phase 1)
+
+80d44207f3, 91cac2b8bb: a column's or the cutoff's toggle counts as moving on. Confirmed by FixCheckP1c.
