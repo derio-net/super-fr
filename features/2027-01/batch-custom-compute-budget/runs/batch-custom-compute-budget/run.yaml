@@ -778,6 +778,57 @@ steps:
           session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
           returned: '2027-01-02T02:13:31+00:00'
           outcome: abandoned
+        - dispatched: '2027-01-02T02:13:45+00:00'
+          ticket:
+            id: 4a9cc2bc2a539b6beac7819be7f2dd91a524bdc0d1a52ff4c619d5a7a2781819
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-custom-compute-budget
+            station: reviewer
+            terms:
+              step: lens-review
+              kind: agent
+              agent: null
+              tier: standard
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - journal:plan
+              evidence:
+              - lenses
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-custom-compute-budget
+              plan: plan:2027-01-batch-custom-compute-budget--custom-compute-budget
+            effect: agent
+            inputs:
+              spec: 72b5e53df02ee8d1b1c2b56e5daf99e4b7817667666240e42d6b08534e11fc01
+              plan: 399200774db39a4c89347874ec9d8717b16db3279a9693d5244d0b4c50100395
+            product_head: b412edf4ce2e06a2d3ba5a0ac07bdbcb7324dbbc
+            code_tree: e5f6a77a4d7b1824be233d86c6ce04ea9c473127e8cd0fd79a5ad9f05a105195
+            changes: []
+            predecessor: 1c71c8dce2c92a1d6d2e93a13dfc754163c2f06aa5d9147dfdd8823b121b2439
+            revision: 6c06cf117ee9ee5dde0efc7ca11e8f4dd8cf647a2a007d9efac77f731315da22
+            transitions: []
+            journaled: 81
+          harness: omp
+          session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
   deliver:
     state: pending
 execution:
