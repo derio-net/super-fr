@@ -1,6 +1,116 @@
 {
   "schema": 1,
   "batches": {
+    "approval-rules": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "audit-debt-reports": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "audit-install": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "audit-usage-keys": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "epic-evidence": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "harness-identity": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "keep-findings": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "protect-local-ops": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "publish-evidence": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "scope-and-holds": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "trust-checks": {
+      "column": "proposed",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "closeout-stale-migrate": {
       "column": "proposed",
       "column_since": "2026-12-25T10:17:37.267960Z",
@@ -69,6 +179,16 @@
       "column_first_seen": true,
       "wait": "dependency",
       "wait_since": "2027-01-02T13:37:39.523866Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "review-evidence": {
+      "column": "waiting",
+      "column_since": "2027-01-02T14:32:32.945970Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2027-01-02T14:32:32.945970Z",
       "wait_first_seen": true,
       "intervals": [],
       "truncated": false
