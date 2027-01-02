@@ -188,6 +188,15 @@ def test_the_card_names_a_gate_its_own_epic_s_merged_work_owes() -> None:
     assert "the merged work of product#10 (#40) still owes gate:tester" in outer
 
 
+def test_the_not_completed_line_names_a_pull_request_of_another_repo_by_its_repo() -> None:
+    """p1-r10: as the workstream's note does."""
+    other = _merged(77, ["gate:tester"]).model_copy(update={"repo": "team/other"})
+    page = _page(_facts(_closed(7, other)), _judged({"ids": ["product#7"], "title": "Held"}))
+    card = _text(_card(page, "initiative-held"))
+    assert "the merged work of product#7 (team/other#77) still owes gate:tester" in card
+    assert "gate:tester is still owed (team/other#77)" in card
+
+
 @pytest.mark.parametrize("case", ["gate", "unread", "loop", "plain"])
 def test_completed_never_stands_beside_a_main_stage_under_way_or_unknown(case: str) -> None:
     extra = {"gate": (_closed(12, _merged(40, ["gate:tester"])),),

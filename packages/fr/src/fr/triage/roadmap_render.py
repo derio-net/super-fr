@@ -33,7 +33,7 @@ from fr.triage.components import (
     tab_set,
 )
 from fr.triage.filters import FILTER_CSS, FILTER_SCRIPT, Dimension, View, filter_bar, item_attrs
-from fr.triage.lifecycle import STAGES, Lifecycle, Workstream
+from fr.triage.lifecycle import STAGES, Lifecycle, Workstream, pr_ref
 from fr.triage.model import Facts, Feature, Judgements
 from fr.triage.page_notes import Note, sentence, warning_lines
 from fr.triage.records import esc, forge_records, inline, issue_title
@@ -310,7 +310,8 @@ class _Card:
         for key, work in ini.owed:
             issue = issues.get(key)
             link = self.issue_link(issue, key) if issue is not None else esc(key)
-            prs = ", ".join(f"#{pr.number}" for pr, _ in work.held)
+            repo = issue.repo if issue is not None else ""
+            prs = ", ".join(pr_ref(pr, repo) for pr, _ in work.held)
             why.append(
                 f"the merged work of {link} ({esc(prs)}) still owes {esc(', '.join(work.gates))}"
             )

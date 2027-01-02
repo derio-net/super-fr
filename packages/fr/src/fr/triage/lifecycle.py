@@ -264,14 +264,16 @@ def main_stage(
     return min((w.stage for w in streams), key=lambda s: STAGE[s].settles), "finished"
 
 
-def _ref(pr: PullRequest, repo: str) -> str:
+def pr_ref(pr: PullRequest, repo: str) -> str:
+    """*pr* as a page names it beside an issue of *repo*: `#<n>`, or `<owner/repo>#<n>` from
+    another repo."""
     return f"#{pr.number}" if pr.repo.lower() == repo.lower() else f"{pr.repo}#{pr.number}"
 
 
 def _owed_note(work: MergedWork, repo: str) -> str:
     """The gates *work* still owes, by the pull request that holds each."""
     return "; ".join(
-        f"{', '.join(gates)} {'is' if len(gates) == 1 else 'are'} still owed ({_ref(pr, repo)})"
+        f"{', '.join(gates)} {'is' if len(gates) == 1 else 'are'} still owed ({pr_ref(pr, repo)})"
         for pr, gates in work.held
     )
 
@@ -301,7 +303,7 @@ def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> 
     elif work.kind == "unrecorded":
         said: list[str] = []
         if work.unread:
-            said.append(f"the gate labels of {', '.join(_ref(p, repo) for p in work.unread)} "
+            said.append(f"the gate labels of {', '.join(pr_ref(p, repo) for p in work.unread)} "
                        "cannot be told")  # fmt: skip
         if not work.linked:
             said.append("its linked pull requests were not collected")
