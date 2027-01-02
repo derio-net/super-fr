@@ -245,7 +245,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2027-01-02T15:31:53+00:00'
+    at: '2027-01-02T16:17:52+00:00'
     members:
     - implement-phase
     - review-phase
@@ -622,6 +622,63 @@ steps:
           outcome: done
         evidence:
           visual: roadmap-dependency-states:17:56685fa179b1,roadmap-downstream-impact:5:a9c89d99aae2,roadmap-stage-dependency-filter:4:2a60598d1303
+      phase/2/review-phase:
+        state: running
+        attempts:
+        - dispatched: '2027-01-02T16:17:52+00:00'
+          ticket:
+            id: d8987edaaef7cac3731f28a2f090446209b136aaf076c11c327be78782890600
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-roadmap-lifecycle
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-roadmap-lifecycle
+              plan: plan:2027-01-batch-roadmap-lifecycle--roadmap-lifecycle
+              journal:plan: journal:plan:2027-01-batch-roadmap-lifecycle--roadmap-lifecycle
+            effect: agent
+            inputs:
+              spec: 0b59fd56722a25ad89ba208f36814f58706fabb90b30a3b8eb6c15c09eb9d2cc
+              plan: 744507587617cb82c02e47f082ec5919d821bd6bf9c031b0ea75d5e322b5adc4
+              journal:plan: 671bb041dfbbf81cf20c93bad10f80bd453a66b4ea2fda5141da199ba2d7306d
+            product_head: f1ebc732e31a2bbca227b69845e0ecbd1347739f
+            code_tree: da41669f4c178a78b2eb6c71f41bb1e3eddf5dbeb0d8f5229a079fcc602932d6
+            changes: []
+            predecessor: 28b9233009847e0b299702a1e57fafe41e74578982c6e45dfbb474071815b5f8
+            revision: a678157bf127c93b64ed17665a74994d6f30945624022d8f9c9a7e62e16f2f12
+            transitions: []
+            journaled: 66
+          harness: omp
+          session: 352ea4f5-00fc-4677-8a74-1d890d70b221
   journal-check:
     state: pending
   lens-review:
