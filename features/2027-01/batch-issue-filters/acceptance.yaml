@@ -55,9 +55,23 @@ rows:
     - spec:2027-01-batch-issue-filters#R3
     - spec:2027-01-batch-issue-filters#R11
     - spec:2027-01-batch-issue-filters#R16
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_issue_list.py#test_each_issue_is_in_the_first_group_of_r2_that_applies
+      - super-fr:tests/unit/test_triage_issue_list.py#test_every_issue_of_the_facts_is_in_exactly_one_row_in_the_group_of_r2
+      - super-fr:tests/unit/test_triage_filters.py#test_each_grouping_puts_every_row_in_one_group_and_tier_puts_each_back
+      - super-fr:tests/unit/test_triage_filters.py#test_the_sorts_order_the_rows_inside_each_group_and_a_search_moves_none
+      - super-fr:tests/unit/test_triage_filters.py#test_most_severe_and_newest_order_by_severity_and_by_the_filing_date
+      - super-fr:tests/unit/test_triage_filters.py#test_a_group_no_row_matches_is_left_out_and_counted_and_nothing_matching_says_so
+      - super-fr:tests/unit/test_triage_filters.py#test_an_empty_tier_shows_while_nothing_filters_and_is_not_counted_as_left_out
+      - super-fr:tests/unit/test_triage_filters.py#test_at_a_phone_the_views_menu_groups_the_list
+      - super-fr:tests/unit/test_triage_filters.py#test_j_and_k_follow_the_order_the_rows_show
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_issue_filters
+    status: ci
+    notes: Shipped by super-fr#2409. The scripts run under node in CI, and every state
+      was opened in a browser on the fixture and a copy of the live scope at desktop
+      and phone width.
     verify: candidate
     visual:
       states:
