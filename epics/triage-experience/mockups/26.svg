@@ -1,0 +1,114 @@
+<svg viewBox="0 0 990 614" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="990" height="614" fill="var(--page)"/>
+<defs>
+<style>
+.m{fill:var(--muted)}.a{fill:var(--accent)}.g{fill:var(--success)}.w{fill:var(--warning)}.p{fill:var(--c2)}.b{font-weight:650}.s{font-size:11px}.xs{font-size:10px}.h{font-size:15px;font-weight:650}.line{stroke:var(--border);stroke-width:1}.box{fill:none;stroke:var(--border)}.card{fill:var(--surface);fill-opacity:.5;stroke:var(--border)}.selected{fill:var(--accent);fill-opacity:.07;stroke:var(--accent);stroke-opacity:.55}.lane{fill:var(--muted);fill-opacity:.035;stroke:var(--border);stroke-opacity:.6}
+</style>
+<g id="lanes">
+<rect width="184" height="187" rx="6" class="lane"/>
+<rect x="193" width="184" height="187" rx="6" class="lane"/>
+<rect x="386" width="184" height="187" rx="6" class="lane"/>
+<rect x="579" width="184" height="187" rx="6" class="lane"/>
+<rect x="772" width="184" height="187" rx="6" class="lane"/>
+<g font-weight="650">
+<text x="12" y="23" class="p">Exploring</text>
+<text x="205" y="23">Planned</text>
+<text x="398" y="23" class="a">Delivering</text>
+<text x="591" y="23" class="w">Verifying</text>
+<text x="784" y="23" class="g">Completed</text>
+</g>
+<path d="M7 1H177" stroke="var(--c2)" stroke-width="2"/>
+<path d="M200 1H370" stroke="var(--muted)" stroke-width="2"/>
+<path d="M393 1H563" stroke="var(--accent)" stroke-width="2"/>
+<path d="M586 1H756" stroke="var(--warning)" stroke-width="2"/>
+<path d="M779 1H949" stroke="var(--success)" stroke-width="2"/>
+</g>
+</defs>
+<rect x="1" y="1" width="988" height="612" rx="9" class="box"/>
+<g transform="translate(16 0)">
+<text y="28" font-size="16" font-weight="650">Roadmap　/　Lifecycle</text>
+<text x="956" y="27" text-anchor="end" class="m s">Filtered to Operations experience</text>
+<path d="M0 43H957" class="line"/>
+<g transform="translate(0 70)">
+<text class="h">Default · One card per initiative</text>
+<text y="20" class="m s">1 initiative</text>
+<text x="910" y="5" text-anchor="end" class="m s">Expand workstreams</text>
+<rect x="919" y="-10" width="37" height="20" rx="10" fill="var(--muted)" opacity=".3"/>
+<circle cx="929" cy="0" r="7" fill="var(--muted)"/>
+</g>
+<g transform="translate(0 107)">
+<use href="#lanes"/>
+<g transform="translate(394 36)">
+<rect width="168" height="141" rx="6" class="selected"/>
+<text x="10" y="18" class="a xs b">INITIATIVE · RANK 2</text>
+<text x="10" y="39" class="b">Operations experience</text>
+<text x="10" y="56" class="m xs">4 workstreams</text>
+<g transform="translate(10 68)">
+<rect width="35" height="6" rx="2" fill="var(--success)"/>
+<rect x="38" width="35" height="6" rx="2" fill="var(--accent)"/>
+<rect x="76" width="35" height="6" rx="2" fill="var(--muted)" opacity=".5"/>
+<rect x="114" width="34" height="6" rx="2" fill="var(--c2)"/>
+</g>
+<text x="10" y="92" class="g xs">✓ 1 done</text>
+<text x="82" y="92" class="a xs">● 1 active</text>
+<text x="10" y="108" class="m xs">○ 1 planned</text>
+<text x="82" y="108" class="p xs">◉ 1 exploring</text>
+<path d="M10 117H158" class="line"/>
+<text x="10" y="133" class="a xs">Expand workstreams ↓</text>
+</g>
+</g>
+<path d="M0 315H957" class="line"/>
+<g transform="translate(0 343)">
+<text class="h">Expanded · Each workstream in its actual stage</text>
+<text y="20" class="m s">1 initiative　·　4 workstreams</text>
+<text x="910" y="5" text-anchor="end" class="a s">Expand workstreams</text>
+<rect x="919" y="-10" width="37" height="20" rx="10" fill="var(--accent)" opacity=".85"/>
+<circle cx="946" cy="0" r="7" fill="var(--surface)"/>
+</g>
+<g transform="translate(0 381)">
+<use href="#lanes"/>
+<g transform="translate(8 36)">
+<rect width="168" height="141" rx="6" class="card"/>
+<text x="10" y="18" class="a xs b">↳ OPERATIONS</text>
+<text x="10" y="41" class="b">Remote access</text>
+<text x="10" y="58" class="b">and RBAC</text>
+<text x="10" y="81" class="p s">Wayfinding</text>
+<text x="10" y="99" class="m xs">Authority model open</text>
+<path d="M10 117H158" class="line"/>
+<text x="10" y="133" class="a xs">Open chart ›</text>
+</g>
+<g transform="translate(201 36)">
+<rect width="168" height="141" rx="6" class="card"/>
+<text x="10" y="18" class="a xs b">↳ OPERATIONS</text>
+<text x="10" y="41" class="b">Event-driven updates</text>
+<text x="10" y="62" class="m s">3 planned issues</text>
+<text x="10" y="85" class="w xs">Waiting on session</text>
+<text x="10" y="101" class="w xs">observation contracts</text>
+<path d="M10 117H158" class="line"/>
+<text x="10" y="133" class="a xs">Dependencies ›</text>
+</g>
+<g transform="translate(394 36)">
+<rect width="168" height="141" rx="6" class="selected"/>
+<text x="10" y="18" class="a xs b">↳ OPERATIONS</text>
+<text x="10" y="41" class="b">Session visibility</text>
+<text x="10" y="62" class="m s">Wave 42 · 2 batches</text>
+<rect x="10" y="76" width="148" height="6" rx="3" fill="var(--border)"/>
+<rect x="10" y="76" width="59" height="6" rx="3" fill="var(--success)"/>
+<rect x="71" y="76" width="58" height="6" rx="2" fill="var(--accent)"/>
+<text x="10" y="101" class="s">2/5 done · 2 active</text>
+<path d="M10 117H158" class="line"/>
+<text x="10" y="133" class="a xs">Operations ›</text>
+</g>
+<g transform="translate(780 36)">
+<rect width="168" height="141" rx="6" class="card"/>
+<text x="10" y="18" class="a xs b">↳ OPERATIONS</text>
+<text x="10" y="41" class="b">Local triage UX</text>
+<text x="10" y="62" class="g s">✓ Delivered</text>
+<text x="10" y="84" class="m xs">All 7 issues closed</text>
+<text x="10" y="101" class="m xs">Verification complete</text>
+<path d="M10 117H158" class="line"/>
+<text x="10" y="133" class="a xs">View history ›</text>
+</g>
+</g>
+<text y="595" class="m s">Expanding changes the presentation, not priority, ownership or initiative counts.</text>
+</g>
+</svg>

@@ -1,0 +1,46 @@
+<svg viewBox="0 0 940 443" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="13" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="940" height="443" fill="var(--page)"/>
+<text x="18" y="27" font-size="18" font-weight="650">Live activity</text>
+<circle cx="160" cy="21" r="4" fill="var(--success)"/>
+<text x="173" y="26" fill="var(--success)" font-size="12">Connected</text>
+<g fill="var(--muted)" font-size="12">
+<text x="922" y="25" text-anchor="end">Pause updates</text>
+</g>
+<rect x="18" y="44" width="100" height="28" rx="5" fill="var(--accent)" opacity=".15"/>
+<text x="32" y="63" fill="var(--accent)" font-weight="600">All events</text>
+<g fill="var(--muted)"><text x="136" y="63">Agents</text><text x="215" y="63">CI</text><text x="264" y="63">Queue</text><text x="340" y="63">Decisions</text><text x="435" y="63">Warnings</text></g>
+<rect x="687" y="43" width="235" height="30" rx="5" stroke="var(--border)" fill="none"/>
+<text x="700" y="63" fill="var(--muted)">Release fragment  ▾</text>
+<path d="M18 86H922" stroke="var(--border)"/>
+<path d="M109 106V399" stroke="var(--border)" stroke-width="2"/>
+<g fill="var(--muted)" font-size="12" text-anchor="end">
+<text x="88" y="116">10:45:23</text><text x="88" y="152">10:45:19</text><text x="88" y="188">10:45:17</text><text x="88" y="224">10:44:51</text><text x="88" y="260">10:42:08</text><text x="88" y="296">10:41:59</text><text x="88" y="332">10:41:52</text><text x="88" y="368">10:41:47</text><text x="88" y="404">10:38:12</text>
+</g>
+<g>
+<circle cx="109" cy="111" r="5" fill="var(--c3)"/><circle cx="109" cy="147" r="5" fill="var(--accent)"/><circle cx="109" cy="183" r="5" fill="var(--success)"/><circle cx="109" cy="219" r="5" fill="var(--success)"/><circle cx="109" cy="255" r="5" fill="var(--c3)"/><circle cx="109" cy="291" r="5" fill="var(--accent)"/><circle cx="109" cy="327" r="5" fill="var(--success)"/><circle cx="109" cy="363" r="5" fill="var(--success)"/><circle cx="109" cy="399" r="5" fill="var(--accent)"/>
+</g>
+<g font-size="12" font-weight="600">
+<text x="129" y="116" fill="var(--c3)">QUEUE</text>
+<text x="129" y="152" fill="var(--accent)">DRIVER</text>
+<text x="129" y="188" fill="var(--success)">OPERATOR</text>
+<text x="129" y="224" fill="var(--success)">CI</text>
+<text x="129" y="260" fill="var(--c3)">CI</text>
+<text x="129" y="296" fill="var(--accent)">FORGE</text>
+<text x="129" y="332" fill="var(--success)">RUN</text>
+<text x="129" y="368" fill="var(--success)">AGENT</text>
+<text x="129" y="404" fill="var(--accent)">AGENT</text>
+</g>
+<g>
+<text x="230" y="116">Started combination CI · Train 12, slot 2</text>
+<text x="230" y="152">Admitted PR #2315 to merge queue</text>
+<text x="230" y="188">Approval received and verified</text>
+<text x="230" y="224">All 12 required checks passed</text>
+<text x="230" y="260">Test suite started · 7 shards</text>
+<text x="230" y="296">PR #2315 marked ready for review</text>
+<text x="230" y="332">Lens review completed · No open findings</text>
+<text x="230" y="368">Security reviewer finished</text>
+<text x="230" y="404">Security reviewer started</text>
+</g>
+<g fill="var(--muted)" text-anchor="end" font-size="12">
+<text x="920" y="116">Just now</text><text x="920" y="152">4s ago</text><text x="920" y="188">6s ago</text><text x="920" y="224">32s ago</text><text x="920" y="260">3m ago</text><text x="920" y="296">3m ago</text><text x="920" y="332">3m ago</text><text x="920" y="368">3m ago</text><text x="920" y="404">7m ago</text>
+</g>
+</svg>

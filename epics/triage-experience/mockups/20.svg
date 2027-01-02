@@ -1,0 +1,192 @@
+<svg viewBox="0 0 990 824" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="990" height="824" fill="var(--page)"/>
+<defs>
+<style>
+.m{fill:var(--muted)}.a{fill:var(--accent)}.g{fill:var(--success)}.w{fill:var(--warning)}.r{fill:var(--error)}.b{font-weight:650}.s{font-size:11px}.xs{font-size:10px}.h{font-size:15px;font-weight:650}.line{stroke:var(--border);stroke-width:1}.box{fill:none;stroke:var(--border)}.selected{fill:var(--accent);fill-opacity:.1;stroke:var(--accent);stroke-opacity:.45}
+</style>
+<g id="star"><path d="M0-6L1.8-2 6-1.6 2.8 1.3 3.8 5.5 0 3.3-3.8 5.5-2.8 1.3-6-1.6-1.8-2Z" fill="var(--accent)"/></g>
+<g id="emptyStar"><path d="M0-6L1.8-2 6-1.6 2.8 1.3 3.8 5.5 0 3.3-3.8 5.5-2.8 1.3-6-1.6-1.8-2Z" fill="none" stroke="var(--muted)" stroke-opacity=".5"/></g>
+<g id="tick"><rect width="14" height="14" rx="3" fill="var(--accent)"/><path d="M3 7l3 3 5-6" fill="none" stroke="var(--surface)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g id="check"><rect width="14" height="14" rx="3" class="box"/></g>
+<clipPath id="board"><path d="M0 0H957V256H524V577H957V824H0Z"/></clipPath>
+</defs>
+<rect x="1" y="1" width="988" height="822" rx="9" class="box"/>
+<g transform="translate(16 0)">
+<text y="27" font-size="17" font-weight="700">fr</text>
+<text x="29" y="27" class="b">derio-net / super-fr</text><text x="157" y="27" class="m">⌄</text>
+<text x="956" y="26" text-anchor="end" class="m s">Collected 2m ago · Ranked 5 days ago　 ↻</text>
+<g transform="translate(0 56)" font-size="13">
+<text class="m">Overview</text><text x="91" class="a b">Issues</text><text x="159" class="m">Operations</text><text x="263" class="m">Origins</text><text x="340" class="m">Architecture</text><text x="454" class="m">History</text>
+<path d="M-15 13H973" class="line"/><path d="M88 13H132" stroke="var(--accent)" stroke-width="2.5"/>
+</g>
+<text y="103" font-size="21" font-weight="650">Issues</text>
+<text x="956" y="101" text-anchor="end" class="a s">How ranking works ↗</text>
+<g transform="translate(0 120)">
+<rect width="374" height="31" rx="6" class="box"/>
+<rect width="118" height="31" rx="6" fill="var(--accent)" opacity=".14"/>
+<text x="59" y="20" text-anchor="middle" class="a b">Issues　147</text>
+<text x="181" y="20" text-anchor="middle" class="m">Features　24</text>
+<text x="310" y="20" text-anchor="middle" class="m">Pull requests　12</text>
+<rect x="828" width="129" height="31" rx="5" class="box"/>
+<text x="840" y="20" class="s">All repositories　⌄</text>
+</g>
+<g transform="translate(0 170)">
+<rect width="146" height="33" rx="5" class="box"/>
+<path d="M13 10H24V24L18.5 20L13 24Z" fill="none" stroke="var(--accent)" stroke-width="1.3"/>
+<text x="34" y="21" class="b">Not done</text>
+<text x="129" y="21" class="m">⌄</text>
+<rect x="156" width="517" height="33" rx="5" class="box"/>
+<circle cx="174" cy="15" r="5.5" fill="none" stroke="var(--muted)" stroke-width="1.4"/>
+<path d="M178 19L183 24" stroke="var(--muted)" stroke-width="1.4"/>
+<text x="194" y="21" class="m">Search issues, features, batches…</text>
+<rect x="642" y="7" width="19" height="19" rx="4" class="box"/>
+<text x="651" y="21" class="m s" text-anchor="middle">/</text>
+<rect x="683" width="116" height="33" rx="5" class="selected"/>
+<text x="741" y="21" class="a b" text-anchor="middle">＋ Add filter</text>
+<rect x="809" width="148" height="33" rx="5" class="box"/>
+<text x="883" y="21" class="s" text-anchor="middle">Display options　⌄</text>
+</g>
+<g transform="translate(0 216)">
+<rect width="180" height="26" rx="5" class="selected"/>
+<text x="10" y="17" class="m s">Completion</text><text x="84" y="17" class="a s b">Not done</text><text x="163" y="18" class="a">×</text>
+<rect x="188" width="259" height="26" rx="5" class="selected"/>
+<text x="198" y="17" class="m s">Progress</text><text x="254" y="17" class="a s b">Untouched</text>
+<text x="320" y="17" class="m xs">OR</text><text x="343" y="17" class="a s b">In flight</text><text x="431" y="18" class="a">×</text>
+<text x="461" y="17" class="m s">Clear</text>
+<text x="957" y="17" class="a s" text-anchor="end">Save as view…</text>
+</g>
+<g clip-path="url(#board)">
+<g transform="translate(0 278)">
+<text class="h">▾  Backlog by tier</text>
+<text x="152" class="b" font-size="15">147 <tspan class="a">(33)</tspan></text>
+<text x="231" class="m xs">Total (matching)</text>
+<text x="493" class="m s">Group: Tier ⌄</text>
+<text x="612" class="m s">Sort: Priority ⌄</text>
+<text x="739" class="m s">Columns ⌄</text>
+<text x="955" text-anchor="end" class="a s">Collapse all</text>
+<path d="M0 13H957" class="line"/>
+<g transform="translate(0 35)" class="m xs b" letter-spacing=".4">
+<text x="28">ISSUE</text><text x="432">STATUS</text><text x="558">SEVERITY</text><text x="649">SIZE</text><text x="704">FEATURE / BATCH</text><text x="900">AGE</text>
+</g>
+<path d="M0 46H957" class="line"/>
+<g transform="translate(0 47)">
+<rect width="957" height="37" rx="3" fill="var(--error)" opacity=".05"/>
+<text x="7" y="23" class="b">▾</text>
+<text x="27" y="23" class="r b">T1</text>
+<text x="57" y="23" class="b">Data loss</text>
+<text x="148" y="23" class="m">12 <tspan class="a b">(4)</tspan></text>
+<text x="257" y="23" class="m s">Work or evidence can be destroyed</text>
+<text x="942" y="23" class="a s" text-anchor="end">Why this tier? ›</text>
+</g>
+<g transform="translate(0 85)">
+<use href="#star" x="12" y="22"/>
+<text x="28" y="18" class="a s b">#2301</text><text x="74" y="18" class="b s">Preserve uncommitted work on session recovery</text>
+<text x="74" y="35" class="m xs">Isolation · Recovery</text>
+<text x="432" y="25" class="a s">● In flight</text>
+<text x="558" y="25" class="r s">High</text>
+<text x="649" y="25" class="s">M</text>
+<text x="704" y="18" class="a s">Session recovery</text><text x="704" y="35" class="m xs">Wave 39 · Implement</text>
+<text x="900" y="25" class="m s">3d</text>
+</g>
+<path d="M0 130H957" class="line"/>
+<g transform="translate(0 131)">
+<use href="#emptyStar" x="12" y="22"/>
+<text x="28" y="18" class="a s b">#2304</text><text x="74" y="18" class="b s">Restore pending records after a failed push</text>
+<text x="74" y="35" class="m xs">Placement · Recovery</text>
+<text x="432" y="25" class="a s">● In flight</text>
+</g>
+<path d="M0 176H957" class="line"/>
+<g transform="translate(0 177)">
+<use href="#emptyStar" x="12" y="22"/>
+<text x="28" y="18" class="a s b">#2321</text><text x="74" y="18" class="b s">Keep historical evidence when a feature moves</text>
+<text x="74" y="35" class="m xs">Artifacts · History</text>
+<text x="432" y="25" class="m s">○ Untouched</text>
+</g>
+<path d="M0 222H957" class="line"/>
+<g transform="translate(0 223)">
+<use href="#emptyStar" x="12" y="22"/>
+<text x="28" y="18" class="a s b">#2329</text><text x="74" y="18" class="b s">Protect unsaved changes during cleanup</text>
+<text x="74" y="35" class="m xs">Isolation · Cleanup</text>
+<text x="432" y="25" class="m s">○ Untouched</text>
+</g>
+<path d="M0 268H957" class="line"/>
+<g transform="translate(0 269)">
+<rect width="957" height="37" rx="3" fill="var(--warning)" opacity=".05"/>
+<text x="7" y="23" class="b">▾</text>
+<text x="27" y="23" class="w b">T2</text><text x="57" y="23" class="b">False success</text>
+<text x="173" y="23" class="m">45 <tspan class="a b">(11)</tspan></text>
+<text x="257" y="23" class="m s">A failure can look like success</text>
+<text x="942" y="23" class="a s" text-anchor="end">Why this tier? ›</text>
+</g>
+<g transform="translate(0 307)">
+<use href="#star" x="12" y="22"/>
+<text x="28" y="18" class="a s b">#2312</text><text x="74" y="18" class="b s">Recheck findings after fixes</text>
+<text x="74" y="35" class="m xs">Review · Evidence</text>
+<text x="432" y="25" class="a s">● In flight</text>
+<text x="558" y="25" class="r s">High</text><text x="649" y="25" class="s">M</text>
+<text x="704" y="18" class="a s">Review convergence</text><text x="704" y="35" class="m xs">Wave 39 · Review</text>
+<text x="900" y="25" class="m s">12d</text><text x="944" y="25" class="m">›</text>
+</g>
+<path d="M0 352H957" class="line"/>
+<g transform="translate(0 353)">
+<use href="#emptyStar" x="12" y="22"/>
+<text x="28" y="18" class="a s b">#2330</text><text x="74" y="18" class="b s">Report missing verification evidence accurately</text>
+<text x="74" y="35" class="m xs">Verification · Reporting</text>
+<text x="432" y="25" class="m s">○ Untouched</text>
+<text x="558" y="25" class="w s">Medium</text><text x="649" y="25" class="s">S</text>
+<text x="704" y="25" class="a s">Verification quality</text>
+<text x="900" y="25" class="m s">4d</text><text x="944" y="25" class="m">›</text>
+</g>
+<text x="28" y="416" class="a s">Show 9 more matching issues ↓</text>
+<path d="M0 429H957" class="line"/>
+<g transform="translate(0 430)">
+<text x="7" y="23" class="b">▸</text><text x="27" y="23" class="b">T3</text><text x="57" y="23" class="b">Reliability</text>
+<text x="173" y="23" class="m">61 <tspan class="a b">(13)</tspan></text>
+<text x="257" y="23" class="m s">Work is delayed or requires manual recovery</text>
+<path d="M0 37H957" class="line"/>
+</g>
+<g transform="translate(0 468)">
+<text x="7" y="23" class="b">▸</text><text x="27" y="23" class="b">T4</text><text x="57" y="23" class="b">Improvements</text>
+<text x="173" y="23" class="m">29 <tspan class="a b">(5)</tspan></text>
+<text x="257" y="23" class="m s">Features and quality-of-life improvements</text>
+</g>
+</g>
+</g>
+<g transform="translate(532 254)">
+<rect width="425" height="313" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.4"/>
+<path d="M172 0V313" class="line"/>
+<text x="15" y="25" class="m xs b" letter-spacing=".6">FILTER BY</text>
+<g class="s">
+<text x="15" y="52">Completion</text><text x="152" y="52" text-anchor="end" class="a">✓</text>
+<rect x="7" y="63" width="158" height="28" rx="4" fill="var(--accent)" opacity=".12"/>
+<text x="15" y="81" class="a b">Progress</text><text x="152" y="81" text-anchor="end" class="a">›</text>
+<text x="15" y="109">Disposition</text><text x="152" y="109" text-anchor="end" class="m">›</text>
+<text x="15" y="137">Kind</text><text x="152" y="137" text-anchor="end" class="m">›</text>
+<text x="15" y="165">Tier</text><text x="152" y="165" text-anchor="end" class="m">›</text>
+<text x="15" y="193">Severity</text><text x="152" y="193" text-anchor="end" class="m">›</text>
+<text x="15" y="221">Complexity</text><text x="152" y="221" text-anchor="end" class="m">›</text>
+<text x="15" y="249">Feature / epic</text><text x="152" y="249" text-anchor="end" class="m">›</text>
+<text x="15" y="277">Wave</text><text x="152" y="277" text-anchor="end" class="m">›</text>
+<text x="15" y="302" class="m">More…</text>
+</g>
+<g transform="translate(187 0)">
+<text y="25" class="b">Progress</text>
+<text x="221" y="25" text-anchor="end" class="a s">Clear</text>
+<text y="46" class="m s">Match any selected value</text>
+<use href="#tick" y="64"/>
+<text x="24" y="76" class="b s">Untouched</text><text x="220" y="76" text-anchor="end" class="m s">21</text>
+<use href="#check" y="95"/>
+<text x="24" y="107" class="s">Planned</text><text x="220" y="107" text-anchor="end" class="m s">8</text>
+<use href="#tick" y="126"/>
+<text x="24" y="138" class="b s">In flight</text><text x="220" y="138" text-anchor="end" class="m s">12</text>
+<use href="#check" y="157"/>
+<text x="24" y="169" class="s">Awaiting live</text><text x="220" y="169" text-anchor="end" class="m s">6</text>
+<use href="#check" y="188"/>
+<text x="24" y="200" class="s">Other / unknown</text><text x="220" y="200" text-anchor="end" class="m s">4</text>
+<path d="M0 224H222" class="line"/>
+<text y="248" class="m s">2 selected · 33 matching issues</text>
+<rect y="263" width="222" height="33" rx="5" class="selected"/>
+<text x="111" y="284" text-anchor="middle" class="a b">Done</text>
+</g>
+</g>
+</g>
+</svg>

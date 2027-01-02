@@ -1,0 +1,40 @@
+<svg viewBox="0 0 980 566" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="980" height="566" fill="var(--page)"/>
+<text x="16" y="27" font-size="19" font-weight="650">Wave 38 · Operations</text>
+<text x="962" y="25" text-anchor="end" fill="var(--success)">● Live · Updated 3s ago</text>
+<rect x="16" y="44" width="948" height="62" rx="7" stroke="var(--border)" fill="var(--surface)"/>
+<text x="30" y="67" font-weight="650">Wave driver</text>
+<text x="30" y="88" fill="var(--success)">● Healthy</text>
+<text x="190" y="67" fill="var(--muted)">Last pass</text><text x="190" y="88">42s ago</text>
+<text x="333" y="67" fill="var(--muted)">Next pass</text><text x="333" y="88">in 1m 18s</text>
+<text x="478" y="67" fill="var(--muted)">Capacity</text><text x="478" y="88">3 / 4 slots</text>
+<text x="615" y="67" fill="var(--muted)">Last action</text><text x="615" y="88">Admitted #2315 to queue</text>
+<text x="946" y="87" text-anchor="end" fill="var(--accent)">Details →</text>
+<text x="16" y="137" font-size="14" font-weight="650">Active work</text>
+<g fill="var(--muted)" font-size="11"><text x="28" y="162">BATCH / PROCESS</text><text x="292" y="162">CURRENT ACTIVITY</text><text x="614" y="162">LAST PROGRESS</text><text x="804" y="162">HEALTH</text></g>
+<path d="M16 172H964" stroke="var(--border)"/>
+<text x="28" y="197" font-weight="650" font-size="14">▾ Release fragment</text><text x="292" y="197">Implementation · Phase 3/5</text><text x="614" y="197">2m ago</text><text x="804" y="197" fill="var(--success)">● Progressing</text>
+<path d="M41 207V302M41 221H55M41 248H55M41 275H55M41 302H55" stroke="var(--border)" fill="none"/>
+<g fill="var(--muted)">
+<text x="62" y="225">Orchestrator</text><text x="62" y="252">Phase executor</text><text x="62" y="279">Background tests</text><text x="62" y="306">GitHub Actions · #2315</text>
+</g>
+<text x="292" y="225">Waiting for phase executor</text>
+<text x="292" y="252">Editing release validation</text>
+<text x="292" y="279">pytest · 127 / 183 completed</text>
+<text x="292" y="306">7 / 12 checks passed</text>
+<text x="614" y="225" fill="var(--muted)">18m ago</text><text x="614" y="252">2m ago</text><text x="614" y="279">8s ago</text><text x="614" y="306">34s ago</text>
+<text x="804" y="225" fill="var(--muted)">Waiting normally</text><text x="804" y="252" fill="var(--success)">● Working</text><text x="804" y="279" fill="var(--success)">● Running</text><text x="804" y="306" fill="var(--success)">● Running</text>
+<path d="M16 323H964" stroke="var(--border)"/>
+<rect x="16" y="332" width="948" height="119" rx="6" fill="var(--warning)" opacity=".06"/>
+<path d="M17 337V446" stroke="var(--warning)" stroke-width="3"/>
+<text x="28" y="352" font-weight="650" font-size="14">▾ Review convergence</text><text x="292" y="352">Phase review · 2/4</text><text x="614" y="352">47m ago</text><text x="804" y="352" fill="var(--warning)">● Investigate</text>
+<path d="M41 362V402M41 375H55M41 402H55" stroke="var(--border)" fill="none"/>
+<text x="62" y="379" fill="var(--muted)">Orchestrator</text><text x="292" y="379">Waiting for reviewer</text><text x="614" y="379">47m ago</text><text x="804" y="379" fill="var(--muted)">Waiting</text>
+<text x="62" y="406" fill="var(--muted)">Reviewer</text><text x="292" y="406">Claimed · No recent activity</text><text x="614" y="406">47m ago</text><text x="804" y="406" fill="var(--warning)">Possibly stalled</text>
+<text x="62" y="433" fill="var(--warning)">No observed activity for 47m. Session still present. No background work reported.</text>
+<text x="946" y="433" text-anchor="end" fill="var(--accent)">Inspect session →</text>
+<path d="M16 463H964" stroke="var(--border)"/>
+<text x="28" y="489" font-weight="650" font-size="14">▾ Approval rules</text><text x="292" y="489">Merge queue · Slot 2</text><text x="614" y="489">1m ago</text><text x="804" y="489" fill="var(--success)">● Progressing</text>
+<path d="M41 499V539M41 512H55M41 539H55" stroke="var(--border)" fill="none"/>
+<text x="62" y="516" fill="var(--muted)">PR CI</text><text x="292" y="516">12 / 12 checks passed</text><text x="614" y="516">18m ago</text><text x="804" y="516" fill="var(--success)">✓ Complete</text>
+<text x="62" y="543" fill="var(--muted)">Queue CI</text><text x="292" y="543">Tests · 5 / 7 shards passed</text><text x="614" y="543">1m ago</text><text x="804" y="543" fill="var(--success)">● Running</text>
+</svg>

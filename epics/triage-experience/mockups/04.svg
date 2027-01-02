@@ -1,0 +1,92 @@
+<svg viewBox="0 0 980 850" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="980" height="850" fill="var(--page)"/>
+<g font-size="13">
+<text x="20" y="25" fill="var(--accent)" font-weight="700">Backlog</text>
+<text x="101" y="25">Issues</text><text x="166" y="25">Batches</text><text x="245" y="25">Origins</text><text x="319" y="25">Architecture</text><text x="433" y="25">History</text>
+<text x="960" y="25" text-anchor="end" fill="var(--muted)">derio-net / super-fr  ▾</text>
+</g>
+<path d="M12 38H968" stroke="var(--border)"/><path d="M16 37H79" stroke="var(--accent)" stroke-width="3"/>
+<text x="18" y="75" font-size="25" font-weight="700">Backlog</text>
+<text x="141" y="73" fill="var(--success)">● Driver running</text>
+<text x="265" y="73" fill="var(--muted)">Last pass 18s ago · Forge data 42s ago</text>
+<text x="960" y="73" text-anchor="end" fill="var(--accent)">Collapse all</text>
+<g fill="var(--surface)" stroke="var(--border)">
+<rect x="18" y="94" width="180" height="90" rx="8"/>
+<rect x="209" y="94" width="180" height="90" rx="8"/>
+<rect x="400" y="94" width="180" height="90" rx="8"/>
+<rect x="591" y="94" width="180" height="90" rx="8"/>
+<rect x="782" y="94" width="180" height="90" rx="8"/>
+</g>
+<g fill="var(--muted)" font-size="11">
+<text x="32" y="114">NEEDS YOU</text><text x="223" y="114">ACTIVE WAVE</text><text x="414" y="114">IN FLIGHT</text><text x="605" y="114">OPEN ISSUES</text><text x="796" y="114">AWAITING LIVE</text>
+</g>
+<g font-size="26" font-weight="650">
+<text x="32" y="146" fill="var(--warning)">3</text>
+<text x="223" y="146">38</text>
+<text x="414" y="146" fill="var(--accent)">4</text>
+<text x="605" y="146">147</text>
+<text x="796" y="146">12</text>
+</g>
+<g fill="var(--muted)">
+<text x="32" y="169">2 decisions · 1 failure</text><text x="223" y="169">2 of 7 completed</text><text x="414" y="169">2 agents · 2 CI runs</text><text x="605" y="169" fill="var(--success)">↓ 9 since last report</text><text x="796" y="169">Oldest 18 days</text>
+</g>
+<text x="18" y="219" font-size="16" font-weight="650">▾ Needs you now</text>
+<text x="176" y="219" fill="var(--warning)">3</text>
+<text x="960" y="219" text-anchor="end" fill="var(--muted)">Ordered by urgency</text>
+<rect x="18" y="231" width="944" height="148" rx="7" stroke="var(--border)" fill="none"/>
+<path d="M19 280H961M19 329H961" stroke="var(--border)"/>
+<path d="M20 237V274" stroke="var(--error)" stroke-width="3"/>
+<path d="M20 286V323M20 335V373" stroke="var(--warning)" stroke-width="3"/>
+<g font-weight="600">
+<text x="34" y="251" fill="var(--error)">Failed CI</text>
+<text x="34" y="300" fill="var(--warning)">Review</text>
+<text x="34" y="349" fill="var(--warning)">Tester</text>
+<text x="151" y="251">Config reader · #2309</text><text x="151" y="300">Approval rules · #2314</text><text x="151" y="349">Session recovery · #2281</text>
+</g>
+<g fill="var(--muted)">
+<text x="151" y="269">Test shard 4 failed twice · no active recovery</text><text x="151" y="318">Delivered · all checks passed · awaiting your approval</text><text x="151" y="367">Merged · live recovery scenario still needs verification</text>
+<text x="715" y="260">12m</text><text x="715" y="309">38m</text><text x="715" y="358">2d 4h</text>
+</g>
+<g fill="var(--accent)" text-anchor="end" font-weight="600">
+<text x="944" y="260">Inspect failure ↗</text><text x="944" y="309">Review PR ↗</text><text x="944" y="358">View test plan →</text>
+</g>
+<text x="18" y="414" font-size="16" font-weight="650">▾ Active wave</text>
+<text x="153" y="414" font-weight="600">38</text><text x="183" y="414" fill="var(--muted)">14 issues · 7 batches · 4h 12m elapsed</text>
+<text x="960" y="414" fill="var(--accent)" text-anchor="end">Open operations →</text>
+<g>
+<rect x="18" y="431" width="264" height="9" rx="3" fill="var(--success)"/>
+<rect x="286" y="431" width="264" height="9" rx="3" fill="var(--accent)"/>
+<rect x="554" y="431" width="131" height="9" rx="3" fill="var(--warning)"/>
+<rect x="689" y="431" width="131" height="9" rx="3" fill="var(--error)"/>
+<rect x="824" y="431" width="138" height="9" rx="3" fill="var(--border)"/>
+</g>
+<g font-size="12">
+<text x="18" y="462" fill="var(--success)">● 2 completed</text><text x="173" y="462" fill="var(--accent)">● 2 working</text><text x="322" y="462" fill="var(--warning)">● 1 review</text><text x="462" y="462" fill="var(--error)">● 1 failed</text><text x="594" y="462" fill="var(--muted)">● 1 waiting</text>
+</g>
+<rect x="18" y="478" width="944" height="103" rx="7" stroke="var(--border)" fill="none"/>
+<g fill="var(--muted)" font-size="11">
+<text x="32" y="498">CURRENTLY WORKING</text><text x="340" y="498">PROGRESS</text><text x="584" y="498">ACTIVITY</text><text x="940" y="498" text-anchor="end">ELAPSED</text>
+</g>
+<text x="32" y="524" font-weight="600">Release fragment</text><text x="32" y="553" font-weight="600">Review convergence</text>
+<text x="340" y="524">Implementation · 3/5</text><text x="340" y="553">Spec review</text>
+<text x="584" y="524" fill="var(--accent)">● Executor · PR CI 7/12</text><text x="584" y="553" fill="var(--accent)">● Reviewer</text>
+<text x="940" y="524" fill="var(--muted)" text-anchor="end">1h 12m</text><text x="940" y="553" fill="var(--muted)" text-anchor="end">8m</text>
+<text x="18" y="614" font-size="16" font-weight="650">▾ Next up</text>
+<text x="121" y="614" fill="var(--muted)">Driver's current order</text>
+<text x="960" y="614" fill="var(--accent)" text-anchor="end">All waves →</text>
+<g fill="none" stroke="var(--border)"><rect x="18" y="628" width="462" height="80" rx="7"/><rect x="493" y="628" width="469" height="80" rx="7"/></g>
+<text x="32" y="650" font-weight="650">Runner cleanup</text><text x="464" y="650" text-anchor="end" fill="var(--muted)">Wave 38</text>
+<text x="32" y="671" fill="var(--muted)">2 issues · Waiting for Config reader</text>
+<text x="32" y="693" fill="var(--warning)">Blocked by failed CI</text>
+<text x="510" y="650" font-weight="650">Station bindings</text><text x="946" y="650" text-anchor="end" fill="var(--muted)">Wave 39</text>
+<text x="510" y="671" fill="var(--muted)">3 issues · No outstanding dependencies</text>
+<text x="510" y="693" fill="var(--success)">Ready when scheduled</text>
+<g stroke="var(--border)"><path d="M18 728H962M18 765H962M18 802H962M18 839H962"/></g>
+<g font-weight="600" font-size="13">
+<text x="18" y="751">▸ Since last report</text><text x="18" y="788">▸ Upcoming waves</text><text x="18" y="825">▸ Backlog health</text>
+</g>
+<g fill="var(--muted)">
+<text x="217" y="751">4 opened · 13 closed · 3 merged · 2 acceptance changes</text>
+<text x="217" y="788">3 waves · 12 batches · 31 issues</text>
+<text x="217" y="825">6 unranked · 4 unplaced · 59 parked · 2 possible duplicates</text>
+</g>
+</svg>

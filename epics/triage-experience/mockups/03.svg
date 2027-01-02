@@ -1,0 +1,18 @@
+<svg viewBox="0 0 960 285" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="13" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="960" height="285" fill="var(--page)"/>
+<text x="16" y="26" font-size="20" font-weight="650">Issues</text>
+<text x="944" y="25" text-anchor="end" fill="var(--muted)">33 of 147 matching</text>
+<rect x="16" y="42" width="530" height="34" rx="6" fill="none" stroke="var(--border)"/><text x="30" y="64" fill="var(--muted)">Search issues, titles, themes, batches…</text>
+<rect x="557" y="42" width="185" height="34" rx="6" fill="none" stroke="var(--border)"/><text x="570" y="64">Priority first  ▾</text>
+<text x="944" y="64" text-anchor="end" fill="var(--accent)">Clear filters</text>
+<g fill="var(--muted)"><text x="16" y="106">Stage</text><text x="16" y="145">Kind</text></g>
+<g stroke="var(--border)" fill="none"><rect x="96" y="86" width="54" height="29" rx="14"/><rect x="159" y="86" width="95" height="29" rx="14"/><rect x="263" y="86" width="92" height="29" rx="14"/><rect x="364" y="86" width="110" height="29" rx="14"/><rect x="483" y="86" width="70" height="29" rx="14"/><rect x="96" y="125" width="82" height="29" rx="14"/><rect x="187" y="125" width="88" height="29" rx="14"/><rect x="284" y="125" width="83" height="29" rx="14"/></g>
+<g fill="var(--accent)" opacity=".15"><rect x="159" y="86" width="95" height="29" rx="14"/><rect x="263" y="86" width="92" height="29" rx="14"/><rect x="364" y="86" width="110" height="29" rx="14"/></g>
+<text x="113" y="105">All</text><g fill="var(--accent)"><text x="172" y="105">✓ Not done</text><text x="275" y="105">✓ In-flight</text><text x="376" y="105">✓ Untouched</text></g><text x="499" y="105">Done</text>
+<text x="110" y="144">Defects</text><text x="200" y="144">Features</text><text x="299" y="144">Parked</text>
+<text x="944" y="144" text-anchor="end" fill="var(--accent)">More filters ▾</text>
+<path d="M16 169H944" stroke="var(--border)"/>
+<text x="16" y="193" font-size="15" font-weight="650">▾ Backlog by tier</text><text x="184" y="193" fill="var(--muted)">147 (33)</text>
+<text x="36" y="218">▸ 1 · Work can be lost</text><text x="315" y="218" fill="var(--muted)">12 (4)</text>
+<text x="36" y="241">▸ 2 · Success can be false</text><text x="315" y="241" fill="var(--muted)">45 (11)</text>
+<text x="36" y="264">▸ 3 · Workflow friction</text><text x="315" y="264" fill="var(--muted)">90 (18)</text>
+</svg>

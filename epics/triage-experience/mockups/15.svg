@@ -1,0 +1,183 @@
+<svg viewBox="0 0 990 865" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="990" height="865" fill="var(--page)"/>
+<defs>
+<style>
+.m{fill:var(--muted)}.a{fill:var(--accent)}.g{fill:var(--success)}.w{fill:var(--warning)}.r{fill:var(--error)}.b{font-weight:650}.s{font-size:11px}.xs{font-size:10px}.h{font-size:15px;font-weight:650}.line{stroke:var(--border);stroke-width:1}.box{fill:none;stroke:var(--border)}.track{stroke:var(--border);stroke-width:2;stroke-linecap:round}.pass{stroke:var(--success);stroke-width:2;stroke-linecap:round}
+</style>
+<g id="done"><circle r="5.5" fill="var(--success)"/><path d="M-2.7 0l1.8 1.8L3-2.2" stroke="var(--surface)" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g id="pending"><circle r="4.3" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/></g>
+<g id="running"><circle r="9" fill="var(--accent)" opacity=".15"/><circle r="5.5" stroke="var(--accent)" stroke-width="1.6" fill="var(--surface)"/><circle r="2.5" fill="var(--accent)"/></g>
+<g id="warn"><circle r="9" fill="var(--warning)" opacity=".15"/><circle r="6.5" fill="var(--warning)"/><text y="3.5" text-anchor="middle" fill="var(--surface)" font-size="10" font-weight="750">!</text></g>
+<g id="complete"><path d="M0 0H190" class="pass"/><use href="#done"/><use href="#done" x="38"/><use href="#done" x="76"/><use href="#done" x="114"/><use href="#done" x="152"/><use href="#done" x="190"/></g>
+</defs>
+<rect x="1" y="1" width="988" height="863" rx="9" class="box"/>
+<g transform="translate(18 0)">
+<text y="28" font-size="17" font-weight="700">fr</text>
+<text x="29" y="28" class="b">derio-net / super-fr</text><text x="157" y="28" class="m">⌄</text>
+<text x="950" y="27" text-anchor="end" class="m s">Updated 14s ago　 ↻</text>
+<g transform="translate(0 57)" font-size="13">
+<text class="m">Overview</text><text x="91" class="m">Issues</text><text x="159" class="a b">Operations</text><text x="263" class="m">Origins</text><text x="340" class="m">Architecture</text><text x="454" class="m">History</text>
+<path d="M-17 13H971" class="line"/><path d="M156 13H235" stroke="var(--accent)" stroke-width="2.5"/>
+</g>
+<text y="103" font-size="21" font-weight="650">Operations</text>
+<g transform="translate(0 119)">
+<rect width="333" height="29" rx="6" class="box"/>
+<rect width="64" height="29" rx="6" fill="var(--accent)" opacity=".14"/>
+<text x="32" y="19" text-anchor="middle" class="a b">Flow</text>
+<text x="104" y="19" text-anchor="middle" class="m">Kanban</text>
+<text x="204" y="19" text-anchor="middle" class="m">Infrastructure</text>
+<text x="297" y="19" text-anchor="middle" class="m">Activity</text>
+<rect x="548" width="102" height="29" rx="5" class="box"/>
+<text x="560" y="19">All waves　⌄</text>
+<rect x="660" width="104" height="29" rx="5" class="box"/>
+<text x="672" y="19">Active　　⌄</text>
+<rect x="774" width="180" height="29" rx="5" class="box"/>
+<text x="786" y="19" class="m">⌕  Issue, batch, PR…</text>
+</g>
+<g transform="translate(0 162)">
+<rect width="954" height="44" rx="6" class="box"/>
+<text x="13" y="19" class="g">●</text><text x="27" y="19" class="b">Driver</text><text x="27" y="34" class="m s">Pass 38s ago</text>
+<path d="M149 9V35M351 9V35M522 9V35M720 9V35" class="line"/>
+<text x="166" y="19" class="g">●</text><text x="180" y="19" class="b">Orchestrator</text><text x="180" y="34" class="m s">1 investigation</text>
+<text x="368" y="19" class="b">4 / 6 slots</text>
+<g transform="translate(369 27)">
+<rect width="16" height="5" rx="2" fill="var(--accent)"/><rect x="20" width="16" height="5" rx="2" fill="var(--accent)"/><rect x="40" width="16" height="5" rx="2" fill="var(--accent)"/><rect x="60" width="16" height="5" rx="2" fill="var(--accent)"/><rect x="80" width="16" height="5" rx="2" fill="var(--border)"/><rect x="100" width="16" height="5" rx="2" fill="var(--border)"/>
+</g>
+<text x="540" y="19" class="b">Merge queue</text><text x="540" y="34" class="m s">2 testing · 1 waiting</text>
+<text x="738" y="19" class="g b">Nothing needs you</text><text x="738" y="34" class="m s">All exceptions accounted for</text>
+<text x="935" y="26" class="m">›</text>
+</g>
+<g transform="translate(0 229)">
+<text class="h">▾  Wave 39</text>
+<text x="107" class="m">5 batches · 12 issues · 2h 18m</text>
+<text x="951" text-anchor="end" class="m s">0/5 merged　 ·　 In progress</text>
+<g transform="translate(0 28)" class="m xs b" letter-spacing=".5">
+<text x="13">BATCH / ISSUES</text><text x="234">WORKFLOW</text><text x="468">PR · CI</text><text x="582">QUEUE</text><text x="728">CURRENT ACTIVITY</text>
+</g>
+<path d="M0 38H954" class="line"/>
+<g transform="translate(0 39)">
+<text x="3" y="28" class="m">›</text>
+<text x="18" y="20" class="b">Session recovery</text>
+<text x="18" y="39" class="a s">#2301　#2304　#2308</text>
+<g transform="translate(242 17)">
+<path d="M0 0H190" class="track"/><path d="M0 0H114" class="pass"/>
+<use href="#done"/><use href="#done" x="38"/><use href="#done" x="76"/><use href="#running" x="114"/><use href="#pending" x="152"/><use href="#pending" x="190"/>
+</g>
+<text x="234" y="40" class="a s b">Implement · Phase 3/5</text>
+<text x="468" y="20" class="a">#2341</text><text x="468" y="39" class="m s">Draft</text>
+<text x="582" y="28" class="m">—</text>
+<text x="728" y="20" class="g">●</text><text x="742" y="20" class="b">Running tests</text>
+<text x="742" y="39" class="m s">Developer · omp · 22s ago</text>
+</g>
+<path d="M0 94H954" class="line"/>
+<g transform="translate(0 95)">
+<rect width="954" height="55" rx="3" fill="var(--accent)" opacity=".07"/>
+<path d="M1 0V55" stroke="var(--accent)" stroke-width="3"/>
+<text x="4" y="28" class="a">⌄</text>
+<text x="18" y="20" class="b">Review convergence</text>
+<text x="18" y="39" class="a s">#2312　#2313</text>
+<g transform="translate(242 17)">
+<path d="M0 0H190" class="track"/><path d="M0 0H114" class="pass"/>
+<use href="#done"/><use href="#done" x="38"/><use href="#done" x="76"/><use href="#warn" x="114"/><use href="#pending" x="152"/><use href="#pending" x="190"/>
+</g>
+<text x="234" y="40" class="w s b">Review · Phase 2/3</text>
+<text x="468" y="20" class="a">#2342</text><text x="468" y="39" class="g s">✓ 14/14</text>
+<text x="582" y="20" class="m">Not delivered</text><text x="582" y="39" class="m s">Draft</text>
+<text x="728" y="20" class="w">●</text><text x="742" y="20" class="w b">Investigating</text>
+<text x="742" y="39" class="m s">No observed progress · 18m</text>
+</g>
+<g transform="translate(0 150)">
+<rect x="1" width="952" height="235" rx="3" class="box"/>
+<path d="M1 0V235" stroke="var(--accent)" stroke-width="3"/>
+<text x="18" y="23" class="b">fr-goal</text>
+<text x="73" y="23" class="m s">Stations · Started 1h 42m ago</text>
+<text x="935" y="23" class="a s" text-anchor="end">Open run ↗　　 View journal ↗</text>
+<g transform="translate(62 48)">
+<path d="M0 0H824" class="track"/><path d="M0 0H458" class="pass"/>
+<use href="#done"/><use href="#done" x="106"/><use href="#done" x="212"/><use href="#done" x="325"/><use href="#warn" x="458"/><use href="#pending" x="590"/><use href="#pending" x="705"/><use href="#pending" x="824"/>
+<g text-anchor="middle" class="s">
+<text y="20" class="g">Spec</text><text x="106" y="20" class="g">Spec review</text><text x="212" y="20" class="g">Plan</text><text x="325" y="20" class="g">Phase 1</text><text x="458" y="20" class="w b">Phase 2</text><text x="590" y="20" class="m">Phase 3</text><text x="705" y="20" class="m">Lenses</text><text x="824" y="20" class="m">Deliver</text>
+<g class="m xs"><text y="35">8m</text><text x="106" y="35">6m</text><text x="212" y="35">11m</text><text x="325" y="35">32m</text><text x="458" y="35">45m</text></g>
+</g></g>
+<path d="M16 99H938M327 113V220M638 113V220" class="line"/>
+<g transform="translate(18 121)">
+<text class="b">Phase 2 · Review convergence</text>
+<text y="23" class="g s">✓ Implementation</text><text x="278" y="23" text-anchor="end" class="m s">27m</text>
+<text y="42" class="w s">● Independent review</text><text x="278" y="42" text-anchor="end" class="m s">18m</text>
+<text y="63" class="m s">7 files changed · 3 inspected</text>
+<text y="83" class="m s">0 findings recorded</text>
+<text y="102" class="a s">Files ›　　 Review history ›</text>
+</g>
+<g transform="translate(344 121)">
+<text class="b">Session · Reviewer</text>
+<text y="23" class="s">omp · Local workstation</text>
+<text y="42" class="s">└─ Child agent · Review</text>
+<text y="63" class="m s">Last observed tool: read file</text>
+<text y="83" class="m s">Session present · Activity 18m ago</text>
+<text y="102" class="a s">Inspect session ›　　 Jump to Herdr ↗</text>
+</g>
+<g transform="translate(655 121)">
+<text class="b">Orchestrator assessment</text>
+<text y="23" class="w s">Investigating · 34s ago</text>
+<text y="44" class="s">Checking whether the reviewer</text>
+<text y="60" class="s">is waiting on its child agent.</text>
+<text y="83" class="g s">No operator action required</text>
+<text y="102" class="a s">Investigation history ›</text>
+</g>
+</g>
+<g transform="translate(0 385)">
+<text x="3" y="28" class="m">›</text>
+<text x="18" y="20" class="b">Release metadata</text>
+<text x="18" y="39" class="a s">#2317　#2319</text>
+<g transform="translate(242 17)">
+<path d="M0 0H190" class="pass"/>
+<use href="#done"/><use href="#done" x="63"/><use href="#done" x="127"/><use href="#done" x="190"/>
+</g>
+<text x="234" y="40" class="g s">fr-debugging · Delivered</text>
+<text x="468" y="20" class="a">#2343</text><text x="468" y="39" class="g s">✓ 14/14</text>
+<text x="582" y="20" class="a b">Slot 1 · 8/14</text>
+<rect x="582" y="31" width="111" height="5" rx="2.5" fill="var(--border)"/>
+<rect x="582" y="31" width="63" height="5" rx="2.5" fill="var(--accent)"/>
+<text x="728" y="20" class="a">●</text><text x="742" y="20" class="b">Queue CI running</text>
+<text x="742" y="39" class="m s">4m elapsed · Job passed 12s ago</text>
+</g>
+<path d="M0 440H954" class="line"/>
+<g transform="translate(0 441)">
+<text x="3" y="28" class="m">›</text>
+<text x="18" y="20" class="b">CLI diagnostics</text>
+<text x="18" y="39" class="a s">#2320　#2322　#2324</text>
+<use href="#complete" x="242" y="17"/>
+<text x="234" y="40" class="g s">fr-goal · Delivered</text>
+<text x="468" y="20" class="a">#2344</text><text x="468" y="39" class="g s">✓ 14/14</text>
+<text x="582" y="20" class="a b">Slot 2 · 3/14</text>
+<rect x="582" y="31" width="111" height="5" rx="2.5" fill="var(--border)"/>
+<rect x="582" y="31" width="24" height="5" rx="2.5" fill="var(--accent)"/>
+<text x="728" y="20" class="a">●</text><text x="742" y="20" class="b">Queue CI running</text>
+<text x="742" y="39" class="m s">2m elapsed · Includes slot 1</text>
+</g>
+<path d="M0 496H954" class="line"/>
+<g transform="translate(0 497)">
+<text x="3" y="28" class="m">›</text>
+<text x="18" y="20" class="b">Host admission</text>
+<text x="18" y="39" class="a s">#2326　#2327</text>
+<use href="#complete" x="242" y="17"/>
+<text x="234" y="40" class="g s">fr-goal · Delivered</text>
+<text x="468" y="20" class="a">#2345</text><text x="468" y="39" class="g s">✓ 14/14</text>
+<text x="582" y="20" class="m">Not queued</text><text x="582" y="39" class="m s">Adds Tester gate</text>
+<text x="728" y="20" class="m">Ⅱ</text><text x="742" y="20" class="b">Waiting for Wave 38</text>
+<text x="742" y="39" class="m s">Stable release · 42m</text>
+</g>
+<path d="M0 552H954" class="line"/>
+</g>
+<g transform="translate(0 807)">
+<text class="b" font-size="13">▸  Wave 38</text>
+<text x="110" class="m s">7/7 merged</text>
+<text x="235" class="w s">1 Tester · 1 DevOps outstanding</text>
+<text x="951" text-anchor="end" class="w b">Stabilising · v12.2.0-rc.3</text>
+<path d="M0 13H954" class="line"/>
+<text y="35" class="m b">▸  Wave 37</text>
+<text x="110" y="35" class="m s">6/6 merged</text>
+<text x="235" y="35" class="g s">✓ All obligations closed</text>
+<text x="951" y="35" text-anchor="end" class="g b">Released · v12.1.0</text>
+</g>
+</g>
+</svg>

@@ -1,0 +1,11 @@
+<svg viewBox="0 0 960 58" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="14" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="960" height="58" fill="var(--page)"/>
+<text x="14" y="30" fill="var(--accent)" font-weight="650">Backlog</text>
+<rect x="80" y="13" width="22" height="22" rx="11" fill="var(--warning)" opacity=".2"/><text x="91" y="29" text-anchor="middle" fill="var(--warning)" font-size="12" font-weight="700">3</text>
+<text x="129" y="30">Issues</text><text x="183" y="30" fill="var(--muted)" font-size="12">147</text>
+<text x="240" y="30">Batches</text><circle cx="312" cy="25" r="4" fill="var(--success)"/>
+<text x="350" y="30">Origins</text><circle cx="413" cy="25" r="4" fill="var(--warning)"/>
+<text x="451" y="30">Architecture</text>
+<text x="575" y="30">History</text>
+<text x="944" y="30" text-anchor="end" fill="var(--muted)">derio-net / super-fr  ▾</text>
+<path d="M8 45H952" stroke="var(--border)"/><path d="M11 45H106" stroke="var(--accent)" stroke-width="3"/>
+</svg>

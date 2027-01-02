@@ -1,0 +1,186 @@
+<svg viewBox="0 0 990 853" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="990" height="853" fill="var(--page)"/>
+<defs>
+<style>
+.m{fill:var(--muted)}.a{fill:var(--accent)}.g{fill:var(--success)}.w{fill:var(--warning)}.r{fill:var(--error)}.p{fill:var(--c2)}.b{font-weight:650}.s{font-size:11px}.xs{font-size:10px}.h{font-size:15px;font-weight:650}.line{stroke:var(--border);stroke-width:1}.box{fill:none;stroke:var(--border)}.card{fill:var(--surface);fill-opacity:.5;stroke:var(--border)}.selected{fill:var(--accent);fill-opacity:.07;stroke:var(--accent);stroke-opacity:.55}.lane{fill:var(--muted);fill-opacity:.035;stroke:var(--border);stroke-opacity:.6}
+</style>
+<g id="star"><path d="M0-6L1.8-2 6-1.6 2.8 1.3 3.8 5.5 0 3.3-3.8 5.5-2.8 1.3-6-1.6-1.8-2Z" fill="var(--accent)"/></g>
+<g id="emptyStar"><path d="M0-6L1.8-2 6-1.6 2.8 1.3 3.8 5.5 0 3.3-3.8 5.5-2.8 1.3-6-1.6-1.8-2Z" fill="none" stroke="var(--muted)" stroke-opacity=".5"/></g>
+</defs>
+<rect x="1" y="1" width="988" height="851" rx="9" class="box"/>
+<g transform="translate(16 0)">
+<text y="27" font-size="17" font-weight="700">fr</text>
+<text x="29" y="27" class="b">derio-net / super-fr</text><text x="157" y="27" class="m">⌄</text>
+<text x="956" y="26" text-anchor="end" class="m s">Collected 2m ago · Ranked 5 days ago　 ↻</text>
+<g transform="translate(0 56)" font-size="13">
+<text class="m">Overview</text><text x="91" class="a b">Roadmap</text><text x="182" class="m">Issues</text><text x="252" class="m">Operations</text><text x="354" class="m">Origins</text><text x="428" class="m">Architecture</text><text x="542" class="m">History</text>
+<path d="M-15 13H973" class="line"/><path d="M88 13H154" stroke="var(--accent)" stroke-width="2.5"/>
+</g>
+<text y="104" font-size="21" font-weight="650">Roadmap</text>
+<text x="956" y="102" text-anchor="end" class="a s">How prioritisation works ›</text>
+<g transform="translate(0 121)">
+<rect width="280" height="30" rx="6" class="box"/>
+<rect x="85" width="88" height="30" rx="6" fill="var(--accent)" opacity=".14"/>
+<text x="42" y="20" text-anchor="middle" class="m">Priority</text>
+<text x="130" y="20" text-anchor="middle" class="a b">Lifecycle</text>
+<text x="226" y="20" text-anchor="middle" class="m">Dependencies</text>
+<rect x="824" width="133" height="30" rx="5" class="box"/>
+<text x="836" y="20" class="s">All repositories　⌄</text>
+</g>
+<g transform="translate(0 168)">
+<rect width="146" height="31" rx="5" class="box"/>
+<path d="M12 9H22V22L17 19L12 22Z" fill="none" stroke="var(--accent)" stroke-width="1.3"/>
+<text x="30" y="20" class="b s">Not done</text><text x="129" y="20" class="m">⌄</text>
+<rect x="156" width="517" height="31" rx="5" class="box"/>
+<text x="170" y="20" class="m s">⌕　Search initiatives, epics, features…</text>
+<rect x="683" width="116" height="31" rx="5" class="box"/>
+<text x="741" y="20" class="s" text-anchor="middle">＋ Add filter</text>
+<rect x="809" width="148" height="31" rx="5" class="box"/>
+<text x="883" y="20" class="s" text-anchor="middle">Display options　⌄</text>
+</g>
+<g transform="translate(0 218)">
+<text class="b">7 initiatives</text>
+<text x="100" class="m s">·　1 parked　·　1 unranked　·　2 blocked</text>
+<text x="955" text-anchor="end" class="m s">Sort within stages: Priority ⌄　　 Collapse all</text>
+</g>
+<g transform="translate(0 236)">
+<rect width="232" height="431" rx="7" class="lane"/>
+<rect x="242" width="232" height="431" rx="7" class="lane"/>
+<rect x="484" width="232" height="431" rx="7" class="lane"/>
+<rect x="726" width="231" height="431" rx="7" class="lane"/>
+<g transform="translate(0 0)">
+<path d="M8 1H224" stroke="var(--c2)" stroke-width="2"/>
+<text x="12" y="24" class="p b" font-size="14">▾  Exploring</text>
+<text x="218" y="24" text-anchor="end" class="p b">2</text>
+<text x="13" y="43" class="m xs">Understanding the work</text>
+<g transform="translate(8 57)">
+<rect width="216" height="166" rx="6" class="selected"/>
+<text x="11" y="20" class="p xs b">WAYFINDING</text>
+<use href="#star" x="198" y="16"/>
+<text x="11" y="43" class="b" font-size="13">Operations experience</text>
+<text x="11" y="61" class="m s">fr-operations</text>
+<rect x="11" y="74" width="71" height="20" rx="4" fill="var(--muted)" opacity=".12"/>
+<text x="46" y="88" class="m xs" text-anchor="middle">Unranked</text>
+<text x="11" y="113" class="s">5 decisions · 1 open question</text>
+<text x="11" y="131" class="m xs">Scope not yet agreed</text>
+<path d="M11 141H205" class="line"/>
+<text x="11" y="156" class="g xs">● Updated just now</text>
+<text x="204" y="156" text-anchor="end" class="a xs">Inspect ›</text>
+</g>
+<g transform="translate(8 233)">
+<rect width="216" height="155" rx="6" class="card" stroke-dasharray="4 3"/>
+<text x="11" y="20" class="m xs b">WAYFINDING · RANK 7</text>
+<use href="#emptyStar" x="198" y="16"/>
+<text x="11" y="43" class="b">Multi-forge expansion</text>
+<text x="11" y="64" class="w s b">Ⅱ Parked · 34 days</text>
+<text x="11" y="85" class="m s">Waiting for demand from a</text>
+<text x="11" y="101" class="m s">second forge.</text>
+<text x="11" y="122" class="m xs">Review due 12 Jan</text>
+<text x="11" y="142" class="a xs">Why parked? ›</text>
+</g>
+</g>
+<g transform="translate(242 0)">
+<path d="M8 1H224" stroke="var(--muted)" stroke-width="2"/>
+<text x="12" y="24" class="b" font-size="14">▾  Planned</text>
+<text x="218" y="24" text-anchor="end" class="b">2</text>
+<text x="13" y="43" class="m xs">Scoped, awaiting execution</text>
+<g transform="translate(8 57)">
+<rect width="216" height="166" rx="6" class="card"/>
+<text x="11" y="20" class="m xs b">FEATURE · RANK 4</text>
+<use href="#emptyStar" x="198" y="16"/>
+<text x="11" y="43" class="b" font-size="13">Orchestrator autonomy</text>
+<text x="11" y="61" class="a s">#1730</text>
+<text x="11" y="85" class="w s b">Waiting on a prerequisite</text>
+<text x="11" y="105" class="a s">Stations and Router ›</text>
+<text x="11" y="126" class="m xs">No wave assigned</text>
+<path d="M11 141H205" class="line"/>
+<text x="11" y="156" class="m xs">In stage 18d</text>
+<text x="204" y="156" class="a xs" text-anchor="end">Dependencies ›</text>
+</g>
+<g transform="translate(8 233)">
+<rect width="216" height="136" rx="6" class="card"/>
+<text x="11" y="20" class="m xs b">FEATURE · RANK 6</text>
+<use href="#emptyStar" x="198" y="16"/>
+<text x="11" y="43" class="b" font-size="13">Release reporting</text>
+<text x="11" y="61" class="a s">3 issues</text>
+<text x="11" y="84" class="g s b">✓ Ready for scheduling</text>
+<text x="11" y="103" class="m xs">No outstanding dependencies</text>
+<path d="M11 112H205" class="line"/>
+<text x="11" y="127" class="m xs">In stage 3d</text>
+</g>
+</g>
+<g transform="translate(484 0)">
+<path d="M8 1H224" stroke="var(--accent)" stroke-width="2"/>
+<text x="12" y="24" class="a b" font-size="14">▾  Delivering</text>
+<text x="218" y="24" text-anchor="end" class="a b">2</text>
+<text x="13" y="43" class="m xs">Implementation underway</text>
+<g transform="translate(8 57)">
+<rect width="216" height="185" rx="6" class="card"/>
+<text x="11" y="20" class="m xs b">EPIC · RANK 1</text>
+<use href="#star" x="198" y="16"/>
+<text x="11" y="43" class="b" font-size="13">Stations and Router</text>
+<text x="11" y="61" class="a s">#1656 · 5 issues</text>
+<rect x="11" y="77" width="194" height="7" rx="3.5" fill="var(--border)"/>
+<rect x="11" y="77" width="116" height="7" rx="3.5" fill="var(--success)"/>
+<rect x="129" y="77" width="37" height="7" rx="2" fill="var(--accent)"/>
+<text x="11" y="102" class="g xs">3 done</text>
+<text x="67" y="102" class="a xs">1 active</text>
+<text x="132" y="102" class="m xs">1 planned</text>
+<text x="11" y="125" class="s">Wave 39 · 1 batch running</text>
+<text x="11" y="144" class="m xs">Unlocks 2 initiatives</text>
+<path d="M11 158H205" class="line"/>
+<text x="11" y="174" class="m xs">In stage 12d</text>
+<text x="204" y="174" text-anchor="end" class="a xs">Operations ›</text>
+</g>
+<g transform="translate(8 252)">
+<rect width="216" height="155" rx="6" class="card"/>
+<text x="11" y="20" class="m xs b">FEATURE · RANK 5</text>
+<use href="#emptyStar" x="198" y="16"/>
+<text x="11" y="43" class="b" font-size="13">Artifact integrity</text>
+<text x="11" y="61" class="a s">6 issues · 2 batches</text>
+<rect x="11" y="76" width="194" height="7" rx="3.5" fill="var(--border)"/>
+<rect x="11" y="76" width="64" height="7" rx="3.5" fill="var(--success)"/>
+<rect x="77" y="76" width="32" height="7" rx="2" fill="var(--accent)"/>
+<text x="11" y="100" class="m xs">2 done · 1 active · 3 planned</text>
+<text x="11" y="121" class="w s">1 batch blocked</text>
+<text x="11" y="142" class="a xs">Inspect blocker ›</text>
+</g>
+</g>
+<g transform="translate(726 0)">
+<path d="M8 1H223" stroke="var(--warning)" stroke-width="2"/>
+<text x="12" y="24" class="w b" font-size="14">▾  Verifying</text>
+<text x="217" y="24" text-anchor="end" class="w b">1</text>
+<text x="13" y="43" class="m xs">Delivery obligations outstanding</text>
+<g transform="translate(8 57)">
+<rect width="215" height="205" rx="6" class="card"/>
+<text x="11" y="20" class="m xs b">FEATURE · RANK 3</text>
+<use href="#emptyStar" x="197" y="16"/>
+<text x="11" y="43" class="b" font-size="13">Verification quality</text>
+<text x="11" y="61" class="a s">8 issues · 3 batches</text>
+<rect x="11" y="76" width="193" height="7" rx="3.5" fill="var(--warning)" opacity=".65"/>
+<text x="11" y="101" class="s b">All 8 merged</text>
+<text x="11" y="122" class="g s">✓ DevOps complete</text>
+<text x="11" y="143" class="w s">◷ Tester · 2 checks owed</text>
+<text x="11" y="164" class="w xs">Holds stable release</text>
+<path d="M11 178H204" class="line"/>
+<text x="11" y="194" class="m xs">In stage 19h</text>
+<text x="204" y="194" text-anchor="end" class="a xs">View gates ›</text>
+</g>
+</g>
+</g>
+<g transform="translate(0 689)">
+<rect width="957" height="43" rx="6" class="box"/>
+<text x="13" y="26" class="g b">▸  Completed</text>
+<text x="117" y="26" class="b">17</text>
+<text x="166" y="26" class="m s">3 completed in the last 7 days</text>
+<text x="941" y="26" text-anchor="end" class="a s">Include on board ›</text>
+</g>
+<g transform="translate(0 761)">
+<text class="h">▾  Portfolio attention</text>
+<text x="170" class="w b">3</text>
+<path d="M0 13H957" class="line"/>
+<text y="34" class="w s">●</text><text x="19" y="34" class="s b">Operations experience</text><text x="233" y="34" class="m s">New initiative awaiting prioritisation</text><text x="945" y="34" text-anchor="end" class="a s">Review ›</text>
+<text y="56" class="w s">●</text><text x="19" y="56" class="s b">Orchestrator autonomy</text><text x="233" y="56" class="m s">Waiting on the same dependency for 18 days</text><text x="945" y="56" text-anchor="end" class="a s">Dependencies ›</text>
+<text y="78" class="w s">●</text><text x="19" y="78" class="s b">Verification quality</text><text x="233" y="78" class="m s">All changes merged, stable release still held</text><text x="945" y="78" text-anchor="end" class="a s">Inspect ›</text>
+</g>
+</g>
+</svg>

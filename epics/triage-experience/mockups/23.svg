@@ -1,0 +1,222 @@
+<svg viewBox="0 0 990 914" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="990" height="914" fill="var(--page)"/>
+<defs>
+<style>
+.m{fill:var(--muted)}.a{fill:var(--accent)}.g{fill:var(--success)}.w{fill:var(--warning)}.r{fill:var(--error)}.p{fill:var(--c2)}.b{font-weight:650}.s{font-size:11px}.xs{font-size:10px}.h{font-size:15px;font-weight:650}.line{stroke:var(--border);stroke-width:1}.box{fill:none;stroke:var(--border)}.selected{fill:var(--accent);fill-opacity:.09;stroke:var(--accent);stroke-opacity:.4}
+</style>
+<g id="star"><path d="M0-6L1.8-2 6-1.6 2.8 1.3 3.8 5.5 0 3.3-3.8 5.5-2.8 1.3-6-1.6-1.8-2Z" fill="var(--accent)"/></g>
+<g id="emptyStar"><path d="M0-6L1.8-2 6-1.6 2.8 1.3 3.8 5.5 0 3.3-3.8 5.5-2.8 1.3-6-1.6-1.8-2Z" fill="none" stroke="var(--muted)" stroke-opacity=".5"/></g>
+<g id="done"><circle r="5" fill="var(--success)"/><path d="M-2.4 0l1.6 1.6L2.7-2" stroke="var(--surface)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g id="future"><circle r="4" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/></g>
+<g id="current"><circle r="9" fill="var(--c2)" opacity=".15"/><circle r="5" stroke="var(--c2)" stroke-width="1.5" fill="var(--surface)"/><circle r="2.5" fill="var(--c2)"/></g>
+</defs>
+<rect x="1" y="1" width="988" height="912" rx="9" class="box"/>
+<g transform="translate(16 0)">
+<text y="27" font-size="17" font-weight="700">fr</text>
+<text x="29" y="27" class="b">derio-net / super-fr</text><text x="157" y="27" class="m">⌄</text>
+<text x="956" y="26" text-anchor="end" class="m s">Collected 2m ago · Ranked 5 days ago　 ↻</text>
+<g transform="translate(0 56)" font-size="13">
+<text class="m">Overview</text><text x="91" class="a b">Roadmap</text><text x="182" class="m">Issues</text><text x="252" class="m">Operations</text><text x="354" class="m">Origins</text><text x="428" class="m">Architecture</text><text x="542" class="m">History</text>
+<path d="M-15 13H973" class="line"/><path d="M88 13H154" stroke="var(--accent)" stroke-width="2.5"/>
+</g>
+<text y="104" font-size="21" font-weight="650">Roadmap</text>
+<text x="569" y="102" text-anchor="end" class="a s">How prioritisation works ›</text>
+<g transform="translate(0 121)">
+<rect width="280" height="30" rx="6" class="box"/>
+<rect width="85" height="30" rx="6" fill="var(--accent)" opacity=".14"/>
+<text x="42" y="20" text-anchor="middle" class="a b">Priority</text>
+<text x="130" y="20" text-anchor="middle" class="m">Lifecycle</text>
+<text x="226" y="20" text-anchor="middle" class="m">Dependencies</text>
+<rect x="436" width="133" height="30" rx="5" class="box"/>
+<text x="448" y="20" class="s">All repositories　⌄</text>
+</g>
+<g transform="translate(0 168)">
+<rect width="121" height="31" rx="5" class="box"/>
+<path d="M12 9H22V22L17 19L12 22Z" fill="none" stroke="var(--accent)" stroke-width="1.3"/>
+<text x="30" y="20" class="b s">Not done</text><text x="104" y="20" class="m">⌄</text>
+<rect x="130" width="230" height="31" rx="5" class="box"/>
+<text x="142" y="20" class="m s">⌕　Search initiatives…</text>
+<rect x="369" width="101" height="31" rx="5" class="box"/>
+<text x="419" y="20" class="s" text-anchor="middle">＋ Add filter</text>
+<rect x="479" width="90" height="31" rx="5" class="box"/>
+<text x="524" y="20" class="s" text-anchor="middle">Display ⌄</text>
+</g>
+<g transform="translate(0 217)">
+<rect width="569" height="55" rx="6" class="box"/>
+<g class="m xs">
+<text x="13" y="18">Exploring</text><text x="125" y="18">Planned</text><text x="235" y="18">Delivering</text><text x="344" y="18">Verifying</text><text x="457" y="18">Completed</text>
+</g>
+<g font-size="17" font-weight="650">
+<text x="13" y="42" class="p">2</text><text x="125" y="42">2</text><text x="235" y="42" class="a">2</text><text x="344" y="42" class="w">1</text><text x="457" y="42" class="g">17</text>
+</g>
+<path d="M112 10V45M222 10V45M331 10V45M444 10V45" class="line"/>
+</g>
+<g transform="translate(0 302)">
+<text class="h">▾  Priorities</text>
+<text x="108" class="b" font-size="14">24 <tspan class="a">(7)</tspan></text>
+<text x="565" text-anchor="end" class="m s">Ranked 22 Dec · 2 need review</text>
+<g transform="translate(0 29)" class="m xs b" letter-spacing=".35">
+<text x="5">RANK</text><text x="55">INITIATIVE</text><text x="345">STAGE</text><text x="462">PROGRESS</text>
+</g>
+<path d="M0 39H569" class="line"/>
+<g transform="translate(0 40)">
+<text x="12" y="24" font-size="15" class="b">1</text>
+<use href="#star" x="42" y="19"/>
+<text x="55" y="22" class="b">Stations and Router</text>
+<text x="55" y="40" class="a s">Epic #1656 · 5 issues</text>
+<text x="55" y="58" class="m s">Unlocks autonomous workflow staffing.</text>
+<text x="345" y="22" class="a s b">● Delivering</text>
+<text x="345" y="40" class="m xs">1 in flight</text>
+<rect x="462" y="16" width="92" height="7" rx="3.5" fill="var(--border)"/>
+<rect x="462" y="16" width="55" height="7" rx="3.5" fill="var(--success)"/>
+<rect x="518" y="16" width="18" height="7" rx="2" fill="var(--accent)"/>
+<text x="462" y="41" class="s">3/5 done</text>
+</g>
+<path d="M0 112H569" class="line"/>
+<g transform="translate(0 113)">
+<rect width="569" height="72" rx="3" fill="var(--accent)" opacity=".07"/>
+<path d="M1 0V72" stroke="var(--accent)" stroke-width="3"/>
+<text x="12" y="24" font-size="15" class="b">2</text>
+<use href="#star" x="42" y="19"/>
+<text x="55" y="22" class="b">Operations experience</text>
+<text x="55" y="40" class="p s">Wayfinding · fr-operations</text>
+<text x="55" y="58" class="m s">Understand delivery without switching tools.</text>
+<text x="345" y="22" class="p s b">◉ Exploring</text>
+<text x="345" y="40" class="m xs">Unpublished</text>
+<text x="462" y="22" class="s">3 decisions</text>
+<text x="462" y="40" class="w xs">1 open question</text>
+<text x="551" y="61" class="a">›</text>
+</g>
+<path d="M0 185H569" class="line"/>
+<g transform="translate(0 186)">
+<text x="12" y="24" font-size="15" class="b">3</text>
+<use href="#emptyStar" x="42" y="19"/>
+<text x="55" y="22" class="b">Verification quality</text>
+<text x="55" y="40" class="a s">Feature · 8 issues</text>
+<text x="55" y="58" class="m s">Prevent incomplete evidence from passing.</text>
+<text x="345" y="22" class="w s b">◷ Verifying</text>
+<text x="345" y="40" class="m xs">Tester gate</text>
+<rect x="462" y="16" width="92" height="7" rx="3.5" fill="var(--warning)" opacity=".65"/>
+<text x="462" y="41" class="s">8/8 merged</text>
+<text x="462" y="58" class="m xs">2 checks owed</text>
+</g>
+<path d="M0 258H569" class="line"/>
+<g transform="translate(0 259)">
+<text x="12" y="24" font-size="15" class="b">4</text>
+<use href="#emptyStar" x="42" y="19"/>
+<text x="55" y="22" class="b">Orchestrator autonomy</text>
+<text x="55" y="40" class="a s">#1730 · Depends on Stations and Router</text>
+<text x="55" y="58" class="m s">Reduce manual supervision of delivery.</text>
+<text x="345" y="22" class="s b">○ Planned</text>
+<text x="345" y="40" class="m xs">Dependency</text>
+<rect x="462" y="16" width="92" height="7" rx="3.5" fill="var(--border)"/>
+<text x="462" y="41" class="s">0/1 done</text>
+</g>
+<path d="M0 331H569" class="line"/>
+<g transform="translate(0 332)">
+<text x="12" y="24" font-size="15" class="b">5</text>
+<use href="#emptyStar" x="42" y="19"/>
+<text x="55" y="22" class="b">Artifact integrity</text>
+<text x="55" y="40" class="a s">Feature · 6 issues</text>
+<text x="55" y="58" class="m s">Protect concurrent work on shared branches.</text>
+<text x="345" y="22" class="a s b">● Delivering</text>
+<text x="345" y="40" class="m xs">1 in flight</text>
+<rect x="462" y="16" width="92" height="7" rx="3.5" fill="var(--border)"/>
+<rect x="462" y="16" width="31" height="7" rx="3.5" fill="var(--success)"/>
+<rect x="494" y="16" width="15" height="7" rx="2" fill="var(--accent)"/>
+<text x="462" y="41" class="s">2/6 done</text>
+</g>
+<path d="M0 404H569" class="line"/>
+<g transform="translate(0 405)">
+<text x="12" y="24" font-size="15" class="b">6</text>
+<use href="#emptyStar" x="42" y="19"/>
+<text x="55" y="22" class="b">Release reporting</text>
+<text x="55" y="40" class="a s">Feature · 3 issues</text>
+<text x="345" y="22" class="s b">○ Planned</text>
+<text x="462" y="22" class="s">0/3 done</text>
+</g>
+<path d="M0 458H569" class="line"/>
+<g transform="translate(0 459)">
+<text x="12" y="24" font-size="15" class="b">7</text>
+<use href="#emptyStar" x="42" y="19"/>
+<text x="55" y="22" class="b">Multi-forge expansion</text>
+<text x="55" y="40" class="p s">Wayfinding · Scope under discussion</text>
+<text x="345" y="22" class="p s b">◉ Exploring</text>
+<text x="345" y="40" class="w xs">Parked</text>
+<text x="462" y="22" class="s">2 decisions</text>
+<text x="462" y="40" class="a xs">Reason ›</text>
+</g>
+<path d="M0 515H569" class="line"/>
+<text x="7" y="540" class="m s">▸  Completed initiatives　17</text>
+<text x="555" y="540" text-anchor="end" class="a s">Show completed</text>
+<path d="M0 554H569" class="line"/>
+<text x="7" y="577" class="m s">Priority indicates importance, not execution order.</text>
+</g>
+</g>
+<path d="M602 69V913" stroke="var(--border)" stroke-width="1.5"/>
+<rect x="602" y="70" width="386" height="842" fill="var(--surface)" opacity=".3"/>
+<rect x="600" y="446" width="5" height="42" rx="2.5" fill="var(--muted)" opacity=".5"/>
+<g transform="translate(620 0)">
+<text y="94" class="m s">Roadmap　›　Initiative</text><text x="290" y="95" class="m" font-size="16">↗</text><text x="338" y="96" class="m" font-size="19">×</text>
+<text y="126" font-size="18" font-weight="650">Operations experience</text>
+<text y="149" class="p s b">◉ Exploring</text><text x="88" y="149" class="m s">·　Rank 2　·　Not committed to delivery</text>
+<g transform="translate(0 175)" class="s">
+<text class="a b">Summary</text><text x="82" class="m">Decisions</text><text x="166" class="m">Dependencies</text><text x="277" class="m">History</text>
+<path d="M0 11H352" class="line"/><path d="M0 11H53" stroke="var(--accent)" stroke-width="2"/>
+</g>
+<g transform="translate(0 212)">
+<text class="b" font-size="13">▾  Lifecycle</text>
+<path d="M9 29H342" stroke="var(--border)" stroke-width="2"/>
+<path d="M9 29H88" stroke="var(--success)" stroke-width="2"/>
+<use href="#done" x="9" y="29"/>
+<use href="#current" x="88" y="29"/>
+<use href="#future" x="173" y="29"/>
+<use href="#future" x="258" y="29"/>
+<use href="#future" x="342" y="29"/>
+<g class="xs"><text y="50" class="g">Idea</text><text x="88" y="50" text-anchor="middle" class="p b">Explore</text><text x="173" y="50" text-anchor="middle" class="m">Plan</text><text x="258" y="50" text-anchor="middle" class="m">Deliver</text><text x="352" y="50" text-anchor="end" class="m">Done</text></g>
+</g>
+<path d="M0 280H352" class="line"/>
+<g transform="translate(0 305)">
+<text class="b" font-size="13">▾  Why rank 2?</text>
+<text y="25" class="s">Supervising concurrent delivery requires switching</text>
+<text y="42" class="s">between sessions, CI, driver logs and conversations.</text>
+<text y="59" class="s">A unified local view reduces that burden before</text>
+<text y="76" class="s">distributed execution makes it more expensive.</text>
+<text y="101" class="m s">Last assessed</text><text x="115" y="101" class="s">22 Dec 2026</text>
+<text y="121" class="m s">Estimated scope</text><text x="115" y="121" class="m s">Not yet established</text>
+</g>
+<path d="M0 444H352" class="line"/>
+<g transform="translate(0 470)">
+<text class="b" font-size="13">▾  Wayfinding</text>
+<text x="350" class="a s" text-anchor="end">Open chart ↗</text>
+<text y="24" class="m s">fr-operations</text>
+<g transform="translate(0 39)">
+<rect width="108" height="47" rx="5" class="box"/>
+<rect x="118" width="108" height="47" rx="5" class="box"/>
+<rect x="236" width="116" height="47" rx="5" class="box"/>
+<text x="12" y="19" class="g b" font-size="16">3</text>
+<text x="130" y="19" class="w b" font-size="16">1</text>
+<text x="248" y="19" class="m b" font-size="16">0</text>
+<text x="12" y="36" class="m xs">Decisions</text>
+<text x="130" y="36" class="m xs">Open questions</text>
+<text x="248" y="36" class="m xs">Sub-features</text>
+</g>
+<text y="109" class="b s">Decisions made</text>
+<text y="130" class="g s">✓</text><text x="18" y="130" class="s">D1　Stable release admission rules</text>
+<text y="151" class="g s">✓</text><text x="18" y="151" class="s">D2　A stable release goal per wave</text>
+<text y="172" class="g s">✓</text><text x="18" y="172" class="s">D3　One prioritised Roadmap</text>
+<text y="199" class="w s b">Open question</text>
+<text y="219" class="s">Q4　When should an initiative first appear</text>
+<text x="30" y="236" class="s">on the Roadmap?</text>
+</g>
+<path d="M0 723H352" class="line"/>
+<g transform="translate(0 749)">
+<text class="b" font-size="13">▾  Delivery</text>
+<text y="24" class="m s">No delivery breakdown yet. The initiative is</text>
+<text y="41" class="m s">being explored before the work is divided.</text>
+<text y="66" class="m s">Published issues</text><text x="154" y="66" class="s">None</text>
+<text y="86" class="m s">Assigned wave</text><text x="154" y="86" class="s">None</text>
+</g>
+<path d="M0 852H352" class="line"/>
+<text y="878" class="a s">View decision journal ›　　 View chart history ›</text>
+</g>
+</svg>

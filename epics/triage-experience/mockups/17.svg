@@ -1,0 +1,210 @@
+<svg viewBox="0 0 990 914" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="990" height="914" fill="var(--page)"/>
+<defs>
+<style>
+.m{fill:var(--muted)}.a{fill:var(--accent)}.g{fill:var(--success)}.w{fill:var(--warning)}.r{fill:var(--error)}.b{font-weight:650}.s{font-size:11px}.xs{font-size:10px}.h{font-size:15px;font-weight:650}.line{stroke:var(--border);stroke-width:1}.box{fill:none;stroke:var(--border)}.track{stroke:var(--border);stroke-width:2;stroke-linecap:round}.pass{stroke:var(--success);stroke-width:2;stroke-linecap:round}
+</style>
+<g id="done"><circle r="4.8" fill="var(--success)"/><path d="M-2.4 0l1.6 1.6L2.7-2" stroke="var(--surface)" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g id="pending"><circle r="3.8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/></g>
+<g id="running"><circle r="8" fill="var(--accent)" opacity=".15"/><circle r="5" stroke="var(--accent)" stroke-width="1.6" fill="var(--surface)"/><circle r="2.4" fill="var(--accent)"/></g>
+<g id="complete"><path d="M0 0H120" class="pass"/><use href="#done"/><use href="#done" x="24"/><use href="#done" x="48"/><use href="#done" x="72"/><use href="#done" x="96"/><use href="#done" x="120"/></g>
+<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="var(--muted)" stroke-opacity=".23" stroke-width="1"/></pattern>
+</defs>
+<rect x="1" y="1" width="988" height="912" rx="9" class="box"/>
+<g transform="translate(16 0)">
+<text y="27" font-size="17" font-weight="700">fr</text>
+<text x="29" y="27" class="b">derio-net / super-fr</text><text x="157" y="27" class="m">⌄</text>
+<text x="956" y="26" text-anchor="end" class="m s">History through 27 Dec · 10:51 UTC</text>
+<g transform="translate(0 56)" font-size="13">
+<text class="m">Overview</text><text x="91" class="m">Issues</text><text x="159" class="m">Operations</text><text x="263" class="m">Origins</text><text x="340" class="m">Architecture</text><text x="454" class="a b">History</text>
+<path d="M-15 13H973" class="line"/><path d="M451 13H504" stroke="var(--accent)" stroke-width="2.5"/>
+</g>
+<text y="102" font-size="21" font-weight="650">History</text>
+<g transform="translate(0 119)">
+<rect width="237" height="29" rx="6" class="box"/>
+<rect width="76" height="29" rx="6" fill="var(--accent)" opacity=".14"/>
+<text x="38" y="19" text-anchor="middle" class="a b">Replay</text>
+<text x="117" y="19" text-anchor="middle" class="m">Compare</text>
+<text x="197" y="19" text-anchor="middle" class="m">Archive</text>
+<rect x="481" width="119" height="29" rx="5" class="box"/>
+<text x="493" y="19">All repositories　⌄</text>
+<rect x="610" width="107" height="29" rx="5" class="box"/>
+<text x="622" y="19">Wave 38　　⌄</text>
+<rect x="727" width="102" height="29" rx="5" class="box"/>
+<text x="739" y="19">24 hours　⌄</text>
+<rect x="839" width="118" height="29" rx="5" class="box"/>
+<text x="898" y="19" text-anchor="middle" class="a b">Return to live ↗</text>
+</g>
+<g transform="translate(0 165)">
+<rect width="957" height="193" rx="7" class="box"/>
+<g transform="translate(14 14)">
+<rect width="30" height="27" rx="4" class="box"/>
+<path d="M18 7L10 13.5L18 20M9 7V20" stroke="currentColor" fill="none" stroke-width="1.5"/>
+<rect x="36" width="66" height="27" rx="4" fill="var(--accent)" opacity=".13"/>
+<path d="M49 7L49 20L59 13.5Z" fill="var(--accent)"/>
+<text x="67" y="18" class="a b">Play</text>
+<rect x="108" width="30" height="27" rx="4" class="box"/>
+<path d="M119 7L127 13.5L119 20M128 7V20" stroke="currentColor" fill="none" stroke-width="1.5"/>
+<rect x="149" width="111" height="27" rx="4" class="box"/>
+<text x="160" y="18" class="s">Next event　⌄</text>
+<rect x="269" width="56" height="27" rx="4" class="box"/>
+<text x="280" y="18" class="s">1×　⌄</text>
+<text x="463" y="19" text-anchor="middle" font-size="16" font-weight="650">26 Dec 2026 · 18:42 UTC</text>
+<text x="925" y="18" text-anchor="end" class="m s">−　 Zoom　 +　　 Fit wave</text>
+</g>
+<g transform="translate(17 57)">
+<g class="m xs">
+<text>26 Dec · 06:00</text><text x="153">10:00</text><text x="307">14:00</text><text x="461">18:00</text><text x="615">22:00</text><text x="769">02:00</text><text x="923" text-anchor="end">27 Dec · 06:00</text>
+</g>
+<g stroke="var(--border)" stroke-dasharray="2 4"><path d="M0 9V100M154 9V100M308 9V100M462 9V100M616 9V100M770 9V100M923 9V100"/></g>
+<rect x="0" y="12" width="210" height="64" fill="url(#hatch)" rx="3"/>
+<rect x="0" y="15" width="344" height="15" rx="4" fill="var(--muted)" opacity=".16"/>
+<text x="9" y="26" class="m xs">Wave 37 · Closing out</text>
+<rect x="169" y="34" width="667" height="17" rx="4" fill="var(--accent)" opacity=".17"/>
+<text x="178" y="46" class="a xs b">Wave 38 · 7 batches</text>
+<rect x="667" y="55" width="256" height="15" rx="4" fill="var(--muted)" opacity=".13"/>
+<text x="676" y="66" class="m xs">Wave 39 · Starting</text>
+<g stroke-width="2.5" stroke-linecap="round">
+<path d="M22 84V90M65 82V90M117 86V90M129 78V90M158 83V90M176 72V90M181 80V90M191 75V90M213 72V90M242 79V90M265 67V90M271 75V90M297 71V90M312 83V90M336 78V90M362 69V90M392 80V90M409 72V90M437 81V90M448 70V90M466 82V90M478 79V90M523 82V90M535 70V90M556 81V90M598 72V90M614 80V90M655 78V90M677 72V90M692 80V90M708 75V90M739 67V90M752 77V90M777 83V90M802 80V90M840 72V90M866 79V90M909 85V90" stroke="var(--accent)" opacity=".55"/>
+<path d="M282 70V90M344 69V90M388 77V90M543 67V90M584 72V90M651 69V90M729 73V90M827 70V90" stroke="var(--success)"/>
+<path d="M330 65V90M489 65V90M621 72V90" stroke="var(--error)"/>
+</g>
+<path d="M0 94H923" class="track"/>
+<path d="M0 94H489" stroke="var(--accent)" stroke-width="3"/>
+<path d="M489 8V101" stroke="var(--accent)" stroke-width="1.5"/>
+<circle cx="489" cy="94" r="6" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
+<path d="M483 9H495L489 16Z" fill="var(--accent)"/>
+<g transform="translate(0 120)" class="xs">
+<text class="a">● Activity</text><text x="81" class="g">● Merged / released</text><text x="213" class="r">● Failure</text>
+<rect x="310" y="-10" width="18" height="11" fill="url(#hatch)" stroke="var(--border)"/>
+<text x="335" class="m">Reconstructed</text>
+<text x="923" text-anchor="end" class="m">Drag to seek　·　← → step　·　Space play</text>
+</g>
+</g>
+</g>
+<g transform="translate(0 385)">
+<text class="h">▾  Wave 38</text>
+<text x="110" class="m s">26 Dec · 18:42</text>
+<text x="231" class="a s b">Historical snapshot</text>
+<g transform="translate(445 -17)">
+<rect width="124" height="25" rx="5" class="box"/><rect width="55" height="25" rx="5" fill="var(--accent)" opacity=".13"/>
+<text x="27" y="17" class="a s b" text-anchor="middle">Flow</text><text x="90" y="17" class="m s" text-anchor="middle">Kanban</text>
+</g>
+<g transform="translate(0 19)">
+<rect width="569" height="38" rx="5" class="box"/>
+<text x="14" y="24" class="b">7 batches</text>
+<text x="109" y="24" class="g">3 merged</text>
+<text x="210" y="24" class="a">2 running</text>
+<text x="312" y="24" class="r">1 failed CI</text>
+<text x="421" y="24" class="m">1 waiting</text>
+</g>
+<g transform="translate(0 80)" class="m xs b" letter-spacing=".4">
+<text x="6">BATCH</text><text x="176">WORKFLOW</text><text x="330">PR</text><text x="400">STATE AT 18:42</text>
+</g>
+<path d="M0 90H569" class="line"/>
+<g transform="translate(0 91)">
+<rect width="569" height="49" rx="3" fill="var(--error)" opacity=".06"/>
+<path d="M1 0V49" stroke="var(--error)" stroke-width="3"/>
+<text x="8" y="19" class="b s">Release metadata</text>
+<text x="8" y="36" class="a xs">#2317　#2319</text>
+<use href="#complete" x="180" y="15"/>
+<text x="176" y="36" class="g xs">Delivered</text>
+<text x="330" y="19" class="a s">#2343</text><text x="330" y="36" class="g xs">✓ Passed</text>
+<text x="400" y="19" class="r s b">Queue CI failed</text>
+<text x="400" y="36" class="m xs">Just now · Slot 2</text>
+<text x="553" y="28" class="a">›</text>
+</g>
+<path d="M0 140H569" class="line"/>
+<g transform="translate(0 141)">
+<text x="5" y="19" class="b s">Review convergence</text>
+<text x="5" y="36" class="a xs">#2312　#2313</text>
+<g transform="translate(180 15)">
+<path d="M0 0H120" class="track"/><path d="M0 0H72" class="pass"/>
+<use href="#done"/><use href="#done" x="24"/><use href="#done" x="48"/><use href="#running" x="72"/><use href="#pending" x="96"/><use href="#pending" x="120"/>
+</g>
+<text x="176" y="36" class="a xs">Review · 2/3</text>
+<text x="330" y="19" class="a s">#2342</text><text x="330" y="36" class="m xs">Draft</text>
+<text x="400" y="19" class="a s b">Reviewing</text><text x="400" y="36" class="m xs">In step 12m</text>
+</g>
+<path d="M0 190H569" class="line"/>
+<g transform="translate(0 191)">
+<text x="5" y="19" class="b s">Session recovery</text>
+<text x="5" y="36" class="a xs">#2301　#2304　#2308</text>
+<g transform="translate(180 15)">
+<path d="M0 0H120" class="track"/><path d="M0 0H72" class="pass"/>
+<use href="#done"/><use href="#done" x="24"/><use href="#done" x="48"/><use href="#running" x="72"/><use href="#pending" x="96"/><use href="#pending" x="120"/>
+</g>
+<text x="176" y="36" class="a xs">Implement · 3/5</text>
+<text x="330" y="19" class="a s">#2341</text><text x="330" y="36" class="m xs">Draft</text>
+<text x="400" y="19" class="a s b">Implementing</text><text x="400" y="36" class="m xs">In step 34m</text>
+</g>
+<path d="M0 240H569" class="line"/>
+<g transform="translate(0 241)">
+<text x="5" y="19" class="b s">Host admission</text>
+<text x="5" y="36" class="a xs">#2326　#2327</text>
+<text x="176" y="27" class="m s">Not started</text>
+<text x="330" y="27" class="m s">—</text>
+<text x="400" y="19" class="m s b">≈ Waiting</text><text x="400" y="36" class="m xs">Reconstructed</text>
+</g>
+<path d="M0 290H569" class="line"/>
+<text y="312" class="m s">▸  3 merged batches</text>
+<path d="M0 326H569" class="line"/>
+<g transform="translate(0 351)">
+<text class="h">▾  Changes since previous event</text>
+<text x="566" text-anchor="end" class="m s">18:38 → 18:42</text>
+<rect y="14" width="569" height="43" rx="5" fill="var(--error)" opacity=".045"/>
+<text x="12" y="32" class="r s b">Queue CI failed · Release metadata</text>
+<text x="12" y="47" class="m s">Slot 2 · Combined with CLI diagnostics</text>
+<text x="552" y="40" text-anchor="end" class="a s">Inspect ›</text>
+<text y="80" class="m s">▸  2 other state changes</text>
+<text y="103" class="m s">▸  4 acceptance updates</text>
+<text y="126" class="m s">▸  7 issue changes</text>
+</g>
+</g>
+</g>
+<path d="M602 370V913" stroke="var(--border)" stroke-width="1.5"/>
+<rect x="602" y="370" width="386" height="542" fill="var(--surface)" opacity=".32"/>
+<rect x="600" y="609" width="5" height="42" rx="2.5" fill="var(--muted)" opacity=".5"/>
+<g transform="translate(620 0)">
+<text y="390" class="m s">Wave 38　›　Batch</text>
+<text x="338" y="392" class="m" font-size="18">×</text>
+<text y="417" class="b" font-size="17">Release metadata</text>
+<text y="438" class="a s">#2317　#2319　　 PR #2343 ↗</text>
+<g transform="translate(0 452)">
+<rect width="352" height="29" rx="4" fill="var(--accent)" opacity=".09"/>
+<text x="10" y="19" class="a s b">As of 26 Dec · 18:42 UTC</text>
+<text x="340" y="19" class="m xs" text-anchor="end">Recorded</text>
+</g>
+<g transform="translate(0 506)" class="s">
+<text class="m">Summary</text><text x="77" class="m">Session</text><text x="144" class="m">CI</text><text x="181" class="a b">Timeline</text><text x="254" class="m">Artifacts</text>
+<path d="M0 11H352" class="line"/><path d="M178 11H231" stroke="var(--accent)" stroke-width="2"/>
+</g>
+<text y="542" class="b">Event history</text>
+<text x="350" y="542" class="m xs" text-anchor="end">Through selected time</text>
+<path d="M9 562V766" stroke="var(--border)" stroke-width="1.5"/>
+<g class="s">
+<circle cx="9" cy="564" r="4" fill="var(--success)"/>
+<text x="24" y="568" class="m">15:12</text><text x="72" y="568">Dispatched</text>
+<circle cx="9" cy="591" r="4" fill="var(--success)"/>
+<text x="24" y="595" class="m">16:27</text><text x="72" y="595">Implementation completed</text>
+<circle cx="9" cy="618" r="4" fill="var(--success)"/>
+<text x="24" y="622" class="m">17:04</text><text x="72" y="622">Review passed</text>
+<circle cx="9" cy="645" r="4" fill="var(--success)"/>
+<text x="24" y="649" class="m">17:29</text><text x="72" y="649">Delivered · PR CI passed</text>
+<circle cx="9" cy="672" r="4" fill="var(--success)"/>
+<text x="24" y="676" class="m">18:12</text><text x="72" y="676">Approved</text>
+<circle cx="9" cy="699" r="4" fill="var(--accent)"/>
+<text x="24" y="703" class="m">18:31</text><text x="72" y="703">Queue CI started · Slot 2</text>
+<circle cx="9" cy="726" r="4" fill="var(--success)"/>
+<text x="24" y="730" class="m">18:38</text><text x="72" y="730">Slot 1 passed</text>
+<circle cx="9" cy="753" r="7" fill="var(--error)" opacity=".15"/>
+<circle cx="9" cy="753" r="4.5" fill="var(--error)"/>
+<text x="24" y="757" class="r b">18:42</text><text x="72" y="757" class="r b">Slot 2 failed</text>
+<text x="72" y="776" class="m">Individual job history unavailable</text>
+</g>
+<path d="M0 794H352" class="line"/>
+<text y="818" class="a s">Jump to next event for this batch →</text>
+<text y="842" class="m s">▸  Reveal eventual outcome</text>
+<rect y="861" width="352" height="31" rx="5" class="box"/>
+<text x="176" y="881" text-anchor="middle" class="a b s">Open current state in Operations ↗</text>
+</g>
+</svg>

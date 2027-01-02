@@ -1,0 +1,15 @@
+<svg viewBox="0 0 380 265" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="13" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="380" height="265" fill="var(--page)"/>
+<rect x="4" y="4" width="372" height="257" rx="14" stroke="var(--border)" fill="none"/>
+<text x="20" y="32" font-weight="650" font-size="17">Overview</text><text x="358" y="31" text-anchor="end" fill="var(--success)" font-size="12">● Connected</text>
+<path d="M18 45H362" stroke="var(--border)"/>
+<text x="20" y="69" fill="var(--warning)" font-weight="650">Needs you · 1</text>
+<rect x="17" y="82" width="346" height="161" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+<text x="30" y="106" font-size="15" font-weight="650">Approval rules</text>
+<text x="30" y="126" fill="var(--muted)">Wave 38 · PR #2314</text>
+<text x="30" y="151" fill="var(--success)">✓ Delivered · 12/12 checks passed</text>
+<text x="30" y="173" fill="var(--muted)">Waiting for your approval for 38m</text>
+<rect x="30" y="191" width="144" height="35" rx="6" fill="none" stroke="var(--accent)"/>
+<text x="102" y="213" fill="var(--accent)" text-anchor="middle" font-weight="600">Review on GitHub ↗</text>
+<rect x="185" y="191" width="163" height="35" rx="6" fill="var(--accent)" opacity=".15"/>
+<text x="266" y="213" fill="var(--accent)" text-anchor="middle" font-weight="600">Approve</text>
+</svg>

@@ -1,0 +1,25 @@
+<svg viewBox="0 0 920 280" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="13" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="920" height="280" fill="var(--page)"/>
+<text x="16" y="26" font-size="18" font-weight="650">Access management</text>
+<text x="904" y="26" text-anchor="end" fill="var(--accent)">Add access rule</text>
+<path d="M16 43H904" stroke="var(--border)"/>
+<g fill="var(--muted)" font-size="11">
+<text x="26" y="67">IDENTITY</text><text x="306" y="67">SCOPE</text><text x="565" y="67">ROLE</text><text x="778" y="67">ACCESS</text>
+</g>
+<g stroke="var(--border)"><path d="M16 79H904M16 125H904M16 171H904M16 217H904"/></g>
+<g font-weight="600">
+<text x="26" y="100">Your GitHub account</text>
+<text x="26" y="146">Engineering team</text>
+<text x="26" y="192">External reviewer</text>
+</g>
+<g fill="var(--muted)" font-size="11">
+<text x="26" y="115">Individual</text><text x="26" y="161">GitHub team</text><text x="26" y="207">Individual</text>
+</g>
+<text x="306" y="106">All configured scopes</text>
+<text x="306" y="152">derio-net/super-fr</text>
+<text x="306" y="198">Public projects only</text>
+<text x="565" y="106" fill="var(--accent)">Owner</text>
+<text x="565" y="152">Viewer</text>
+<text x="565" y="198">Viewer</text>
+<g fill="var(--success)"><text x="778" y="106">● Enabled</text><text x="778" y="152">● Enabled</text><text x="778" y="198">● Enabled</text></g>
+<text x="26" y="249" fill="var(--muted)">Everyone else</text><text x="778" y="249" fill="var(--error)">Denied</text>
+</svg>

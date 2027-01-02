@@ -1,0 +1,30 @@
+<svg viewBox="0 0 980 322" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="980" height="322" fill="var(--page)"/>
+<rect x="10" y="8" width="960" height="303" rx="8" fill="none" stroke="var(--border)"/>
+<text x="25" y="34" font-weight="650" font-size="15">▾ Release fragment</text><text x="205" y="34" fill="var(--accent)">#2250 · #2251</text>
+<text x="952" y="34" fill="var(--accent)" text-anchor="end">Jump to session ↗</text>
+<g stroke="var(--border)"><path d="M25 51H955M332 63V277M650 63V277"/></g>
+<g font-size="13" font-weight="650"><text x="26" y="78">Execution</text><text x="350" y="78">Session &amp; agents</text><text x="670" y="78">Forge · PR #2315 ↗</text></g>
+<g fill="var(--success)">
+<text x="28" y="105">✓  Brainstorm</text><text x="28" y="127">✓  Spec &amp; review</text><text x="28" y="149">✓  Plan &amp; review</text>
+</g>
+<g fill="var(--muted)" text-anchor="end"><text x="310" y="105">6m</text><text x="310" y="127">12m</text><text x="310" y="149">18m</text></g>
+<text x="28" y="173" fill="var(--accent)" font-weight="650">●  Implementation · phase 3/5</text>
+<g><rect x="42" y="185" width="45" height="6" rx="3" fill="var(--success)"/><rect x="93" y="185" width="45" height="6" rx="3" fill="var(--success)"/><rect x="144" y="185" width="45" height="6" rx="3" fill="var(--accent)"/><rect x="195" y="185" width="45" height="6" rx="3" fill="var(--border)"/><rect x="246" y="185" width="45" height="6" rx="3" fill="var(--border)"/></g>
+<g fill="var(--muted)"><text x="28" y="217">○  Lens review</text><text x="28" y="239">○  Deliver</text><text x="28" y="261">○  Merge &amp; close-out</text></g>
+<text x="350" y="106" fill="var(--accent)">● Orchestrator · omp</text>
+<text x="368" y="126" fill="var(--muted)">Waiting for phase executor</text>
+<path d="M358 137V198M358 151H372M358 198H372" stroke="var(--border)" fill="none"/>
+<text x="380" y="155" fill="var(--success)">✓ Phase 2 · Review</text>
+<text x="380" y="174" fill="var(--muted)">Completed 14m ago</text>
+<text x="380" y="202" fill="var(--accent)">● Phase 3 · Executor</text>
+<text x="380" y="222">Validate release inputs</text>
+<text x="380" y="241" fill="var(--muted)">Claimed 14m ago</text>
+<text x="380" y="260" fill="var(--muted)">Last activity 22s ago</text>
+<text x="670" y="106" fill="var(--success)">✓ Lint</text><text x="670" y="128" fill="var(--success)">✓ Typecheck</text><text x="670" y="150" fill="var(--success)">✓ Version sync</text>
+<text x="670" y="176" fill="var(--c3)">● Tests · 4/7 shards passed</text>
+<g><rect x="682" y="187" width="28" height="7" rx="2" fill="var(--success)"/><rect x="716" y="187" width="28" height="7" rx="2" fill="var(--success)"/><rect x="750" y="187" width="28" height="7" rx="2" fill="var(--success)"/><rect x="784" y="187" width="28" height="7" rx="2" fill="var(--success)"/><rect x="818" y="187" width="28" height="7" rx="2" fill="var(--c3)"/><rect x="852" y="187" width="28" height="7" rx="2" fill="var(--c3)"/><rect x="886" y="187" width="28" height="7" rx="2" fill="var(--c3)"/></g>
+<text x="670" y="218" fill="var(--muted)">○ Coverage</text><text x="670" y="240" fill="var(--muted)">○ CI verdict</text>
+<text x="670" y="263" fill="var(--accent)">View workflow run ↗</text>
+<path d="M25 279H955" stroke="var(--border)"/>
+<text x="26" y="299" fill="var(--muted)">▸ Events   ·   ▸ Dependencies   ·   ▸ Previous attempts   ·   ▸ Technical details</text>
+</svg>

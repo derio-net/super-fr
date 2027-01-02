@@ -1,0 +1,208 @@
+<svg viewBox="0 0 990 914" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="990" height="914" fill="var(--page)"/>
+<defs>
+<style>
+.m{fill:var(--muted)}.a{fill:var(--accent)}.g{fill:var(--success)}.w{fill:var(--warning)}.r{fill:var(--error)}.b{font-weight:650}.s{font-size:11px}.xs{font-size:10px}.h{font-size:15px;font-weight:650}.line{stroke:var(--border);stroke-width:1}.box{fill:none;stroke:var(--border)}.selected{fill:var(--accent);fill-opacity:.10;stroke:var(--accent);stroke-opacity:.45}
+</style>
+<g id="star"><path d="M0-6L1.8-2 6-1.6 2.8 1.3 3.8 5.5 0 3.3-3.8 5.5-2.8 1.3-6-1.6-1.8-2Z" fill="var(--accent)"/></g>
+<g id="emptyStar"><path d="M0-6L1.8-2 6-1.6 2.8 1.3 3.8 5.5 0 3.3-3.8 5.5-2.8 1.3-6-1.6-1.8-2Z" fill="none" stroke="var(--muted)" stroke-opacity=".5"/></g>
+</defs>
+<rect x="1" y="1" width="988" height="912" rx="9" class="box"/>
+<g transform="translate(16 0)">
+<text y="27" font-size="17" font-weight="700">fr</text>
+<text x="29" y="27" class="b">derio-net / super-fr</text><text x="157" y="27" class="m">⌄</text>
+<text x="956" y="26" text-anchor="end" class="m s">Collected 2m ago · Ranked 5 days ago　 ↻</text>
+<g transform="translate(0 56)" font-size="13">
+<text class="m">Overview</text><text x="91" class="a b">Issues</text><text x="159" class="m">Operations</text><text x="263" class="m">Origins</text><text x="340" class="m">Architecture</text><text x="454" class="m">History</text>
+<path d="M-15 13H973" class="line"/><path d="M88 13H132" stroke="var(--accent)" stroke-width="2.5"/>
+</g>
+<text y="103" font-size="21" font-weight="650">Issues</text>
+<g transform="translate(0 120)">
+<rect width="374" height="31" rx="6" class="box"/>
+<rect x="118" width="126" height="31" rx="6" fill="var(--accent)" opacity=".14"/>
+<text x="59" y="20" text-anchor="middle" class="m">Issues　147</text>
+<text x="181" y="20" text-anchor="middle" class="a b">Features　24</text>
+<text x="310" y="20" text-anchor="middle" class="m">Pull requests　12</text>
+<rect x="436" width="133" height="31" rx="5" class="box"/>
+<text x="448" y="20" class="s">All repositories　⌄</text>
+</g>
+<g transform="translate(0 169)">
+<rect width="121" height="31" rx="5" class="box"/>
+<path d="M12 9H22V22L17 19L12 22Z" fill="none" stroke="var(--accent)" stroke-width="1.3"/>
+<text x="30" y="20" class="b s">Not done</text><text x="104" y="20" class="m">⌄</text>
+<rect x="130" width="230" height="31" rx="5" class="box"/>
+<text x="142" y="20" class="m s">⌕　Search features or epics…</text>
+<rect x="369" width="101" height="31" rx="5" class="box"/>
+<text x="419" y="20" class="s" text-anchor="middle">＋ Add filter</text>
+<rect x="479" width="90" height="31" rx="5" class="box"/>
+<text x="524" y="20" class="s" text-anchor="middle">Display ⌄</text>
+</g>
+<g transform="translate(0 216)">
+<rect width="569" height="52" rx="6" class="box"/>
+<g class="m xs">
+<text x="13" y="17">In progress</text><text x="126" y="17">Planned</text><text x="234" y="17">Parked</text><text x="342" y="17">Unknown</text><text x="458" y="17">Completed</text>
+</g>
+<g font-size="17" font-weight="650">
+<text x="13" y="40" class="a">3</text><text x="126" y="40">2</text><text x="234" y="40" class="m">1</text><text x="342" y="40" class="w">1</text><text x="458" y="40" class="g">17</text>
+</g>
+<path d="M112 10V42M221 10V42M329 10V42M445 10V42" class="line"/>
+</g>
+<g transform="translate(0 296)">
+<text class="h">▾  Ranked features</text>
+<text x="161" class="b" font-size="14">24 <tspan class="a">(7)</tspan></text>
+<text x="565" text-anchor="end" class="a s">How ranking works ›</text>
+<text y="22" class="m s">Ordered by assigned priority, not completion percentage.</text>
+<g transform="translate(0 48)" class="m xs b" letter-spacing=".35">
+<text x="5">RANK</text><text x="55">FEATURE / EPIC</text><text x="357">DELIVERY</text><text x="488">STATUS</text>
+</g>
+<path d="M0 58H569" class="line"/>
+<g transform="translate(0 59)">
+<rect width="569" height="78" rx="3" fill="var(--accent)" opacity=".07"/>
+<path d="M1 0V78" stroke="var(--accent)" stroke-width="3"/>
+<text x="12" y="24" font-size="15" class="b">1</text>
+<use href="#star" x="42" y="19"/>
+<text x="55" y="22" class="b">Stations and Router</text>
+<text x="55" y="40" class="a s">Epic #1656</text>
+<text x="55" y="59" class="m s">Unlocks autonomous workflow staffing.</text>
+<rect x="357" y="17" width="112" height="7" rx="3.5" fill="var(--border)"/>
+<rect x="357" y="17" width="67" height="7" rx="3.5" fill="var(--success)"/>
+<rect x="425" y="17" width="21" height="7" rx="2" fill="var(--accent)"/>
+<text x="357" y="42" class="s">3/5 done</text>
+<text x="357" y="60" class="m xs">1 in flight</text>
+<text x="488" y="22" class="a s b">Active</text>
+<text x="488" y="41" class="m xs">Updated 2h</text>
+<text x="554" y="63" class="a">›</text>
+</g>
+<path d="M0 137H569" class="line"/>
+<g transform="translate(0 138)">
+<text x="12" y="24" font-size="15" class="b">2</text>
+<use href="#emptyStar" x="42" y="19"/>
+<text x="55" y="22" class="b">Verification quality</text>
+<text x="55" y="40" class="a s">8 issues · 2 batches</text>
+<text x="55" y="59" class="m s">Prevent incomplete evidence from passing.</text>
+<rect x="357" y="17" width="112" height="7" rx="3.5" fill="var(--border)"/>
+<rect x="357" y="17" width="70" height="7" rx="3.5" fill="var(--success)"/>
+<rect x="428" y="17" width="27" height="7" rx="2" fill="var(--accent)"/>
+<text x="357" y="42" class="s">5/8 done</text><text x="357" y="60" class="m xs">2 in flight</text>
+<text x="488" y="22" class="a s b">Active</text><text x="488" y="41" class="m xs">Updated 1d</text>
+</g>
+<path d="M0 216H569" class="line"/>
+<g transform="translate(0 217)">
+<text x="12" y="24" font-size="15" class="b">3</text>
+<use href="#emptyStar" x="42" y="19"/>
+<text x="55" y="22" class="b">Artifact integrity</text>
+<text x="55" y="40" class="a s">6 issues · 1 batch</text>
+<text x="55" y="59" class="m s">Preserve records during concurrent work.</text>
+<rect x="357" y="17" width="112" height="7" rx="3.5" fill="var(--border)"/>
+<rect x="357" y="17" width="37" height="7" rx="3.5" fill="var(--success)"/>
+<rect x="395" y="17" width="18" height="7" rx="2" fill="var(--accent)"/>
+<text x="357" y="42" class="s">2/6 done</text><text x="357" y="60" class="m xs">1 in flight</text>
+<text x="488" y="22" class="a s b">Active</text><text x="488" y="41" class="m xs">Updated 3h</text>
+</g>
+<path d="M0 295H569" class="line"/>
+<g transform="translate(0 296)">
+<text x="12" y="24" font-size="15" class="b">4</text>
+<use href="#emptyStar" x="42" y="19"/>
+<text x="55" y="22" class="b">Orchestrator autonomy</text>
+<text x="55" y="40" class="a s">#1730 · Depends on Stations and Router</text>
+<text x="55" y="59" class="m s">Reduce manual supervision of delivery.</text>
+<rect x="357" y="17" width="112" height="7" rx="3.5" fill="var(--border)"/>
+<text x="357" y="42" class="s">0/1 done</text><text x="357" y="60" class="m xs">1 dependency</text>
+<text x="488" y="22" class="s b">Planned</text><text x="488" y="41" class="m xs">Waiting</text>
+</g>
+<path d="M0 374H569" class="line"/>
+<g transform="translate(0 375)">
+<text x="12" y="24" font-size="15" class="b">5</text>
+<use href="#emptyStar" x="42" y="19"/>
+<text x="55" y="22" class="b">Operations experience</text>
+<text x="55" y="40" class="a s">Epic · Wayfinding</text>
+<text x="55" y="59" class="m s">Understand delivery without switching tools.</text>
+<text x="357" y="23" class="m s">Not scoped</text>
+<text x="488" y="22" class="s b">Planned</text><text x="488" y="41" class="m xs">Design</text>
+</g>
+<path d="M0 453H569" class="line"/>
+<g transform="translate(0 454)">
+<text x="7" y="24" class="m b">▸  Parked</text>
+<text x="83" y="24" class="m s">1</text>
+<text x="125" y="24" class="m s">Waiting for an external dependency</text>
+<text x="555" y="24" text-anchor="end" class="a s">Show reasons ›</text>
+</g>
+<path d="M0 492H569" class="line"/>
+<g transform="translate(0 493)">
+<text x="7" y="24" class="w b">▸  Unknown</text>
+<text x="92" y="24" class="w s">1</text>
+<text x="125" y="24" class="m s">Epic children could not be collected</text>
+<text x="555" y="24" text-anchor="end" class="a s">Inspect ›</text>
+</g>
+<path d="M0 531H569" class="line"/>
+<text x="7" y="556" class="m s">17 completed features hidden by your current view.</text>
+<text x="555" y="556" text-anchor="end" class="a s">Show completed</text>
+<g transform="translate(7 584)" class="xs">
+<circle cx="4" cy="-3" r="4" fill="var(--success)"/><text x="15" class="m">Done</text>
+<circle cx="73" cy="-3" r="4" fill="var(--accent)"/><text x="84" class="m">In flight</text>
+<circle cx="156" cy="-3" r="4" fill="var(--border)"/><text x="167" class="m">Remaining</text>
+</g>
+</g>
+</g>
+<path d="M602 69V913" stroke="var(--border)" stroke-width="1.5"/>
+<rect x="602" y="70" width="386" height="842" fill="var(--surface)" opacity=".3"/>
+<rect x="600" y="446" width="5" height="42" rx="2.5" fill="var(--muted)" opacity=".5"/>
+<g transform="translate(620 0)">
+<text y="94" class="m s">Features　›　Epic #1656</text><text x="290" y="95" class="m" font-size="16">↗</text><text x="338" y="96" class="m" font-size="19">×</text>
+<text y="126" font-size="18" font-weight="650">Stations and Router</text>
+<text y="149" class="a s b">● In progress</text><text x="95" y="149" class="m s">·　Rank 1 of 5 active priorities</text>
+<g transform="translate(0 175)" class="s">
+<text class="a b">Summary</text><text x="78" class="m">Issues (5)</text><text x="157" class="m">Dependencies</text><text x="269" class="m">History</text>
+<path d="M0 11H352" class="line"/><path d="M0 11H53" stroke="var(--accent)" stroke-width="2"/>
+</g>
+<g transform="translate(0 213)">
+<text class="b" font-size="13">▾  Why rank 1?</text>
+<text x="350" class="m s" text-anchor="end">Assigned priority</text>
+<text y="26" class="s">Station staffing is a prerequisite for autonomous</text>
+<text y="43" class="s">workflow execution and the Orchestrator. Three</text>
+<text y="60" class="s">foundational components are already delivered.</text>
+<text y="77" class="s">Completing the Router unlocks both.</text>
+<text y="104" class="m s">Ranked by</text><text x="115" y="104" class="s">Product Owner</text>
+<text y="124" class="m s">Last assessed</text><text x="115" y="124" class="s">22 Dec 2026 · 5 days ago</text>
+<text y="144" class="m s">Since assessment</text><text x="115" y="144" class="w s">3 issues closed</text>
+<text y="166" class="a s">View ranking history ›</text>
+</g>
+<path d="M0 397H352" class="line"/>
+<g transform="translate(0 422)">
+<text class="b" font-size="13">▾  Delivery</text>
+<text x="350" class="b" text-anchor="end">60%</text>
+<rect y="15" width="350" height="9" rx="4" fill="var(--border)"/>
+<rect y="15" width="210" height="9" rx="4" fill="var(--success)"/>
+<rect x="212" y="15" width="68" height="9" rx="3" fill="var(--accent)"/>
+<text y="43" class="g s">3 done</text><text x="88" y="43" class="a s">1 in flight</text><text x="190" y="43" class="m s">1 remaining</text>
+<g class="s">
+<text y="70" class="g">✓</text><text x="19" y="70" class="a">#2185</text><text x="69" y="70">Station declarations</text>
+<text y="93" class="g">✓</text><text x="19" y="93" class="a">#2186</text><text x="69" y="93">Ready ticket discovery</text>
+<text y="116" class="g">✓</text><text x="19" y="116" class="a">#2187</text><text x="69" y="116">Host capacity</text>
+<text y="139" class="a">●</text><text x="19" y="139" class="a">#2188</text><text x="69" y="139">Local Router and staffing</text>
+<text y="162" class="m">○</text><text x="19" y="162" class="a">#2189</text><text x="69" y="162">Driver integration and spill-over</text>
+</g>
+<text y="187" class="a s">View in Operations ›</text>
+</g>
+<path d="M0 625H352" class="line"/>
+<g transform="translate(0 650)">
+<text class="b" font-size="13">▾  Dependencies</text>
+<g transform="translate(0 17)">
+<rect x="77" width="196" height="28" rx="5" class="box"/>
+<text x="175" y="18" class="g s" text-anchor="middle">✓ Workflow foundations</text>
+<path d="M175 28V42" stroke="var(--muted)"/><path d="M171 38L175 43L179 38" stroke="var(--muted)" fill="none"/>
+<rect x="77" y="45" width="196" height="28" rx="5" class="selected"/>
+<text x="175" y="63" class="a s b" text-anchor="middle">Stations and Router</text>
+<path d="M175 73V87" stroke="var(--muted)"/><path d="M171 83L175 88L179 83" stroke="var(--muted)" fill="none"/>
+<rect x="77" y="90" width="196" height="28" rx="5" class="box"/>
+<text x="175" y="108" class="m s" text-anchor="middle">Orchestrator autonomy</text>
+</g>
+</g>
+<path d="M0 803H352" class="line"/>
+<g transform="translate(0 828)">
+<text class="b" font-size="13">▾  Next step</text>
+<text y="23" class="s">Complete the Local Router before integrating</text>
+<text y="40" class="s">Station staffing into the wave driver.</text>
+<text y="64" class="a s">Open epic ↗　　 Inspect prerequisites ›</text>
+</g>
+</g>
+</svg>

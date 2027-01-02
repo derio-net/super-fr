@@ -1,0 +1,155 @@
+<svg viewBox="0 0 990 862" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="12" fill="currentColor"><style>svg{--fg:#1b2021;--muted:#5e6a66;--border:#dce0d9;--surface:#fff;--accent:#2f6f5e;--success:#2e7a33;--warning:#b8690f;--error:#b03a2e;--c1:#2f6f9f;--c2:#8a5bb0;--c3:#2e7a33;--c4:#b8690f;--c5:#b03a2e;--c6:#5d6d7e;--page:#f4f5f2;color:var(--fg)}@media(prefers-color-scheme:dark){svg{--fg:#e6e9e7;--muted:#9aa5a1;--border:#39413e;--surface:#1d2321;--accent:#6fc0a8;--success:#7cc47f;--warning:#e0a050;--error:#e58074;--c1:#7ab3da;--c2:#bd98dc;--c3:#7cc47f;--c4:#e0a050;--c5:#e58074;--c6:#a3b1bf;--page:#141816}}</style><rect x="0" y="0" width="990" height="862" fill="var(--page)"/>
+<defs>
+<style>
+.m{fill:var(--muted)}.a{fill:var(--accent)}.g{fill:var(--success)}.w{fill:var(--warning)}.r{fill:var(--error)}.b{font-weight:650}.s{font-size:11px}.xs{font-size:10px}.h{font-size:15px;font-weight:650}.line{stroke:var(--border);stroke-width:1}.box{fill:none;stroke:var(--border)}.mono{font-family:monospace;font-size:11px}
+</style>
+</defs>
+<rect x="1" y="1" width="988" height="860" rx="9" class="box"/>
+<g transform="translate(18 0)">
+<text y="28" font-size="17" font-weight="700">fr</text>
+<text x="29" y="28" class="b">derio-net / super-fr</text>
+<text x="157" y="28" class="m">⌄</text>
+<text x="950" y="27" text-anchor="end" class="m s">Updated 14s ago　 ↻</text>
+<g transform="translate(0 57)" font-size="13">
+<text class="m">Overview</text><text x="91" class="m">Issues</text><text x="159" class="a b">Operations</text><text x="263" class="m">Origins</text><text x="340" class="m">Architecture</text><text x="454" class="m">History</text>
+<path d="M-17 13H971" class="line"/><path d="M156 13H235" stroke="var(--accent)" stroke-width="2.5"/>
+</g>
+<text y="103" font-size="21" font-weight="650">Operations</text>
+<g transform="translate(0 119)">
+<rect width="333" height="29" rx="6" class="box"/>
+<rect width="64" height="29" rx="6" fill="var(--accent)" opacity=".14"/>
+<text x="32" y="19" text-anchor="middle" class="a b">Flow</text>
+<text x="104" y="19" text-anchor="middle" class="m">Kanban</text>
+<text x="204" y="19" text-anchor="middle" class="m">Infrastructure</text>
+<text x="297" y="19" text-anchor="middle" class="m">Activity</text>
+<rect x="550" width="102" height="29" rx="5" class="box"/>
+<text x="562" y="19">All waves　⌄</text>
+<rect x="662" width="102" height="29" rx="5" class="box"/>
+<text x="674" y="19">Active　　⌄</text>
+<rect x="774" width="180" height="29" rx="5" class="box"/>
+<text x="786" y="19" class="m">⌕  Issue, batch, PR…</text>
+</g>
+<g transform="translate(0 166)">
+<rect width="954" height="47" rx="6" class="box"/>
+<circle cx="15" cy="17" r="4" fill="var(--success)"/>
+<text x="27" y="21" class="b">Driver</text><text x="27" y="36" class="m s">Last pass 38s ago</text>
+<path d="M165 9V38M375 9V38M548 9V38M733 9V38" class="line"/>
+<circle cx="185" cy="17" r="4" fill="var(--success)"/>
+<text x="197" y="21" class="b">Orchestrator</text><text x="197" y="36" class="m s">Investigating 1 batch</text>
+<text x="393" y="21" class="b">4 / 6 slots</text><text x="393" y="36" class="m s">Host capacity</text>
+<text x="566" y="21" class="b">2 PRs in train</text><text x="566" y="36" class="m s">Queue CI running</text>
+<text x="751" y="21" class="g b">Nothing needs you</text><text x="751" y="36" class="m s">1 automatic investigation</text>
+<text x="936" y="28" class="m">›</text>
+</g>
+<g transform="translate(0 238)">
+<text class="h">▾  Wave 39</text>
+<text x="107" class="m">5 batches · 12 issues</text>
+<text x="950" text-anchor="end" class="m s">Started 2h 18m ago　 ·　 Collapse</text>
+<g transform="translate(0 29)" class="m s b">
+<text x="12">BATCH / ISSUES</text><text x="252">SESSION / STEP</text><text x="444">PR · CI</text><text x="572">MERGE QUEUE</text><text x="742">STATUS / LAST PROGRESS</text>
+</g>
+<path d="M0 39H954" class="line"/>
+<g transform="translate(0 40)">
+<text x="4" y="23" class="m">›</text>
+<text x="19" y="19" class="b">Session recovery</text>
+<text x="19" y="36" class="a s">#2301　#2304　#2308</text>
+<text x="252" y="19" class="g">●</text><text x="266" y="19">Implement · 3/5</text>
+<text x="266" y="36" class="m s">omp · Developer</text>
+<text x="444" y="19" class="a">#2341</text><text x="444" y="36" class="m s">Draft</text>
+<text x="572" y="25" class="m">—</text>
+<text x="742" y="19" class="g b">Working</text><text x="742" y="36" class="m s">Tests started · 22s ago</text>
+</g>
+<path d="M0 87H954" class="line"/>
+<g transform="translate(0 88)">
+<rect x="0" width="954" height="49" rx="3" fill="var(--accent)" opacity=".065"/>
+<path d="M1 0V49" stroke="var(--accent)" stroke-width="3"/>
+<text x="5" y="23" class="a">⌄</text>
+<text x="19" y="19" class="b">Review convergence</text>
+<text x="19" y="36" class="a s">#2312　#2313</text>
+<text x="252" y="19" class="w">●</text><text x="266" y="19">Review · 2/3</text>
+<text x="266" y="36" class="m s">omp · Reviewer</text>
+<text x="444" y="19" class="a">#2342</text><text x="444" y="36" class="g s">✓ 14/14</text>
+<text x="572" y="19" class="m">Not delivered</text>
+<text x="742" y="19" class="w b">Investigating</text><text x="742" y="36" class="m s">No progress · 18m</text>
+</g>
+<g transform="translate(0 137)">
+<rect x="1" width="952" height="170" rx="3" class="box"/>
+<path d="M1 0V170" stroke="var(--accent)" stroke-width="3"/>
+<text x="20" y="23" class="b">Run progress</text>
+<g transform="translate(24 44)" class="s">
+<path d="M5 0H531" stroke="var(--border)" stroke-width="2"/>
+<path d="M5 0H362" stroke="var(--success)" stroke-width="2"/>
+<g fill="var(--success)"><circle cx="5" r="5"/><circle cx="92" r="5"/><circle cx="183" r="5"/><circle cx="273" r="5"/></g>
+<circle cx="362" r="6" fill="var(--warning)"/>
+<circle cx="446" r="5" fill="var(--border)"/><circle cx="531" r="5" fill="var(--border)"/>
+<text x="0" y="20" class="g">Spec</text><text x="92" y="20" text-anchor="middle" class="g">Review</text><text x="183" y="20" text-anchor="middle" class="g">Plan</text><text x="273" y="20" text-anchor="middle" class="g">Implement</text><text x="362" y="20" text-anchor="middle" class="w b">Review</text><text x="446" y="20" text-anchor="middle" class="m">Lenses</text><text x="531" y="20" text-anchor="middle" class="m">Deliver</text>
+</g>
+<text x="20" y="93" class="b">Current session</text>
+<text x="20" y="112" class="s">Reviewer · Phase 2 · Child agent reviewing changes</text>
+<text x="20" y="130" class="m s">Last observed action: read 3 changed files · 18m ago</text>
+<text x="20" y="154" class="a s">Inspect session ↗　　 Subagents (1)　　 Files (7)　　 Journal ↗</text>
+<path d="M593 15V155" class="line"/>
+<text x="613" y="23" class="b">Orchestrator assessment</text>
+<text x="613" y="47" class="s">Reviewer session is present. No new tool</text>
+<text x="613" y="64" class="s">activity or recorded findings for 18 minutes.</text>
+<text x="613" y="81" class="s">Checking whether a child is still working.</text>
+<text x="613" y="108" class="m s">Assessment updated 34s ago</text>
+<text x="613" y="130" class="g s">No operator action requested</text>
+<text x="613" y="154" class="a s">Investigation history ›</text>
+</g>
+<g transform="translate(0 307)">
+<text x="4" y="23" class="m">›</text>
+<text x="19" y="19" class="b">Release metadata</text>
+<text x="19" y="36" class="a s">#2317　#2319</text>
+<text x="252" y="19" class="g">✓</text><text x="266" y="19">Delivered</text>
+<text x="266" y="36" class="m s">Session finished</text>
+<text x="444" y="19" class="a">#2343</text><text x="444" y="36" class="g s">✓ 14/14</text>
+<text x="572" y="19" class="a">Slot 1 · 8/14</text><text x="572" y="36" class="m s">Queue CI · 4m</text>
+<text x="742" y="19" class="a b">Testing combination</text><text x="742" y="36" class="m s">Last job passed 12s ago</text>
+</g>
+<path d="M0 354H954" class="line"/>
+<g transform="translate(0 355)">
+<text x="4" y="23" class="m">›</text>
+<text x="19" y="19" class="b">CLI diagnostics</text>
+<text x="19" y="36" class="a s">#2320　#2322　#2324</text>
+<text x="252" y="19" class="g">✓</text><text x="266" y="19">Delivered</text>
+<text x="266" y="36" class="m s">Session finished</text>
+<text x="444" y="19" class="a">#2344</text><text x="444" y="36" class="g s">✓ 14/14</text>
+<text x="572" y="19" class="a">Slot 2 · 3/14</text><text x="572" y="36" class="m s">Queue CI · 2m</text>
+<text x="742" y="19" class="a b">Testing combination</text><text x="742" y="36" class="m s">Includes slot 1</text>
+</g>
+<path d="M0 402H954" class="line"/>
+<g transform="translate(0 403)">
+<text x="4" y="23" class="m">›</text>
+<text x="19" y="19" class="b">Host admission</text>
+<text x="19" y="36" class="a s">#2326　#2327</text>
+<text x="252" y="19" class="g">✓</text><text x="266" y="19">Delivered</text>
+<text x="266" y="36" class="m s">Session finished</text>
+<text x="444" y="19" class="a">#2345</text><text x="444" y="36" class="g s">✓ 14/14</text>
+<text x="572" y="19" class="m">Not queued</text><text x="572" y="36" class="m s">Adds Tester gate</text>
+<text x="742" y="19" class="b">Waiting for Wave 38</text><text x="742" y="36" class="m s">Stable release · 42m</text>
+</g>
+<path d="M0 451H954" class="line"/>
+</g>
+<g transform="translate(0 718)">
+<text class="h">▾  Wave 38</text>
+<text x="107" class="m">7/7 merged · 2 outstanding</text>
+<text x="950" text-anchor="end" class="w b">Stabilising · v12.2.0-rc.3</text>
+<g transform="translate(0 15)">
+<rect width="954" height="55" rx="5" class="box"/>
+<text x="16" y="22" class="b">Stable release</text>
+<text x="16" y="40" class="m s">Target v12.2.0</text>
+<text x="206" y="22" class="w">●</text><text x="220" y="22">Tester · 1 outstanding</text>
+<text x="220" y="40" class="m s">Live verification · 23m</text>
+<text x="451" y="22" class="a">●</text><text x="465" y="22">DevOps · 1 running</text>
+<text x="465" y="40" class="m s">Post-merge operation · 8m</text>
+<text x="747" y="22" class="b">1 PR waiting</text>
+<text x="747" y="40" class="a s">Inspect release ›</text>
+</g>
+<text y="91" class="m">▸  5 completed batches</text>
+<path d="M0 103H954" class="line"/>
+<text y="126" class="m">▸  Wave 37　 ·　 Closed　 ·　 6 batches　 ·　 v12.1.0</text>
+<text x="950" y="126" text-anchor="end" class="a s">View in History ›</text>
+</g>
+</g>
+</svg>
