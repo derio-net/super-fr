@@ -403,7 +403,52 @@ steps:
           findings: tests-not-all-migrated,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9
           fix_checks: 1:FixChecker:e8b0ca158550..bb9a8deb6ccb
   journal-check:
-    state: pending
+    state: running
+    at: '2027-01-02T16:26:43+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2027-01-02T16:26:43+00:00'
+          ticket:
+            id: f8cd2a2f4580aa22c4e5204204bd1cf7f14ce1d8af1b87846ea738e6e944ce78
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-triage-preview-safety
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2027-01-batch-triage-preview-safety--triage-preview-safety
+              journal:plan: journal:plan:2027-01-batch-triage-preview-safety--triage-preview-safety
+            effect: command
+            inputs:
+              plan: c240ba05e14603f3e516bfccb403128dfcfb7fdbc2da874744df4c683ace0d9a
+              journal:plan: df2ca9ed3b3b4429afc0213775bb26e2a1e900b762682b85875cea074494ccfa
+            product_head: bb9a8deb6ccbaee3fb0bccdfd4e2bd71d8573326
+            code_tree: 7f28fc3f0f24cc3f0f9383af72be0acff1652f0a79fd2528cfeab4366a945f72
+            changes: []
+            predecessor: 6ab26724633b73fe27e7ca7dca972b633665883a7d4921517166410040ef0490
+            revision: e7479e6f385d957bc3ed0e24a5ac93e832b3a666de4cbe1b4298543faa4dd281
+            transitions: []
   lens-review:
     state: pending
   deliver:
