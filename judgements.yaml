@@ -71968,6 +71968,13 @@ queues:
       version: 11.25.0
     retest_checks:
     - ci-ok
+  - kind: train_end
+    at: '2027-01-02T19:15:05.880884Z'
+    detail: 'the train ends: landed nothing; release 11.25.0 is at fault (ci-ok failed with it, wave-operations
+      is green without it)'
+    release_fault: 11.25.0
+    checks:
+    - ci-ok
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
