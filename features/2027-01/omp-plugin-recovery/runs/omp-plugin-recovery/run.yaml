@@ -563,7 +563,7 @@ steps:
             code_tree: 2b9b94ef36f2bca6dce7466eb8116d91d99dcd8c9f5c54fd96f48ac9dae798db
             changes: []
             predecessor: e1dff6da24f4d12b721569dfefe06851186530d8557ac8c673e6f78df8ef8e94
-            revision: 947c29af39c3e73a31753f50c768c311a226327f2812d33e6bab6102ea98a900
+            revision: 7637f66ec7e7841a00c6909b920c2be51472f5466f72e5eb84266999bd74c95b
             transitions:
             - predecessor: 2283b9260ee5d20d7e64a8c9d109cd79139ca7966cb53f9c4c1426e651122899
               event: fix-check
@@ -574,6 +574,23 @@ steps:
                 tree: fe7ddf1175830d2a297189ce858137996c0afae00a12fe2afd0f15d2bdfcf0dc
                 findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-security-r1,l-security-r2,l-security-r3,l-tests-r1,l-tests-r2,l-tests-r3
                 opened: '2027-01-02T17:22:23.256922+00:00'
+                session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+            - predecessor: 947c29af39c3e73a31753f50c768c311a226327f2812d33e6bab6102ea98a900
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheckLensR1
+                answers: l-docs-accuracy-r1=fixed,l-docs-accuracy-r2=fixed,l-docs-accuracy-r3=open,l-docs-accuracy-r4=fixed,l-security-r1=fixed,l-security-r2=fixed,l-security-r3=fixed,l-tests-r1=fixed,l-tests-r2=fixed,l-tests-r3=fixed
+                raised: l-tests-r4:in
+            - predecessor: 947c29af39c3e73a31753f50c768c311a226327f2812d33e6bab6102ea98a900
+              event: fix-check
+              results:
+                round: '2'
+                from: 95b4588661100f4fe605cd5a26f0669472b17db2
+                to: c72841db6ce645658389f15e987ed904d3a1375b
+                tree: 4d638193d9644c45aac17e76a194450fd5c625743be5b460263568ba71912dc5
+                findings: l-docs-accuracy-r3,l-tests-r4
+                opened: '2027-01-02T17:35:32.842249+00:00'
                 session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
             journaled: 29
           harness: omp
