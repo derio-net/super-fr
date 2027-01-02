@@ -597,7 +597,7 @@ steps:
           fix_checks: 1:LensFixChecker:f5b89a775d11..9cd87c936c92
   deliver:
     state: running
-    at: '2027-01-02T08:21:49+00:00'
+    at: '2027-01-02T10:18:31+00:00'
     units:
       step/deliver:
         attempts:
@@ -650,6 +650,60 @@ steps:
             changes: []
             predecessor: 73c85a38065c64ca8e05a4d84bfd9d3b697a1ce354503e88869736a1d2f40635
             revision: 60ce6d8660f59d3ab766af58493ea8292bd54c7ed45b337259bf728eb3568f00
+            transitions: []
+          harness: omp
+          session: b9436703-7b16-4fcc-8074-71a7612f8c0c
+          returned: '2027-01-02T10:18:31+00:00'
+          outcome: abandoned
+        - dispatched: '2027-01-02T10:18:31+00:00'
+          ticket:
+            id: 7e5610becee4655ac60bcedcd4ee6f8bf01bfca5c04571f8e861ee52f146a1c4
+            number: 2
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-issue-filters
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-issue-filters
+              plan: plan:2027-01-batch-issue-filters--issue-filters
+            effect: agent
+            inputs:
+              spec: c17f0d3d7a7a4a28216538b91febd065b5286a6b015c78cd259557a7ae052be9
+              plan: fef55257644d9ee72f0278185d84ad94506f62bda7a996004eab5ce9f81215ef
+            product_head: 215b11d236f870f1fe1b5a966c9b16fd3061e5e6
+            code_tree: 903b5a9f062d3d85a0c36e2d93100d02a6c9794277add828929ec2cbac58bb6e
+            changes: []
+            predecessor: 5d680db1cda89aa398d9e585a9c64af70a11ea970ed4a6757e31a9e65ba4052d
+            revision: 1b7ef4d41f554d47f56fff2fece05692853714981ff351b9db01d2792e0da7e2
             transitions: []
           harness: omp
           session: b9436703-7b16-4fcc-8074-71a7612f8c0c
