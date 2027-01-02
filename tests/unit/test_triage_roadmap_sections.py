@@ -527,6 +527,48 @@ assert.strictEqual(shown(p), "priority");
     )
 
 
+def _nested() -> str:
+    """Two tab sets, one nested in the outer one's second panel; an issue link in the first."""
+    from fr.triage.components import tab_set
+
+    link = '<a href="https://github.com/team/product/issues/1" data-inspect="product#1">#1</a>'
+    inner = tab_set("Inner", [("in-a", "In A", "<p>a</p>"), ("in-b", "In B", "<p>b</p>")])
+    outer = tab_set("Outer", [("out-a", "Out A", link), ("out-b", "Out B", inner)])
+    return f'<main><p id="x">x</p>{outer}</main>'
+
+
+@needs_node
+def test_a_history_step_selects_in_each_tab_set_only_its_own_panel_stored() -> None:
+    """p1-r19: a set nested in a hidden panel keeps its own selection, and the outer set is
+    not switched to the panel holding it."""
+    _run(
+        """
+const shown = (p, a, b) => (p.get(a).hidden ? b : a);
+const p = load("");
+const sets = () => [shown(p, "out-a", "out-b"), shown(p, "in-a", "in-b")];
+const A = p.context.frAddress;
+A.write({ inspect: ["product#1"] }, "push");
+p.settle();
+A.write({ inspect: null }, "close");
+p.settle();
+assert.deepStrictEqual(sets(), ["out-a", "in-a"], "closing switches no set");
+p.click(p.get("tab-out-b"));
+p.click(p.get("tab-in-b"));
+p.go("#x");
+p.settle();
+p.click(p.get("tab-out-a"));
+p.back();
+assert.deepStrictEqual(sets(), ["out-b", "in-b"], "Back restores each set's own panel");
+p.forward();
+assert.deepStrictEqual(sets(), ["out-a", "in-b"]);
+p.go("#in-b");
+p.settle();
+assert.deepStrictEqual(sets(), ["out-b", "in-b"], "an anchor still selects what holds it");
+""",
+        _nested(),
+    )
+
+
 @needs_node
 def test_back_returns_to_the_view_a_tab_opened() -> None:
     """p1-r16: Lifecycle opened by its tab, a card followed, Back: Lifecycle again."""

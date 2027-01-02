@@ -13,8 +13,8 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   through the history moves nothing (the inspector closes by going back) but for the view:
   a step to or from the entry that opened the inspector keeps the view on screen and writes
   it into the entry arrived at; any other asks the tab sets (`fr:view`) to show the panels the
-  entry was left showing (the tab sets report them, `frAddress.view`), or, when it kept none,
-  the one its anchor lies in; the position is
+  entry was left showing, each set its own (the tab sets report them, `frAddress.view`), or,
+  when it kept none, the one its anchor lies in; the position is
   kept in the entry's state while the page is alive (Chrome drops a write made while the page
   is left), with the sections that differ from the state the page loaded in, and a return to
   the page (a reload, or a step back to it from another page) restores those sections, then
@@ -223,7 +223,7 @@ var frAddress = (function () {
       if (shown) { view = shown; }
       put(state, false);
       if (first(cur.pairs, "inspect") !== was) { emit("fr:state", { how: "history" }); }
-      if (shown) { shown.forEach(function (id) { emit("fr:view", { id: id }); }); }
+      if (shown) { emit("fr:view", { ids: shown }); }
       else if (!inspector && cur.anchor) { emit("fr:view", { id: cur.anchor }); }
       return;
     }

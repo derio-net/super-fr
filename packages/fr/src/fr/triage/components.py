@@ -349,7 +349,15 @@ TABS_SCRIPT = """
     });
   }
   document.addEventListener("fr:anchor", show);
-  document.addEventListener("fr:view", show);
+  // The panels an entry was left showing (`ids`): each set selects its own panel named there.
+  document.addEventListener("fr:view", function (e) {
+    if (!e.detail.ids) { show(e); return; }
+    groups.forEach(function (g) {
+      g.panels.forEach(function (p, i) {
+        if (p && e.detail.ids.indexOf(p.id) >= 0) { g.select(i, false); }
+      });
+    });
+  });
 })();
 """
 
