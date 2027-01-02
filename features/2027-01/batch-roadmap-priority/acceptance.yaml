@@ -193,9 +193,18 @@ rows:
     origin:
     - spec:2027-01-batch-roadmap-priority#R19
     - spec:2027-01-batch-roadmap-priority#R20
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_ranked_entry.py#test_each_key_alone_needs_schema_23
+      - super-fr:tests/unit/test_triage_ranked_entry.py#test_older_files_load_as_before
+      - super-fr:tests/unit/test_triage_epics.py#test_check_counts_an_epic_ranked_by_issue_chart_or_only_id_and_places_its_issues
+      - super-fr:tests/unit/test_triage_epics.py#test_collect_reads_an_epic_ranked_by_its_chart_also_once_it_is_closed
+      - super-fr:tests/unit/test_triage_privacy.py#test_a_chart_of_a_private_repo_is_refused_with_no_issue_judged_there
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_roadmap
+    status: ci
+    notes: unit tests of the keys, check, collect and the privacy guard, and the triage-roadmap
+      scenario
     verify: candidate
     scenario: tests/scenarios/triage-roadmap.sh
   - id: triage-roadmap-docs
