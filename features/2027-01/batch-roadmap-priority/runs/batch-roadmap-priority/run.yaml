@@ -734,7 +734,63 @@ steps:
           lenses: docs-accuracy=16:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10;errors=23:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5;security=25:l-security-r1,l-security-r2,l-security-r3
           fix_checks: 1:LensFixCheck:94fc6a9f6aa2..42226e607a20;2:LensFixCheck2:42226e607a20..3e3c0d25818e;3:LensFixCheck3:3e3c0d25818e..d9c5a8e0bc0c
   deliver:
-    state: pending
+    state: running
+    at: '2027-01-02T03:17:24+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2027-01-02T03:17:24+00:00'
+          ticket:
+            id: 325e7e644a74fec7dc843c2c9bbae3aafd1ff948c501fbffe94956ae5da65016
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-roadmap-priority
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-roadmap-priority
+              plan: plan:2027-01-batch-roadmap-priority--roadmap-priority
+            effect: agent
+            inputs:
+              spec: e360beb28f7bb1f8d53e10b82591326c3de3976077e699081d4f6e58002fd85b
+              plan: 7ff3d4d83d92a938431e312b660306fdde70151117cd7fd038e2b291bb80c808
+            product_head: d9c5a8e0bc0c2f9c86b3194851e57ff1bb6bbc79
+            code_tree: 3c7ae12365c20d21338e174887479d1914e032829b8da7fc1890de8f091a846a
+            changes: []
+            predecessor: 362075b6849ccc7252a37e2a8cd572fa21fececb9e1d3ea4f487779d1cfc229f
+            revision: bd79cef0144f1bb4e35da2113e8f849fb74f98ae442176503b8bfd8ad2de4083
+            transitions: []
+          harness: omp
+          session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
