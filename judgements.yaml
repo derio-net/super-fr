@@ -64621,6 +64621,12 @@ batches:
     runner: herdr-core
     handle: t1t5
     branch: feat/batch-roadmap-priority
+  - kind: approval
+    at: '2027-01-02T07:44:21.698268Z'
+    pr: 2411
+    head: 54bdad0c34ae14240593c154f300f265a8d619d0
+    patch_id: bf794426eeafd345c1167ac1a6478e2533b55f8f
+    fragment: 9276b21c343da4fc143a1c10d381ac10905d93d3b0e9916c32397b0e8d892001
 - id: roadmap-lifecycle
   title: 'Roadmap: lifecycle, dependencies and downstream impact'
   ids:
@@ -71214,6 +71220,25 @@ queues:
   - kind: queue_merged
     at: '2027-01-01T18:43:12.729917Z'
     main: 7ac4f7d476531c5a6968a3852100051dd4934fe2
+  - kind: train_open
+    at: '2027-01-02T07:46:08.739233Z'
+    base: 7ac4f7d476531c5a6968a3852100051dd4934fe2
+    members:
+    - batch: roadmap-priority
+  - kind: queue_built
+    at: '2027-01-02T07:47:39.688373Z'
+    slot: 1
+    sha: e5d672b899c3c8fbadb5e0aba31c55a913d9ba54
+    entry:
+      batch: roadmap-priority
+    head: 54bdad0c34ae14240593c154f300f265a8d619d0
+    patch_id: bf794426eeafd345c1167ac1a6478e2533b55f8f
+    base: 7ac4f7d476531c5a6968a3852100051dd4934fe2
+    parent: 7ac4f7d476531c5a6968a3852100051dd4934fe2
+    release:
+      sha: a1fe5917e9c18c82687d43ad0d02f48e66f3a901
+      kind: rc
+      version: 11.22.0-rc.4
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
