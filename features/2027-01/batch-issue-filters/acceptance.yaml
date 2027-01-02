@@ -15,9 +15,19 @@ rows:
     - spec:2027-01-batch-issue-filters#R1
     - spec:2027-01-batch-issue-filters#R4
     - spec:2027-01-batch-issue-filters#R14
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_filters.py#test_each_side_is_searched_filtered_and_remembered_apart
+      - super-fr:tests/unit/test_triage_filters.py#test_the_built_in_views_of_each_side_select_what_their_names_say
+      - super-fr:tests/unit/test_triage_filters.py#test_slash_finds_the_search_that_shows_and_the_inspector_stays_over_a_switch
+      - super-fr:tests/unit/test_triage_filters.py#test_storage_that_throws_leaves_both_sides_working
+      - super-fr:tests/unit/test_triage_filters.py#test_each_side_shows_its_own_sections_and_an_authored_one_shows_on_both
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_issue_filters
+    status: ci
+    notes: Shipped by super-fr#2409. The scripts run under node in CI, and every state
+      was opened in a browser on the fixture and a copy of the live scope at desktop
+      and phone width.
     verify: candidate
     visual:
       states:
