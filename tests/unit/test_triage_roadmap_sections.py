@@ -284,6 +284,19 @@ assert.ok(!q.panel("priority").hidden && q.panel("lifecycle").hidden, "Priority 
 
 
 @needs_node
+def test_an_address_naming_a_view_scrolls_to_the_view_switch() -> None:
+    """p1-r12: the tab row sits above the panel, so the page scrolls to the tab set, which
+    the scroll padding keeps below the sticky bar."""
+    _run("""
+const p = with_(load("#lifecycle"));
+assert.ok(p.body.querySelector("div.tabs").scrolled, "the tab set is scrolled to");
+assert.ok(!p.panel("lifecycle").scrolled, "not the panel below its tab row");
+const q = with_(load("#initiative-alpha"));
+assert.ok(q.card("initiative-alpha").scrolled, "a card is still scrolled to itself");
+""")
+
+
+@needs_node
 def test_a_filter_hides_the_row_and_the_card_together_and_counts_the_initiative_once() -> None:
     _run("""
 const p = with_(load("#parking=parked"));

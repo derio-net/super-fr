@@ -333,7 +333,8 @@ TABS_SCRIPT = """
 # applied, then a closed section whose `data-rev` differs from `seen` is marked `changed`,
 # then the element an anchor the address announces (`fr:anchor`, spec
 # 2026-12-batch-triage-interactions R8, R19) names is revealed: every `details` around it
-# opens and it is scrolled to, without touching storage. A closed section with `data-f-open`
+# opens and it is scrolled to (a tab panel: its tab set, so its tab row shows), without
+# touching storage. A closed section with `data-f-open`
 # opens while the filter bar is in use (its `data-on`) and shows an item in it, and closes
 # again after, without touching storage; once the reader clicks its summary or follows a link
 # into it, it is left as that leaves it until no filter is in use. Every storage access is
@@ -449,7 +450,9 @@ FOLD_SCRIPT = """
     for (var n = target; n; n = n.parentElement) {
       if (n.tagName === "DETAILS") { n.open = true; take(n); }
     }
-    target.scrollIntoView();
+    // A tab panel's tab row sits above it: the view it names is shown with its switch.
+    var tabs = target.getAttribute("role") === "tabpanel" && target.closest("[data-tabs]");
+    (tabs || target).scrollIntoView();
   });
 })();
 """
