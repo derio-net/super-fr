@@ -359,23 +359,6 @@ class _Builder:
         self.named: dict[QualifiedIssue, list[tuple[str, str]]] = {}
         self.lister: dict[str, str] = {}
         """The card of the chart that lists each key, else of the epic whose index does."""
-        for repo, parsed in sorted(self.read.items()):
-            for slug, chart in sorted(parsed.charts.items()):
-                if chart.epic.issue and (i := issue_ref(chart.epic.issue, repo)) is not None:
-                    self.named.setdefault(i, []).append((repo, slug))
-                home = self.home_chart(repo, slug)
-                if home.owner is not None:
-                    for sid in home.children():
-                        self.lister.setdefault(self.sub_key(home, sid)[0], home.owner)
-        for ref, index in sorted(facts.epics.items()):
-            epic = QualifiedIssue.parse(ref)
-            anchor = self.by_epic.get(epic)
-            if anchor is None:
-                continue
-            home = self.home(epic.repo, f"{epic.repo}:{index.slug}", "#", index.slug,
-                             None, index, anchor)  # fmt: skip
-            for sid in home.children():
-                self.lister.setdefault(self.sub_key(home, sid)[0], anchor)
         self.holders: dict[str, list[str]] = {}
         self.streams: dict[str, Workstream] = {}
         self.owned: dict[str, dict[str, None]] = {ini.anchor: {} for ini in found}
@@ -396,6 +379,26 @@ class _Builder:
                 labels.setdefault(key, w.key if w.issue is not None else named)
         for key, label in labels.items():
             self.end(key, label, self.streams[key].issue)
+        # each child of a chart is held by the card that owns the chart, named by a link or not
+        for repo, parsed in sorted(self.read.items()):
+            for slug, chart in sorted(parsed.charts.items()):
+                if chart.epic.issue and (i := issue_ref(chart.epic.issue, repo)) is not None:
+                    self.named.setdefault(i, []).append((repo, slug))
+                home = self.home_chart(repo, slug)
+                if home.owner is not None:
+                    for sid in home.children():
+                        key, issue = self.sub_key(home, sid)
+                        self.lister.setdefault(key, home.owner)
+                        self.end(key, f"{slug}#{sid}", issue, home.owner)
+        for ref, index in sorted(facts.epics.items()):
+            epic = QualifiedIssue.parse(ref)
+            anchor = self.by_epic.get(epic)
+            if anchor is None:
+                continue
+            home = self.home(epic.repo, f"{epic.repo}:{index.slug}", "#", index.slug,
+                             None, index, anchor)  # fmt: skip
+            for sid in home.children():
+                self.lister.setdefault(self.sub_key(home, sid)[0], anchor)
 
     # --- the resolver -----------------------------------------------------------------------
 

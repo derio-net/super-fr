@@ -1237,3 +1237,18 @@ def test_p2_r17_a_finished_row_still_shows_the_work_of_another_card_waiting(row:
     else:
         assert [d.link for i, d in card.suggested if not i] == ["alpha#L1"]
         assert "suggested" in card.values()
+
+
+# ------------------------------------------------------------ the whole review (p2-r18 to r22)
+
+
+def test_p2_r20_a_chart_holds_its_children_whoever_names_them() -> None:
+    """Charts a and b both name #10, so neither joins it; a lists #5, which chart c lists too,
+    and c's S2 needs it. Card a holds #5 all the same: what waits on #5 waits on a."""
+    texts = {"a": _one(s1="#5", issue="#10"), "b": _one(s1="#6", issue="#10"),
+             "c": chart(s1="#5")}  # fmt: skip
+    got = scope(texts, {5: "open", 6: "open", 10: "open"})
+    a = got.card("a")
+    assert f"{REPO}#5" in got.links.starts["initiative-product-a"]
+    assert f"{REPO}:c#S2" in _keys(a.impact.waiting)
+    assert "Nothing waits on it" not in _text(_card(got.page(), "initiative-product-a"))
