@@ -668,7 +668,7 @@ steps:
             code_tree: 8c3dc82edeb8cdb848d0c7b46390d368951b20fcc273e28554574d4c835ef65f
             changes: []
             predecessor: 3159bf24c85c65ac3322756868047bc47bd5dedaa9f9db7790a2eba512b22771
-            revision: d05d49e65243a1a1988e012238ee4b10a8be6a00b1b83233d8f7258445408a42
+            revision: 9e2f835e4884a8e111b522153452575816dc1944309e31ba021b3d4f80c7b68e
             transitions:
             - predecessor: c3a38347a3958c856d44296f0cf29142795df38d013b71725e64468f23a31531
               event: fix-check
@@ -679,6 +679,23 @@ steps:
                 tree: 3828f1c4ddd1139edbfb5726208e6db75994145cb915ca94ee1d0c78b789c69d
                 findings: l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-security-r1,l-security-r2,l-security-r3,l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10
                 opened: '2027-01-02T02:36:29.109339+00:00'
+                session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
+            - predecessor: d05d49e65243a1a1988e012238ee4b10a8be6a00b1b83233d8f7258445408a42
+              event: fix-checked
+              results:
+                round: '1'
+                checker: LensFixCheck
+                answers: l-errors-r1=fixed,l-errors-r2=fixed,l-errors-r3=fixed,l-errors-r4=fixed,l-errors-r5=fixed,l-security-r1=fixed,l-security-r2=fixed,l-security-r3=fixed,l-docs-accuracy-r1=fixed,l-docs-accuracy-r2=fixed,l-docs-accuracy-r3=fixed,l-docs-accuracy-r4=fixed,l-docs-accuracy-r5=fixed,l-docs-accuracy-r6=fixed,l-docs-accuracy-r7=fixed,l-docs-accuracy-r8=fixed,l-docs-accuracy-r9=fixed,l-docs-accuracy-r10=fixed
+                raised: l-errors-r6:in,l-errors-r7:in,l-errors-r8:in,l-security-r4:in
+            - predecessor: d05d49e65243a1a1988e012238ee4b10a8be6a00b1b83233d8f7258445408a42
+              event: fix-check
+              results:
+                round: '2'
+                from: 42226e607a20f6828d75a4ff63a443e0dfff8e17
+                to: 3e3c0d25818ebeb8384f6196ad30e3027ef4b5c3
+                tree: 890dc7f7667d3c54835b9b2e1613ad7eac2474475e8ba4a1c0832a21e176b5a2
+                findings: l-errors-r6,l-errors-r7,l-errors-r8,l-security-r4
+                opened: '2027-01-02T03:11:59.434844+00:00'
                 session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
             journaled: 77
           harness: omp
