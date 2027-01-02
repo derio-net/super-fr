@@ -29,6 +29,7 @@ __all__ = ["stealth_home"]
 
 REPO = "acme/widgets"
 OTHER = "acme/gadgets"
+EPICS = f"{paths.ARTIFACT_ROOT}/epics"
 PUBLISHED = EPIC.replace("fr_schema: 1", f"fr_schema: 1\nissue: {REPO}#10")
 
 
@@ -274,7 +275,7 @@ def test_a_chart_whose_name_is_no_epic_slug_is_unread_under_a_printable_name(
     tmp_path: Path, name: bytes
 ) -> None:
     root, _ = _landed_repo(tmp_path)
-    blob = git(root, "rev-parse", "origin/main:docs/fr/epics/live.md").strip()
+    blob = git(root, "rev-parse", f"origin/main:{EPICS}/live.md").strip()
     entry = b"100644 blob " + blob.encode() + b"\t" + name + b".md\0"
     _land_tree(root, entry)
     got = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
@@ -286,7 +287,7 @@ def test_a_chart_whose_name_is_no_epic_slug_is_unread_under_a_printable_name(
 
 
 def _land_tree(root: Path, entry: bytes) -> None:
-    """Put the tree *entry* into `docs/fr/epics` at `origin/main`, as a push would: no file
+    """Put the tree *entry* into the epics directory at `origin/main`, as a push would: no file
     system need hold its name."""
 
     def put(tree: str, steps: list[str]) -> str:
@@ -306,7 +307,7 @@ def _land_tree(root: Path, entry: bytes) -> None:
         )
         return done.stdout.decode().strip()
 
-    tree = put("origin/main^{tree}", ["docs", "fr", "epics"])
+    tree = put("origin/main^{tree}", EPICS.split("/"))
     sha = git(root, "commit-tree", tree, "-p", "origin/main", "-m", "odd").strip()
     git(root, "update-ref", "refs/remotes/origin/main", sha)
 
