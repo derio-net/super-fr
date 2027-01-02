@@ -117,27 +117,22 @@ def _open_pr(card: Card) -> PrView | None:
     return card.pr if card.pr is not None and card.pr.state == "OPEN" else None
 
 
-def failing(card: Card) -> bool:
-    """Checks fail at the open PR's head: PR CI is marked failed, whatever the stage (R8)."""
-    pr = _open_pr(card)
-    return pr is not None and (pr.checks or {}).get("fail", 0) > 0
-
-
-def _checks_pending(pr: PrView) -> bool:
-    """The driver's own rule (`batch_drive.checks_verdict`): checks run, or none reported yet,
-    which is pending, never passed."""
-    return pr.checks is not None and checks_verdict((), pr.checks, ci_none=False)[0] == "pending"
-
-
-def _ci_owed(card: Card, done: bool) -> bool:
-    """Checks run, fail or have not reported at the PR's head, or were not read. A repo with
-    no CI owes none once the run delivered."""
-    if card.no_ci and done:
-        return False
+def ci_of(card: Card) -> str:
+    """Whether CI is still owed at the open PR's head, by the driver's own rule
+    (`batch_drive.checks_verdict`): `green` in a repo with no CI whatever its counts;
+    `pending` while checks run or none reported yet, never passed; `failing`; `not read` with
+    no open PR or no counts. The stage, the party and the words all read it (R8)."""
+    if card.no_ci:
+        return "green"
     pr = _open_pr(card)
     if pr is None or pr.checks is None:
-        return True
-    return checks_verdict((), pr.checks, ci_none=False)[0] != "green"
+        return "not read"
+    return checks_verdict((), pr.checks, ci_none=False)[0]
+
+
+def failing(card: Card) -> bool:
+    """Checks fail at the open PR's head: PR CI is marked failed, whatever the stage (R8)."""
+    return ci_of(card) == "failing"
 
 
 def _seen(card: Card, entry: Entry | None) -> _Seen:
@@ -149,7 +144,7 @@ def _seen(card: Card, entry: Entry | None) -> _Seen:
         delivered=done,
         step=step_of(card, entry),
         queue=queue,
-        ci=_ci_owed(card, done),
+        ci=ci_of(card) != "green",
         approved=card.readiness is not None and card.readiness.approved,
     )
 
@@ -307,8 +302,7 @@ def _awaited(a: _Ask) -> bool:
 
 
 def _ci_then_review(a: _Ask) -> bool:
-    pr = _open_pr(a.card)
-    return _reviewer(a) and not a.card.merge_stop and pr is not None and _checks_pending(pr)
+    return _reviewer(a) and not a.card.merge_stop and ci_of(a.card) == "pending"
 
 
 def _other_lane(a: _Ask) -> bool:

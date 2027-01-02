@@ -632,3 +632,29 @@ def test_the_oldest_of_several_facts_of_a_kind_dates_the_row() -> None:
     sessions = {**entry.sessions, first.id: session}
     entry = entry.model_copy(update={"flight": flight, "sessions": sessions})
     assert _owner(_card(wait=Wait("agent")), entry).since.at == _at(-40)
+
+
+NONE_REPORTED = {"pass": 0, "fail": 0, "pending": 0}
+
+
+@pytest.mark.parametrize(
+    ("no_ci", "checks", "stage", "words", "yours"),
+    [
+        (True, NONE_REPORTED, "Approval", "you · reviewer", 1),
+        (False, NONE_REPORTED, "PR CI", "CI, then you · reviewer", 0),
+        (False, {"pass": 1, "fail": 0, "pending": 2}, "PR CI", "CI, then you · reviewer", 0),
+        (False, {"pass": 1, "fail": 1, "pending": 0}, "PR CI", "you · reviewer", 1),
+        (False, GREEN, "Approval", "you · reviewer", 1),
+    ],
+)
+def test_one_answer_to_whether_ci_is_owed_sets_stage_party_and_count(
+    no_ci: bool, checks: dict[str, int], stage: str, words: str, yours: int
+) -> None:
+    """p1-r15: a delivered PR in a repo with no CI owes none, whatever its counts, so it is at
+    Approval and waits for you; elsewhere checks not reported yet are pending."""
+    f = facts([issue(1, prs=[pr_(7, "feat/batch-b", checks=checks, **DELIVERED)])])
+    jd = judgements({"widgets#1": j()}, [batch("b", [1], wave=3, events=[dispatch("b")])])
+    board = build_board(f, jd, {}, ci_none=("example-org/widgets",) if no_ci else ())
+    (wave,) = build_flow(board, None, None, NOW).waves
+    (row,) = wave.rows
+    assert (row.stage.name, row.owner.words, wave.yours) == (stage, words, yours)
