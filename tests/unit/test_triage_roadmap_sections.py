@@ -7,10 +7,11 @@ import json
 import re
 from collections import Counter
 
+import pytest
 from fr.triage.model import Facts, Issue, PullRequest
 
 from tests.unit.node_dom import DOM, needs_node, run_node
-from tests.unit.test_triage_roadmap import REPO, _facts, _index, _issue, _native
+from tests.unit.test_triage_roadmap import REPO, _charts, _facts, _index, _issue, _native
 from tests.unit.test_triage_roadmap_render import (
     FILTERED,
     HOSTILE,
@@ -157,6 +158,46 @@ def test_the_masthead_counts_initiatives_once_whatever_the_views_show() -> None:
     assert masthead == (
         "4 initiatives 3 ranked 0 unranked 1 completed 1 parked 0 of unknown progress"
     )
+
+
+def _nested_page(*extra: Issue, complete: bool = True) -> str:
+    """Outer (#10) nests Inner (#11), whose one child is #12; every issue closed."""
+    issues = {i.number: i for i in extra}
+    for n in (10, 11, 12):
+        issues.setdefault(n, _issue(n, "closed"))
+    facts = _facts(*issues.values(),
+                   parents={10: _native("closed", {11: "closed"}),
+                            11: _native("closed", {12: "closed"}, complete=complete)},
+                   epics={10: _index("outer"), 11: _index("inner")})  # fmt: skip
+    return _page(facts, _judged(), _charts({}))
+
+
+def test_the_outer_card_names_a_nested_card_that_is_not_completed() -> None:
+    """p1-r2."""
+    page = _nested_page(_closed(12, _merged(40, ["gate:tester"])))
+    outer = _card(page, "initiative-product-outer")
+    assert 'data-f-progress="open"' in outer.split(">", 1)[0]
+    assert re.search(r'its nested card <a href="#initiative-product-inner">[^<]*</a> is not '
+                     r"completed", outer)  # fmt: skip
+
+
+def test_the_card_names_a_gate_its_own_epic_s_merged_work_owes() -> None:
+    """p1-r8."""
+    page = _nested_page(_closed(10, _merged(40, ["gate:tester"])))
+    outer = _text(_card(page, "initiative-product-outer"))
+    assert "the merged work of product#10 (#40) still owes gate:tester" in outer
+
+
+@pytest.mark.parametrize("case", ["gate", "unread", "loop", "plain"])
+def test_completed_never_stands_beside_a_main_stage_under_way_or_unknown(case: str) -> None:
+    extra = {"gate": (_closed(12, _merged(40, ["gate:tester"])),),
+             "loop": (_issue(12, "closed").model_copy(
+                 update={"native": _native("closed", {11: "closed"})}),)}.get(case, ())  # fmt: skip
+    page = _nested_page(*extra, complete=case != "unread")
+    for card in re.findall(r"<article [^>]*>", page):
+        attrs = _attrs(card)
+        if attrs.get("data-f-progress") == "completed":
+            assert attrs["data-f-stage"] in ("merged", "verified", "closed"), (case, attrs)
 
 
 def test_a_list_not_read_in_full_is_never_no_workstream() -> None:

@@ -304,14 +304,20 @@ class _Card:
             why.append(f"{plural(n, 'sub-feature')} {'has' if n == 1 else 'have'} no issue yet")
         if ini.issue is None and ini.chart is not None and not ini.chart_closed:
             why.append("its chart is not recorded closed")
-        members = {m.key: m for m in ini.members}
+        issues = {m.key: m.issue for m in ini.members}
+        if ini.key is not None:
+            issues[ini.key] = ini.issue
         for key, work in ini.owed:
-            m = members[key]
-            link = self.issue_link(m.issue, key) if m.issue is not None else esc(key)
+            issue = issues.get(key)
+            link = self.issue_link(issue, key) if issue is not None else esc(key)
             prs = ", ".join(f"#{pr.number}" for pr, _ in work.held)
             why.append(
                 f"the merged work of {link} ({esc(prs)}) still owes {esc(', '.join(work.gates))}"
             )
+        why += [
+            f"its nested card {self.card_link(self.by_anchor[a])} is not completed"
+            for a in ini.waits_on
+        ]
         return f'<p class="not-done">Not completed: {"; ".join(why)}.</p>' if why else ""
 
     def assessed(self, entry: Feature) -> str:

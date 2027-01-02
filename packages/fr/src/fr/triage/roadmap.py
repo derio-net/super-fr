@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, cast
 
+from fr.epic.links import components
 from fr.issue_relations import QualifiedIssue
 from fr.triage.batch import PrIndex
 from fr.triage.charts import RepoCharts
@@ -115,8 +116,11 @@ class Initiative:
     epic that was not read while an issue keeps it open, or a chart its index names that is
     not there."""
     merged: tuple[tuple[str, MergedWork], ...] = ()
-    """What the merged work of each closed member proves (`lifecycle.merged_work`), by its
-    key (spec 2027-01-batch-roadmap-lifecycle R2, R8)."""
+    """What the merged work of each closed member, and of the epic's own closed issue, proves
+    (`lifecycle.merged_work`), by its key (spec 2027-01-batch-roadmap-lifecycle R2, R8)."""
+    waits_on: tuple[str, ...] = ()
+    """The anchors of its nested cards (members that are another initiative's own issue)
+    that are not completed: what keeps it open beside its own evidence (R8)."""
 
     @property
     def rank(self) -> int | None:
@@ -312,11 +316,13 @@ class _Builder:
         )  # fmt: skip
 
 
-def _progress(draft: _Draft, built: _Built, closed: bool, owed: bool) -> Progress:
-    """R12: completed only on evidence, and never while merged work of it still holds a
-    post-merge gate (*owed*, spec 2027-01-batch-roadmap-lifecycle R8); R11: awaiting design,
-    an open epic or chart with nothing in it yet."""
-    if built.unknown:
+def _progress(
+    draft: _Draft, built: _Built, closed: bool, owed: bool, unknown: Sequence[str]
+) -> Progress:
+    """R12: completed only on evidence, and never while merged work of it, or a nested card,
+    is not done (*owed*, spec 2027-01-batch-roadmap-lifecycle R8); unknown with anything
+    *unknown*; R11: awaiting design, an open epic or chart with nothing in it yet."""
+    if unknown:
         return "unknown"
     members = built.members
     if (
@@ -346,6 +352,45 @@ def _parking(entries: tuple[Feature, ...], built: _Built) -> Parking | None:
     derived = bool(opened) and all(m.parked for m in opened)
     by_issues = opened if derived and not built.unknown and not built.unissued else ()
     return Parking(reasons, by_issues) if reasons or by_issues else None
+
+
+def _completion(
+    made: Sequence[tuple[object, object, _Draft, _Built, dict[str, object]]],
+) -> None:
+    """Each card's progress (R8, R12), its nested cards decided first: a member that is another
+    initiative's own issue keeps it open while that card is not completed, and unknown while
+    that card is of unknown progress; the cards of a loop of such epics, and whatever nests
+    them, are of unknown progress. One pass in the order of the component walk."""
+    pos_of = {d.issue: pos for pos, (_, _, d, _, _) in enumerate(made) if d.issue is not None}
+    nests = {
+        pos: [(pos_of[m.issue], m.key) for m in built.members if m.issue in pos_of]
+        for pos, (_, _, _, built, _) in enumerate(made)
+    }
+    progress: dict[int, Progress] = {}
+    for part in components(nests):
+        loop = [str(made[p][4]["key"]) for p in sorted(part)
+                if len(part) > 1 or any(o == p for o, _ in nests[p])]  # fmt: skip
+        for pos in part:
+            _, _, draft, built, card = made[pos]
+            unknown = list(built.unknown)
+            if loop:
+                unknown.append(f"the epics {', '.join(loop)} nest each other in a loop")
+            waits: list[str] = []
+            for other, key in nests[pos]:
+                if other in part:
+                    continue
+                if progress[other] == "unknown":
+                    title = made[other][4]["title"]
+                    unknown.append(f"{key}: its own card, {title}, is of unknown progress")
+                elif progress[other] != "completed":
+                    waits.append(str(made[other][4]["anchor"]))
+            merged = cast("tuple[tuple[str, MergedWork], ...]", card["merged"])
+            owed = any(work.kind == "owed" for _, work in merged) or bool(waits)
+            closed = bool(card["chart_closed"])
+            progress[pos] = _progress(draft, built, closed, owed, unknown)
+            card["progress"] = progress[pos]
+            card["unknown"] = tuple(dict.fromkeys(unknown))
+            card["waits_on"] = tuple(dict.fromkeys(waits))
 
 
 def _slug(text: str) -> str:
@@ -412,7 +457,8 @@ def initiatives(
             for m in built.members
             if m.state == "closed" and m.issue is not None
         )
-        owed = any(work.kind == "owed" for _, work in merged)
+        if draft.issue is not None and built.epic_state == "closed":
+            merged += ((rel.key(draft.issue), builder.merged(draft.issue)),)
         sources: set[Source] = set(draft.named)
         if draft.issue is not None:
             sources.add("epic")
@@ -431,8 +477,6 @@ def initiatives(
             "members": built.members,
             "listed_in_full": built.listed_in_full,
             "unissued": built.unissued,
-            "progress": _progress(draft, built, closed, owed),
-            "unknown": built.unknown,
             "parking": _parking(entries, built),
             "problems": tuple(draft.problems),
             "notes": built.notes,
@@ -454,6 +498,7 @@ def initiatives(
             holders[issue].append(pos)
     for _, (_, alias), _, _, card in made:
         card["alias"] = unique_id(alias, used) if alias is not None else None
+    _completion(made)
 
     def named(issue: QualifiedIssue) -> Named:
         return Named(rel.key(issue), issue)

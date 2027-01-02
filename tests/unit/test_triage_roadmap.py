@@ -370,6 +370,63 @@ def test_a_held_gate_of_a_closed_child_keeps_a_closed_epic_open() -> None:
     assert got.progress == "open" and got.owed[0][1].gates == ("gate:ops-post",)
 
 
+def _epics(
+    children: dict[int, dict[int, str]], *extra: Issue, complete: tuple[int, ...] = ()
+) -> dict[str, Initiative]:
+    """Closed epics nesting each other: *children* by parent, every issue closed unless *extra*
+    says otherwise, each child list read in full, or only those of *complete* when given; the
+    charts read and none there."""
+    issues = {i.number: i for i in extra}
+    for parent, kids in children.items():
+        issues.setdefault(parent, _issue(parent, "closed"))
+        for n in kids:
+            issues.setdefault(n, _issue(n, "closed"))
+    parents = {p: _native("closed", kids, complete=not complete or p in complete)
+               for p, kids in children.items()}  # fmt: skip
+    facts = _facts(*issues.values(), parents=parents,
+                   epics={p: _index(f"e{p}") for p in children})  # fmt: skip
+    return {i.anchor: i for i in initiatives(facts, _judged(), _charts({}))}
+
+
+def test_a_gate_nested_work_owes_keeps_the_outer_epic_open_and_names_the_card() -> None:
+    """p1-r2: Outer nests Inner, whose closed issue's merged work still owes a gate."""
+    held = _issue(12, "closed").model_copy(update={"prs": [_merged(40, ["gate:tester"])]})
+    found = _epics({10: {11: "closed"}, 11: {12: "closed"}}, held)
+    inner, outer = found["initiative-product-e11"], found["initiative-product-e10"]
+    assert inner.progress == "open"
+    assert outer.progress == "open" and outer.waits_on == (inner.anchor,)
+
+
+def test_a_nested_card_of_unknown_progress_makes_the_outer_one_unknown_naming_it() -> None:
+    found = _epics({10: {11: "closed"}, 11: {12: "closed"}}, complete=(10,))
+    inner, outer = found["initiative-product-e11"], found["initiative-product-e10"]
+    assert inner.progress == "unknown"
+    assert outer.progress == "unknown"
+    assert any("product#11" in why and "unknown progress" in why for why in outer.unknown)
+
+
+def test_a_completed_nested_card_leaves_the_outer_one_completed() -> None:
+    found = _epics({10: {11: "closed"}, 11: {12: "closed"}})
+    assert {i.progress for i in found.values()} == {"completed"}
+
+
+def test_a_loop_of_nested_epics_and_whatever_nests_it_are_of_unknown_progress() -> None:
+    found = _epics({10: {11: "closed"}, 11: {12: "closed"}, 12: {11: "closed"}})
+    for anchor in ("initiative-product-e11", "initiative-product-e12"):
+        assert found[anchor].progress == "unknown"
+        assert any("loop" in why for why in found[anchor].unknown)
+    assert found["initiative-product-e10"].progress == "unknown"
+
+
+def test_a_gate_the_epic_s_own_merged_work_holds_keeps_it_open() -> None:
+    """p1-r8."""
+    own = _issue(10, "closed").model_copy(update={"prs": [_merged(40, ["gate:tester"])]})
+    found = _epics({10: {11: "closed"}}, own)
+    got = found["initiative-product-e10"]
+    assert got.progress == "open"
+    assert [(key, w.gates) for key, w in got.owed] == [("product#10", ("gate:tester",))]
+
+
 # ------------------------------------------------------------------------------- parking (R10)
 
 
