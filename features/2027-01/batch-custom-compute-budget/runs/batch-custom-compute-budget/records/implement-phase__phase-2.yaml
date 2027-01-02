@@ -1,0 +1,94 @@
+# Step record. Fill it as you work and commit it with your work; then
+#   fr run resolve 2027-01-batch-custom-compute-budget --step implement-phase --item phase/2 --record /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2027-01/batch-custom-compute-budget/runs/batch-custom-compute-budget/records/implement-phase__phase-2.yaml
+# applies all of it in one commit (spec 2026-09-25 §5.C).
+schema_version: 16
+run: 2027-01-batch-custom-compute-budget
+step: implement-phase
+item: phase/2
+ticket: 2b28bc35e45415ddae60b8bc5aff2b5a9d8514de50925edb89f37dbe19a57c41
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2, P2.T2.S3, P2.T3.S1, P2.T3.S2, P2.T3.S3, P2.T3.S4]
+refactor:
+  P2.T1: "use.py was written pure and small; its one clean-up, the walk that decides who belongs, was done before its commit, and nothing of it was said twice"
+  P2.T2: "the two things said twice there (the id parsing that alive.py has too, and the name of the lock directory) were removed in the P2.T3.S4 refactor commit; nothing else was left to clean"
+journal:
+  - kind: decision
+    id: p2-c1
+    phase: 2
+    title: When the command's pid ends the helper reads at once, and while its tree looks empty the next reading comes at twenty times the cost of the last
+    body: |
+      R5 says every 10 seconds or less often. Taken literally, a helper lives up to 20 s after
+      its command (two empty readings 10 s apart), and every test that runs `fr hosts run` would
+      wait that long for it. So the end of the pid triggers one reading at once, and while a
+      reading finds nothing of the tree the next one comes at 20 times the cost of the last one
+      (about 4 s on macOS with 1000 processes, well under 1 s on Linux). The one-twentieth rule
+      holds for these readings too. While any process of the tree lives, readings stay 10 s apart.
+  - kind: decision
+    id: p2-c2
+    phase: 2
+    title: A holder measured in an outer one is `unknown` with `measured_in`, not a fifth state
+    body: |
+      The spec names four states. A nested holder has no measure of its own, so its state is
+      `unknown`, its reason "it is measured in <outer>", and `measured_in` names the outer hold in
+      `--json`; the text line is "use: measured in <outer>, the reservation around it". A holder
+      whose outer reservation is a program that reserved for itself gets its own helper.
+  - kind: decision
+    id: p2-c3
+    phase: 2
+    title: The warning names the program as phase 1 settled, now `fr.capacity.parallel.program`
+    body: |
+      The name `undeclared` used (the command word's name, the first word for a URL) is now the
+      function `program`, which both `undeclared` and the helper use, with the recognised tool
+      when that is another name (`gmake (make)`). `Hold.command` is never printed by the helper.
+      `fr hosts run` passes the name made safe (no control character, cut at 64, no `=`), so the
+      helper's arguments hold no `FR_COMPUTE_HOLD=`. On macOS the name of each process in a
+      reading is the base name of its first word: it is used only to find a container client.
+  - kind: decision
+    id: p2-c4
+    phase: 2
+    title: tests/conftest.py fails every test that leaves a helper behind
+    body: |
+      The autouse fixture that sandboxes the ledger now waits, after the test, until no
+      `*.use.lock` of that ledger is held (at most 30 s), and fails when one is. A test that ran
+      `fr hosts run` pays about 4-5 s of teardown on macOS for this.
+  - kind: discovery
+    id: p2-d1
+    phase: 2
+    title: A helper starts in about 0.2 s and holds about 25 MB; the spec says 0.3 s and 40-50 MB
+    body: |
+      Measured on macOS 27.2 (arm64), this machine: `watch.start` took 0.18-0.26 s over 5 runs;
+      a helper's RSS was 25 MB (`ps -o rss`), and importing `fr.capacity.watch` alone peaks at
+      44 MB maximum RSS. One reading of 1061 processes took 0.29 s, 0.17 s of it `ps` (800 KB of
+      output). About 40 ms of the start is `fr.artifacts` (through `write_text_atomic` and
+      `Store`), kept: avoiding it means a second atomic writer and a second ledger reader. The
+      page says 0.2 s and 25 MB. The spec's Design figures were not changed, as this run's
+      orchestrator asked that the spec stay as it is.
+  - kind: discovery
+    id: p2-d2
+    phase: 2
+    title: The Linux fixture is a capture from an Ubuntu 24.04 container, where root cannot read another user's environ
+    body: |
+      tests/fixtures/compute/proc-linux/ holds the stat and environ files captured in
+      ubuntu:24.04 (kernel 6.8, 100 ticks): a `sleep` copy named `a b) (c`, a shell that
+      collected a busy child (cutime 49), and a `sleep` run as nobody whose environ root could not
+      read (EACCES without CAP_SYS_PTRACE), so that file is absent from the capture.
+  - kind: finding
+    id: p2-f1
+    phase: 2
+    review_scope: in
+    title: The acceptance rows could not be set from this session
+    body: |
+      `fr acceptance set-status` refused: it cannot tell whether the branch merged, as gh needs
+      GH_TOKEN here. Nothing was written. The four commands are in the phase result.
+  - kind: finding
+    id: p2-f2
+    phase: 2
+    review_scope: out
+    title: A helper killed in the middle of a write leaves its temporary file in compute/
+    body: |
+      `write_text_atomic` writes `.<id>.use.json.<random>.fr-tmp` and renames it. A helper killed
+      between the two leaves that file, and the sweep does not remove it, as its name starts with
+      a dot. It is small and private; removing such files belongs to the sweep of the lock
+      directory as a whole.
+resolves: []
+evidence: {}
