@@ -392,3 +392,8 @@ The step is one of the parts the recovery tests require, in order (c72841db6c).
 ### concurrent-unbind-loses-one-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2430] · resolves concurrent-unbind-loses-one: Two fr isolation detach (or attach) at once can leave a session listed in the workspace's state (phase 1)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2430.
+
+<!-- fr:journal kind=finding scope=plan id=status-needs-gh-resolved-2 created=2027-01-02T18:03:03+00:00 phase=1 state=open resolves=status-needs-gh tracked_by=https://github.com/derio-net/super-fr/issues/2431 -->
+### status-needs-gh-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2431] · resolves status-needs-gh: fr isolation status crashes with a traceback when gh is not on PATH (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2431.
