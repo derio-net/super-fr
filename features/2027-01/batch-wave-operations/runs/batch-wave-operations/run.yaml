@@ -658,7 +658,7 @@ steps:
             code_tree: dc5d7c5588465ce9a8cec5c0779189766620b1fdde2d76ad7cf3429a1076b319
             changes: []
             predecessor: 58cafdfb59c4e73affa11f693160cdcbc0f2e5a8ca21828016eb8f88fe9829b9
-            revision: f071305585aa7c65f5357c7a65136cac98812e9a2495a41b7339b48027327918
+            revision: 5a43fd9f1f86e2216a5aae6005432ad4f7fa512e8fdefaa8da0e7e132085a22d
             transitions:
             - predecessor: 0f94db06d9643e9256f7203b4b5e683f69931a681b5ba3d89874991bcc1e0467
               event: fix-check
@@ -669,6 +669,23 @@ steps:
                 tree: c49d9d0a0c72d06d9ca948ff09624d674c4f98bfbb8439fd8ed192fdad250ed1
                 findings: p2-r16,p2-r17,p2-r18,p2-r19,p2-r20,p2-r21,p2-r22,p2-r23
                 opened: '2027-01-02T06:09:40.561687+00:00'
+                session: 81b76862-3534-4fc4-bf3e-d16dcf834401
+            - predecessor: f071305585aa7c65f5357c7a65136cac98812e9a2495a41b7339b48027327918
+              event: fix-checked
+              results:
+                round: '2'
+                checker: FixCheckP2b
+                answers: p2-r16=fixed,p2-r17=fixed,p2-r18=fixed,p2-r19=fixed,p2-r20=fixed,p2-r21=fixed,p2-r22=fixed,p2-r23=fixed
+                raised: p2-r24:in,p2-r25:in,p2-r26:in,p2-r27:in,p2-r28:in,p2-r29:in
+            - predecessor: f071305585aa7c65f5357c7a65136cac98812e9a2495a41b7339b48027327918
+              event: fix-check
+              results:
+                round: '3'
+                from: 5f115271c947de2314502dc9eb2528c441606a85
+                to: 8a08ae7e4a0f3ef8b1944742f091af844ace5303
+                tree: 3027593aa4dc5143d2ef0b549c25dbc33fe756bce772d593b6a3a0e88b777168
+                findings: p2-r24,p2-r25,p2-r26,p2-r27,p2-r28,p2-r29
+                opened: '2027-01-02T08:19:41.228390+00:00'
                 session: 81b76862-3534-4fc4-bf3e-d16dcf834401
             journaled: 76
           harness: omp
