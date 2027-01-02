@@ -109,6 +109,9 @@ def test_historical_schema_3_example_still_loads_unchanged_batches(tmp_path: Pat
     current = load_judgements(path)
     historical = yaml.safe_load(_example())
     historical["schema"] = 3
+    for feature in historical.get("features", []):
+        for key in ("chart", "assessed_at", "parked"):  # schema 23's, refused below it
+            feature.pop(key, None)
     path.write_text(yaml.safe_dump(historical))
     loaded = load_judgements(path)
     assert loaded.schema_ == 3
