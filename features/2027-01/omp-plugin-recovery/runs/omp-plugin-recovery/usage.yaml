@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2027-01-omp-plugin-recovery
+captures:
+- host: h-fdac8888
+  harness: omp
+  mode: devcontainer
+  captured_at: '2027-01-02T12:23:20+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+    unavailable: reader failed

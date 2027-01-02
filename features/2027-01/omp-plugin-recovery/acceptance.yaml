@@ -1,0 +1,74 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2027-01-omp-plugin-recovery
+repo: derio-net/super-fr
+rows:
+  - id: omp-upgrade-keeps-agents
+    capability: omp sessions survive a super-fr upgrade
+    acceptance: When install.sh upgrades super-fr while an omp session is open on the
+      fixed path, that session's next fr agent dispatch runs with the newly installed
+      agent file, with no retry, reload or restart, and the installer neither inspects
+      nor messages any session
+    origin:
+    - spec:2027-01-omp-plugin-recovery#R1
+    - spec:2027-01-omp-plugin-recovery#R2
+    - spec:2027-01-omp-plugin-recovery#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: omp-fixed-path-move
+    capability: existing omp installs move to the fixed path
+    acceptance: Installing over a versioned omp install moves it to the fixed path without
+      operator steps and prints how an open session recovers, that printed recovery
+      works in an open session, later installs do not print it, the omp page describes
+      it, and uninstall removes the plugin, its marketplace and the copy
+    origin:
+    - spec:2027-01-omp-plugin-recovery#R3
+    - spec:2027-01-omp-plugin-recovery#R8
+    - spec:2027-01-omp-plugin-recovery#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: omp-reload-keeps-workspace
+    capability: reloading omp keeps the session's workspace
+    acceptance: After /reload or /reload keep an omp session is still bound to its fr
+      workspace, and ending the session still unbinds it
+    origin:
+    - spec:2027-01-omp-plugin-recovery#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: omp-subagents-keep-rules
+    capability: omp subagents always get fr's rules
+    acceptance: A subagent started while the plugin directory is missing still gets
+      every shipped fr rule
+    origin:
+    - spec:2027-01-omp-plugin-recovery#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: omp-stale-guard-notice
+    capability: omp shows when its guards are from another release
+    acceptance: After an upgrade an open omp session keeps working and its status line
+      asks for /reload keep when convenient, and the notice is gone once the extension
+      is reloaded
+    origin:
+    - spec:2027-01-omp-plugin-recovery#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - notice-after-upgrade
+      - notice-gone-after-reload
+      interactions:
+      - reload-keep

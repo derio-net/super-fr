@@ -3,11 +3,14 @@ run: 2027-01-omp-plugin-recovery
 workflow: fr-goal@2
 branch: feat/omp-plugin-recovery
 started: '2027-01-02T09:32:49+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2027-01-02T09:33:18+00:00'
+    state: done
+    at: '2027-01-02T12:23:18+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: 4c67f8a4c1cd77d903c5e450daaadda6d553800c8a4019c3a14bef721f2cffc0
             revision: 0a092d2e70e4684b0e0af37efed90c077241e6434c3e4d07647350fad406c32c
             transitions: []
+            receipt: 209985d0a52d83df8690e0d322baa3ac04160bebe20dc11ee10186a604bd3051
+            results: {}
           harness: omp
           session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+          returned: '2027-01-02T12:23:18+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:
@@ -201,5 +208,12 @@ execution:
   7.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
 stop_after:
   step: brainstorm
+paused: true
+handoff:
+  result: 'brainstorm: done'
+  artifacts:
+  - run:2027-01-omp-plugin-recovery#e0848741b6ea713a25cd95a06f465e8ba35ec17709adaa754d0ed54d84599e61
+  open_decisions: []
+  next_action: spec-review
 driver: standalone
 fr_version: 11.23.0
