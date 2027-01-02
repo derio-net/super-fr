@@ -64814,8 +64814,13 @@ batches:
   - super-fr#2318
   rationale: 'Deliver #2318 as the published triage-experience child S9 of #2309. Use epic child intake
     and the published decisions; build on the shared shell and earlier children. Show recorded parallel
-    intervals, the inspector, gaps and folded changes across Flow and Kanban. Verify in a browser with
-    realistic data and preserve existing links. Leave the PR draft; do not approve or merge.'
+    intervals, the inspector, gaps and folded changes across Flow and Kanban. Before asking design questions,
+    open the operator''s mockups on the fr branch in epics/triage-experience/mockups/ (README.md is the
+    index) in a browser: 18.svg (Timeline, the primary view) and 17.svg (Replay). They show intended density,
+    hierarchy and layout, not exact pixels. Recorded operator decisions win; ask the operator about a
+    conflict that matters. Compare your page with them before delivery. Verify in a browser with realistic
+    data at desktop and phone width and preserve existing links. The draft PR opens at deliver; do not
+    approve or merge.'
   order: 13
   wave: 40
   after:
