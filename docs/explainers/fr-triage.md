@@ -154,7 +154,7 @@ sections you opened.
 The keys do nothing while you type in a field or hold a modifier key. The Keys button opens
 the same list, which can turn the letter and symbol keys off for every page.
 
-Issues, Overview and Origins have one filter bar: a search field, **Add filter**, a chip for
+Overview, Roadmap, Issues and Origins have one filter bar: a search field, **Add filter**, a chip for
 each filter in use, **Views**, the sort on Issues, **Clear** and how many items it shows of
 how many. Where the bar is narrow, on a phone or beside the open inspector, the sort is in
 the Views menu. Values of one filter are alternatives; different filters all have to match. An
@@ -164,7 +164,11 @@ stage, tier, size, severity, theme and whether they were verified, and the pull 
 and merge conflicts; its other lists are neither filtered nor counted. Overview filters
 the batches of its two wave sections and of All batches by the kinds of their issues and by
 their stage; the planned merge order follows the cards. Origins filters "Every issue" by
-state and category. Each item counts once, however often the page shows it.
+state and category. Roadmap filters its initiatives by progress (open, awaiting design, unknown or
+completed), ranking, parking and source (an epic, a chart or a group; one that is both an epic and
+a chart matches either), and its search finds the titles of their issues too. While a filter or
+the search is in use, a section of Roadmap you have closed opens when it holds a match, and closes
+again after. Each item counts once, however often the page shows it.
 
 Once you change a filter, the address carries the filters, the search and the sort, so a
 copied address shows the same list: `issues.html#stage=pr-ready,in-progress&sort=cheap`, or
@@ -179,7 +183,7 @@ them.
 **Views** saves the current filters, search and sort under a name, and applies, replaces or
 deletes a saved view. Views are kept in your browser per scope and page. Issues has built-in
 views that cannot be deleted: In flight, Untouched, Verified, XS and S, Done, Red CI and
-Conflicts. Where the browser keeps nothing, the inspector, the keys and the filters still
+Conflicts. Roadmap has two: Parked and Unranked. Where the browser keeps nothing, the inspector, the keys and the filters still
 work, nothing is remembered, and saving a view says why it cannot. With scripts off every
 page but History's Replay is complete: Issues rows open in place, keys are links to the forge,
 and there is no bar.
@@ -414,7 +418,8 @@ is recorded closed. One whose progress is unknown stays in the open sections. Ch
 from the clone the command runs in (or the driver's), at the last fetched commit of the branch
 that holds them; a repo whose charts were not read is a note at the top, never an empty list. A
 chart nobody ranked or published shows on Roadmap only. Overview's Next up offers the ranked
-initiatives that are not parked and links each to its card; the old address of the ranked
+initiatives that are not parked and have an open issue to start, and links each to its card; it
+leaves out an epic whose child list was not read in full. The old address of the ranked
 features, `issues.html#ranked-features`, lands on a line that links to Roadmap.
 
 For a ranked feature backed by a [GitHub epic](../epics.md#read-relationships-on-the-triage-board),

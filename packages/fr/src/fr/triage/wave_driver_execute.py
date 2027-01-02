@@ -594,7 +594,7 @@ class ExecuteMixin(DriverState):
 
     def _write_pages(self, wave_finished: bool, *, overview_only: bool = False) -> bool:
         """Re-render, after the board, every page whose inputs are on disk, in registry order
-        (R6): Overview and Issues, Origins (when `origins-facts.json` exists), Architecture
+        (R6): Overview, Roadmap and Issues, Origins (when `origins-facts.json` exists), Architecture
         (when `subsystems.yaml` exists) and History. A page that cannot be written is one
         warning per distinct cause. Takes the drive's snapshot when R7 says so: on the first
         page-writing pass of a scope with no `drive-pages.json` when it differs from the latest

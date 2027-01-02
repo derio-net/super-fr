@@ -1424,7 +1424,7 @@ def test_the_queue_world_names_the_run_fr_started(
 
 def test_triage_shell(installed: Path, tmp_path: Path) -> None:
     """Rows triage-shell-one-frame, -offline, -source-dates and triage-folds-remembered (spec
-    2026-12-batch-triage-shell R1-R9): the six pages the installed fr writes from one fixture
+    2026-12-batch-triage-shell R1-R9): the seven pages the installed fr writes from one fixture
     state share one bar, date their sources, embed their fonts, load nothing and carry the
     fold attributes."""
     _scenario("triage-shell", installed, tmp_path)
@@ -1432,7 +1432,7 @@ def test_triage_shell(installed: Path, tmp_path: Path) -> None:
 
 def test_triage_interactions(installed: Path, tmp_path: Path) -> None:
     """Rows triage-inspect-issue, -content, -keys, -phone and triage-interactions-offline (spec
-    2026-12-batch-triage-interactions R1-R12, R20-R22): the six pages the installed fr writes
+    2026-12-batch-triage-interactions R1-R12, R20-R22): the seven pages the installed fr writes
     from one fixture state mark their issue keys, embed one record per marked key, word each
     record from the facts and the ranking, keep their anchors, load nothing, and publish a
     Batches copy with no inspector content, the same bytes from a second render."""

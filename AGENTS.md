@@ -302,8 +302,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     and `parked`. Every page shares three modules
     (spec 2026-12-batch-triage-interactions): `records.py` renders the issue records the
     inspector shows, `inspector.py` holds the address script, the inspector and the keys as
-    constants that import no renderer, and `filters.py` the one filter bar of Issues, Overview
-    and Origins with its saved views. The state directory is never
+    constants that import no renderer, and `filters.py` the one filter bar of Overview,
+    Roadmap, Issues and Origins with its saved views. The state directory is never
     committed by default, so it is NOT an artifact kind. This repo keeps a
     durable copy of its own scope's inputs and history (judgements, origins,
     subsystems, snapshots, the architecture fragments' sources) in

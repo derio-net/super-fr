@@ -4,7 +4,7 @@
 directory (`~/.cache/fr/triage/<scope>/`, a git repository of its own, spec 2026-11-19 R17;
 `--dir` names one outright). `check` reports the
 four sets (unranked, settled, orphaned, unreachable) and exits 0 whatever they hold.
-`overview` writes the Overview and Issues pages (`backlog` and `render` are its old names),
+`overview` writes the Overview, Roadmap and Issues pages (`backlog` and `render` are its old names),
 and `--open` hands Overview to `webbrowser`.
 The `batch` sub-app's verbs live in `fr.commands.triage_batch_cmd` (spec
 2026-09-25-triage-batches). The engine lives in `fr.triage`; this module only

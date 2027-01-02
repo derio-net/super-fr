@@ -1,4 +1,4 @@
-"""Authored fragments, one shared implementation for all four pages (spec
+"""Authored fragments, one shared implementation for every page that takes them (spec
 2026-10-05-triage-pages-goal, R9, §C).
 
 A page's `<state>/<page>/manifest.yaml` lists, in order, the generated sections the page

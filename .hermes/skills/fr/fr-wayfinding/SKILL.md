@@ -114,7 +114,7 @@ Stop on unknown issue state, blocking Q, open or unreadable need (in this chart 
 Add `epic: <slug>#S<n>` to the new spec and cite implemented decisions as `epic:<slug>#D<n>`.
 
 For board ranking, offer a Feature with the operator's rank, title, why and start and `epic: <repo-name>#N` (parent issue), not `ids`.
-Native children give membership: an unavailable parent or child list reads **epic not collected**, not empty; an open epic with none reads **awaiting design**. `Needs` come from the trusted index: without it the order is unknown, not free.
+Native children give membership: an unavailable parent or child list reads **child list not collected** on Roadmap, not empty; an open epic with none reads **awaiting design**. `Needs` come from the trusted index: without it the order is unknown, not free.
 Without an authorized, supported handoff print the proposal only. Never create state, collect, schedule, dispatch or change batches. Neither a wave nor `after` proves readiness.
 
 Inspired by [Matt Pocock's wayfinder](https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/wayfinder/SKILL.md) ([MIT](https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/LICENSE)); no upstream dependency.

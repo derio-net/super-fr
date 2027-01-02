@@ -106,7 +106,7 @@ def test_nothing_in_the_document_loads_from_the_network() -> None:
     assert "googleapis" not in page and "http://" not in page and "https://" not in page
 
 
-# ------------------------------------------------------------ all six pages (R1-R3)
+# ---------------------------------------------------------- all seven pages (R1-R3)
 
 AT = datetime(2026, 12, 29, 22, 37, tzinfo=UTC)
 KEYS = tuple(p.key for p in PAGES)
@@ -137,7 +137,7 @@ def six(
     collected: str | None = None,
     snapshots: Sequence[tuple[datetime, Snapshot]] | None = None,
 ) -> dict[str, str]:
-    """The six pages from the shared fixtures, each linking *present*; *collected* replaces
+    """The seven pages from the shared fixtures, each linking *present*; *collected* replaces
     both facts files' collect time and *snapshots* the ones History reads."""
     from fr.triage.architecture import GENERATED as A
     from fr.triage.architecture import render_architecture
@@ -230,7 +230,7 @@ def test_origins_names_its_scope_as_every_other_page_does(
     tmp_path: Path, scope: Scope, name: str
 ) -> None:
     """The origins facts hold the scope's target; the bar and the key its folds are stored
-    under hold its name, as the forge facts of the other five pages do."""
+    under hold its name, as the forge facts of the other pages do."""
     from fr.commands.triage_origins_cmd import write_origins
     from fr.triage.origins import write_facts
 
