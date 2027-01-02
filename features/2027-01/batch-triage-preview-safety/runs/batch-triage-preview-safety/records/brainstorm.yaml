@@ -1,0 +1,71 @@
+schema_version: 16
+run: 2027-01-batch-triage-preview-safety
+step: brainstorm
+ticket: df6b0781405aa1d590186a6514c3084241346915143c4d5180ee5fab87eb225e
+outcome: done
+questions: {rounds: 1}
+journal:
+  - kind: discovery
+    input: true
+    id: brief
+    title: Operator brief, batch triage-preview-safety (super-fr#2417)
+    body: |
+      batch triage-preview-safety. Batch title: Keep copied triage previews off the live state branch.
+
+      super-fr#2417. Triage: rendering from a copied state directory can silently publish to the live state branch.
+      A copied scope with Git metadata can displace real history. triage_cmd._sync_with_ref accepts the copy as a writer; overview_command stores a snapshot and _push_if_changed publishes it. Observed on the live branch; repaired by 2ea7ad5a9.
+      Note: Wave 40: protect preview and sync at the shared boundary. Keep intentional custom scopes and driver publication working. Reproduce only against a disposable local remote.
+
+      Why these belong together: Urgent wave 40 incident #2417. Protect state sync from copied preview directories, not only one page. No host session scan. Preserve real custom writers, lease, privacy and compare-and-swap behavior. All experiments, walks and renders must use synthetic fixtures isolated from the real home, with disposable local remotes and no access to live scopes. Do not copy real scope data or run live triage commands. Use scoped checks; full suite in CI. Draft at deliver only; do not approve or merge.
+
+      Issue body, Expected:
+      - Previewing a copy must not silently sync with or publish to the live scope, even when the copy includes all metadata and matches the current remote tip. A render should be usable locally without modifying the original state. Give an actionable explanation if an operation needs explicit authorization.
+      - Protect the shared state-sync boundary, not just one HTML page. Distinguish an intentionally configured writer (including supported custom directories, relocated state and cloud operation) from a copied directory. A copied marker alone cannot prove intent. Do not rely on scanning other sessions or a driver happening to hold the lease.
+      - Preserve normal sync, retention, privacy checks, lease and compare-and-swap protections. Document a safe way to render disposable previews.
+      - Prove with a disposable local remote and real CLI that rendering from a full copy with changed inputs leaves the original and remote byte-for-byte unchanged, including the snapshot about to age out. Cover a matching tip, a live driver lease, a moved tip, and a legitimate writer that must still publish. Do not test against a real triage scope, remote or running driver.
+  - kind: decision
+    id: q1-authorise
+    title: A custom --dir becomes a writer by one remembered command
+    body: "Question 1. `fr triage state writer --dir X --yes`, once per directory and after moving it. Until then the directory stays local. An existing custom directory needs it once after the upgrade. Rejected: a flag on every command."
+    answered_by: operator
+  - kind: decision
+    id: q2-acts
+    title: An unconfirmed copy refuses to act on the forge or runners
+    body: "Question 2. Reads, renders and local edits work with one notice; drive, dispatch, merge, cancel, lease and queue refuse with exit 2 before acting. Rejected: blocking only the state sync."
+    answered_by: operator
+  - kind: decision
+    id: q3-publish
+    title: A copy also skips the publish and alert commands
+    body: "Question 3. A custom directory that publishes needs the same one-time command, even with no state repo."
+    answered_by: operator
+  - kind: decision
+    id: q4-verification
+    title: Verified by the candidate strategy, no post-merge gate
+    body: "Question 4. The installed build runs a scenario with the real CLI against a local bare remote and synthetic scopes. Nothing to walk after the merge."
+    answered_by: operator
+resolves: []
+acceptance:
+  - id: triage-preview-copy-isolated
+    capability: triage
+    acceptance: Rendering from a full copy of a triage state directory, its git data included, leaves the original directory and the state branch byte for byte unchanged and publishes no page, whether the branch matches the copy, has moved, or a driver holds the lease.
+    origin: ['spec:2027-01-batch-triage-preview-safety#R1', 'spec:2027-01-batch-triage-preview-safety#R4', 'spec:2027-01-batch-triage-preview-safety#R7']
+    verify: candidate
+    scenario: tests/scenarios/triage-preview-copy.sh
+    status: not-implemented
+  - id: triage-preview-copy-cannot-act
+    capability: triage
+    acceptance: A copied triage directory refuses to write the forge, a claim, the queue, the drive lease or the state branch, and names the command that confirms the directory.
+    origin: ['spec:2027-01-batch-triage-preview-safety#R5', 'spec:2027-01-batch-triage-preview-safety#R6']
+    verify: candidate
+    scenario: tests/scenarios/triage-preview-copy.sh
+    status: not-implemented
+  - id: triage-confirmed-writer-publishes
+    capability: triage
+    acceptance: The scope's default directory syncs with the state branch with no extra step, and a custom directory does so after one explicit command, under the same conflict, privacy and retention rules as before.
+    origin: ['spec:2027-01-batch-triage-preview-safety#R2', 'spec:2027-01-batch-triage-preview-safety#R3', 'spec:2027-01-batch-triage-preview-safety#R8']
+    verify: candidate
+    scenario: tests/scenarios/triage-preview-copy.sh
+    status: not-implemented
+emitted:
+  spec: /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2027-01/batch-triage-preview-safety/spec.md
+evidence: {}
