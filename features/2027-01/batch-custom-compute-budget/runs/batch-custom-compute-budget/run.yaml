@@ -666,7 +666,52 @@ steps:
           findings: p2-f1,p2-f2,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15
           fix_checks: 1:CheckPhase2:eb2bb293c4da..70034c317f2d;2:CheckPhase2:70034c317f2d..a55ae227d89c
   journal-check:
-    state: pending
+    state: running
+    at: '2027-01-02T02:05:53+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2027-01-02T02:05:53+00:00'
+          ticket:
+            id: 3459435ef067a0054ea4dea44fec6fcde6375aac9a4b1f0f668206a4cbbb1581
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-custom-compute-budget
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2027-01-batch-custom-compute-budget--custom-compute-budget
+              journal:plan: journal:plan:2027-01-batch-custom-compute-budget--custom-compute-budget
+            effect: command
+            inputs:
+              plan: 399200774db39a4c89347874ec9d8717b16db3279a9693d5244d0b4c50100395
+              journal:plan: 7d8acc0a84c3100eaf163e971c17c9af14f54c0b0e3e34507a92fa95b969d51a
+            product_head: a55ae227d89c8572379bf109b58a58051d92e57c
+            code_tree: 50a9ffaf417f95365c7371c77481c72e4876a8039df4c3cd0479686845f20e00
+            changes: []
+            predecessor: ee11372248fbc290e0179e948a0e17551f24eaf0fa9165b608e0c822524c6df2
+            revision: 595827ba052b484bcff3a8c482442012db5e97192950304df45b5e2619261db2
+            transitions: []
   lens-review:
     state: pending
   deliver:
