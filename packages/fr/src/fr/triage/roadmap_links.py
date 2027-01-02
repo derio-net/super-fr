@@ -292,7 +292,8 @@ class _Home:
 
     repo: str
     base: str
-    """The key of the whole: `<repo>:<chart>`, or the epic's issue with no chart or index."""
+    """The key of the whole: `<repo>:<chart>`, or the epic's issue with no chart, and with an
+    index whose slug is not certain to mean one chart (`_Builder.index_home`)."""
     sep: str
     """What joins the base and a child in a key of its own: `#`, or `/` after an issue."""
     slug: str | None
@@ -320,11 +321,15 @@ def _slug(text: str) -> str:
 
 
 def stream_key(ini: Initiative, w: Workstream) -> str:
-    """The key of workstream *w* of *ini*: its issue, else its chart's sub-feature."""
+    """The key of workstream *w* of *ini*: its issue, else its chart's sub-feature, else the
+    sub-feature of its epic's issue (an index whose slug names no one chart), else of its
+    card."""
     if w.issue is not None:
         return str(w.issue)
     if ini.chart is not None:
         return f"{ini.chart[0]}:{ini.chart[1]}#{w.key}"
+    if ini.issue is not None:
+        return f"{ini.issue}/{w.key}"
     return f"{ini.anchor}#{w.key}"
 
 
@@ -395,8 +400,7 @@ class _Builder:
             anchor = self.by_epic.get(epic)
             if anchor is None:
                 continue
-            home = self.home(epic.repo, f"{epic.repo}:{index.slug}", "#", index.slug,
-                             None, index, anchor)  # fmt: skip
+            home = self.index_home(epic, index, anchor)
             for sid in home.children():
                 self.lister.setdefault(self.sub_key(home, sid)[0], anchor)
 
@@ -410,7 +414,9 @@ class _Builder:
             return self.home(repo, base, "#", slug, chart, None, self.by_chart.get((repo, slug)))
         found = self.slug_index.get((repo, slug))
         owner = self.by_chart.get((repo, slug)) or (self.by_epic.get(found[0]) if found else None)
-        return self.home(repo, base, "#", slug, None, found[1] if found else None, owner)
+        if found is not None:
+            return self.index_home(found[0], found[1], owner)
+        return self.home(repo, base, "#", slug, None, None, owner)
 
     def home_epic(self, epic: QualifiedIssue) -> _Home:
         """Epic *epic*: through its chart when that was read, else its own index, else itself."""
@@ -419,12 +425,18 @@ class _Builder:
             return self.home_chart(*ref)
         index = self.rel.facts.epics.get(str(epic))
         if index is not None:
-            if self.rel.chart((epic.repo, index.slug)) is not None:
-                return self.home_chart(epic.repo, index.slug)
             owner = self.by_epic.get(epic) or self.by_chart.get((epic.repo, index.slug))
-            base = f"{epic.repo}:{index.slug}"
-            return self.home(epic.repo, base, "#", index.slug, None, index, owner)
+            return self.index_home(epic, index, owner)
         return self.home(epic.repo, str(epic), "/", None, None, None, self.by_epic.get(epic))
+
+    def index_home(self, epic: QualifiedIssue, index: EpicIndex, owner: str | None) -> _Home:
+        """The published index of *epic*: its sub-features keyed by its slug when that is
+        certain to mean one chart, else by the epic's issue: when another index carries the
+        slug, or a chart of that slug was read that is not this epic's."""
+        repo, slug = epic.repo, index.slug
+        one = self.slug_index.get((repo, slug)) is not None and self.rel.chart((repo, slug)) is None
+        base, sep = (f"{repo}:{slug}", "#") if one else (str(epic), "/")
+        return self.home(repo, base, sep, slug, None, index, owner)
 
     def home(
         self,
@@ -703,7 +715,7 @@ class _Builder:
         repo, name = ini.issue.repo, self.rel.key(ini.issue)
         where = f"the published index on {name}"
         port: IssueStates = ReadOnce(FactStates(self.rel, repo))
-        home = self.home(repo, f"{repo}:{index.slug}", "#", index.slug, None, index, ini.anchor)
+        home = self.index_home(ini.issue, index, ini.anchor)
 
         def sub(sid: str | None) -> End:
             label = f"{index.slug}#{sid}" if sid else f"chart {index.slug}"

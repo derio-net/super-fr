@@ -1252,3 +1252,35 @@ def test_p2_r20_a_chart_holds_its_children_whoever_names_them() -> None:
     assert f"{REPO}#5" in got.links.starts["initiative-product-a"]
     assert f"{REPO}:c#S2" in _keys(a.impact.waiting)
     assert "Nothing waits on it" not in _text(_card(got.page(), "initiative-product-a"))
+
+
+def _needs_of(epic: str, child: str, n: int) -> EpicIndex:
+    """The index of an epic whose one sub-feature, #n, needs *child* of *epic*."""
+    return _index(f"i{n}", [("S1", n, [])], [_link("L1", "needs", "S1", True, epic, child)])
+
+
+def test_p2_r21_two_indexes_with_one_slug_keep_their_sub_features_apart() -> None:
+    epics = {
+        f"{REPO}#10": _index("same", [("S1", None, [])], []),
+        f"{REPO}#20": _index("same", [("S1", None, [])], []),
+        f"{REPO}#30": _needs_of("#10", "S1", 31),
+        f"{REPO}#40": _needs_of("#20", "S1", 41),
+    }
+    got = scope(None, {n: "open" for n in (10, 20, 30, 31, 40, 41)}, epics=epics)
+    for epic, waits in ((10, 31), (20, 41)):
+        card = got.links.cards[f"initiative-product-{epic}"]
+        assert [d.link for d in card.waiting] == [f"product#{waits - 1} L1"], epic
+        assert _keys(card.impact.unknown) == {f"{REPO}#{waits}"}, epic
+        key = got.dep(f"product#{waits - 1} L1").prerequisite.key
+        assert key == f"{REPO}#{epic}/S1" and key in got.links.starts[f"initiative-product-{epic}"]
+
+
+def test_p2_r21_an_index_slug_beside_another_epic_s_chart_is_keyed_by_its_epic() -> None:
+    texts = {"same": _one(s1="#5", issue="#11")}
+    epics = {f"{REPO}#10": _index("same", [("S1", None, [])], []),
+             f"{REPO}#30": _needs_of("#10", "S1", 31)}  # fmt: skip
+    got = scope(texts, {5: "open", 10: "open", 11: "open", 30: "open", 31: "open"}, epics=epics,
+                features=({"epic": "product#10"},))  # fmt: skip
+    end = got.dep("product#30 L1").prerequisite
+    assert end.key == f"{REPO}#10/S1" and "initiative-product-same" not in end.cards
+    assert end.key in got.links.starts["initiative-product-10"]
