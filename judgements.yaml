@@ -64675,6 +64675,15 @@ batches:
     head: 215b11d236f870f1fe1b5a966c9b16fd3061e5e6
     patch_id: aba9a86fd6afec908f60eac9a967aafeb93bcb6b
     fragment: a54c7920336854802d19baef4d1935ae421c480fe3fb932ccbb69a3e8e4db480
+  - kind: closeout
+    at: '2027-01-02T12:51:00.690316Z'
+    runner: hand
+    handle: fr closeout feature 2027-01-batch-issue-filters
+    archived: 0
+  - kind: claims_released
+    at: '2027-01-02T12:51:14.783128Z'
+    keys:
+    - super-fr#2313
 - id: follow-delivery
   title: 'Triage experience S5: Follow issues through delivery and rebatching'
   ids:
@@ -71616,6 +71625,9 @@ queues:
   - kind: train_end
     at: '2027-01-02T12:43:53.123397Z'
     detail: 'the train ends: landed issue-filters'
+  - kind: queue_merged
+    at: '2027-01-02T12:49:58.110289Z'
+    main: 1e001c8359de05962e75530b10f03f30e9a02930
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
