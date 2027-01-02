@@ -133,7 +133,7 @@ def test_lifecycle_lists_each_initiative_that_is_not_completed_once_under_its_ma
     )
     building = panel.split('data-stage="building"', 1)[1].split('<div class="stage-group"')[0]
     assert 'id="lc-initiative-alpha"' in building
-    assert '<a href="#initiative-alpha">' in _row(page, "initiative-alpha")
+    assert '<a href="#initiative-alpha" aria-label=' in _row(page, "initiative-alpha")
     completed = re.search(r'<details id="lc-completed" class="fold"[^>]*>', panel)
     assert completed and " open" not in completed[0]
     assert panel.index('id="lc-completed"') < panel.index('id="lc-initiative-old"')
@@ -207,6 +207,16 @@ def test_completed_never_stands_beside_a_main_stage_under_way_or_unknown(case: s
         attrs = _attrs(card)
         if attrs.get("data-f-progress") == "completed":
             assert attrs["data-f-stage"] in ("merged", "verified", "closed"), (case, attrs)
+
+
+def test_each_row_s_card_link_names_its_initiative_and_the_breakdown_says_what_it_counts() -> None:
+    """p1-r14."""
+    page = _scope_page()
+    links = re.findall(r'<a href="#(initiative-[a-z]+)" aria-label="([^"]*)">card</a>', page)
+    assert sorted(links) == [(f"initiative-{t.lower()}", f"card of {t}")
+                             for t in ("Alpha", "Beta", "Held", "Old")]  # fmt: skip
+    heads = re.findall(r'<span class="breakdown">([^<]*)</span>', page)
+    assert heads and all(h.startswith("workstreams: ") for h in heads), heads
 
 
 def test_a_list_not_read_in_full_is_never_no_workstream() -> None:

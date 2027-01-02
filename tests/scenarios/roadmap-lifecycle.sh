@@ -193,7 +193,8 @@ expect_grep '^<details id="lc-completed" class="fold" data-rev="[0-9a-f]+" data-
 for done_ in verified-work not-recorded closed-by-hand; do
   expect_grep "id=\"lc-initiative-$done_\"" "$completed" "$done_ is completed"
 done
-expect_grep '<a href="#initiative-under-way">card</a>' "$lifecycle" "a row links to its card"
+expect_grep '<a href="#initiative-under-way" aria-label="card of Under way">card</a>' "$lifecycle" \
+  "a row links to its card, named for a screen reader"
 expect_grep '<button type="button" class="lc-expand" hidden>' "$lifecycle" \
   "the control that expands all is hidden until its script shows it"
 expect_grep 'role="tablist" aria-label="Roadmap views" hidden><button type="button" role="tab" id="tab-priority" aria-controls="priority" aria-selected="true"' \

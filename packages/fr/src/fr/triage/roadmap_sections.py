@@ -90,6 +90,8 @@ def breakdown(lc: Lifecycle) -> str:
     stage when the known ones decided it (R3). A list not read in full says so, and is never
     "no workstream"."""
     parts = [f"{n} {STAGE[s].name.lower()}" for s, n in lc.breakdown()]
+    if parts:
+        parts[0] = f"workstreams: {parts[0]}"
     could = lc.phase in ("under-way", "not-started")
     if could and lc.unknown:
         parts[-1] += f"; {plural(lc.unknown, 'unknown workstream')} could change it"

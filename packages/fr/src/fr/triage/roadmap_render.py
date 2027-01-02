@@ -247,7 +247,8 @@ class _Card:
             f'<span class="tag">{rank}</span>'
             f'<span class="lc-title">{issue_title(ini.title)}</span>'
             f"<span>{stage_pill(lc.stage)}{parked}</span>{breakdown(lc)}"
-            f'<a href="#{esc(ini.anchor)}">card</a>'
+            f'<a href="#{esc(ini.anchor)}" aria-label="card of {esc(ini.title or ini.anchor)}">'
+            "card</a>"
         )
         body = workstream_list(lc, f"lc-{ini.anchor}-ws", self.workstream)
         return ini.anchor, lc.stage, lifecycle_row(ini.anchor, self.attrs(ini), head, body)
