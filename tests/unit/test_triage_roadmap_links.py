@@ -1446,3 +1446,18 @@ def test_p2_r18_an_issue_on_no_card_owes_what_its_batch_s_pull_request_holds() -
     dep = got.dep("product#30 L1")
     assert dep.state == "satisfied"
     assert dep.owes == ("its work still owes verification: gate:tester is still owed (#140)",)
+
+
+def test_p2_r18_work_nested_below_an_epic_with_no_card_is_asked_too() -> None:
+    """Chart c names #20 but joins nothing: another epic's index carries its slug. What c
+    lists is nested below #20 all the same."""
+    texts = {"a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1"), "b": _one(s1="#20"),
+             "c": _one(s1="#21", issue="#20")}  # fmt: skip
+    gated = _issue(21, "closed", prs=(_gated(121, ["gate:tester"]),))
+    epics = {f"{REPO}#200": _index("c", [("S1", None, [])], [])}
+    got = scope(texts, [_issue(1), _issue(20, "closed"), _issue(200), gated], epics=epics)
+    assert all(ini.issue is None or ini.issue.number != 20 for ini in got.found), "no card"
+    assert got.dep("a#L1").owes == (
+        "its work still owes verification: product#20, product#21: gate:tester is still owed "
+        "(#121)",
+    )

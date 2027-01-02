@@ -328,6 +328,12 @@ def _check(
             if end.owner is not None and not end.key.startswith("?"):
                 named[end.owner] |= set(end.keys)
     epic_key = {ini.anchor: {str(ini.issue)} for ini in found if ini.issue is not None}
+    children: dict[str, set[str]] = {}  # every child of a chart that was read, on its card
+    for slug, subs in scope.subs.items():
+        if read is not None and slug in read.charts:
+            children.setdefault(chart_card[slug], set()).update(
+                str(issue_ref(f"#{n}", REPO)) if n else f"{REPO}:{slug}#{sid}" for sid, n, _ in subs
+            )
     for anchor, card in links.cards.items():
         starts = set(links.starts[anchor])
         assert starts == held_by[anchor], anchor
@@ -348,6 +354,7 @@ def _check(
                 assert any(d in waiting or d in unknown for d in dep.dependent.keys), dep.link
         # finished is asked of the keys this card holds of a link's dependent
         own = own_streams[anchor] | named[anchor] | epic_key.get(anchor, set())
+        own |= children.get(anchor, set())
         for row, dep in (*card.waits_on, *card.suggested, *card.finished):
             if not row:
                 continue  # a suggestion of another card's work
@@ -451,11 +458,15 @@ def _check(
         ini = by_issue.get(issue_ref(f"#{i}", REPO))  # type: ignore[arg-type]
         if ini is not None:
             return [w.issue.number for w in lifecycles[ini.anchor].workstreams if w.issue]
-        named = [s for s in scope.slugs if scope.epic[s] == i]
-        if read is not None and len(named) == 1 and named[0] in read.charts:
-            return [n for _, n, _ in scope.subs[named[0]] if n]
+        charted = [] if read is None else [s for s in read.charts if scope.epic[s] == i]
+        if charted:  # every chart that names it
+            return [n for s in charted for _, n, _ in scope.subs[s] if n]
         index = facts.epics.get(f"{REPO}#{i}")
-        return [int(r.issue[1:]) for r in index.sub_features if r.issue] if index else []
+        if index is None:
+            return []
+        if read is not None and index.slug in read.charts and scope.epic[index.slug] is None:
+            return [n for _, n, _ in scope.subs[index.slug] if n]  # the chart its index joins
+        return [int(r.issue[1:]) for r in index.sub_features if r.issue]
 
     for dep in links.deps:
         if dep.state != "satisfied":

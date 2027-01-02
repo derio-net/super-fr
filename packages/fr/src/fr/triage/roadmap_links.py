@@ -626,16 +626,21 @@ class _Builder:
 
     def below(self, issue: QualifiedIssue) -> tuple[str, tuple[QualifiedIssue, ...]]:
         """The issues nested right below *issue*, with what names where they are: the
-        workstreams of the card of the epic it is, else the children of its chart or index."""
+        workstreams of the card of the epic it is, else the children of every chart that names
+        it, else of its chart or index (`home_epic`)."""
         if issue not in self._below:
             card = self.by_epic.get(issue)
             if card is not None:
                 title = self.by_anchor[card].title or card
                 found = [w.issue for w in self.lifecycles[card].workstreams]
             else:
-                home = self.home_epic(issue)
+                homes = [self.home_chart(*ref) for ref in self.named.get(issue, [])]
                 title = self.rel.key(issue)
-                found = [self.sub_key(home, sid)[1] for sid in home.children()]
+                found = [
+                    self.sub_key(home, sid)[1]
+                    for home in homes or [self.home_epic(issue)]
+                    for sid in home.children()
+                ]
             self._below[issue] = (f"{title}, ", tuple(i for i in found if i is not None))
         return self._below[issue]
 
