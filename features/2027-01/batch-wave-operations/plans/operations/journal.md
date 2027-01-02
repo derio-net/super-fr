@@ -753,3 +753,499 @@ Fixed in d6fdfc02ff. Confirmed by FixCheckP2d.
 ### p2-r31-resolved · finding [fixed] · resolves p2-r31: In a repo that is held while its queue is halted, an approved green PR reads you beside the next action none: waiting: held: held_readiness keeps the operator as mover but words the action as none (phase 2)
 
 Fixed in d6fdfc02ff. Confirmed by FixCheckP2d.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-triage.md's closed list of parties leaves out `CI, then you · reviewer`, which does not count as waiting for you
+
+**r1 · medium · `docs/fr-triage.md:603-604`: the list of parties leaves out `CI, then you · reviewer`.**
+- The page gives a closed list: you, the agent, background work, CI, the merge queue, other batches or the driver.
+- A delivered PR whose checks run reads `CI, then you · reviewer` (`triage/operations.py:299` and the `ci-then-you` row of `PARTIES`, from `:583`). `Owner.yours` excludes it from the wave's "wait for you" count.
+- A reader sees "you · reviewer" on a row that the header doesn't count, and nothing explains it. Spec R10 and R26 ask for this.
+- Add the party and say it doesn't count as waiting for you yet.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-triage.md says the merge queue is a closed section, but a halted or held queue, or a release on hold, starts open
+
+**r2 · medium · `docs/fr-triage.md:609-611`: a halted or held merge queue is not closed.**
+- The page says the merge queue, Time per wave, the held issues and the log "are each a closed section".
+- `queue_summary` (`triage/kanban_render.py:770-782`) opens the queue section on a halt, a hold or a release on hold. I ran it with a halted view and got `('1 ready · halted (push refused)', True)`.
+- The page leaves out the one case where the section asks for attention (R14).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · fr-triage.md says every log line but four routine kinds is shown whole; repeated queue lines fold too, and only the newest 400 lines are read
+
+**r3 · low · `docs/fr-triage.md:611-613`: the log description is wrong about repeated queue lines and gives no limit.**
+- It lists four routine kinds and says the log "shows every other line whole".
+- `digest` (`triage/drive_log.py:197-232`) also folds a queue line that repeats the one before it for its repo. Three equal lines gave one whole line and `queue o/r, the same line again: 2 lines, …`.
+- Only the newest 400 lines are read (`SHOWN`), which this page doesn't say.
+- `docs/fr-wave-driver.md:905-909` states both correctly, so the two pages contradict each other.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · fr-triage.md says queue CI always has a link to its checks; only an entry built in a slot on github.com has one
+
+**r4 · low · `docs/fr-triage.md:602`: queue CI often has no link.**
+- The page says PR CI and queue CI are "two entries, each with a link to its own checks".
+- `_queue_ci` (`triage/operations_render.py:227-249`) adds a link only for an entry built in a slot, and only on github.com. Otherwise it prints the commit as text, or nothing.
+- The scenario pins the unlinked form: `queue CI: waiting: CI running`.
+- The page also doesn't say that a queue build's results are not shown, which the row itself says.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · fr-triage.md's list of wave header counts leaves out "merged with issues still open"
+
+**r5 · low · `docs/fr-triage.md:592-593`: the wave header's groups are incomplete.**
+- It lists merged, in flight, waiting and ended without merging.
+- `WAVE_COUNTS` (`triage/views.py:128-134`) has a fifth group, `merged with issues still open`. The same page names it for Overview, so the two sections differ.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · The help of `fr triage operations` and cli.md say Flow shows each unfinished wave; a finished wave with an open gate is in Flow too
+
+**r6 · low · `commands/triage_kanban_cmd.py:1099`, copied to `docs/reference/cli.md:206`: "each unfinished wave's batches" is wrong.**
+- `finished_waves` (`triage/batch_drive.py:809-826`) counts a wave as finished once every batch is archived or ended.
+- `owes` (`triage/operations.py`) still gives a row to an archived batch whose gate is open, so a finished wave can be in Flow. Spec R5 wants that, and the fixture's `w6-closed` is such a batch.
+- Say "each wave that still owes something", as the two explainers do, then regenerate the CLI list.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: in scope) · The fr-triage skill and its mirrors still name `board --watch` in the driver paragraph instead of `operations --watch`
+
+**r7 · low · `plugins/super-fr/skills/fr-triage/SKILL.md:103` and both mirrors: an old command name remains.**
+- The driver paragraph still says "`board --watch` paces the same way".
+- `board` is now a hidden old name (`commands/triage_kanban_cmd.py:1144`), and line 107 of the same skill uses `fr triage operations --watch`. R26 covers the skill.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: in scope) · The docs stamp says fr-audit.md names no triage page, but that page describes the Architecture page and its command
+
+**r8 · low · `.docs-reviews/feat-batch-wave-operations.yaml:3`: the stamp's reason is false.**
+- It says `fr-audit.md` "names no triage page".
+- That page describes the Architecture page and its `fr triage architecture render` command (lines 171-203), and the audit skill lists Architecture among the six triage pages.
+- The page does still hold. The reason should be that it doesn't name the Batches page.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: in scope) · shape.md names `kanban` as an old command (it is `board`) and says the copy is made only for `--publish`, though the driver and supervisor make it too
+
+**r9 · low · `shape.md`: two statements contradict the diff.**
+- "`kanban` and `batches` stay as old names": the old names are `batches` and `board` (`commands/triage_kanban_cmd.py:1144`). `fr triage kanban` answers `No such command 'kanban'`.
+- "the copy, made only for `--publish`": the driver (`triage/wave_driver_execute.py:559`) and the supervisor (`commands/triage_drive_loop.py:500`) also render it, without that flag, when `scope.yaml` has a `publish` command.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10 created=2027-01-02T16:03:41+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r10 · finding [open] (reviewer: out of scope) · The pages say a blocked cloud session's text shows on Overview only; its Kanban card on Operations holds it too
+
+**r10 · low · out of scope · `docs/fr-wave-driver.md:961-964`, `docs/fr-triage.md:544-545`: the privacy note misses a place.**
+- Both pages say a blocked cloud session's text shows on Overview, and the driver page warns about it before you publish pages.
+- The batch's Kanban card on Operations holds the same text (`triage/kanban.py:953-957`), and R19 keeps it there.
+- Someone who shares `operations.html` by hand isn't warned. The `--publish` copy is not affected. This was already so before the change.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · The Operations page's Activity section prints a stalled session's last terminal lines from drive.log, and its window grew from 50 to 400 lines, against R19
+
+**l-security-r1 · in · P2 (confidence 0.85): the Activity section prints a stopped session's terminal lines, and this change widens its window from 50 to 400 log lines.**
+- **Input:** an hc session that stalls.
+  - `fr_herdr/hc_session.py:361-388` raises an error ending in `its last lines:` and the terminal tail.
+  - `wave_driver_recovery.py` (`_start_fresh`) wraps that error, and `triage_drive_loop.py` writes the full message to `drive.log` as `transient` and `refusal`.
+- **What happens:** `_activity_entries` (`triage_kanban_cmd.py:670`) now reads `SHOWN = 400` lines, and `digest` (`drive_log.py`) keeps every non-routine line whole.
+- **Evidence:** I raised the error with fr's own `wait_running` over a stubbed terminal, then logged it with 60 later lines.
+  - `operations.html` held the planted terminal line twice.
+  - The old 50-line window no longer held it.
+  - The masthead and the published copy did not contain it.
+- **What should happen:** R19 allows no session log on any page, and `driver_record.stopped_note` already hides this same message in the masthead for that reason. R15 asks for refusals and transient failures whole, so the two requirements conflict here.
+- **Fix direction:** cut the text from `its last lines:` on when the page shows the entry, or before it is logged.
+- **Reach:** local page only. The live log copy holds no such line today.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2027-01-02T16:03:41+00:00 state=open review_scope=out -->
+### l-security-r2 · finding [open] (reviewer: out of scope) · Overview's stopped-driver row prints the refusal's message, which can quote a session's terminal; fr does not publish that page and the base did the same
+
+**l-security-r2 · out · P3 (confidence 0.9): Overview's line about a stopped driver can quote a session's terminal.**
+- **Can it?** Yes. `views.py:589` puts `stopped_line(refusal)` in the "Needs you now" row, and that includes `refusal.message`. With the input above, the row printed the planted terminal line.
+- **Where is the page published?** fr does not publish it.
+  - `publish_board` is called only for the Operations copy.
+  - The state ref's `REF_FILES` lists neither the rendered pages nor `driver.yaml` nor `drive.log`.
+  - It leaves the host only if the operator shares `overview.html` by hand.
+- **Did this change cause it?** No. The same call is in the base at `views.py:578`, and the `views.py` diff does not touch it. This change removed the same text from the Batches page's notes. Operations calls `needs_you` without the driver, so the row cannot reach the copy.
+- **Fix direction:** use `stopped_note(refusal, page=True)` on Overview too.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2027-01-02T16:03:41+00:00 state=open review_scope=out -->
+### l-security-r3 · finding [open] (reviewer: out of scope) · The published copy's note on stale in-progress labels prints the local --dir path, user name included, as the base did
+
+**l-security-r3 · out · P3 (confidence 0.8): the published copy prints the local `--dir` path in a note.**
+- **Input:** a scope run with `--dir /Users/<name>/…` that has closed issues still labelled `fr:in-progress`.
+- **What happens:** `in_progress_note(facts, scope_args)` goes into `Shared.notes`, so the copy shows three commands with the full path and the user name. I saw this on a copy of the live state.
+- **Cause:** the base published the same note. It is not session data, so R20 is not broken.
+- **Fix direction:** give the copy the count without the commands.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-security-r4 · finding [open] (reviewer: in scope) · The shape file says kanban and batches stay as old command names, but the old names are batches and board, and fr triage kanban does not exist
+
+**l-security-r4 · in · P3 (confidence 1.0): the shape file names an old command that does not exist.**
+- **Where:** `shape.md` says "`fr triage operations`; kanban and batches stay as old names".
+- **What the code does:** the old names are `batches` and `board` (`triage_kanban_cmd.py:1144`). `fr triage kanban` answers `No such command 'kanban'`.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · Card.handed_back uses a new event walk that ignores continues_move, so after a runner move a handed-back ejected PR reads the driver instead of the agent; the same name means something else inside _card
+
+**l-simplicity-r1 · P2 · `_handed_back` is a new event walk that gets a runner move wrong**
+- **Where:** `kanban.py:849` and `:1077`; read by `_turn` in `operations.py`.
+- **Cause:** it stops at any `DispatchEvent`. The repo's other per-dispatch walks (`handbacks_since`, `held_conflict`) skip a move's own dispatch with `continues_move`, because the hand-back carries over a move.
+- **Input:** an approved PR, ejected red at its head, `red_handback` delivered to its session, session idle.
+- **What happens:** the row reads `the agent`. Append a move (`replacement` plus its `dispatch`) and it reads `the driver`, "nothing for you to do: the driver acts next". The driver's own `red_decision` still answers `skip`, so nothing acts next.
+- **What should happen:** the row stays the agent's.
+- **Naming:** inside `_card`, the local `handed_back` (`:936`, a conflict at this head that is not held) means something other than the field `Card.handed_back` (`:1077`).
+- **Fix:** put the lookup in `handback_rules.py` beside its siblings, use `continues_move`, and give the two values different names.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · The shape file says kanban and batches stay as old command names, but the code registers batches and board, and fr triage kanban does not exist
+
+**l-simplicity-r2 · P2 · The shape file names an old command that does not exist**
+- **Where:** `shape.md` says "`fr triage operations`; kanban and batches stay as old names".
+- **Evidence:** the code registers `batches` and `board` (end of `triage_kanban_cmd.py`). `fr triage kanban --help` answers "No such command 'kanban'".
+- **Fix:** write "batches and board".
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-simplicity-r3 · finding [open] (reviewer: in scope) · HintKind says a hint is never read from its words, yet hint_of, _lane_hint and _stop_hint still match text, and the kinds session and lane are never read
+
+**l-simplicity-r3 · P3 · `hint_kind` was added so that no one reads a hint's words, yet three readers still do**
+- **Where:** `HintKind` at `kanban.py:201` says it is "never read from its words".
+- **Evidence:** only `need` and `waits` are ever read (`operations.py:406`, `:539`). `session` and `lane` are set and never read.
+- **The readers that still match text:** `hint_of` (`:136`) tests `startswith(NEEDS_YOU)`, `_lane_hint` (`:616`) compares the full string, and `_stop_hint` (`:621`) tests a prefix.
+- **Why it matters:** rewording a hint can change what the page or the published copy prints.
+- **Fix:** have `hint_of` and `_lane_hint` read the kind, and give a merge stop its own kind. Otherwise drop the unused kinds and the claim.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-simplicity-r4 · finding [open] (reviewer: in scope) · _dead and the "cannot land: re-plan or cancel" branch of _need_next are never reached from a real board, and add a fourth source to the hardest function to read
+
+**l-simplicity-r4 · P3 · `_dead` and its "cannot land: re-plan or cancel" text are never reached from a real board**
+- **Where:** `operations.py:396` and the `last` branch of `_need_next` (`:523`).
+- **Evidence:** removing it changed 0 of 1,936 generated boards. I also built cancelled, abandoned and unknown dependencies, with and without a wave. Each already carried Overview's `blocked-batch` need, or the obsolete reason, which wins. Only a hand-made card in `test_each_row_of_the_party_table…` reaches the text.
+- **Cost:** it adds a fourth source to `_need_next`, the hardest function here to read in one pass, and it imports the private `waits._DEAD`.
+- **Fix:** delete `_dead`, the import, the branch and the hand-made case.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-simplicity-r5 · finding [open] (reviewer: in scope) · Card.awaiting is set by the board and by several tests but nothing reads it any more
+
+**l-simplicity-r5 · P3 · `Card.awaiting` has no reader**
+- **Where:** set at `kanban.py:1069`, declared at `:441`.
+- **Evidence:** the party table stopped using it when the reviewer row moved to the lane. Nothing in `packages/` reads the field, but the tests still set it as if it mattered (`_pr_card`, two party tests, the "reset every field" test, the copy's table test).
+- **Fix:** remove the field, its comment and those test settings.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-simplicity-r6 · finding [open] (reviewer: in scope) · The readiness rows left out beside the party are listed three times (the whose option, _copy_rows, the inspector's label match), and the whose docstring names a caller that is gone
+
+**l-simplicity-r6 · P3 · The facts left out beside the party are listed in three places, and one docstring describes a caller that is gone**
+- **Where:** `readiness_rows(whose=False)` drops "Whose move". Its only caller, `_copy_rows`, then drops "Next action" and "Command" by label. `inspector.py:715` drops all three again by comparing `<dt>` text.
+- **Stale text:** the docstring says `whose` is for the batch's record, but the record now clones the card in the browser.
+- **Why it matters:** renaming a label in Python silently puts the second answer back in the CI tab.
+- **Fix:** drop the `whose` option, and mark those rows in the markup (for example `data-card-only`) so the script does not match words.
+- **Same origin:** `lag_line` and `pr_rows` were split out for the record and now have one caller each, in their own module.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-simplicity-r7 · finding [open] (reviewer: in scope) · _owner decides the copied time and the ledger source by which function object sits in PartyRow.since, which the table does not show
+
+**l-simplicity-r7 · P3 · `PartyRow` does not say everything `_owner` decides from it**
+- **Where:** `operations.py:684` and `:687`.
+- **Cause:** whether the copy may show a row's time, and whether the dwell ledger is named as a source, depend on which function object sits in `row.since`.
+- **Why it matters:** wrapping `_column_since`, or adding a second ledger-dated function, silently drops "dwell ledger" from Summary's sources. Nothing in the table shows that.
+- **Fix:** let the time function return its source with the time, for example a `source` on `Since`.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-simplicity-r8 · finding [open] (reviewer: in scope) · owner_of and FORWARD_SCRIPT exist only for tests, and operations.py declares IN_FLIGHT and LANDED again though batch_drive has them
+
+**l-simplicity-r8 · P3 · Code kept only for tests, and constants declared again**
+- `owner_of` (`operations.py:672`) has no production caller. `row_of` builds the same `_Ask` and calls `_owner`, so the party tests enter by a door the page does not use.
+- `FORWARD_SCRIPT` (`components.py:601`) is read only by a test. The page calls `_forward_script(key)`.
+- `IN_FLIGHT` and `LANDED` (`operations.py:73-74`) repeat the constants of the same name and value in `batch_drive`, which the module already imports from.
+- **Fix:** test through `row_of(...).owner`, drop `FORWARD_SCRIPT`, and import the two sets.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-simplicity-r9 · finding [open] (reviewer: in scope) · The party tests are tied to hard-coded row numbers and two table-size counts, so adding a row breaks them with no behaviour broken
+
+**l-simplicity-r9 · P3 · The party tests are tied to row numbers and table sizes**
+- **Where:** `_expected` returns hard-coded row numbers 1 to 15, and `_copy_expected` and `_broken` test sets of those numbers. `test_triage_operations_copy.py:192` asserts that 8 rows are copied, and `:259` asserts `len(COPY_HINTS) == 7`.
+- **Why it matters:** inserting one row means renumbering every later return and each set, although no behaviour broke. The two counts catch nothing that the cases beside them do not.
+- **Fix:** name the rows, compare by name, and delete the two counts. The generated test itself is worth keeping: most clauses I removed changed its answers.
+
+**Matters of taste, not findings**
+- `Gates`, three fields of `GatedCard` and `Card.bad_holds` carry the same gate facts. One type would do.
+- The front session's status is worked out in `_card`, in the card renderer and in `operations._front`. A `Card.front_status` property would serve all three.
+- `_board(party)` is a factory with one caller.
+- `_tone` still compares `whose_move` with a string, though `Readiness.mover` now exists.
+- The Kanban's wait pill and Flow's party can differ for one batch on the same page. The spec keeps `wait_of` unchanged, so I did not raise it.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · test_gate_vocabulary fails at HEAD: operations.py:707 and :717 spell the old gate's word in two new literals, so the full suite is red
+
+**l-tests-r1 · P1 · confidence 0.99 · `packages/fr/src/fr/triage/operations.py:707` and `:717`**
+- `tests/unit/test_gate_vocabulary.py::test_no_source_names_the_old_gate_outside_its_one_reader` fails at HEAD in the worktree (1 failed, 50 passed).
+- It reports the two new literals `"you · devops"`. The tripwire allows that word only as a `Role` constant or a lane name.
+- The full suite, and so CI, is red. Build the words from the existing role or lane, as `_role_of` does, rather than widening the tripwire.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · triage-operations.sh fails when its two renders fall in different minutes: the same filter keeps the activity record, dwell ledger, session reads and Session tab stamps
+
+**l-tests-r2 · P2 · confidence 0.98 · `tests/scenarios/triage-operations.sh:145-152`**
+- This is the known fact you asked me to judge: it is a real defect of this change. The scenario fails whenever the two renders fall in different minutes.
+- I put `sleep 62` between the renders, and it ended with `SCENARIO FAIL: a second render of the same state wrote other bytes`.
+- More stamps leak than the two you named. The diff shows:
+  - `activity record of …`
+  - `dwell ledger of …`
+  - `session reads of …` (12 lines)
+  - 10 bare `<when>` values in the Session tab
+- Stripping only the two named stamps would leave it flaky. Replace each render's own minute with a placeholder in both files, or give both renders one clock.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · No test checks what write_board passes through Shared.needs and Shared.board: dropping the merge stops, no-CI repos, gated inputs, environments or session statuses passes every test
+
+**l-tests-r3 · P2 · confidence 0.95 · `packages/fr/src/fr/triage/operations_copy.py:92-124`**
+- No test checks that `write_board` hands the page's sources through `Shared`. The generated party-table test (`_make`) calls `needs_you` and `build_board` itself, so it bypasses `Shared.needs` and `Shared.board`.
+- Each of these survives:
+  - `Shared.board` with `stops={}`, `ci_none=()`, no `gated`, or no `final_envs`
+  - `Shared.needs` with the sessions' statuses ignored, without `reads`, or without `ci_none` and `stops`
+- With `stops={}`, a stopped merge never shows on Operations or in the copy. With `ci_none=()`, a repo with no CI reads `CI, then you · reviewer` again (the p1-r15 defect).
+- One `write_board` test should use a stop, a no-CI repo, a final environment and a gated PR, and read the rows.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · R5's "waves in flight first" is untested: removing it from the sort passes, because the live wave is also the highest in both fixtures
+
+**l-tests-r4 · P2 · confidence 0.97 · `packages/fr/src/fr/triage/operations.py:852`**
+- R5 puts waves with a batch in flight first. Removing `not w.open` from the sort survives.
+- In both fixtures the live wave also has the highest number (`_world`: wave 5; the scenario: wave 7), so the two rules give the same order.
+- Needed: a live wave numbered below one that has only gates left.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · The queue entry's ejected-at-live-head check, its base and its build time are untested in _queue_entries; a re-pushed PR would read as still ejected
+
+**l-tests-r5 · P2 · confidence 0.95 · `packages/fr/src/fr/triage/kanban.py:1131-1135`**
+- Three changes to the queue entry survive:
+  - `ejected=bool(head)`, without comparing it to the live head
+  - `base=combo.tip`
+  - `built_at=None`
+- I ran the first on a PR ejected at an old head and then pushed again. The correct code says `the merge queue` with Queue current. The mutant says `the driver` with Queue failed.
+- The other two make queue CI name the wrong base and drop its "since" (R9). The render test plants a finished `QueueEntry`, and the builder test checks only slot and tip.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · The failure path of Once is untested: a failed typed-obligations read turned into "owes nothing" passes every test
+
+**l-tests-r6 · P2 · confidence 0.93 · `packages/fr/src/fr/triage/operations_copy.py:49-54`**
+- The failure path of `Once` has no test. Replacing `self.answers[key] = exc` with `()` survives.
+- With that change, a failed read of a merged PR's typed obligations becomes "owes nothing", on the page and in the copy. `gated_merged` would otherwise mark the repo unread.
+- Needed: a reader that raises, asserting that both the call and `replay` raise.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · The copy's "every source a session fills" test does not plant sessions.notes, so a runner's error text leaking into the published copy passes
+
+**l-tests-r7 · P2 · confidence 0.9 · `tests/unit/test_triage_operations_copy.py:60-95`, `packages/fr/src/fr/commands/triage_kanban_cmd.py:765`**
+- The test says it plants a marker in every source a session fills, but `sessions.notes` is not one of them. That is the note made when a runner's `session_notes` raises, and it quotes the runner's error.
+- Adding `*sessions.notes` to the copy's notes survives, so an R20 leak there would go unseen.
+- Adding the unread-session notes or the record notes is caught only by the scenario, not by a unit test.
+- Needed: a runner whose `session_notes` raises with the marker.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-tests-r8 · finding [open] (reviewer: in scope) · The rule that the copy prints no verdict of an unlisted kind is untested: removing all three COPY_VERDICTS checks passes
+
+**l-tests-r8 · P3 · confidence 0.9 · copy allow-list, `kanban_render.py:478`, `:486`, `:679` and `operations.py:657`**
+- "A verdict of a kind not listed is not printed" has no test. Removing all three `COPY_VERDICTS` checks survives, and so does changing `"conflicting": False` to `True`.
+- `COPY_HINTS` has such a test; the verdicts need the same, with one kind removed from the table.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-tests-r9 · finding [open] (reviewer: in scope) · Untested paths: the wave fold's changed mark, the close-out session in the Session tab, an ejected Queue mark at another stage, the empty Flow line, a forwarding page that cannot be written
+
+**l-tests-r9 · P3 · confidence 0.9 · smaller paths with no test.** Each of these survives:
+- the wave fold's `items` made constant, so the `changed` mark never appears (`operations_render.py:324`)
+- the Session tab without its close-out session and close-out focus command (`operations_render.py:470`, `:482`)
+- an ejected entry marking Queue failed only when the stage is Queue, against R8's "whatever the current stage is"
+- the "No batch owes anything now." line removed (`operations_render.py:357`), which acceptance names as the state `no-active-wave`
+- `forward_legacy` moved outside its `try`, so a `batches.html` that cannot be written ends the command instead of warning (`triage_kanban_cmd.py:814`)
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-tests-r10 · finding [open] (reviewer: in scope) · shape.md says kanban and batches stay as old command names; they are batches and board, and fr triage kanban does not exist
+
+**l-tests-r10 · P3 · confidence 0.99 · `shape.md`**
+- It says "`fr triage operations`; kanban and batches stay as old names". The old names are `batches` and `board`, and `fr triage kanban` answers `No such command 'kanban'`.
+- I found no other contradiction with the diff.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11 created=2027-01-02T16:03:41+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r11 · finding [open] (reviewer: in scope) · fr-triage.md and fr-wave-driver.md say only the terminal's last lines are left out of a log line, but the cut also drops what follows them
+
+Raised by LensFixCheck in the first fix round: without_terminal (drive_log.py) keeps nothing after the marker, so the failure's cause and when the next pass runs go too.
+
+<!-- fr:journal kind=finding scope=plan id=overview-approve-red created=2027-01-02T16:03:41+00:00 state=open review_scope=out -->
+### overview-approve-red · finding [open] (reviewer: out of scope) · Overview asks to approve a delivered PR whose CI is red while its session already has the failure
+
+Input: a delivered, unapproved PR that is red and was handed back to its session less than 30 minutes ago. Overview lists `batch b: PR #7 is delivered: approve it`. views.needs_you drops the failing-ci row for it, and the lane loop then adds the reviewer row. Nobody should approve a red PR. Found while building Operations' party table, which does not repeat it; older than this change.
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2027-01-02T16:03:41+00:00 -->
+### review-lenses · review · The whole change reviewed through four lenses: 31 findings in scope, all fixed and checked in two rounds
+
+LensDocs, LensSecurity, LensSimplicity and LensTests read 2eed1618cc..d6fdfc02ff. Three findings were older than this change and are out of scope, and a fourth was found while building. LensFixCheck confirmed 30 fixes and raised l-docs-accuracy-r11; LensFixCheck2 confirmed that. The tests lens found the unit suite red on the branch, which the selections run before had missed; the whole suite was then run to its end.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-triage.md's closed list of parties leaves out `CI, then you · reviewer`, which does not count as waiting for you
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-triage.md says the merge queue is a closed section, but a halted or held queue, or a release on hold, starts open
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: fr-triage.md says every log line but four routine kinds is shown whole; repeated queue lines fold too, and only the newest 400 lines are read
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: fr-triage.md says queue CI always has a link to its checks; only an entry built in a slot on github.com has one
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: fr-triage.md's list of wave header counts leaves out "merged with issues still open"
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: The help of `fr triage operations` and cli.md say Flow shows each unfinished wave; a finished wave with an open gate is in Flow too
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-docs-accuracy-r7 -->
+### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: The fr-triage skill and its mirrors still name `board --watch` in the driver paragraph instead of `operations --watch`
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-docs-accuracy-r8 -->
+### l-docs-accuracy-r8-resolved · finding [fixed] · resolves l-docs-accuracy-r8: The docs stamp says fr-audit.md names no triage page, but that page describes the Architecture page and its command
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-docs-accuracy-r9 -->
+### l-docs-accuracy-r9-resolved · finding [fixed] · resolves l-docs-accuracy-r9: shape.md names `kanban` as an old command (it is `board`) and says the copy is made only for `--publish`, though the driver and supervisor make it too
+
+shape.md corrected on the fr branch (c764309350). Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: The Operations page's Activity section prints a stalled session's last terminal lines from drive.log, and its window grew from 50 to 400 lines, against R19
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-security-r4 -->
+### l-security-r4-resolved · finding [fixed] · resolves l-security-r4: The shape file says kanban and batches stay as old command names, but the old names are batches and board, and fr triage kanban does not exist
+
+shape.md corrected on the fr branch (c764309350). Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: Card.handed_back uses a new event walk that ignores continues_move, so after a runner move a handed-back ejected PR reads the driver instead of the agent; the same name means something else inside _card
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: The shape file says kanban and batches stay as old command names, but the code registers batches and board, and fr triage kanban does not exist
+
+shape.md corrected on the fr branch (c764309350). Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-simplicity-r3 -->
+### l-simplicity-r3-resolved · finding [fixed] · resolves l-simplicity-r3: HintKind says a hint is never read from its words, yet hint_of, _lane_hint and _stop_hint still match text, and the kinds session and lane are never read
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-simplicity-r4 -->
+### l-simplicity-r4-resolved · finding [fixed] · resolves l-simplicity-r4: _dead and the "cannot land: re-plan or cancel" branch of _need_next are never reached from a real board, and add a fourth source to the hardest function to read
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-simplicity-r5 -->
+### l-simplicity-r5-resolved · finding [fixed] · resolves l-simplicity-r5: Card.awaiting is set by the board and by several tests but nothing reads it any more
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-simplicity-r6 -->
+### l-simplicity-r6-resolved · finding [fixed] · resolves l-simplicity-r6: The readiness rows left out beside the party are listed three times (the whose option, _copy_rows, the inspector's label match), and the whose docstring names a caller that is gone
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-simplicity-r7 -->
+### l-simplicity-r7-resolved · finding [fixed] · resolves l-simplicity-r7: _owner decides the copied time and the ledger source by which function object sits in PartyRow.since, which the table does not show
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-simplicity-r8 -->
+### l-simplicity-r8-resolved · finding [fixed] · resolves l-simplicity-r8: owner_of and FORWARD_SCRIPT exist only for tests, and operations.py declares IN_FLIGHT and LANDED again though batch_drive has them
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-simplicity-r9 -->
+### l-simplicity-r9-resolved · finding [fixed] · resolves l-simplicity-r9: The party tests are tied to hard-coded row numbers and two table-size counts, so adding a row breaks them with no behaviour broken
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: test_gate_vocabulary fails at HEAD: operations.py:707 and :717 spell the old gate's word in two new literals, so the full suite is red
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: triage-operations.sh fails when its two renders fall in different minutes: the same filter keeps the activity record, dwell ledger, session reads and Session tab stamps
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: No test checks what write_board passes through Shared.needs and Shared.board: dropping the merge stops, no-CI repos, gated inputs, environments or session statuses passes every test
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: R5's "waves in flight first" is untested: removing it from the sort passes, because the live wave is also the highest in both fixtures
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: The queue entry's ejected-at-live-head check, its base and its build time are untested in _queue_entries; a re-pushed PR would read as still ejected
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: The failure path of Once is untested: a failed typed-obligations read turned into "owes nothing" passes every test
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: The copy's "every source a session fills" test does not plant sessions.notes, so a runner's error text leaking into the published copy passes
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-tests-r8 -->
+### l-tests-r8-resolved · finding [fixed] · resolves l-tests-r8: The rule that the copy prints no verdict of an unlisted kind is untested: removing all three COPY_VERDICTS checks passes
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-tests-r9 -->
+### l-tests-r9-resolved · finding [fixed] · resolves l-tests-r9: Untested paths: the wave fold's changed mark, the close-out session in the Session tab, an ejected Queue mark at another stage, the empty Flow line, a forwarding page that cannot be written
+
+Fixed in the commits b5fc81358a to 0ee34a46c6. Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-tests-r10 -->
+### l-tests-r10-resolved · finding [fixed] · resolves l-tests-r10: shape.md says kanban and batches stay as old command names; they are batches and board, and fr triage kanban does not exist
+
+shape.md corrected on the fr branch (c764309350). Confirmed by LensFixCheck.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11-resolved created=2027-01-02T16:03:41+00:00 state=fixed resolves=l-docs-accuracy-r11 -->
+### l-docs-accuracy-r11-resolved · finding [fixed] · resolves l-docs-accuracy-r11: fr-triage.md and fr-wave-driver.md say only the terminal's last lines are left out of a log line, but the cut also drops what follows them
+
+Fixed in 9c8b757913. Confirmed by LensFixCheck2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved created=2027-01-02T16:03:41+00:00 state=open resolves=l-docs-accuracy-r10 out_of_scope=true -->
+### l-docs-accuracy-r10-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r10: The pages say a blocked cloud session's text shows on Overview only; its Kanban card on Operations holds it too
+
+The Kanban card held that text before this change, and both pages already left it out; the published copy does not hold it.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2027-01-02T16:03:41+00:00 state=open resolves=l-security-r2 out_of_scope=true -->
+### l-security-r2-resolved · finding [out-of-scope] · resolves l-security-r2: Overview's stopped-driver row prints the refusal's message, which can quote a session's terminal; fr does not publish that page and the base did the same
+
+The same call is in the base (views.py at 2eed1618cc); this change does not touch it, and fr does not publish Overview.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2027-01-02T16:03:41+00:00 state=open resolves=l-security-r3 out_of_scope=true -->
+### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: The published copy's note on stale in-progress labels prints the local --dir path, user name included, as the base did
+
+The base published the same note; it is no session data, so R20 holds.
+
+<!-- fr:journal kind=finding scope=plan id=overview-approve-red-resolved created=2027-01-02T16:03:41+00:00 state=open resolves=overview-approve-red out_of_scope=true -->
+### overview-approve-red-resolved · finding [out-of-scope] · resolves overview-approve-red: Overview asks to approve a delivered PR whose CI is red while its session already has the failure
+
+Overview's needs_you behaved so before this change, which keeps every need it lists.
