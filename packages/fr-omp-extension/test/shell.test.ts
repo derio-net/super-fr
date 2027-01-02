@@ -503,6 +503,38 @@ describe("a pipeline that cannot be armed refuses the gated surfaces (p3-r3)", (
     });
   }
 
+  // Spec 2027-01-omp-plugin-recovery P1.T4.S3: the status line is composed in one place, so the
+  // warning stands for the rest of the session, over a later segment refresh, with the stale-guard
+  // notice after it.
+  test("the warning stays over a later segment refresh, and the stale-guard notice follows it", async () => {
+    const versionFile = join(repos.root, "VERSION");
+    writeFileSync(versionFile, "11.24.0\n");
+    const read = Promise.withResolvers<string>();
+    let refreshed = false;
+    const host = load({
+      readStatus: () => {
+        refreshed = true;
+        return read.promise;
+      },
+      bindRunner: async () => ({ code: 0, stdout: "" }),
+      loadedRelease: "11.23.0",
+      versionFile,
+    });
+    const statuses: Array<[string, string | undefined]> = [];
+    await arms[0][1](host, noSid(statuses));
+    const withId = ctxFor(repos.workspace, "sid-main", undefined, statuses);
+    await host.dispatch("tool_result", bash("fr isolation up --branch feat"), withId);
+    read.resolve("fr ⎇ feat");
+    // Every promise reaction (the refreshed segment's included) runs before the next macrotask.
+    const flushed = Promise.withResolvers<void>();
+    setImmediate(flushed.resolve);
+    await flushed.promise;
+    expect(refreshed).toBe(true);
+    expect(statuses[statuses.length - 1][1]).toBe(
+      "fr: pipeline not armed: session id unreadable · fr 11.24.0 installed, guards from 11.23.0: /reload keep when convenient"
+    );
+  });
+
   test("a skill that is no pipeline skill warns nothing and refuses nothing", async () => {
     const host = load();
     await host.dispatch("tool_call", { toolName: "read", toolCallId: "r", input: { path: "skill://fr-progress" } }, noSid());
