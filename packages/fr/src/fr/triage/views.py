@@ -890,7 +890,8 @@ def next_up(
     then the proposed batches it would hold (and why, in the plan's own words), then the
     ranked initiatives of *roadmap* (`roadmap.initiatives`; None builds them with no chart
     read) that are not parked and still have an open issue to start, each with its card's
-    anchor and the tier, size and severity of those issues (roadmap-priority R10, R17).
+    address (roadmap-priority R10, R17). An epic is offered for its native children alone, and
+    not at all while its state is unknown or its child list was not read in full.
     *limits* and *now* as `drive_snapshot`'s.
     *reads* carry the landings' proofs (prerequisite-ancestry R12): without them a batch with
     prerequisites reads as not checked, never next."""
@@ -955,10 +956,19 @@ def next_up(
             return False
         return not is_set_apart(found.model_copy(update={"state": "open"}), facts)
 
+    parents = facts.native_parents()
     for ini in roadmap:
-        keys = [m.key for m in ini.members if startable(m)]
-        if not ini.entries or ini.parking is not None or not keys:
+        if not ini.entries or ini.parking is not None:
             continue
+        members = ini.members
+        if ini.issue is not None:
+            if not ini.listed_in_full or ini.epic_state == "unknown":
+                continue
+            children = parents[str(ini.issue)].children
+            members = tuple(m for m in members if str(m.issue) in children)
+        if not any(map(startable, members)):
+            continue
+        keys = [m.key for m in members]
         entry = ini.entries[0]
         why = (f": {entry.why}" if entry.why else "") + (
             f" (start: {entry.start})" if entry.start else ""
