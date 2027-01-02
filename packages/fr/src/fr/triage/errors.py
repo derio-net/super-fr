@@ -19,6 +19,11 @@ class ForgeError(TriageError):
     """A forge call failed — no access, issues disabled, no forge CLI."""
 
 
+class EpicIdentityError(ForgeError):
+    """The forge answered for an epic's issue with another item (a transferred issue, a pull
+    request): its index is no longer this epic's, unlike one a failed read leaves unread."""
+
+
 class ConfigError(TriageError):
     """A repo's or the scope's triage config that fr refuses strictly (a merge method the
     repo does not allow, a bad known key): only its owner can fix it, so a looping driver

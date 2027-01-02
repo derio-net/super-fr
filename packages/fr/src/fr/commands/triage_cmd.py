@@ -76,16 +76,18 @@ from fr.triage.components import (
 )
 from fr.triage.drive_errors import fail_exit
 from fr.triage.driver_record import view_inputs
-from fr.triage.epics import ranked_epics
+from fr.triage.epics import EpicRelationships, ranked_epics
 from fr.triage.errors import TriageError
 from fr.triage.fragments import appended_notes, moved_notes, resolve_manifest
 from fr.triage.intake import issue_reason
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import (
+    FACTS_SCHEMA,
     Batch,
     CloseoutEvent,
     CursorReader,
     Facts,
+    Feature,
     Issue,
     Judgements,
     PullRequest,
@@ -665,6 +667,7 @@ def collect_into(
     anchor_views: ViewLookup | None = None,
     workspace: Path | None = None,
     before_write: Callable[[], None] | None = None,
+    checkouts: Mapping[str, Path | None] | None = None,
 ) -> tuple[Facts, Path, CollectStats]:
     """Collect *scope* through `make_forge()` and write `<target_dir>/facts.json`.
 
@@ -696,8 +699,13 @@ def collect_into(
     collect only, and carried from the previous facts by the loops, so a paced pass spends no
     read on it; *workspace* (else the working directory) is where the stealth rule (R19)
     looks for a stealth marker.
+
+    A ranked entry's `chart` is resolved through the previous facts' indexes, else through the
+    landed charts of the clones in *checkouts* or the one it runs in (roadmap-priority R20),
+    with no fetch; one that resolves to no issue is a warning.
     """
     from fr.config.protection import forget
+    from fr.triage.charts import read_charts
 
     forget()  # R7: each pass (each collect) reads every branch's protection afresh
     judgements = target_dir / "judgements.yaml"
@@ -720,12 +728,16 @@ def collect_into(
     ]
     ledger = ledger_branches(loaded.batches if loaded else [])
     previous = _previous_facts(target_dir / "facts.json", scope)
+    features = loaded.features if loaded else []
+    ranked, unresolved = ranked_epics(
+        features, _known_repos(scope, previous, features), lambda f: read_charts(f, checkouts)
+    )
     facts, stats = collect_facts_counted(
         make_forge(),
         scope,
         now=datetime.now(UTC),
         judged=judged,
-        ranked_epics=ranked_epics(loaded.features, previous) if loaded else (),
+        ranked_epics=ranked,
         batch_branches=branches,
         known_batch_prs=previous.batch_prs if previous else [],
         pr_limit=pr_limit,
@@ -737,6 +749,18 @@ def collect_into(
         anchor_views=anchor_views,
         known_labels=known_settled_labels(previous),
     )
+    now_known = EpicRelationships(facts)  # an open epic's index can have come with this collect
+    for feature, why in unresolved:
+        if now_known.resolve(feature).issue is not None:
+            continue
+        name = (feature.chart or "").partition(":")[0]
+        repo = next((r for r in facts.repos if r.lower().endswith(f"/{name.lower()}")), name)
+        _say_err(
+            f"warning: no epic issue is known for chart {feature.chart}, ranked as "
+            f'"{feature.title}": {why}. Collect cannot read it once it is closed. Run '
+            f"`fr triage collect` in a clone of {repo} that has fetched its charts, or rank the "
+            f'entry by `epic: "{name}#<issue>"`'
+        )
     if scope.kind == "repo":
         try:
             declared = (
@@ -989,6 +1013,24 @@ def rate_limit_reason(facts: Facts) -> str | None:
         if is_rate_limited(reason):
             return reason
     return None
+
+
+def _known_repos(scope: Scope, previous: Facts | None, features: Iterable[Feature]) -> Facts:
+    """*previous*, or facts of nothing, over every repo *scope* is known to hold before the
+    forge is read: those of *previous* and the scope's own, and in an org the repos ranked
+    charts name."""
+    own: Sequence[str] = [scope.target] if scope.kind == "repo" else scope.repos
+    if scope.kind == "org":
+        named = [f.chart.partition(":")[0] for f in features if f.chart is not None]
+        own = [f"{scope.owner}/{name}" for name in named]
+    known = {r.lower(): r for r in [*own, *(previous.repos if previous else ())]}
+    repos = list(known.values())
+    if previous is not None:
+        return previous.model_copy(update={"repos": repos})
+    return Facts(
+        schema=FACTS_SCHEMA, scope=scope.target, kind=scope.kind, collected_at="", repos=repos,
+        issues=[],
+    )  # fmt: skip
 
 
 def _previous_facts(path: Path, scope: Scope) -> Facts | None:

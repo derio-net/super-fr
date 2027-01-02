@@ -206,7 +206,11 @@ class ExecuteMixin(DriverState):
         if paced is None:
             ignored = (
                 self.ports.recollect(
-                    self.scope, self.target, cursor_at=reader, anchor_views=self.view_of_repo
+                    self.scope,
+                    self.target,
+                    cursor_at=reader,
+                    anchor_views=self.view_of_repo,
+                    checkouts=self.checkout_paths,
                 )
                 or {}
             )
@@ -220,7 +224,7 @@ class ExecuteMixin(DriverState):
 
             ignored = self.ports.recollect(
                 self.scope, self.target, only=paced.only, after_write=after_write,
-                cursor_at=reader, anchor_views=self.view_of_repo,
+                cursor_at=reader, anchor_views=self.view_of_repo, checkouts=self.checkout_paths,
             ) or {}  # fmt: skip
         if self.leased:
             from fr.triage.debug_cutover import publish

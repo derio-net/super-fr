@@ -4,15 +4,18 @@ import base64
 import html
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.epic.links import Charts
 from fr.ghclient import UnsupportedForgeOperation
 from fr.issue_relations import ChildState, IssueState, NativeSnapshot, QualifiedIssue
 from fr.triage.admit import admit_marker, content_digest
 from fr.triage.batch import save_batches
 from fr.triage.batch_drive import drive_pass
+from fr.triage.charts import RepoCharts
 from fr.triage.check import classify
 from fr.triage.collect import collect_facts, collect_facts_counted
 from fr.triage.epics import EpicRelationships, UnmetNeed
@@ -37,6 +40,8 @@ from fr.triage.roadmap_render import render_roadmap
 from fr.triage.views import drive_snapshot, next_up
 from pydantic import ValidationError
 
+from tests.unit.epic_helpers import EPIC, git_repo, write_epic
+from tests.unit.settings_repo import git
 from tests.unit.triage_fixtures import NOW, FakeForge, _issue, _pr_closing
 
 REPO = "team/product"
@@ -815,9 +820,12 @@ def test_fresh_parent_read_displaces_a_carried_parent_of_the_same_child():
     assert _parent_calls(forge) == [(older, 10), (newer, 10)]
 
 
-def _counts(facts: Facts, judgements: Judgements) -> dict[str, str]:
+def _counts(
+    facts: Facts, judgements: Judgements, charts: dict[str, RepoCharts] | None = None
+) -> dict[str, str]:
     """Each Roadmap card's counts line and its text, by the card's title."""
-    page = render_roadmap(facts, judgements, initiatives(facts, judgements, {}), {})
+    charts = charts or {}
+    page = render_roadmap(facts, judgements, initiatives(facts, judgements, charts), charts)
     return {
         html.unescape(title): card
         for card in re.findall(r"<article .*?</article>", page, re.S)
@@ -1145,7 +1153,8 @@ def test_a_closed_epic_with_no_child_does_not_await_design():
         {"rank": 1, "title": "Open", "epic": "product#30"},
         {"rank": 2, "title": "Closed", "epic": "product#34"},
     ]
-    cards = _counts(facts, _judged(features=features))
+    read = {REPO: RepoCharts(Charts({}, {}, list, frozenset), "2026-12-30")}
+    cards = _counts(facts, _judged(features=features), read)
     assert 'class="pill prog-awaiting-design"' in cards["Open"]
     assert _count_line(cards["Closed"]) == "no issue and no sub-feature"
     assert 'data-f-progress="completed"' in cards["Closed"]
@@ -1187,7 +1196,9 @@ def test_check_counts_an_epic_ranked_by_issue_chart_or_only_id_and_places_its_is
     assert not {11, 12} & {i.number for i in result.unplaced}
 
 
-def _collect_ranking(tmp_path: Path, monkeypatch, forge: FakeForge, chart: str) -> list[str]:
+def _collect_ranking(
+    tmp_path: Path, monkeypatch, forge: FakeForge, chart: str, *, scope: Scope = SCOPE, **kw: Any
+) -> list[str]:
     """Run `collect_into` over a ranking whose one entry names *chart*; the ranked epics it
     passed on."""
     from fr.commands import triage_cmd
@@ -1205,7 +1216,7 @@ def _collect_ranking(tmp_path: Path, monkeypatch, forge: FakeForge, chart: str) 
         return real(*args, **kwargs)
 
     monkeypatch.setattr(triage_cmd, "collect_facts_counted", spy)
-    triage_cmd.collect_into(SCOPE, tmp_path)
+    triage_cmd.collect_into(scope, tmp_path, **kw)
     return passed
 
 
@@ -1310,3 +1321,121 @@ def test_next_up_takes_tier_and_severity_from_the_native_children_only():
     })  # fmt: skip
     [row] = [r for r in next_up(facts, judgements) if r.kind == "feature"]
     assert (row.tier, row.severity) == (3, "low")
+
+
+# ------------------------------------ collect and a chart no index names (lens review)
+
+
+def _clone_with_chart(tmp_path: Path, issue: str | None) -> Path:
+    """A clone of REPO whose fetched default branch holds the chart `example`, naming *issue*."""
+    root = git_repo(tmp_path / "clone")
+    head = f"fr_schema: 1\nissue: '{issue}'" if issue else "fr_schema: 1"
+    write_epic(root, "example", EPIC.replace("fr_schema: 1", head))
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "charts")
+    git(root, "remote", "add", "origin", f"https://github.com/{REPO}.git")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    return root
+
+
+def _closed_example() -> FakeForge:
+    return _forge([], closed={(REPO, 10): _raw(10, "CLOSED", body=_index(("S1", 11, [])))},
+                  sub_issues={(REPO, 10): (_child(11, "closed"),)})  # fmt: skip
+
+
+@pytest.mark.parametrize("driver", [False, True])
+@pytest.mark.parametrize("scope", [SCOPE, Scope(kind="org", target="team")], ids=["repo", "org"])
+def test_collect_resolves_a_ranked_chart_through_the_landed_chart_of_its_clone(
+    tmp_path, monkeypatch, capsys, scope, driver
+):
+    root = _clone_with_chart(tmp_path, f"{REPO}#10")
+    state = tmp_path / "state"
+    state.mkdir()
+    monkeypatch.chdir(tmp_path if driver else root)
+    forge = _closed_example()
+    forge.repos = [{"name": "product", "nameWithOwner": REPO}]
+    calls: list[list[str]] = []
+    real = subprocess.run
+    monkeypatch.setattr(subprocess, "run", lambda a, *x, **k: calls.append(a) or real(a, *x, **k))
+    passed = _collect_ranking(
+        state, monkeypatch, forge, "product:example", scope=scope,
+        **({"checkouts": {REPO: root}} if driver else {}),
+    )  # fmt: skip
+    assert passed == ["product#10"]
+    facts = Facts.model_validate(json.loads((state / "facts.json").read_text()))
+    assert facts.native_parents()[PARENT].state == "closed" and PARENT in facts.epics
+    assert "product:example" not in capsys.readouterr().err
+    assert not [c for c in calls if "fetch" in c]
+
+
+def test_collect_says_which_ranked_chart_it_cannot_resolve_and_what_to_do(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    assert _collect_ranking(tmp_path, monkeypatch, _closed_example(), "product:example") == []
+    err = " ".join(capsys.readouterr().err.split())
+    assert err.count("product:example") == 1
+    assert "no clone of it here" in err
+    assert "in a clone of team/product" in err and 'epic: "product#<issue>"' in err
+
+
+def test_a_first_collect_that_reads_the_open_epic_says_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    forge = _forge([_raw(10, body=_index(("S1", 11, [])))], sub_issues={(REPO, 10): (_child(11),)})
+    assert _collect_ranking(tmp_path, monkeypatch, forge, "product:example") == []
+    assert "product:example" not in capsys.readouterr().err
+
+
+def test_collect_says_nothing_of_a_ranked_chart_that_has_no_issue_yet(
+    tmp_path, monkeypatch, capsys
+):
+    root = _clone_with_chart(tmp_path, None)
+    monkeypatch.chdir(root)
+    assert _collect_ranking(tmp_path, monkeypatch, _forge([]), "product:example") == []
+    assert "product:example" not in capsys.readouterr().err
+
+
+def test_collect_reads_no_chart_when_the_previous_index_resolves_the_entry(tmp_path, monkeypatch):
+    from fr.triage import charts
+
+    (tmp_path / "facts.json").write_text(json.dumps(_published_epic().to_json()))
+
+    def never(*_: Any) -> Any:
+        raise AssertionError("charts were read")
+
+    monkeypatch.setattr(charts, "read_charts", never)
+    forge = _closed_example()
+    assert _collect_ranking(tmp_path, monkeypatch, forge, "product:example") == ["product#10"]
+
+
+@pytest.mark.parametrize("judged", [False, True])
+@pytest.mark.parametrize(
+    "change",
+    [{"url": "https://github.com/other/elsewhere/issues/3"}, {"number": 17},
+     {"url": f"https://github.com/{REPO}/pull/10", "body": ""}],
+    ids=["transferred", "another-number", "a-pull-request"],
+)  # fmt: skip
+def test_an_epic_refused_for_its_identity_keeps_no_index(change: dict[str, Any], judged: bool):
+    body = _index(("S1", 11, []), ("S2", 12, []))
+    forge = _forge([], closed={(REPO, 10): {**_raw(10, "CLOSED", body=body), **change}},
+                   pr_views={(REPO, 10): {"state": "MERGED"}})  # fmt: skip
+    facts = collect_facts_counted(
+        forge, SCOPE, now=NOW, ranked_epics=["product#10"], previous=_published_epic(),
+        judged=["product#10"] if judged else [],
+    )[0]  # fmt: skip
+    assert facts.epics == {}
+
+
+@pytest.mark.parametrize("judged", [False, True])
+def test_an_epic_whose_view_failed_keeps_its_index(judged: bool):
+    class Down(FakeForge):
+        def view_issue(self, *, repo: str, number: int) -> dict[str, Any]:
+            raise ForgeError("HTTP 502")
+
+    facts = collect_facts_counted(
+        Down(issues={REPO: []}, prs={REPO: []}), SCOPE, now=NOW,
+        ranked_epics=["product#10"], previous=_published_epic(),
+        judged=["product#10"] if judged else [],
+    )[0]  # fmt: skip
+    assert PARENT in facts.epics

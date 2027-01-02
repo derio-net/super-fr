@@ -42,7 +42,7 @@ from fr.labels import (
 from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
 from fr.triage.collect_epics import check_view_identity, collect_relationships, index_body
-from fr.triage.errors import ForgeError, SwitchError, TriageError
+from fr.triage.errors import EpicIdentityError, ForgeError, SwitchError, TriageError
 from fr.triage.intake import ADMIT_UNSUPPORTED, intake_trusted, needs_admit_read, stored_reason
 from fr.triage.logins import matches, record_is_bot, typed_login
 from fr.triage.model import (
@@ -1046,6 +1046,7 @@ def collect_facts_counted(
     viewed = carried_n = 0
     unviewed: list[Unviewed] = []
     unviewed_issues: set[QualifiedIssue] = set()
+    refused_issues: set[QualifiedIssue] = set()
     judged_prs: list[PullRequest] = []
     raw_viewed: list[tuple[str, dict[str, Any]]] = []
     finished_prs = {
@@ -1088,6 +1089,8 @@ def collect_facts_counted(
             unviewed.append(Unviewed(key=issue_key(repo, number), reason=str(exc)))
             if number > 0:  # Older judgement keys can name #0, never a native issue.
                 unviewed_issues.add(QualifiedIssue(repo, number))
+                if isinstance(exc, EpicIdentityError):
+                    refused_issues.add(QualifiedIssue(repo, number))
             continue
         if "/pull/" in str(raw.get("url", "")):
             # A PR past the PR list's limit: `gh issue view` resolves it anyway (R11).
@@ -1140,15 +1143,14 @@ def collect_facts_counted(
             )
         )
 
-    def view_parent(parent: QualifiedIssue) -> dict[str, Any] | None:
+    def view_parent(parent: QualifiedIssue) -> dict[str, Any]:
         nonlocal viewed
         viewed += 1
-        try:
-            raw = forge.view_issue(repo=scope_repos_by_name[parent.repo], number=parent.number)
-            check_view_identity(parent.repo, parent.number, raw)
-        except ForgeError:
-            return None
-        return raw if "/pull/" not in str(raw.get("url", "")) else None
+        raw = forge.view_issue(repo=scope_repos_by_name[parent.repo], number=parent.number)
+        check_view_identity(parent.repo, parent.number, raw)
+        if "/pull/" in str(raw.get("url", "")):
+            raise EpicIdentityError(f"{parent}: a pull request, not an issue")
+        return raw
 
     scope_repos_by_name = {r.lower(): r for r in collected}
     relationships = collect_relationships(
@@ -1157,6 +1159,7 @@ def collect_facts_counted(
         out,
         viewed=raw_viewed,
         failed=unviewed_issues,
+        refused=refused_issues,
         repos=repos,
         refreshed=collected,
         carried=keep,

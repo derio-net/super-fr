@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from fr.issue_relations import QualifiedIssue
 from fr.triage.batch import is_open
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from fr.epic.links import Chart
     from fr.triage.charts import RepoCharts
 
+Missing = Literal["branch", "file", "none"]
 ChartRef = tuple[str, str]
 """A chart: (its repo, `owner/repo` lowercased; its slug)."""
 
@@ -86,20 +87,34 @@ def _prerequisites(
             yield link.from_, issue, True
 
 
-def ranked_epics(features: Iterable[Feature], facts: Facts | None) -> list[str]:
-    """The judgement keys of the epics ranked entries name by `epic`, or by `chart` resolved
-    through the indexes of *facts* (the previous collect's): what collect reads even once the
-    epic is closed (roadmap-priority R20). A chart that resolves to no one issue adds none."""
-    relationships = EpicRelationships(facts) if facts is not None else None
+def ranked_epics(
+    features: Iterable[Feature],
+    facts: Facts,
+    read_charts: Callable[[Facts], Mapping[str, RepoCharts]],
+) -> tuple[list[str], list[tuple[Feature, str]]]:
+    """The judgement keys of the epics ranked entries name, which collect reads even once they
+    are closed (roadmap-priority R20): by `epic`, or by `chart` resolved through the indexes of
+    *facts* (the previous collect's), else through the landed charts *read_charts* gives, asked
+    once and only when an entry needs them. With them the entries whose chart resolves to no
+    issue, each with why; a chart that was read and has no issue yet is none of these."""
+    indexes, landed = EpicRelationships(facts), None
     keys: list[str] = []
+    unresolved: list[tuple[Feature, str]] = []
     for feature in features:
         if feature.epic is not None:
             keys.append(feature.epic)
-        elif feature.chart is not None and relationships is not None:
-            issue = relationships.resolve(feature).issue
-            if issue is not None:
-                keys.append(issue_key(issue.repo, issue.number))
-    return list(dict.fromkeys(keys))
+        elif feature.chart is not None:
+            found = indexes.resolve(feature)
+            if found.issue is None:
+                landed = landed or EpicRelationships(facts, read_charts(facts))
+                found = landed.resolve(feature)
+                missing = landed.missing(found.chart) if found.chart is not None else None
+                why = "; ".join(found.problems) or (missing[1] if missing is not None else "")
+                if found.issue is None and why:
+                    unresolved.append((feature, why))
+            if found.issue is not None:
+                keys.append(issue_key(found.issue.repo, found.issue.number))
+    return list(dict.fromkeys(keys)), unresolved
 
 
 class EpicRelationships:
@@ -138,6 +153,20 @@ class EpicRelationships:
     def chart(self, ref: ChartRef) -> Chart | None:
         read = self.charts.get(ref[0])
         return read.charts.charts.get(ref[1]) if read is not None and read.charts else None
+
+    def missing(self, ref: ChartRef) -> tuple[Missing, str] | None:
+        """What keeps chart *ref* from being read, and why: the repo's whole `branch`, its own
+        `file`, or that there is `none`; None when it was read."""
+        repo, slug = ref
+        read = self.charts.get(repo)
+        if read is None or read.charts is None:
+            why = f": {read.unread}" if read is not None and read.unread else ""
+            return "branch", f"the charts of {repo} were not read{why}"
+        if slug in read.charts.unread:
+            return "file", f"chart {slug} cannot be read: {read.charts.unread[slug]}"
+        if slug not in read.charts.charts:
+            return "none", f"there is no chart {slug} in {repo}"
+        return None
 
     @cached_property
     def _slugs(self) -> dict[ChartRef, list[QualifiedIssue]]:
