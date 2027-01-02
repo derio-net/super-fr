@@ -3,7 +3,7 @@ run: 2027-01-omp-plugin-recovery
 workflow: fr-goal@2
 branch: feat/omp-plugin-recovery
 started: '2027-01-02T09:32:49+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -458,8 +458,11 @@ steps:
           findings: stand-in-fr-binding,recovery-message-on-refused-move,docs-mcp-claim,concurrent-unbind-loses-one,status-needs-gh,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
           fix_checks: 1:FixCheckP1R1:e1941744d53f..a1c46c8ff91c
   journal-check:
-    state: running
-    at: '2027-01-02T17:00:51+00:00'
+    state: done
+    at: '2027-01-02T17:01:09+00:00'
+    exit: 0
+    stdout: |
+      2 out-of-scope finding(s): concurrent-unbind-loses-one, status-needs-gh
     units:
       step/journal-check:
         attempts:
@@ -504,6 +507,10 @@ steps:
             predecessor: 25c967909a36f16ce9066098d752c97f9e280bc31b6c75fe9e78b480a9c001ba
             revision: b8b38ad22e00d73e01f71cae7412d61729c01b377350a68c7080dfbf4e96cd38
             transitions: []
+            receipt: e028d020fe600795904d0fa12f8d25d437f2667cd063de01ba70f6f5ed2ac4ef
+            results: {}
+          returned: '2027-01-02T17:01:09+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
