@@ -544,9 +544,10 @@ links` use, so a link reads the same on the page as in a terminal:
   nothing waits on it. A shared overview, a wave, a batch order or related work is never a
   prerequisite.
 - **Of finished work** lists the links whose work, of the workstreams this card holds of them, is
-  finished: they hold nothing, set no filter value and are never shown as blocking, and keep
-  their evidence. A row that holds several workstreams may be finished on one card and not on
-  another.
+  finished: they hold none of its work, set no filter value and are never shown as blocking,
+  and keep their evidence. A row that holds several workstreams may be finished on one card and
+  not on another; when the card also holds what such a link needs, and the work of another card
+  still waits through it, the link stands under **Waiting on this** too.
 - **Waiting on this** says how many unfinished workstreams of other initiatives wait on its
   work, through confirmed links that are not satisfied, directly and through others, each
   counted once however many paths reach it, and names every initiative they are workstreams of;
