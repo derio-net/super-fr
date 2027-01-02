@@ -153,6 +153,7 @@ git -C "$HOME/plain" remote set-url origin "file://localhost$srv/plain.git" \
   >/dev/null || fail "point plain at o/plain"
 state="$HOME/state"
 mkdir -p "$state"
+confirm_writer "$state" --repo o/plain
 "$(candidate_python)" -P - "$state" <<'PY' || fail "the triage state"
 import json
 import sys
@@ -285,6 +286,7 @@ view 10 dddddddddddddddddddddddddddddddddddddddd CONFLICTING DIRTY
 echo '[{"name":"test","bucket":"pass","state":"SUCCESS"}]' > "$fgh/checks-10.json"
 qstate="$HOME/qstate"
 mkdir -p "$qstate"
+confirm_writer "$qstate" --repo o/quiet
 "$(candidate_python)" -P - "$qstate" <<'PY' || fail "the quiet triage state"
 import json
 import sys

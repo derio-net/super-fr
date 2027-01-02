@@ -18,6 +18,8 @@ from fr.triage.scope_config import scope_id
 from fr.triage.wave_queue import halted_queue
 from typer.testing import CliRunner
 
+from tests.unit.triage_writer import confirm_writer
+
 REPO = "derio-net/super-fr"
 FACTS_SCOPE = "derio-net--super-fr"
 
@@ -57,7 +59,7 @@ def _state(tmp_path: Path, queues: list[dict[str, Any]] | None = None) -> Path:
         doc["queues"] = [{**q, "scope": scope_id(_scope(REPO, None))} for q in queues]
     (tmp_path / "judgements.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), "utf-8")
     (tmp_path / "facts.json").write_text(json.dumps(_facts().to_json()), "utf-8")
-    return tmp_path
+    return confirm_writer(tmp_path, REPO)
 
 
 def _run(tmp_path: Path, *args: str, group: str = "batch") -> tuple[int, str]:

@@ -29,6 +29,7 @@ from fr.triage.gitseam import GitError
 from fr.triage.lease import LeaseExpired, LeaseHeld
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable
 from fr.triage.state_ref import StateRefConflict, StateRefPushFailed, StateRefPushRefused
+from fr.triage.state_writer import StateWriterUnconfirmed
 
 RESUME = "fix it, then run `fr triage batch drive --yes` again"
 """The resume line of a refusal whose fix is the operator's own."""
@@ -87,8 +88,15 @@ class TransientPassFailure(Exception):  # noqa: N818 - the name the spec gives i
 
 
 # The refusal classes, most specific first: (class, cause, resume). `None` as the cause
-# names the class itself (`config:<Class>`).
+# names the class itself (`config:<Class>`). `StateWriterUnconfirmed` resumes with the
+# command that confirms its own directory (`classify`).
 REFUSALS: tuple[tuple[type[BaseException], str | None, str], ...] = (
+    (
+        StateWriterUnconfirmed,
+        "state-writer-unconfirmed",
+        "confirm the scope's state directory with `fr triage state writer --yes`, then run "
+        "`fr triage batch drive --yes` again",
+    ),
     (
         StateRefConflict,
         "state-ref-conflict",
@@ -143,6 +151,11 @@ def classify(exc: BaseException) -> DriverRefusal | TransientPassFailure:
             return TransientPassFailure(cause, message, original=exc)
     for refusal, named, resume in REFUSALS:
         if isinstance(exc, refusal):
+            if isinstance(exc, StateWriterUnconfirmed):
+                resume = (
+                    f"if it is the scope's live state directory, run `{exc.command}`, then "
+                    "`fr triage batch drive --yes` again"
+                )
             return DriverRefusal(named or f"config:{type(exc).__name__}", message, resume)
     if isinstance(exc, PrivacyError):  # after VisibilityUnreadable, its transient subclass
         return DriverRefusal("privacy", message)

@@ -23,6 +23,7 @@ trap 'rm -rf "$world"' EXIT
 state="$world/state"
 mkdir -p "$state"
 scope=(--repo example-org/widgets --dir "$state")
+confirm_writer "$state" --repo example-org/widgets
 SECRET="hidden-chart-9c4e"
 SECRET_TITLE="Unranked secret 71b2"
 

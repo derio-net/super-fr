@@ -48,6 +48,7 @@ json.dump({"bare": sys.argv[2], "config": sys.argv[3], "label_defined": True, "q
 EOF
   state="$world/state"
   mkdir -p "$state"
+  confirm_writer "$state" --repo "$repo"
 }
 
 drive() {

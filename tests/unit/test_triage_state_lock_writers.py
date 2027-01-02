@@ -52,6 +52,7 @@ from tests.unit.test_triage_driver_pass import (  # noqa: F401 - fixtures
     runners,
     visibility,
 )
+from tests.unit.triage_writer import confirm_writer
 
 
 @pytest.fixture(autouse=True)
@@ -479,8 +480,7 @@ def test_a_state_lock_failure_on_the_end_push_says_the_work_is_done_and_how_to_s
     import typer
     from fr.triage import state_ref
 
-    target = tmp_path / "state"
-    target.mkdir()
+    target = confirm_writer(tmp_path / "state", SCOPE)
     monkeypatch.setattr(triage_cmd, "load_durable", lambda t: SimpleNamespace(state_repo=REPO))
     monkeypatch.setattr(state_ref, "local_tree", lambda t, repo: "new")
     monkeypatch.setattr(state_ref, "read_base", lambda t, remote, ref: None)

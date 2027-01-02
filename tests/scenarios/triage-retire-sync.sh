@@ -19,6 +19,7 @@ mkdir -p "$HOME"
 : > "$FAKE_GH_LOG"
 state="$world/state"
 mkdir -p "$state"
+confirm_writer "$state" --repo "$repo"
 cp "$here/fixtures/retire-sync-facts.json" "$state/facts.json"
 cat > "$state/judgements.yaml" <<'EOF2'
 schema: 6

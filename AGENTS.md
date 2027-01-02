@@ -297,7 +297,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     directory, `$HOME/.cache/fr/triage/<scope>/` (`owner--repo` or `owner`,
     lowercased; `--dir` overrides), which is its own git repository, so it syncs
     `refs/heads/fr-triage/<scope-id>` with no product clone (`triage_cmd.resolve_state_dir`,
-    2026-10-07 cloud-triage spec; 2026-11-19 S1 R17). `fr/triage/state_home.py` moves an
+    2026-10-07 cloud-triage spec; 2026-11-19 S1 R17). `fr/triage/state_writer.py` decides
+    which directory may sync, act and publish: its `.state-writer` must name that same
+    directory on disk (`os.path.samefile`), so a copy elsewhere never writes the branch (gh#2417).
+    `fr/triage/state_home.py` moves an
     older clone's `.fr/triage-state/<scope>/` there on first use (R18: refused while a live
     `drive.lock` names a driver, an older cache set aside as `<scope>.pre-s1`, a tombstone
     file left for an fr below S1 to fail on; restart the driver after upgrading), and a

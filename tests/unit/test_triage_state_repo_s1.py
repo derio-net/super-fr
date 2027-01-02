@@ -29,6 +29,7 @@ from fr.triage.state_ref import decide_state_repo, push_state
 from typer.testing import CliRunner
 
 from tests.unit.triage_fixtures import ISSUES, PRS, FakeForge
+from tests.unit.triage_writer import confirm_writer
 
 REPO = "derio-net/super-fr"
 SETTINGS = ".fr/settings.yaml"
@@ -361,6 +362,7 @@ def _push_chosen(tmp_path: Path, chosen: str, visibility: dict[str, str]) -> str
     scope = Scope(kind="repo", target="example-org/secret")
     state = _state_with_a_private_issue(tmp_path / "state", chosen)
     subprocess.run(["git", "init", "--quiet", str(state)], check=True)
+    confirm_writer(state, "s-0123abcd")
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "--quiet", "--bare", str(origin)], check=True)
     return push_state(state, str(origin), "s-0123abcd", expected_old=None, scope=scope,

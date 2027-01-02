@@ -22,6 +22,7 @@ from typer.testing import CliRunner
 
 from tests.unit.test_queue_timeouts_replay import _end, _open, release_timeout, timeout
 from tests.unit.test_wave_queue_planner import GREEN, REPO, _abc, _built, _live, _record
+from tests.unit.triage_writer import confirm_writer
 
 LATER = "2026-11-20T10:30:00Z"
 HELD = (_open("a", "b"), _built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"),
@@ -193,7 +194,7 @@ def _state(tmp_path: Path, *records: list[dict[str, Any]]) -> Path:
                   collected_at="2026-11-20T12:00:00+00:00", repos=[REPO], issues=[], prs=[],
                   config={})  # fmt: skip
     (tmp_path / "facts.json").write_text(json.dumps(facts.to_json()), "utf-8")
-    return tmp_path
+    return confirm_writer(tmp_path, REPO)
 
 
 def _run(tmp_path: Path, *args: str) -> tuple[int, str]:

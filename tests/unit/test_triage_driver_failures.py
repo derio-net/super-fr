@@ -208,8 +208,12 @@ def _failures(
 ) -> tuple[int, str, list[str]]:
     from fr.cli import app
     from fr.commands import triage_drive_cmd
+    from fr.triage.model import Scope
     from typer.testing import CliRunner
 
+    from tests.unit.triage_writer import confirm_writer
+
+    confirm_writer(state, Scope(kind="org", target="derio-net") if org else REPO)
     targets: list[str] = []
 
     def make(repo: str, host: str = "github.com") -> FakeIssues:

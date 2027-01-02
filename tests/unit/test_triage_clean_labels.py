@@ -21,6 +21,7 @@ from typer.testing import CliRunner
 from tests.unit.fakes import FakeGhClient
 from tests.unit.triage_board_fixtures import facts as make_facts
 from tests.unit.triage_board_fixtures import judgements
+from tests.unit.triage_writer import confirm_writer
 
 REPO = "example-org/widgets"
 
@@ -138,6 +139,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, FakeGh
 
 
 def _run(tmp_path: Path, *args: str) -> tuple[int, str]:
+    confirm_writer(tmp_path, REPO)  # the scope's own state directory
     r = CliRunner().invoke(
         app, ["triage", "clean-labels", "--repo", REPO, "--dir", str(tmp_path), *args]
     )

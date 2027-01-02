@@ -21,6 +21,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 state="$(mktemp -d)"
 trap 'rm -rf "$state"' EXIT
 scope=(--org example-org --dir "$state")
+confirm_writer "$state" --org example-org
 
 jq '.scope = "example-org" | .kind = "org" | .repos = ["example-org/widgets", "example-org/gears"]
     | .issues[0].created_at = "2026-09-02T08:00:00Z"

@@ -21,6 +21,7 @@ from typer.testing import CliRunner
 from tests.unit.test_triage_batch_dispatch import REPO
 from tests.unit.test_triage_batch_replace import env as _replacement_env_fixture
 from tests.unit.test_triage_state_ref_sync import _git, _Private
+from tests.unit.triage_writer import confirm_writer
 
 env = _replacement_env_fixture
 
@@ -83,8 +84,7 @@ def remote_state(env, tmp_path, monkeypatch):
         client=_Private(),
         repo=state,
     )
-    updated = other / "state"
-    updated.mkdir()
+    updated = confirm_writer(other / "state", scope)
     (updated / "scope-durable.yaml").write_bytes((state / "scope-durable.yaml").read_bytes())
     (updated / "judgements.yaml").write_text(
         (state / "judgements.yaml")

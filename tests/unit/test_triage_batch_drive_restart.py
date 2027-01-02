@@ -31,6 +31,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
     world_fixture,
 )
 from tests.unit.triage_driver_helpers import installed_as, make_driver
+from tests.unit.triage_writer import confirm_writer
 
 
 @pytest.fixture
@@ -307,6 +308,7 @@ def _newer_state_pass(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
     path = tmp_path / "newer-judgements.yaml"
     path.write_text(yaml.safe_dump({"schema": JUDGEMENTS_SCHEMA + 1}))
+    confirm_writer(tmp_path, REPO)
 
     def one_pass(driver: Any, **kw: Any) -> Any:
         try:

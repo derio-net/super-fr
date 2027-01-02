@@ -54,6 +54,7 @@ export SCENARIO_GH="$here/fixtures/operator-waits-gh.py"
 printf '#!/bin/sh\nexec "$SCENARIO_PY" "$SCENARIO_GH" "$@"\n' > "$work/bin/gh"
 chmod +x "$work/bin/gh"
 mkdir -p "$HOME" "$drive_state" "$(dirname "$bare")"
+confirm_writer "$drive_state" --repo "$repo"
 git init -q --bare -b main "$bare" || fail "the bare remote"
 git remote add origin "file://localhost$bare"
 config='merge_method: merge

@@ -26,6 +26,8 @@ from fr.triage.state_ref import (
     ref_name,
 )
 
+from tests.unit.triage_writer import confirm_writer
+
 SCOPE_ID = "s-0123abcd"
 
 
@@ -74,7 +76,7 @@ def _state(clone: Path) -> Path:
     state.mkdir(parents=True)
     _git(clone, "rev-parse", "--git-dir")  # it is a clone
     (clone / ".git" / "info" / "exclude").write_text(".fr/triage-state/\n")
-    return state
+    return confirm_writer(state, SCOPE_ID)
 
 
 EVERY = {
@@ -227,6 +229,7 @@ def test_a_stale_expected_old_fails_and_changes_nothing(tmp_path: Path, origin: 
     b = _clone(tmp_path, "b", origin)
     state_b = b / ".fr" / "triage-state" / "scope"
     fetch_state(state_b, str(origin), SCOPE_ID)
+    confirm_writer(state_b, SCOPE_ID)  # host b's own state directory
     (state_b / "judgements.yaml").write_bytes(b"b\n")
     winner = push_state(state_b, str(origin), SCOPE_ID, expected_old=base, **PRIVATE)
 
@@ -643,6 +646,7 @@ def test_a_legacy_base_is_not_the_expected_old_of_the_first_branch_push(
     b = _clone(tmp_path, "b", origin)
     state_b = b / ".fr" / "triage-state" / "scope"
     fetch_state(state_b, str(origin), SCOPE_ID)
+    confirm_writer(state_b, SCOPE_ID)  # host b's own state directory
     (state_b / "judgements.yaml").write_bytes(b"new\n")
 
     sha = push_state(

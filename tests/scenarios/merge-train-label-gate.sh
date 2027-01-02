@@ -66,6 +66,7 @@ fr_branch_put "features/feat__batch-b1/${ART}/runs/r1.yaml" \
 
 state="$world/state"
 mkdir -p "$state"
+confirm_writer "$state" --repo "$repo"
 cat > "$state/judgements.yaml" <<'EOF2'
 schema: 9
 tiers: [{n: 1, title: Now}]

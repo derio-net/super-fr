@@ -27,6 +27,8 @@ from fr.triage.model import (
 from fr.triage.scope_config import scope_id
 from typer.testing import CliRunner
 
+from tests.unit.triage_writer import confirm_writer
+
 REPO = "derio-net/super-fr"
 FACTS_SCOPE = "derio-net--super-fr"
 
@@ -122,7 +124,7 @@ def _state(
         doc["queue_requests"] = requests
     (tmp_path / "judgements.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), "utf-8")
     (tmp_path / "facts.json").write_text(json.dumps(_facts(linked).to_json()), "utf-8")
-    return tmp_path
+    return confirm_writer(tmp_path, REPO)
 
 
 def _sid() -> str:

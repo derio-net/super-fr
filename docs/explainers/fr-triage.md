@@ -275,8 +275,10 @@ Review the result and repeat with `--yes` to record it. A scope with a state bra
 must be in sync first (`fr triage state fetch` with the same scope); fr pushes the
 outcome there too, refusing a deleted state branch or unrelated local edits. If the
 push landed but the local base could not be saved, run the same state fetch to repair
-it. A local-only scope stays local. For a pre-S1 cache, confirm which copy is live
-before naming it explicitly with `--dir`. Retry the inventory or move:
+it. A local-only scope stays local. For a pre-S1 cache, check which copy is live
+before naming it explicitly with `--dir`. If its scope has a state branch, first confirm that
+directory once: `fr triage state writer --dir <dir> --yes`, with the same scope options. Retry
+the inventory or move:
 another scope or an independent batch close-out can still hold it. Neither the move
 nor inventory performs reconciliation.
 
@@ -332,6 +334,51 @@ Never write the facts yourself. fr does not commit the state by default; its dur
 is an orphan branch, `refs/heads/fr-triage/<scope-id>`, which fr fetches before reading and pushes after
 every change. `fr triage state export --to <dir>` and `import --from <dir>` copy it to and
 from a repo.
+
+**Only a confirmed directory writes the state branch.** A copy of the state directory carries
+everything the push checks, so fr needs to know which directory is the real one. That is
+the job of `.state-writer`, a small file that names the directory it lies in. Only a
+directory whose `.state-writer` names that same directory on disk, and this scope's id, is a
+writer. A copy at another path or a moved directory is not. The default directory confirms
+itself the first time it syncs, publishes or acts, unless it was moved or copied from another
+home, or its `.state-ref` cannot be read or names another scope's branch. Any other directory
+you confirm once:
+
+```sh
+fr triage state writer --repo <owner>/<repo> --dir <dir>          # is it the writer, and why not
+fr triage state writer --repo <owner>/<repo> --dir <dir> --yes    # confirm it
+```
+
+Confirming a second directory does not retire the first. To retire a custom directory, delete
+its `.state-writer`. A home copied to the same path on another machine, host id included,
+still counts as the writer: give the new machine its own host id (delete
+`~/.config/fr/host-id` there).
+
+In a directory that is not a writer, no command fetches or pushes on its own; only an
+explicit `fr triage state fetch` still restores into it. A command that only reads,
+renders or edits the local files still runs there. Where it would have synced with a state
+branch, it says once on stderr that it did not. A command
+that writes the forge, a runner session, the queue, a claim or the drive lease stops with
+exit 2, and its dry run still prints the plan. The `publish:` and `alert:` commands of
+`scope.yaml` run only from a writer. `.state-writer` never rides on the state branch or in
+an export.
+
+To preview a page, copy the contents of the state directory into a new private directory and
+render from there. The copy does not touch the live branch, the live directory or the
+published page:
+
+```sh
+preview="$(mktemp -d)"
+cp -R ~/.cache/fr/triage/<scope>/. "$preview"
+fr triage overview --repo <owner>/<repo> --dir "$preview"
+```
+
+Keep the `/.`: without it, a default directory that is a link is copied as a link, which is
+still the live directory. Take a new directory for each preview. Delete the copy when you are
+done, and never confirm it. **After you upgrade:** a custom
+`--dir` you already use is not a writer yet. Run `fr triage state writer --dir <dir>
+--yes` in it once, with its scope options, before its next sync or drive. A driver on
+such a directory stops and names this command. Run it, then start the driver again.
 
 The state directory is the source, and only an export writes the repo copy. Each export also
 writes `exported-files` there, a record of each file the repo copy then holds and its hash. If someone then

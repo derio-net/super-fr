@@ -205,6 +205,7 @@ one_line() { printf '%s' "$1" | tr -s '\n ' ' '; }
 driver_state() {
   STATE="$1"
   git init -q "$STATE" || fail "the state repository"
+  confirm_writer "$STATE" --repo derio-net/super-fr
   git config --global url."$BARE".insteadOf "https://github.com/derio-net/super-fr.git"
   cat > "$STATE/judgements.yaml" <<YAML
 schema: 9

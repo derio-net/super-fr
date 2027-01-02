@@ -16,11 +16,14 @@ from fr.triage.driver_record import load_record
 from fr.triage.model import Scope
 from typer.testing import CliRunner
 
+from tests.unit.triage_writer import confirm_writer
+
 NOW = datetime(2026, 11, 19, 12, 0, tzinfo=UTC)
 SCOPE = ["--repo", "example-org/widgets"]
 
 
 def _run(tmp_path: Path, *args: str) -> Any:
+    confirm_writer(tmp_path, "example-org/widgets")  # the scope's own state directory
     return CliRunner().invoke(
         app, ["triage", "batch", "drive", *SCOPE, "--dir", str(tmp_path), *args]
     )

@@ -1,4 +1,5 @@
-"""`fr triage state export|import` (spec 2026-10-05-triage-pages-goal, R12, §H).
+"""`fr triage state export|import|push|fetch|writer` (spec 2026-10-05-triage-pages-goal, R12,
+§H; `writer`: derio-net/super-fr#2417, whether the directory may write the state branch).
 
 The same scope options as every `fr triage` verb. `<dir>/<scope>/` is the repo-side
 root: `export --to <dir>` writes it, `import --from <dir>` reads it. Both print every
@@ -44,7 +45,7 @@ from fr.triage.drive_lock import live_driver
 from fr.triage.errors import TriageError
 from fr.triage.export_remotes import remote_slug
 from fr.triage.lease import load_lease
-from fr.triage.model import Scope, load_scope_facts, parse_judgements
+from fr.triage.model import Scope, legacy_state_dir, load_scope_facts, parse_judgements
 from fr.triage.operation_lock import state_write_lock
 from fr.triage.privacy import (
     EXPORT_DESTINATION,
@@ -513,6 +514,70 @@ def import_command(
                 push()
     except TriageError as exc:
         _refuse(exc)
+
+
+@state_app.command("writer")
+def writer_verb(
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Confirm this directory as the scope's writer.")
+    ] = False,
+    repo: RepoOpt = None,
+    org: OrgOpt = None,
+    dir_override: DirOpt = None,
+    workspace: WorkspaceOpt = None,
+) -> None:
+    """Whether the state directory is the scope's confirmed writer: the directory that
+    syncs with the state branch, acts on the forge, and runs the publish and alert commands.
+    A copy of a state directory is not one. With --yes, confirm this directory. Confirm only
+    the scope's live state, never a preview copy. Reads and writes no remote.
+
+    Exit codes: 0 a confirmed writer, one confirmed now, or the default directory that will
+    confirm itself; 1 not a confirmed writer; 2 a directory that does not exist."""
+    from fr.triage import state_writer
+
+    scope = triage_cmd._scope(repo, org)
+    target = resolve_state_dir(scope, dir_override, workspace, sync=False, prepare=False)
+    if not target.is_dir():
+        if Path(os.path.abspath(target)) == legacy_state_dir(scope):
+            _refuse(TriageError(f"{target} does not exist yet: the first triage command for "
+                                "this scope makes it, and it confirms itself then"))  # fmt: skip
+        _refuse(TriageError(f"{target} is not a directory, so there is nothing to confirm"))
+    sid = scope_id(scope)
+    reason = state_writer.refusal(target, sid)
+    if yes:
+        try:
+            state_writer.confirm(target, sid)
+        except (TriageError, OSError) as exc:
+            _refuse(TriageError(str(exc)))
+        if reason is not None:
+            console.print(f"was: {reason}", markup=False, soft_wrap=True)
+        console.print(
+            f"confirmed {target} as the state directory of scope {sid}",
+            markup=False,
+            soft_wrap=True,
+        )
+        return
+    if reason is None:
+        console.print(
+            f"{target} is the confirmed state directory of scope {sid}",
+            markup=False,
+            soft_wrap=True,
+        )
+        return
+    console.print(reason, markup=False, soft_wrap=True)
+    if state_writer.self_confirms(scope, target):
+        console.print(
+            "it is the scope's default directory: it confirms itself the first time it syncs, "
+            "publishes or acts",
+            markup=False,
+            soft_wrap=True,
+        )
+        return
+    command = state_writer.writer_command(scope, target)
+    console.print(
+        f"if it is the scope's live state directory, run `{command}`", markup=False, soft_wrap=True
+    )
+    raise typer.Exit(code=1)
 
 
 def _say(line: str) -> None:

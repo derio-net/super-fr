@@ -141,7 +141,7 @@ def claim_sync_command(
 ) -> None:
     """Write every owed claim, due refresh and owed release (R3, R8, R10, R11)."""
     scope = _scope(repo, org)
-    target, facts, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace, acts=yes)
     env = triage_batch_cmd.claim_env(target, facts)
     now = _now()
     plan = plan_sync(env, judgements.batches, now)
@@ -236,7 +236,7 @@ def claim_take_command(
     """Replace another scope's EXPIRED claim with this scope's, for *batch* (R9); with
     --stale, a live one whose holder stopped refreshing (gh#1123)."""
     scope = _scope(repo, org)
-    target, facts, judgements = _load_state(scope, dir_override, workspace)
+    target, facts, judgements = _load_state(scope, dir_override, workspace, acts=yes)
     key = normalize_key(key)
     chosen = next((b for b in judgements.batches if b.id == batch.lower()), None)
     if chosen is None or key not in chosen.ids:
@@ -327,7 +327,7 @@ def claim_release_command(
     """Withdraw this scope's claim on *key* at any time, or another scope's once expired
     (R9); with --stale, once its heartbeat is stale (gh#1123)."""
     scope = _scope(repo, org)
-    target, facts, _ = _load_state(scope, dir_override, workspace)
+    target, facts, _ = _load_state(scope, dir_override, workspace, acts=yes)
     key = normalize_key(key)
     env = triage_batch_cmd.claim_env(target, facts)
     now = _now()
@@ -388,7 +388,7 @@ def scope_retire_command(
     if not re.fullmatch(SCOPE_ID_PATTERN, signer):
         _fail(f"{signer!r} is not a scope id (s-<8 hex>); `fr triage claim list` names them")
     scope = _scope(repo, org)
-    target, facts, _ = _load_state(scope, dir_override, workspace)
+    target, facts, _ = _load_state(scope, dir_override, workspace, acts=yes)
     env = triage_batch_cmd.claim_env(target, facts)
     if signer == env.me:
         _fail(f"{signer} is this scope; release its claims with `fr triage claim release <key>`")

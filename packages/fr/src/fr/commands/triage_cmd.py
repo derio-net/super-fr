@@ -259,14 +259,18 @@ def resolve_state_dir(
     sync: bool = True,
     prepare: bool = True,
     locked: bool = False,
+    acts: bool = False,
 ) -> Path:
     """`fr.triage.model.state_dir`, with its refusal (a `--workspace` that is no clone) as
     exit 2, and THE state-ref wrapper (cloud-triage R5, §B, p3-r1): every triage command
     reaches its state directory here. With *sync*, the scope's ref is fetched first and
-    pushed after a change (`_sync_with_ref`). Replacement previews disable both *sync*
-    and *prepare*; acts prepare/sync only inside exclusive scope ownership. *locked*: the
-    fetch and the push each hold the state-write lock (a driver command under --yes,
-    queue-followups-2 R12)."""
+    pushed after a change (`_sync_with_ref`), only from the scope's confirmed state directory
+    (`fr.triage.state_writer`, gh#2417). Replacement previews disable both *sync* and
+    *prepare*; acts prepare/sync only inside exclusive scope ownership. *locked*: the fetch
+    and the push each hold the state-write lock (a driver command under --yes,
+    queue-followups-2 R12). *acts*: the command writes the forge, a runner session, the
+    queue, a claim or the drive lease, so a directory that is not the confirmed writer is
+    exit 2 before anything, state repo or not."""
     try:
         target = (
             state_dir(scope, dir_override, workspace=workspace)
@@ -275,9 +279,24 @@ def resolve_state_dir(
         )
     except TriageError as exc:
         fail(str(exc))
+    if acts:
+        refuse_unconfirmed(scope, target)
     if sync:
         _sync_with_ref(scope, target, locked=locked)
     return target
+
+
+def refuse_unconfirmed(scope: Scope, target: Path) -> None:
+    """Exit 2, naming `fr triage state writer`, unless *target* is the scope's confirmed
+    state directory (the default one confirms itself here, gh#2417 R2, R6)."""
+    from fr.triage.state_writer import unconfirmed, writer_refusal
+
+    try:
+        reason = writer_refusal(scope, target)
+    except TriageError as exc:
+        fail(str(exc))
+    if reason is not None:
+        fail(str(unconfirmed(scope, target, reason)))
 
 
 def drive_lock_dir(scope: Scope, dir_override: Path | None) -> Path:
@@ -323,8 +342,11 @@ def _sync_with_ref(
     cache, spec 2026-11-19 R17), so it always syncs; a `--dir` outside any clone has nowhere
     to hold the ref: it is used as before, unsynced, and the command says so. *locked*: the
     fetch and the push each hold the state-write lock (`_state_hold`); a lock that cannot
-    be taken refuses (exit 2) like a conflict."""
+    be taken refuses (exit 2) like a conflict. A directory that is not the scope's confirmed
+    writer (a copy, gh#2417 R4) fetches and pushes nothing: the command works on its local
+    files, and one notice on stderr says so."""
     from fr.triage.state_ref import fetch_state, local_tree
+    from fr.triage.state_writer import notice, writer_refusal
 
     command = _COMMAND.get()
     if command is None:
@@ -347,6 +369,9 @@ def _sync_with_ref(
             return None
         before = None  # no state repo yet: one decided by this command is a change
         if state_repo is not None:
+            if (reason := writer_refusal(scope, target)) is not None:
+                _say_err(notice(scope, target, reason))
+                return None
             with _state_hold(target, locked, "state fetch"):
                 fetch_state(
                     target, state_remote(state_repo), scope_id(scope), repo=clone, warn=say_warning
@@ -374,7 +399,8 @@ def _push_if_changed(
     still exits 0
     (debug 2026-10-08-cloud-state-ref-proxy). A state-write lock that cannot be taken is
     exit 2 that says the command's own work is done and the state stays local until
-    `fr triage state push` sends it."""
+    `fr triage state push` sends it. A directory that is not the scope's confirmed writer
+    pushes nothing and says so once: a first collect may choose the state repo in a copy."""
     from fr.triage.operation_lock import (
         StateLockTimeout,
         StateLockUnconfirmed,
@@ -388,10 +414,14 @@ def _push_if_changed(
         ref_name,
         ref_tree,
     )
+    from fr.triage.state_writer import notice, writer_refusal
 
     try:
         state_repo = load_durable(target).state_repo
         if state_repo is None:
+            return
+        if (reason := writer_refusal(scope, target)) is not None:
+            _say_err(notice(scope, target, reason))
             return
         now = local_tree(target, repo=clone)
         if before is not None and now == before:
@@ -467,14 +497,18 @@ def release_now(scope: Scope, target: Path, identity: str) -> tuple[str, str]:
     `state_ref.release_lease_ref`'s, or `local` for a scope with no state repo or clone,
     which has no remote lease to release. It reads `scope-durable.yaml` (to find the state
     repo) and no other state file; a config it cannot read is `nothing` with the reason, the
-    caller having removed the local lease already."""
+    caller having removed the local lease already. A directory that is not the scope's
+    confirmed writer is `nothing`, with the command that confirms it (gh#2417 R5)."""
     from fr.triage.state_ref import read_base, ref_name, release_lease_ref
+    from fr.triage.state_writer import unconfirmed, writer_refusal
 
     try:
         state_repo = load_durable(target).state_repo
         clone = state_clone(target)
         if state_repo is None or clone is None:
             return "local", "the scope has no state repo"  # no remote lease to release (p2-r1)
+        if (reason := writer_refusal(scope, target)) is not None:
+            return "nothing", str(unconfirmed(scope, target, reason))
         remote, sid = state_remote(state_repo), scope_id(scope)
         return release_lease_ref(
             target,
@@ -493,14 +527,19 @@ def fetch_now(scope: Scope, target: Path, *, state_repo: str | None = None) -> s
     is not ahead, refused (`StateRefConflict`) when it would overwrite changes not yet
     pushed. *state_repo* names the ref's repo for a fresh workspace that has no state yet
     (the cloud driver's brief carries it, R11); it is recorded when the ref brought none.
-    The ref's sha; None when there is no state repo, no clone or no ref yet."""
+    The ref's sha; None when there is no state repo, no clone or no ref yet. Only drivers
+    call it, so a directory that is not the scope's confirmed writer raises
+    `StateWriterUnconfirmed` before any fetch (gh#2417 R5)."""
     from fr.triage.state_ref import fetch_state
+    from fr.triage.state_writer import unconfirmed, writer_refusal
 
     known = load_durable(target).state_repo
     repo_name = known or state_repo
     clone = state_clone(target)
     if repo_name is None or clone is None:
         return None
+    if (reason := writer_refusal(scope, target)) is not None:
+        raise unconfirmed(scope, target, reason)
     sha = fetch_state(
         target, state_remote(repo_name), scope_id(scope), repo=clone, warn=say_warning
     )
@@ -808,17 +847,26 @@ def collect_into(
     if settle:
         _settle_state_repo(target_dir, facts, workspace=workspace)
         try:
-            debug_cutover.settle(
-                target_dir,
-                sid,
-                lambda: push_now(scope, target_dir),
-                lambda identity: release_now(scope, target_dir, identity),
-            )
+            if not _unconfirmed_with_state_repo(scope, target_dir):
+                debug_cutover.settle(
+                    target_dir,
+                    sid,
+                    lambda: push_now(scope, target_dir),
+                    lambda identity: release_now(scope, target_dir, identity),
+                )
         except TriageError as exc:
             err_console.print(f"warning: no legacy debug credit: {exc}", markup=False)
     elif load_durable(target_dir).state_repo is None:
         err_console.print(f"warning: {NO_STATE_REPO}", markup=False, soft_wrap=True)
     return facts, out, stats
+
+
+def _unconfirmed_with_state_repo(scope: Scope, target: Path) -> bool:
+    """Whether *target* records a state repo and is not the scope's confirmed writer: its
+    debug cutover then waits for the writer, with no local lease taken (gh#2417 R4)."""
+    from fr.triage.state_writer import writer_refusal
+
+    return load_durable(target).state_repo is not None and writer_refusal(scope, target) is not None
 
 
 def ledger_branches(batches: Iterable[Batch]) -> list[tuple[str, str, datetime]]:
@@ -1063,6 +1111,7 @@ def _load_state(
     *,
     read_only: bool = False,
     locked: bool = False,
+    acts: bool = False,
 ) -> tuple[Path, Facts, Judgements]:
     """The scope's facts and judgements, through the `fr.triage.model` loaders.
 
@@ -1071,12 +1120,13 @@ def _load_state(
     allowed — everything is then unranked.
     `read_only` disables ref synchronization, exclusion writes and legacy import; all
     other callers keep their original preparation and sync behavior by default.
-    `locked` makes the ref fetch and push hold the state-write lock (`resolve_state_dir`).
+    `locked` makes the ref fetch and push hold the state-write lock, and `acts` refuses a
+    directory that is not the scope's confirmed writer (`resolve_state_dir`).
     """
     target_dir = (
-        resolve_state_dir(scope, dir_override, workspace, sync=False, prepare=False)
+        resolve_state_dir(scope, dir_override, workspace, sync=False, prepare=False, acts=acts)
         if read_only
-        else resolve_state_dir(scope, dir_override, workspace, locked=locked)
+        else resolve_state_dir(scope, dir_override, workspace, locked=locked, acts=acts)
     )
     facts_path = target_dir / "facts.json"
     if not facts_path.exists():
@@ -1374,7 +1424,7 @@ def clean_labels_command(
     from fr.triage import claim_writes as cw
 
     scope = _scope(repo, org)
-    target, facts, _ = _load_state(scope, dir_override, workspace)
+    target, facts, _ = _load_state(scope, dir_override, workspace, acts=yes)
     targets = clean_label_targets(facts)
     if not targets:
         console.print("nothing to clean", markup=False)

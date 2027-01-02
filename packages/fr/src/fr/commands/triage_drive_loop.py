@@ -611,8 +611,10 @@ def _notices(scope: Scope, target: Path) -> tuple[str | None, Any]:
     """The scope id a notice names and the scope's `alert` command (wait-alerts R9-R15), read
     from `scope.yaml` for each notice as `publish` is, so a command added while the driver runs
     counts. No scope id is no notice, with a warning; a `scope.yaml` that cannot be read is no
-    command, one warning per cause (the watch's), naming no value of the file."""
+    command, one warning per cause (the watch's), naming no value of the file. Only the
+    scope's confirmed state directory runs it (gh#2417 R7): from any other, that is the cause."""
     from fr.triage.scope_config import load_scope_config, run_alert, scope_id
+    from fr.triage.state_writer import writer_refusal
 
     try:
         sid: str | None = scope_id(scope)
@@ -627,6 +629,8 @@ def _notices(scope: Scope, target: Path) -> tuple[str | None, Any]:
             raise TriageError(f"{target / 'scope.yaml'} is not usable") from exc
         if not config.alert:
             return None
+        if (reason := writer_refusal(scope, target)) is not None:
+            raise TriageError(reason)
 
         def run(level: str, count: int, text: str) -> str | None:
             return run_alert(scope, config, target, level=level, count=count, text=text)
