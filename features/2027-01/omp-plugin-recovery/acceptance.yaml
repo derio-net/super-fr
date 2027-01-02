@@ -66,7 +66,7 @@ rows:
     - spec:2027-01-omp-plugin-recovery#R7
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario planned in phase 1
     verify: candidate
     visual:
       states:
@@ -74,3 +74,4 @@ rows:
       - notice-gone-after-reload
       interactions:
       - reload-keep
+    scenario: tests/scenarios/omp-upgrade-live.sh
