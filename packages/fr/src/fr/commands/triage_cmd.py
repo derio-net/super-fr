@@ -78,7 +78,7 @@ from fr.triage.drive_errors import fail_exit
 from fr.triage.driver_record import view_inputs
 from fr.triage.epics import EpicRelationships, ranked_epics
 from fr.triage.errors import TriageError
-from fr.triage.fragments import appended_notes, moved_notes, resolve_manifest
+from fr.triage.fragments import appended_notes, moved_notes, renamed_notes, resolve_manifest
 from fr.triage.intake import issue_reason
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import (
@@ -113,6 +113,8 @@ from fr.triage.quota import is_rate_limited
 from fr.triage.render import (
     ISSUES_GENERATED,
     ISSUES_MOVED,
+    ISSUES_RENAMED,
+    ISSUES_RENAMED_AS,
     OVERVIEW_GENERATED,
     OVERVIEW_MOVED,
     render_issues,
@@ -1482,18 +1484,23 @@ def _page_manifest(
     generated: tuple[str, ...],
     moved: dict[str, str],
     warn: Callable[[str], None],
+    renamed: Mapping[str, str] | None = None,
+    renamed_as: Mapping[str, str] | None = None,
 ) -> tuple[Any, list[str]]:
     """Page *key*'s resolved manifest and its page notes (R3, R4): the fragment-directory
     fallback and the generated sections the manifest does not name, which come after its
-    entries, each also said to *warn* with each section another page owns, plus a warning
-    per manifest entry with no file. A broken manifest raises `TriageError`."""
+    entries, each also said to *warn* with each section another page owns and each entry that
+    named a section of *renamed* (old name to new; *renamed_as* words a new one), plus a
+    warning per manifest entry with no file. The page says the moved and renamed ones itself.
+    A broken manifest raises `TriageError`."""
     folder, fallback = fragment_dir(target_dir, key)
-    resolved = resolve_manifest(folder, generated, moved)
+    resolved = resolve_manifest(folder, generated, moved, renamed)
     for name in resolved.missing:
         warn(f"manifest entry {name} has no file in {folder.name}/")
     notes = [fallback] if fallback else []
     notes += [f"{page(key).title}: {a}" for a in appended_notes(resolved)]
-    for note in [*notes, *(f"{page(key).title}: {m}" for m in moved_notes(resolved))]:
+    said = [*moved_notes(resolved), *renamed_notes(resolved, renamed_as)]
+    for note in [*notes, *(f"{page(key).title}: {m}" for m in said)]:
         warn(note)
     return resolved, notes
 
@@ -1555,7 +1562,7 @@ def write_overview(
         target, "overview", OVERVIEW_GENERATED, OVERVIEW_MOVED, warn
     )
     issues_resolved, issues_notes = _page_manifest(
-        target, "issues", ISSUES_GENERATED, ISSUES_MOVED, warn
+        target, "issues", ISSUES_GENERATED, ISSUES_MOVED, warn, ISSUES_RENAMED, ISSUES_RENAMED_AS
     )
     # A blocked session's own note, from a runner that gives one (cloud-triage R15); a
     # runner that cannot say leaves Needs you now as it was. Every runner is asked, as for

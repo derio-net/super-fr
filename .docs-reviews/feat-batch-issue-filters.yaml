@@ -1,0 +1,4 @@
+reviewed: 2027-01-01
+pages:
+  docs/explainers/fr-wave-driver.md: "the Issues page's two sides, grouped list and counts change no wave, batch or driver step this page describes"
+  docs/reference/cli.md: "fr triage overview keeps its options and output; only the notes for an Issues manifest naming parked or awaiting-live are new"

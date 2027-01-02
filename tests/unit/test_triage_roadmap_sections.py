@@ -872,6 +872,25 @@ assert.ok(!p.group("building").hidden, "back once cleared");
 
 
 @needs_node
+def test_an_open_fold_of_the_view_not_shown_is_read_when_its_view_shows() -> None:
+    """A fold is read only while nothing around it is hidden (spec 2027-01-batch-issue-
+    filters): one open in the view not shown keeps its `changed` mark until that view shows,
+    and is read then, as a fold open on a page shown at load is."""
+    _run("""
+const key = "fr-triage:team-product:roadmap:fold:lc-completed";
+const store = { data: {}, getItem(k) { return k in this.data ? this.data[k] : null; },
+                setItem(k, v) { this.data[k] = String(v); } };
+store.data[key] = JSON.stringify({ open: true, seen: "before" });
+const p = with_(load("", { store: store }));
+const done = p.body.querySelector("details#lc-completed");
+assert.ok(done.open && done.querySelector("span.changed"), "changed while its view is hidden");
+p.click(p.body.querySelector("#tab-lifecycle"));
+assert.ok(!done.querySelector("span.changed"), "read once its view shows");
+assert.strictEqual(JSON.parse(store.data[key]).seen, done.getAttribute("data-rev"));
+""")
+
+
+@needs_node
 def test_a_view_with_nothing_left_says_so() -> None:
     _run("""
 const p = with_(load("#lifecycle&stage=in-review"));

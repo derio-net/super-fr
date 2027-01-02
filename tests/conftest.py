@@ -856,7 +856,7 @@ def _sessions_dir_off_the_operators_machine(
 @pytest.fixture(autouse=True)
 def _host_capacity_off_the_operators_machine(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+) -> Iterator[None]:
     """Keep the host capacity ledger (`~/.cache/fr/host/`) out of the operator's cache: a test
     that reserved a slot or CPUs there would hold them against the real work of this host.
 
@@ -864,12 +864,30 @@ def _host_capacity_off_the_operators_machine(
     2026-12-batch-compute-admission, Nested commands): the suite's own grant would otherwise
     cap what it asks for, and its own processes would carry the suite's id. `compute.yaml` is
     read from the sandboxed home, never from an `XDG_CONFIG_HOME` of the operator's. A test of
-    that cap sets the variables itself."""
+    that cap sets the variables itself. `FR_COMPUTE_OVERUSE_SECONDS`, which shortens the window
+    of a command's helper (spec 2027-01-batch-custom-compute-budget), is a test's own too.
+
+    A test that ran `fr hosts run` started a helper beside the command. It would end by itself
+    once nothing of the command is left; the teardown ends it at once, so no helper outlives its
+    test. tests/unit/test_compute_watch.py and the host-overuse scenario prove that it ends by
+    itself."""
     from fr.capacity.parallel import TOOL_VARIABLES
 
-    monkeypatch.setenv("FR_HOST_CACHE_DIR", str(tmp_path / "host-cache-sandbox"))
-    for name in ("FR_COMPUTE_HOLD", "FR_COMPUTE_WAIT", "XDG_CONFIG_HOME", *TOOL_VARIABLES):
+    ledger = tmp_path / "host-cache-sandbox"
+    monkeypatch.setenv("FR_HOST_CACHE_DIR", str(ledger))
+    dropped = (
+        "FR_COMPUTE_HOLD",
+        "FR_COMPUTE_WAIT",
+        "FR_COMPUTE_OVERUSE_SECONDS",
+        "XDG_CONFIG_HOME",
+    )
+    for name in (*dropped, *TOOL_VARIABLES):
         monkeypatch.delenv(name, raising=False)
+    yield
+    if any((ledger / "compute").glob("*.use.lock")):
+        from tests.unit.compute_helpers import end_helpers
+
+        end_helpers(ledger)
 
 
 @pytest.fixture(autouse=True)

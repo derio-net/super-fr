@@ -33,7 +33,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "stale_dispatches",
         "prs",
     ): "asks whether this issue's own linked PRs show progress",
-    ("render.py", "_sections", "prs"): "the board's PR section lists top-level unanchored PRs",
+    ("render.py", "_prs_section", "prs"): "the PR section lists top-level unanchored PRs",
     ("wave_driver_landing.py", "_merged_at", "gated_prs"): (
         "the gate-labelled copy carries the forge's merge time an issue's or a judgement's may lack"
     ),

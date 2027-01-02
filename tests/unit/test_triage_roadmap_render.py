@@ -789,3 +789,20 @@ assert.ok(p.section("completed").open);
 p.clear();
 assert.ok(p.section("completed").open, "the link opened it for this visit");
 """)
+
+
+@needs_node
+def test_a_section_count_stays_the_number_it_holds_while_the_bar_filters() -> None:
+    """Only Issues, Overview and Origins count `total (matching)` (spec
+    2027-01-batch-issue-filters R9): the bar they share leaves Roadmap's counts as written."""
+    _filtered("""
+const ids = ["ranked", "unranked", "completed"];
+const counts = (p) => ids.map((id) => p.section(id).querySelector("summary .count").textContent);
+const p = load("");
+const before = counts(p);
+p.search("old");
+assert.deepStrictEqual(counts(p), before, "a search leaves them");
+p.clear();
+const q = load("#parking=parked");
+assert.deepStrictEqual(counts(q), before, "and so does a filter");
+""")

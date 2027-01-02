@@ -111,13 +111,24 @@ uv workspace monorepo, version lockstepped across every manifest (see
     count of CPUs for local tests and builds (spec `2026-12-batch-compute-admission`),
     `compute.json` under the same lock (`store.py`, shared by both ledgers): `compute.py` (pure:
     `decide_compute` and `compute_queue` share one walk), `parallel.py` (pure: the worker count
-    of a command line, and the line that fits a grant; the option grammars of `env`, `nice`,
-    `uv run` and `fr hosts run` are in `fr.command_prefix`, which `fr.run.telemetry` reads
-    too), `alive.py` (a hold ends only when no
+    of a command line, the line that fits a grant, `undeclared` (the line that tells a program
+    fr does not know how to declare its workers, spec `2027-01-batch-custom-compute-budget`) and
+    `cpus_filled` (whether a `fast_tier` puts `{cpus}` behind `fr hosts run --cpus`); the option
+    grammars of `env`, `nice`, `uv run` and `fr hosts run` are in `fr.command_prefix`, which
+    `fr.run.telemetry` reads too), `alive.py` (a hold ends only when no
     process has its lock file or its id), `compute_config.py` (`~/.config/fr/compute.yaml`) and
     `host_compute.py` (the `HostCompute` port; `ask_for`, `take` and `granted_env` are the one
     way a caller claims). `fr hosts run` becomes its command; `fr verification walk` and
-    `tests/conftest.py` claim in process and call `end`. Operator doc: `docs/host-capacity.md`.
+    `tests/conftest.py` claim in process and call `end`. Just before the `exec`, `fr hosts run`
+    starts a helper, `watch.py` (a fresh `python -P -m fr.capacity.watch`, no child of the
+    command, holding nothing of fr's but stderr), that measures what the command uses and warns
+    once when that stays above the grant (spec `2027-01-batch-custom-compute-budget`):
+    `cpu_time.py` (one reading of every process: pid, parent, start, CPU time, ids), `use.py`
+    (pure: `Tree` says who belongs, `Usage` when use is over) and `use_file.py`
+    (`compute/<id>.use.json`, written only by the helper while it holds `<id>.use.lock`;
+    `compute.json` does not change). `tests/conftest.py` ends every helper a test left behind;
+    `tests/unit/test_compute_watch.py` and `tests/scenarios/host-overuse.sh` prove that one
+    ends by itself. Operator doc: `docs/host-capacity.md`.
   - **`fr models`** (`fr/models.py`, `commands/models_cmd.py`) — `tier → model`
     bindings (`~/.config/fr/models.yaml`, repo override > user) for fr-goal
     subagent dispatch; `PhaseHeader.tier` is the harness-neutral hint.
@@ -1042,8 +1053,9 @@ a non-empty `-m` or `-k`, explicit paths or a run from a subdirectory, `--lf`, `
 <reasons>` and then `fr-scope: advisory — not deliver evidence`, each on a line of its
 own, and fr refuses a `tests` log holding the second line at `deliver` and at a phase
 unit. A brief whose `fast_tier` needs a `{base}` git cannot name is refused, never blank. **This repo declares
-`tests: ci`** in `.fr/ci.yaml`, and names its fast tier there as `fast_tier` (`{base}`
-is the only placeholder; fr ships no fast tier, so a repo without the key gets
+`tests: ci`** in `.fr/ci.yaml`, and names its fast tier there as `fast_tier` (its
+placeholders are `{base}`, and `{cpus}` behind `fr hosts run --cpus`, which the brief keeps
+for `fr hosts run` to fill in; fr ships no fast tier, so a repo without the key gets
 `tests: {mode: ci}` alone). The `deliver` and phase executor briefs carry
 `tests: {mode: ci, fast_tier: ...}`; an executor runs the fast tier last instead of
 the full suite, and `deliver` uses `tests: ci` (a local `-m ""` log stays accepted).

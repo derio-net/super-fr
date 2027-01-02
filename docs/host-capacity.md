@@ -4,6 +4,7 @@ tldr: |
   One ledger per host counts the agent sessions that reserved a slot in it, so that two drivers cannot each fill the host. No driver reserves yet.
   `fr hosts capacity` shows who holds a slot, who waits and why; `fr hosts release` frees a stuck one.
   A second count shares the host's CPUs between tests and builds. `fr hosts run -- <command>` waits for its CPUs and runs with as many workers as it was granted.
+  A helper beside each such command measures the CPU time it really uses, and warns once on its stderr when that stays above the grant. fr only warns.
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/capacity/**
@@ -198,6 +199,9 @@ other command asks for 1 CPU. Use `--cpus` to ask for another number:
 - `{cpus}` in the command becomes the number it was granted, as in
   `fr hosts run --cpus 2-6 -- ./build.sh --jobs {cpus}`. fr can then lower a single number too.
 
+A program that starts workers of its own needs this: see
+[Custom parallel work](#custom-parallel-work).
+
 One command gets at most `per_command`. fr refuses at once, with exit 2, what can never be granted:
 a single number above that limit for a command it does not know, or a lower number of a range
 (`2` in `2-6`) above it.
@@ -213,6 +217,73 @@ them once. There 1 free CPU is enough for a command whose number fr can lower.
 One limit is known: in a workspace without a container, `{cpus}` behind
 `fr hosts run -- fr isolation exec -- fr hosts run --cpus N --` is filled in by the outer
 `fr hosts run`, so a command that fr does not know is refused when `N` is above the outer grant.
+
+### Custom parallel work
+
+A browser sweep, a script with its own worker pool, or a build or test tool that fr does not know
+asks for 1 CPU, whatever it starts. fr cannot see its workers, so declare them when you start it.
+The examples have a budget of 9, and one command gets at most 5.
+
+**A range.** Give the least and the most it can use, and put `{cpus}` where the command takes its
+worker count. fr grants a number in the range and puts it in place of `{cpus}`:
+
+```console
+$ fr hosts run --cpus 1-6 -- node sweep.cjs pages '{cpus}'
+fr hosts run: cpu-edd59b3af5497579: asked 6, least 1: granted 5 of 9 CPUs; lowered: {cpus} -> 5
+```
+
+**A fixed number.** When the command always starts the same number of workers, give that number:
+`fr hosts run --cpus 4 -- node sweep.cjs pages 4`. It waits until 4 CPUs are free. As above,
+`--cpus 6` is refused at once with exit 2, since one command gets at most 5.
+
+**A serial script** does one thing at a time and needs no `--cpus`.
+
+**Side by side.** Two sweeps with a range share what is free. While the first holds 5, a second
+one gets the 4 that are left:
+
+```console
+$ fr hosts run --cpus 1-6 -- node sweep.cjs pages '{cpus}'
+fr hosts run: cpu-c532bd19be8bdef2: asked 6, least 1: granted 4 of 9 CPUs; lowered: {cpus} -> 4
+```
+
+A third one with `--cpus 4` then waits until one of them ends.
+
+**One inside another.** A sweep that a command started with `fr hosts run` starts in its turn
+takes its CPUs from that command's grant, and the host counts them once. In
+`fr hosts run --cpus 4 -- fr hosts run --cpus 1-6 -- node sweep.cjs pages '{cpus}'` the sweep
+gets at most 4. The outer command may start with 2 or 3 when no more is free, and the sweep then
+gets that. The outer `fr hosts run` leaves `{cpus}` behind the inner one as it is: the inner one
+fills it in.
+
+#### When fr tells you to declare
+
+A program that fr does not know, started without `--cpus`, runs on 1 CPU as before. fr then
+prints one more line after the grant:
+
+```console
+$ fr hosts run -- node sweep.cjs pages 6
+fr hosts run: cpu-365c2fe4ad51b942: asked 1, least 1: granted 1 of 9 CPUs
+fr hosts run: 1 CPU is reserved for node. If it works in parallel, stop it and declare that: `fr hosts run --cpus MIN-MAX -- …`, with `{cpus}` where it takes its worker count
+```
+
+The command runs all the same. fr does not take a number on the line (`6` here) for a worker
+count, asks nothing and refuses nothing. When the command works in parallel, stop it and start it
+again with a range and `{cpus}`.
+
+When a range is granted in part and no argument holds `{cpus}`, nothing on the command line
+follows the grant, and fr says so:
+
+```console
+$ fr hosts run --cpus 1-6 -- node sweep.cjs pages 6
+fr hosts run: cpu-65da477807540e4b: asked 6, least 1: granted 5 of 9 CPUs
+fr hosts run: node was granted 5 of the 6 CPUs asked, and nothing on its command line follows the grant: it must take its worker count from FR_COMPUTE_CPUS, or from `{cpus}` in an argument
+```
+
+That command runs too. It must then read its number from `FR_COMPUTE_CPUS`.
+
+fr prints neither line for `pytest`, `make`, `ninja` and `cargo`, for one number with `--cpus`,
+for a range granted whole, or for a command behind another `fr hosts run`, which speaks for its
+own command. The line names the program only, never an argument or a directory.
 
 ### Waiting
 
@@ -274,8 +345,13 @@ tests: ci              # CI is the proof of the full suite
 fast_tier: "fr hosts run -- uv run pytest -n 4 -q tests/unit"
 ```
 
-`{cpus}` cannot stand in `fast_tier`: fr refuses every placeholder there but `{base}`. You do not
-need it for a command that fr knows, because fr lowers the `-n 4` itself.
+`{cpus}` can stand in `fast_tier` behind a `fr hosts run` that has `--cpus`, as in
+`fast_tier: "fr hosts run --cpus 2-6 -- npx playwright test --workers='{cpus}'"`. fr leaves it in
+the brief as it is, and `fr hosts run` fills it in when the agent runs the command. fr refuses a
+`{cpus}` that stands anywhere else: with no `fr hosts run` before it, in another command of the
+line, or when the nearest one before it has no `--cpus`. It refuses every placeholder
+but `{base}` and `{cpus}` too. You do not need `{cpus}` for a command that fr knows, because fr
+lowers the `-n 4` itself.
 
 Where the file is depends on the placement of the repo:
 
@@ -315,8 +391,108 @@ CPU waiters, oldest first:
   1. cpu-4c03aeff88bf5c9d  make  /private/tmp/web  asks 4  4s  the CPU budget: 0 of 9 CPUs are free, and it needs 2
 ```
 
-(One line is left out here: it says that this count is apart from the session slots.) `--json` has
-the same under `compute`.
+(Lines are left out here: one says that this count is apart from the session slots, and one below
+each holder says what it uses, as the next section shows.) `--json` has the same under `compute`,
+and each hold there has `use`.
+
+### What a command really uses
+
+fr cannot see how many workers a program starts. So when `fr hosts run` starts a command without
+`--container`, it also starts a small helper beside it. The helper reads the processes of the
+host every 10 seconds, or less often when a reading is slow, and adds up the CPU time that those
+of the command used. When the command's own process ends, the helper reads once more at once, and
+soon again when it saw nothing left. It starts in about 0.2 seconds and uses about 25 MB of memory
+(measured on macOS 27). A command inside another one that is measured already gets no helper of
+its own: the outer one counts its processes. When the helper cannot start, fr says so in one line,
+`its CPU use is not measured:` and the reason, and the command runs all the same.
+
+What belongs to the command: its own process, every process that carries its reservation in its
+environment, and every process below one of these, whoever it runs as. A process whose parent
+ended stays part of it. A process that carries only another reservation is not part of it, nor is
+what is below that one. Other processes of the host, the load of the host and the number of
+processes never count.
+
+**When it is over.** The limit is the grant plus a quarter, and at least half a CPU more: 1.5
+for a grant of 1, 10 for a grant of 8. Use is over when, over the last 60 seconds, the average is
+above the limit and it was above the limit for at least three quarters of that time. So a short
+peak is not over, and neither are many processes that wait. Use is over since the start of the
+first time between two readings, in those 60 seconds, in which it was above the limit. Use that is
+over ends after 60 seconds at or under the limit without a break.
+
+The first time use is over, the helper writes one line to the command's stderr, and one more when
+it ends. The CPUs it names are the least the command used over the time named, as the measure is
+a lowest value. This real output comes from a `node` sweep that starts 3 busy workers on a grant
+of 1; the 60 seconds were shortened to 10 for it:
+
+```console
+$ fr hosts run -- node sweep.cjs pages 3
+fr hosts run: cpu-69c8032c01462b67: asked 1, least 1: granted 1 of 9 CPUs
+fr hosts run: 1 CPU is reserved for node. If it works in parallel, stop it and declare that: `fr hosts run --cpus MIN-MAX -- …`, with `{cpus}` where it takes its worker count
+fr hosts run: cpu-69c8032c01462b67: node is over its grant for 12s: uses at least 2.2 CPUs of 1 granted (last 12s); start it again with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer workers
+fr hosts run: cpu-69c8032c01462b67: node is back within its grant: uses at least 0.4 CPUs of 1 granted (last 10s)
+```
+
+While it was over, `fr hosts capacity` showed:
+
+```console
+CPU holders:
+  cpu-69c8032c01462b67  node  /private/tmp/app  asked 1, granted 1  21s  running: a process holds its lock (processes 95785, 96102, 96104, 96105)
+      over its grant for 21s: uses at least 2.0 CPUs of 1 granted (last 15s); start it again with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer workers
+```
+
+Use that is over but no longer meets both conditions counts as over until its 60 seconds at or
+under the limit are full. Meanwhile `fr hosts capacity` says so, as in `was over its grant for
+5m, and now uses at least 0.8 CPUs of 1 granted (last 1m)`, and `--json` keeps the state `over`
+with `ending` set.
+
+When a container client or a `--container` reservation ran in the command during those 60
+seconds, fr cannot say that use is back within the grant. The last line then says that use is no
+longer seen over the grant, and why fr cannot see all of it.
+
+A later overuse of the same command gets a line once 10 minutes have passed since the last
+warning, also when it began before that, as long as the last 60 seconds still show it. No line
+holds an argument, a directory or a variable of the command. The helper writes only while the
+command's own process runs. A warning it cannot write within a second, because the pipe is full,
+is tried again at the next reading while the last 60 seconds still show the overuse, and the end
+of a warning that was never written gets no line. When the command's own process ends, the
+helper lets go of stderr at once, so `fr hosts run -- … 2>&1 | cat` ends with the command. The
+helper ends once nothing of the command is left, or its reservation is gone. It also ends when the
+command's own process has ended and three readings in a row fail. A process that ended and was not
+collected (a zombie) does not count as left.
+
+**What to do.** Start the command again with a range and `{cpus}` where it takes its worker count,
+as in [Custom parallel work](#custom-parallel-work). The range ends at the most one command gets.
+Or make it run fewer workers. fr only warns: it ends no command, changes no grant, frees no CPUs
+and sets no limit.
+
+**`unknown`.** fr says `unknown`, with the reason, when it cannot measure: a reading failed, no
+reading was recorded for six times the usual time (as when the disk is full), the helper failed or
+is gone, the command was started with `--container`, a client of a container runtime (`docker`,
+`podman`, `nerdctl`) runs in it, a `--container` reservation is inside it, or nothing measures it.
+It stays `unknown` while any of the last 60 seconds had a container client or a `--container`
+reservation in it, but use that is over stays over. After a failed reading or a long gap the 60
+seconds start again, and the state is `unknown` until they are full, also for use that was over.
+In every other case a command younger than 60 seconds is `measuring`. A command inside another one
+is shown as measured in that one only while that one's helper runs; when that helper is gone, the
+inner one is `unknown` too.
+
+The measures of a reservation are in `compute/<id>.use.json` beside its lock file, private to you.
+Only its helper writes that file, and it goes when its reservation does. `compute.json` does not
+change, so an older fr on the host keeps counting CPUs.
+
+`FR_COMPUTE_OVERUSE_SECONDS` shortens the 60 seconds to a whole number from 6 to 60, for tests.
+Readings then come a sixth of it apart, or less often when a reading is slow: while something of
+the command runs, readings take at most about a twentieth of the helper's time.
+
+**The measure is a lowest value.** fr does not see:
+
+- a command started without `fr hosts run`: it is neither counted nor measured;
+- work in a container;
+- a program that reserves for itself (`fr verification walk`, and this repo's own `pytest`): it is
+  not measured itself, but a command that it starts with `fr hosts run` is;
+- processes that start and end between two readings. Their CPU time is lost on macOS. On Linux it
+  is lost only when no process of the command collects them, because Linux adds the time of a
+  collected child to its parent.
 
 ### A stuck reservation
 
@@ -360,8 +536,12 @@ aside once the commands it counts have ended.
 
 ### What is not counted
 
-- A command that was started without `fr hosts run`, except those that reserve by themselves.
-- A command that ignores its number and starts more workers.
+- A command that was started without `fr hosts run`, except those that reserve by themselves. fr
+  does not see it at all: it is in no holder's line of `fr hosts capacity`, and its workers use
+  CPUs beside the budget.
+- A command that ignores its number and starts more workers. This is also so for a program that
+  fr does not know, started without `--cpus`: fr tells how to declare its workers, but does not
+  see how many it starts.
 - A worker that closed the files it inherited and whose environment fr cannot read. That is so
   when the worker cleared its environment, when it is one of macOS's own programs (in `/bin` or
   `/usr/bin`), or when Linux protects the process. Its CPUs can be freed while it still runs.

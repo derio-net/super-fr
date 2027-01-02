@@ -783,24 +783,30 @@ def test_a_next_up_row_shows_the_most_severe_member_severity() -> None:
     assert none.severity is None
 
 
-def test_a_duplicate_leaves_the_tier_sections_and_is_listed_under_parked() -> None:
+def _group_of(page: str, key: str) -> str:
+    """The id of the fold of the issue list that holds *key*'s row."""
+    row = re.search(
+        rf'<details class="row"[^>]*data-key="{re.escape(key)}"[^>]*data-list="([^"]+)"', page
+    )
+    assert row, f"no row {key}"
+    return row.group(1)
+
+
+def test_a_duplicate_leaves_the_tier_sections_and_is_in_the_duplicates_group() -> None:
     f, jd = _sev_board(widgets_6={"duplicate_of": "widgets#7"})
     page = render_issues(f, jd)
-    start = page.index('id="backlog-by-tier"')
-    backlog = page[start : page.index('id="parked"')]
-    assert 'data-key="widgets#6"' not in backlog
-    assert 'data-key="widgets#7"' in backlog
-    parked = re.search(r'<details[^>]*id="parked".*?</details>', page, re.S)
-    assert parked and "duplicate of" in parked.group(0)
-    assert 'href="https://github.com/example-org/widgets/issues/7"' in parked.group(0)
+    assert _group_of(page, "widgets#6") == "duplicates"
+    assert _group_of(page, "widgets#7") == "backlog-tier-2"
+    group = re.search(r'<details id="duplicates".*?</details>', page, re.S)
+    assert group and 'data-key="widgets#6"' in group.group(0)
+    assert '<span class="tag dupe-of">duplicate of widgets#7</span>' in _row_of(page, "widgets#6")
+    assert 'data-f-duplicates="judged"' in _row_of(page, "widgets#6")
 
 
-def test_a_duplicate_of_an_unknown_issue_is_plain_text_under_parked() -> None:
+def test_a_duplicate_of_an_unknown_issue_is_plain_text_in_its_row() -> None:
     page = render_issues(*_sev_board(widgets_6={"duplicate_of": "widgets#99"}))
-    parked = re.search(r'<details[^>]*id="parked".*?</details>', page, re.S)
-    assert parked
-    text = parked.group(0)
-    assert "duplicate of widgets#99" in text and "issues/99" not in text
+    summary = _row_of(page, "widgets#6").split("</summary>", 1)[0]
+    assert "duplicate of widgets#99" in summary and "issues/99" not in summary
 
 
 # ------------------------------------------------ the board link (batch-board R13)
@@ -876,7 +882,7 @@ def test_an_open_duplicate_nests_in_its_originals_row_with_the_close_command() -
     )
     page = render_issues(facts, judgements)
 
-    assert not _has_row(page, "super-fr#9")
+    assert _group_of(page, "super-fr#9") == "duplicates", "in its own group, not a tier"
     original = _row_html(page, "super-fr#3")
     assert "+1 duplicate<" in original and "+1 duplicates" not in original
     assert "Duplicates" in original
@@ -902,7 +908,7 @@ def test_a_closed_duplicate_of_an_open_original_nests_tagged_closed_with_no_comm
     page = render_issues(facts, judgements)
     original = _row_html(page, "super-fr#3")
 
-    assert not _has_row(page, "super-fr#9")
+    assert _group_of(page, "super-fr#9") == "duplicates"
     assert "closed" in original.split("Duplicates", 1)[1]
     assert "gh issue close" not in original
 
@@ -911,19 +917,16 @@ def test_a_closed_duplicate_of_an_open_original_nests_tagged_closed_with_no_comm
     "issues",
     [[(3, "o", "closed"), (9, "d", "open")], [(9, "d", "open")]],
 )
-def test_a_duplicate_whose_original_is_not_open_is_listed_under_parked(
+def test_a_duplicate_whose_original_is_not_open_is_in_the_duplicates_group(
     issues: list[tuple[int, str, str]],
 ) -> None:
-    """Off the tiers like every duplicate (triage-pages-goal R11), not nested: there is no
-    open original row to nest it in."""
+    """Off the tiers like every duplicate (triage-pages-goal R11), in the Duplicates group of the
+    list (spec 2027-01-batch-issue-filters R2), its row naming its original."""
     facts, judgements = _dupe_state(issues, {9: {"duplicate_of": "super-fr#3"}})
     page = render_issues(facts, judgements)
 
-    assert not _has_row(page, "super-fr#9")
-    parked = re.search(r'<details id="parked".*?</details>', page, re.S)
-    assert parked is not None
-    assert "super-fr#9" in parked.group(0) or "#9" in parked.group(0)
-    assert "duplicate of" in parked.group(0)
+    assert _group_of(page, "super-fr#9") == "duplicates"
+    assert "duplicate of super-fr#3" in _row_html(page, "super-fr#9")
 
 
 def test_possible_duplicates_lists_each_group_escaped_before_the_backlog() -> None:
@@ -939,12 +942,10 @@ def test_possible_duplicates_lists_each_group_escaped_before_the_backlog() -> No
     assert 'href="https://github.com/derio-net/super-fr/issues/1"' in section
     assert "super-fr#1" in section and "super-fr#2" in section and "title 0.75" in section
     assert "<X>" not in section
-    after = page[m.end() :].lstrip()
+    after = page[m.end() :].removeprefix("</div>").lstrip()
     assert after.startswith('<div class="fbar"'), "the filter bar stands before the backlog"
-    assert (
-        after[after.index("</ul></div>") + len("</ul></div>") :]
-        .lstrip()
-        .startswith('<details id="backlog-by-tier"')
+    assert after[after.index("<div data-side=") :].startswith(
+        '<div data-side="issues"><details id="backlog-by-tier"'
     )
 
 
@@ -990,7 +991,7 @@ def test_an_issue_row_with_a_withheld_title_shows_the_key_and_a_quiet_note() -> 
         state="open",
         url="https://github.com/example-org/widgets/issues/4",
     )
-    row = _row(issue, judgement=None, order=0, show_repo=True, record="")
+    row = _row(issue, judgement=None, order=0, show_repo=True, record="", values={}, group="x")
     assert TITLE_WITHHELD in row and "widgets#4" in row
     assert issue_title("a <b>") == "a &lt;b&gt;"
 

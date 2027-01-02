@@ -40,9 +40,11 @@ needs_node = pytest.mark.skipif(
 
 
 def run_node(program: str) -> str:
-    """What *program* prints under node; a failed assertion or a throw fails the test."""
+    """What *program* prints under node; a failed assertion or a throw fails the test. It goes
+    in by stdin: Linux refuses one argument over 128 KiB, which a page's scripts and its
+    markup pass."""
     done = subprocess.run(
-        ["node", "-e", program], capture_output=True, text=True, timeout=30, check=False
+        ["node", "-"], input=program, capture_output=True, text=True, timeout=30, check=False
     )
     assert done.returncode == 0, done.stderr
     return done.stdout

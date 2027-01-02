@@ -1,11 +1,9 @@
 """The host compute scenario's helper, run by the candidate's own interpreter.
 
-As the stand-in `pytest` it starts as many workers as its `-n` says (one when it says none)
-and waits for them; as a `job` or a `hold` it is one worker. A worker writes
-`$STATE/run/<tag>.<pid>`, waits until `$STATE/release-<tag>` exists (at most 90 s, so nothing
-outlives the scenario), and removes its file. `STUB_SPLIT=1` makes the stand-in start two
-workers that outlive it: one keeps every descriptor it inherited, the lock among them, the
-other closes them and starts a session of its own.
+As the stand-in `pytest` it starts as many workers (`host_workers.py`) as its `-n` says (one
+when it says none) and waits for them; as a `job` or a `hold` it is one worker. `STUB_SPLIT=1`
+makes the stand-in start two workers that outlive it: one keeps every descriptor it inherited,
+the lock among them, the other closes them and starts a session of its own.
 
 As the stub `sysctl` it says `$STUB_MEMORY` percent of memory is free, 60 unless set, so
 the host's own memory never makes a step wait.
@@ -17,60 +15,13 @@ for the last CPU, `reserve-session` reserves a session slot as `fr hosts` would.
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
 import time
 from datetime import UTC, datetime
-from pathlib import Path
 
-BOUND = 30.0
-LIFE = 90.0
-
-
-def _state() -> Path:
-    return Path(os.environ["STATE"])
-
-
-def _ledger() -> dict:  # type: ignore[type-arg]
-    path = Path(os.environ["FR_HOST_CACHE_DIR"]) / "compute.json"
-    return json.loads(path.read_text()) if path.exists() else {"holds": [], "waiters": []}
-
-
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
-def _live(tag: str | None = None) -> list[int]:
-    run = _state() / "run"
-    pids = []
-    for entry in run.iterdir() if run.exists() else ():
-        name, _, pid = entry.name.rpartition(".")
-        if (tag is None or name == tag) and pid.isdigit() and _alive(int(pid)):
-            pids.append(int(pid))
-    return pids
-
-
-def worker(tag: str) -> int:
-    run = _state() / "run"
-    run.mkdir(exist_ok=True)  # never the scenario's directory again, once it removed it
-    mine = run / f"{tag}.{os.getpid()}"
-    mine.write_text("")
-    release = _state() / f"release-{tag}"
-    deadline = time.monotonic() + LIFE
-    try:
-        while not release.exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
-    finally:
-        mine.unlink(missing_ok=True)
-    return 0
+from host_workers import BOUND, VERBS, ledger, state, until, worker
 
 
 def _count(args: list[str]) -> int:
@@ -85,7 +36,7 @@ def _count(args: list[str]) -> int:
 
 def stub_pytest(args: list[str]) -> int:
     tag = os.environ.get("TAG", "pytest")
-    (_state() / f"{tag}.argv").write_text(" ".join(args) + "\n")
+    (state() / f"{tag}.argv").write_text(" ".join(args) + "\n")
     me = [sys.executable, __file__, "worker", tag]
     if os.environ.get("STUB_SPLIT") == "1":
         # the lock among what it keeps; a session of its own, so no shell that ends the
@@ -102,48 +53,14 @@ def stub_pytest(args: list[str]) -> int:
             close_fds=True,
             start_new_session=True,
         )
-        (_state() / f"{tag}.split").write_text(f"{keeper.pid} {closed.pid}\n")
+        (state() / f"{tag}.split").write_text(f"{keeper.pid} {closed.pid}\n")
         return worker(f"{tag}-launcher")
     workers = [subprocess.Popen(me) for _ in range(max(1, _count(args)))]
     return max(w.wait() for w in workers)
 
 
-def sample() -> int:
-    holds = _ledger()["holds"]
-    ids = {h["id"] for h in holds}
-    granted = sum(h["granted"] for h in holds if h["parent"] is None or h["parent"] not in ids)
-    print(f"granted={granted} live={len(_live())}")
-    return 0
-
-
-def _until(what: str, test: object) -> int:
-    deadline = time.monotonic() + BOUND
-    while time.monotonic() < deadline:
-        if test():  # type: ignore[operator]
-            return 0
-        time.sleep(0.05)
-    print(f"not within {BOUND:g} s: {what}; ledger {json.dumps(_ledger())}", file=sys.stderr)
-    return 1
-
-
-def wait_live(tag: str, count: str) -> int:
-    return _until(f"{count} live {tag}", lambda: len(_live(tag)) == int(count))
-
-
-def wait_none(tag: str) -> int:
-    return _until(f"no live {tag}", lambda: not _live(tag))
-
-
-def wait_waiters(count: str) -> int:
-    return _until(f"{count} waiters", lambda: len(_ledger()["waiters"]) == int(count))
-
-
-def wait_holds(count: str) -> int:
-    return _until(f"{count} holds", lambda: len(_ledger()["holds"]) == int(count))
-
-
 def _queue() -> list[dict]:  # type: ignore[type-arg]
-    return sorted(_ledger()["waiters"], key=lambda w: w["since"])
+    return sorted(ledger()["waiters"], key=lambda w: w["since"])
 
 
 def waiters() -> int:
@@ -161,13 +78,13 @@ def wait_took_back(gone: str, since: str) -> int:
             len(queue) == 2 and gone not in [w["id"] for w in queue] and queue[0]["since"] == since
         )
 
-    return _until(f"the place of {gone} taken back", back)
+    return until(f"the place of {gone} taken back", back)
 
 
 def race(count: str) -> int:
     """`count` callers, held at one door and released together, each asking for one CPU with
     no wait: the codes of those that ended, once all but the winner did."""
-    door = _state() / "door"
+    door = state() / "door"
     callers = [
         subprocess.Popen(
             [
@@ -236,11 +153,7 @@ def main(argv: list[str]) -> int:
         print({"kern.memorystatus_level": level, "hw.memsize": "17179869184"}[args[-1]])
         return 0
     table = {
-        "sample": sample,
-        "wait-live": wait_live,
-        "wait-none": wait_none,
-        "wait-waiters": wait_waiters,
-        "wait-holds": wait_holds,
+        **VERBS,
         "waiters": waiters,
         "wait-took-back": wait_took_back,
         "race": race,
