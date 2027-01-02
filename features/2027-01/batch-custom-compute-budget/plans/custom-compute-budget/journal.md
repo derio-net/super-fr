@@ -783,3 +783,8 @@ The same defect as l-errors-r6, raised by a second checker of the round before t
 ### p1-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2416] · resolves p1-r8: tests_brief collapses whitespace, so a fast_tier with backslash-newline continuations reaches the brief as a broken command (phase 1)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2416.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved-2 created=2027-01-02T07:57:48+00:00 state=open resolves=l-security-r3 tracked_by=derio-net/super-fr#2415 -->
+### l-security-r3-resolved-2 · finding [deferred → derio-net/super-fr#2415] · resolves l-security-r3: On macOS alive.parse_ps takes FR_COMPUTE_HOLD=<id> in the arguments of any user's process as proof that the reservation still runs
+
+The same defect as s16 of the spec journal.
