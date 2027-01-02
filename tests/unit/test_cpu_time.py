@@ -9,7 +9,7 @@ shown, and below it `/bin/sleep` and `/bin/sh` started with a chain of two ids t
 the shell's command holding spaces, and the shell's own `sleep`.
 
 The Linux reader is held to `tests/fixtures/compute/proc-linux/`, the `stat` and `environ` files
-and `/proc/stat` captured once in an Ubuntu 24.04 container (kernel 6.8, 100 ticks a second):
+captured once in an Ubuntu 24.04 container (kernel 6.8, 100 ticks a second):
 `sh` as pid 1; a copy of `sleep` named `a b) (c` carrying one id; a shell carrying two that
 collected a busy child (49 ticks) and waits on its own `sleep`; and a `sleep` of another user
 whose `environ` could not be read, so it has none.
@@ -29,12 +29,12 @@ import pytest
 from fr.capacity.cpu_time import parse_ps_tree, read_proc, read_tree
 from fr.capacity.host import SampleFailed
 from fr.capacity.model import Unread
+from fr.capacity.use import Tree
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "compute"
 PS = (FIXTURES / "ps-darwin-tree.txt").read_text()
 ONE = "cpu-1111111111111111"
 TWO = "cpu-2222222222222222"
-BOOT = 1798315852
 
 
 # -- macOS --------------------------------------------------------------------------------------
@@ -133,7 +133,8 @@ def test_the_linux_files_give_pid_parent_start_cpu_name_ids_and_collected_time(
     assert sorted(procs) == [1, 8, 9, 10, 13]
     odd = procs[8]
     assert (odd.name, odd.ppid, odd.ids) == ("a b) (c", 1, (ONE,))
-    assert odd.start == pytest.approx(BOOT + 53160611 / 100)
+    assert odd.start == 53160611  # the kernel's ticks since boot: no clock moves it
+    assert not odd.ended
     shell = procs[9]
     assert shell.ids == (ONE, TWO) and shell.reaped == pytest.approx(0.49) and shell.cpu == 0
     assert procs[13].ppid == 9 and procs[13].ids == (ONE, TWO)
@@ -160,12 +161,20 @@ def test_a_process_gone_between_two_files_is_passed_over(tmp_path: Path) -> None
     assert 8 not in procs and 77 not in procs and 9 in procs
 
 
-def test_linux_with_no_process_or_no_boot_time_is_unread(tmp_path: Path) -> None:
+def test_linux_with_no_process_is_unread(tmp_path: Path) -> None:
     assert isinstance(read_proc(tmp_path / "missing", 100), Unread)
+    (tmp_path / "empty").mkdir()
+    assert isinstance(read_proc(tmp_path / "empty", 100), Unread)
+
+
+def test_a_linux_zombie_is_read_as_ended(tmp_path: Path) -> None:
+    """p2-r4: a process that ended and was not collected keeps its entry and its time."""
     proc = _proc(tmp_path)
-    (proc / "stat").write_text("cpu 1 2 3\n")
-    got = read_proc(proc, 100)
-    assert isinstance(got, Unread) and "btime" in got.reason
+    stat = proc / "10" / "stat"
+    stat.write_text(stat.read_text().replace(") S ", ") Z ", 1))
+    procs = read_proc(proc, 100)
+    assert not isinstance(procs, Unread)
+    assert procs[10].ended and not procs[9].ended
 
 
 def test_another_platform_is_unread() -> None:
@@ -178,18 +187,62 @@ def test_another_platform_is_unread() -> None:
 def test_a_real_reading_finds_a_child_with_its_parent_start_and_cpu_time() -> None:
     code = "import time\nt = time.process_time()\nwhile time.process_time() - t < 0.3: pass\n"
     code += "print('busy', flush=True)\ntime.sleep(20)\n"
-    started = time.time()
     child = subprocess.Popen(
         [sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL
     )
     try:
         assert child.stdout is not None and child.stdout.readline() == "busy\n"
-        procs = read_tree()
-        assert not isinstance(procs, Unread), procs
-        mine = procs[child.pid]
-        assert mine.ppid == os.getpid()
-        assert started - 2 <= mine.start <= time.time() + 1
+        first, again = read_tree(), read_tree()
+        assert not isinstance(first, Unread) and not isinstance(again, Unread), first
+        mine = first[child.pid]
+        assert mine.ppid == os.getpid() and not mine.ended
+        assert again[child.pid].start == mine.start  # the same process in two readings
         assert 0.25 <= mine.cpu < 5
     finally:
         child.kill()
         child.wait()
+
+
+_BUSY = "import time\nt = time.process_time()\nwhile time.process_time() - t < 1.2: pass\n"
+_MIDDLE = f"import subprocess, sys\nsubprocess.run([sys.executable, '-c', {_BUSY!r}])\n"
+_OUTER = (
+    "import subprocess, sys, time\n"
+    f"subprocess.run([sys.executable, '-c', {_MIDDLE!r}])\n"
+    "print('done', flush=True)\n"
+    "time.sleep(30)\n"
+)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="collected time is Linux's")
+def test_a_real_tree_is_measured_no_higher_than_what_it_used() -> None:
+    """p2-r1: outer -> middle -> a child busy for about 1.2 s. The middle one and its child end
+    between two readings and the outer one collects both: what is measured is not above what
+    the processes used, plus one clock tick each."""
+    tick = 1 / os.sysconf("SC_CLK_TCK")
+    outer = subprocess.Popen(
+        [sys.executable, "-c", _OUTER], stdout=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL
+    )
+    try:
+        base = read_tree()
+        time.sleep(0.8)  # the busy child is about half way
+        middle = read_tree()
+        assert outer.stdout is not None and outer.stdout.readline() == "done\n"
+        end = read_tree()
+    finally:
+        outer.kill()
+        outer.wait()
+    assert not any(isinstance(r, Unread) for r in (base, middle, end))
+    assert isinstance(base, dict) and isinstance(middle, dict) and isinstance(end, dict)
+    assert sum(1 for p in middle.values() if p.ppid in middle and middle[p.ppid].ppid == outer.pid)
+    tree = Tree("cpu-00000000000000a1", outer.pid, -1)
+    tree.step(base)
+    measured = (tree.step(middle).cpu or 0.0) + (tree.step(end).cpu or 0.0)
+    # what the tree used since the base line: all the outer one has now, its own and what it
+    # collected, less what the base line showed of it and of every process below it then
+    seen_then = [base[outer.pid]]
+    for p in seen_then:
+        seen_then += [q for q in base.values() if q.ppid == p.pid]
+    root = end[outer.pid]
+    used = root.cpu + root.reaped - sum(p.cpu + p.reaped for p in seen_then)
+    assert used >= 1.0
+    assert measured <= used + 3 * tick, (measured, used)

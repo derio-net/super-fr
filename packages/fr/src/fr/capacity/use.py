@@ -5,12 +5,14 @@
 they used between two. `Usage` keeps the last window of readings (60 seconds unless
 `FR_COMPUTE_OVERUSE_SECONDS` shortens it) and says when use goes over the grant and when it is
 back within, once each. The measure is a lowest value: what ends between two readings is lost,
-except what a process of the tree collected of its children (Linux).
+except what a process of the tree collected of its children (Linux). No clock is read or
+compared here: a reading lists every process, so one that the last reading did not list
+started since.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass
 from typing import Literal
 
@@ -38,10 +40,12 @@ State = Literal["measuring", "within", "over", "unknown"]
 
 @dataclass(frozen=True)
 class Proc:
-    """One process of a reading: its id, its parent's, when it started and the CPU time it used,
-    in seconds; its program's name; the reservations it carries (`FR_COMPUTE_HOLD`), none when
-    it carries none or its environment cannot be read; and the CPU time of its children that
-    ended and were collected (Linux)."""
+    """One process of a reading: its id, its parent's, its start (only ever compared with the
+    same process's start in another reading, so any unit that stays the same will do) and the
+    CPU time it used, in seconds; its program's name; the reservations it carries
+    (`FR_COMPUTE_HOLD`), none when it carries none or its environment cannot be read; the CPU
+    time of its children that ended and were collected (Linux); and whether it has ended and
+    waits to be collected (a zombie)."""
 
     pid: int
     ppid: int
@@ -50,6 +54,7 @@ class Proc:
     name: str
     ids: tuple[str, ...] = ()
     reaped: float = 0.0
+    ended: bool = False
 
 
 Reading = Mapping[int, Proc]
@@ -64,6 +69,7 @@ class Seen:
     cpu: float | None
     members: int
     names: frozenset[str]
+    """How many processes of the tree still run (a zombie is none), and the names of all."""
 
 
 @dataclass(frozen=True)
@@ -93,8 +99,7 @@ class Tree:
         self._own = own
         self._root_key: Key | None = None
         self._members: set[Key] = set()
-        self._last: Reading = {}
-        self._last_at: float | None = None
+        self._last: Reading | None = None
 
     def _judge(self, reading: Reading) -> list[Proc]:
         """Who belongs now. A process that carries ids is judged by them; the command by
@@ -132,36 +137,50 @@ class Tree:
             return self._hold in proc.ids
         return None
 
-    def step(self, reading: Reading, at: float) -> Seen:
-        """The tree in *reading*, taken at *at* (the clock of the processes' start times)."""
-        if self._last_at is None and self._root in reading:
+    def step(self, reading: Reading) -> Seen:
+        """The tree in *reading*; the first is the base line."""
+        last = self._last
+        if last is None and self._root in reading:
             self._root_key = _key(reading[self._root])
         members = self._judge(reading)
-        cpu: float | None = None
-        if self._last_at is not None:
-            cpu = sum(self._used(proc, reading) for proc in members)
+        cpu = None if last is None else sum(self._used(p, reading, last) for p in members)
         self._members = {_key(p) for p in members}
-        self._last, self._last_at = reading, at
-        return Seen(cpu, len(members), frozenset(p.name for p in members))
+        self._last = reading
+        running = sum(1 for p in members if not p.ended)
+        return Seen(cpu, running, frozenset(p.name for p in members))
 
-    def _used(self, proc: Proc, reading: Reading) -> float:
-        """What *proc* used since the last reading: all of it when it started since; nothing
-        when it is new in the tree but older, as this reading is its base line."""
-        before = self._last.get(proc.pid)
-        if before is not None and _key(before) == _key(proc) and _key(proc) in self._members:
-            used = max(0.0, proc.cpu - before.cpu)
-            if proc.reaped <= before.reaped:
-                return used
-            gone = sum(
-                c.cpu + c.reaped
-                for c in self._last.values()
-                if c.ppid == proc.pid and (c.pid not in reading or _key(reading[c.pid]) != _key(c))
-            )
-            return used + max(0.0, proc.reaped - before.reaped - gone)
-        assert self._last_at is not None
-        if proc.start > self._last_at:
+    def _used(self, proc: Proc, reading: Reading, last: Reading) -> float:
+        """What *proc* used since the last reading: all of it when the last reading did not list
+        it, so it started since; nothing when it was listed but did not belong, as this reading
+        is its base line. What it collected of its children counts, less what was counted before
+        of every process below it that is gone: each one's own time and what it had collected."""
+        before = last.get(proc.pid)
+        if before is None or _key(before) != _key(proc):
             return proc.cpu + proc.reaped
-        return 0.0
+        if _key(proc) not in self._members:
+            return 0.0
+        used = max(0.0, proc.cpu - before.cpu)
+        if proc.reaped <= before.reaped:
+            return used
+        return used + max(0.0, proc.reaped - before.reaped - _gone_below(proc.pid, reading, last))
+
+
+def _gone_below(pid: int, reading: Reading, last: Reading) -> float:
+    """The time the last reading showed of the processes below *pid* that are gone now, each
+    reached through gone ones only: its own and what it had collected."""
+    children: dict[int, list[Proc]] = {}
+    for proc in last.values():
+        children.setdefault(proc.ppid, []).append(proc)
+    total, below, seen = 0.0, list(children.get(pid, ())), {pid}
+    while below:
+        proc = below.pop()
+        now = reading.get(proc.pid)
+        if proc.pid in seen or (now is not None and _key(now) == _key(proc)):
+            continue  # still there: what it collects is counted on it
+        seen.add(proc.pid)
+        total += proc.cpu + proc.reaped
+        below += children.get(proc.pid, ())
+    return total
 
 
 def limit(granted: int) -> float:
@@ -201,10 +220,15 @@ def remedy(most: int) -> str:
     )
 
 
-def _over_text(used: float, granted: int, seconds: float, most: int) -> str:
+def _used_text(used: float, granted: int, seconds: float) -> str:
+    """What was measured, which is a lowest value, and over which time."""
+    return f"uses at least {used:.1f} CPUs of {granted} granted (last {duration(seconds)})"
+
+
+def _over_text(use: Use, granted: int, most: int) -> str:
     return (
-        f"over its grant: uses {used:.1f} CPUs of {granted} granted, for {duration(seconds)}; "
-        f"{remedy(most)}"
+        f"over its grant for {duration(use.over_for or 0.0)}: "
+        f"{_used_text(use.used or 0.0, granted, use.seconds)}; {remedy(most)}"
     )
 
 
@@ -214,14 +238,12 @@ def describe(use: Use, granted: int, most: int) -> str:
         return f"use: measured in {use.measured_in}, the reservation around it"
     if use.state == "unknown":
         return f"use unknown: {use.reason}"
-    used = f"uses at least {use.used or 0.0:.1f} CPUs of {granted} granted"
     if use.state == "over":
-        return _over_text(use.used or 0.0, granted, use.over_for or 0.0, most)
-    if use.state == "within":
-        return f"{used} (last {duration(use.seconds)})"
+        return _over_text(use, granted, most)
     if use.used is None:
         return "measuring: no reading yet"
-    return f"measuring: {used} (last {duration(use.seconds)})"
+    used = _used_text(use.used, granted, use.seconds)
+    return used if use.state == "within" else f"measuring: {used}"
 
 
 def nested_container(hold: str, holds: Sequence[Hold]) -> str | None:
@@ -256,6 +278,16 @@ def _line(text: str) -> str:
     return data.decode("utf-8", "ignore") + "\n"
 
 
+@dataclass(frozen=True)
+class _Sample:
+    """The time between two readings, the CPUs used on average in it, and why fr could not see
+    all of it (a container took part), if so."""
+
+    seconds: float
+    cpus: float
+    blind: str | None
+
+
 class Usage:
     """The readings of the last window of one command, and what they say. *name* is its program
     and tool, *most* the most CPUs one command gets, *now* when it started."""
@@ -268,88 +300,97 @@ class Usage:
         self._granted = granted
         self._most = most
         self._window = window
-        self._start = now
         self._prev: float | None = None
-        self._samples: list[tuple[float, float]] = []  # (seconds, CPUs) since the last break
+        self._samples: list[_Sample] = []  # since the last break
         self._broken: str | None = None
         self._failing: str | None = None
-        self._blind: str | None = None
         self._over_since: float | None = None
         self._warned_at: float | None = None
         self._told = False
 
     def _covered(self) -> float:
-        return sum(s for s, _ in self._samples)
+        return sum(s.seconds for s in self._samples)
 
-    def _break(self, reason: str) -> None:
-        self._samples.clear()
-        self._broken = reason
+    def _blind(self) -> str | None:
+        """Why fr could not see all of the use in the window: the latest reason, if any."""
+        return next((s.blind for s in reversed(self._samples) if s.blind), None)
 
     def failed(self, now: float, reason: str) -> None:
         """A reading at *now* failed: the window starts again with the next one."""
         self._failing = reason
-        self._break(reason)
+        self._samples.clear()
+        self._broken = reason
         self._prev = None
 
     def read(
-        self, now: float, cpu: float | None, interval: float, blind: str | None = None
-    ) -> str | None:
+        self,
+        now: float,
+        cpu: float | None,
+        interval: float,
+        say: Callable[[str], bool],
+        blind: str | None = None,
+    ) -> None:
         """A reading at *now*: *cpu* the CPU seconds used since the last (None: the base line),
-        *interval* the time meant between two, *blind* why fr cannot see all of the use. The
-        line to write, if any."""
+        *interval* the time meant between two, *blind* why fr cannot see all of the use since
+        the last. A line to write goes to *say*, which says whether it was written."""
         self._failing = None
-        self._blind = blind
         prev, self._prev = self._prev, now
-        if prev is None or cpu is None:
-            return None
+        if prev is None or cpu is None or now <= prev:
+            return
         if now - prev > GAP * interval:
-            self._break(f"no reading for {duration(now - prev)}")
-            return None
-        if now <= prev:
-            return None
-        self._samples.append((now - prev, cpu / (now - prev)))
-        while self._samples and self._covered() - self._samples[0][0] >= self._window:
+            self._samples.clear()
+            self._broken = f"no reading for {duration(now - prev)}"
+            return
+        self._samples.append(_Sample(now - prev, cpu / (now - prev), blind))
+        while self._samples and self._covered() - self._samples[0].seconds >= self._window:
             self._samples.pop(0)
-        if self._covered() < self._window:
-            return None
-        self._broken = None
-        return self._judge(now)
+        if self._covered() >= self._window:
+            self._broken = None
+            self._judge(now, say)
 
     def _average(self) -> float:
         covered = self._covered()
-        return sum(s * c for s, c in self._samples) / covered if covered else 0.0
+        return sum(s.seconds * s.cpus for s in self._samples) / covered if covered else 0.0
 
-    def _judge(self, now: float) -> str | None:
+    def _judge(self, now: float, say: Callable[[str], bool]) -> None:
         top = limit(self._granted)
-        used = self._average()
         if self._over_since is None:
-            above = sum(s for s, c in self._samples if c > top)
-            if used <= top or above < ABOVE * self._covered():
-                return None
-            self._over_since = now - self._covered()
-            if self._warned_at is not None and now - self._warned_at < AGAIN:
-                self._told = False
-                return None
+            above = sum(s.seconds for s in self._samples if s.cpus > top)
+            if self._average() <= top or above < ABOVE * self._covered():
+                return
+            # over since the start of the first time above the limit in the window
+            at = now
+            for sample in reversed(self._samples):
+                at -= sample.seconds
+                if sample.cpus > top:
+                    self._over_since = at
+        else:
+            calm = 0.0
+            for sample in reversed(self._samples):
+                if sample.cpus > top:
+                    break
+                calm += sample.seconds
+            if calm >= self._window:
+                self._over_since = None
+                if self._told:
+                    self._told = False
+                    say(self._end_line())
+                return
+        if self._told or (self._warned_at is not None and now - self._warned_at < AGAIN):
+            return
+        over = _over_text(self.use(now), self._granted, self._most)
+        if say(_line(f"{self._hold}: {self._name} is {over}")):
             self._warned_at, self._told = now, True
+
+    def _end_line(self) -> str:
+        blind = self._blind()
+        if blind is not None:
             return _line(
-                f"{self._hold}: {self._name} is "
-                f"{_over_text(used, self._granted, now - self._over_since, self._most)}"
+                f"{self._hold}: {self._name} is no longer seen over its grant, but fr cannot "
+                f"see all it uses: {blind}"
             )
-        calm = 0.0
-        for seconds, cpus in reversed(self._samples):
-            if cpus > top:
-                break
-            calm += seconds
-        if calm < self._window:
-            return None
-        self._over_since = None
-        if not self._told:
-            return None
-        self._told = False
-        return _line(
-            f"{self._hold}: {self._name} is back within its grant: uses {used:.1f} CPUs of "
-            f"{self._granted} granted (last {duration(self._covered())})"
-        )
+        used = _used_text(self._average(), self._granted, self._covered())
+        return _line(f"{self._hold}: {self._name} is back within its grant: {used}")
 
     def use(self, now: float) -> Use:
         """The state at *now*."""
@@ -363,6 +404,7 @@ class Usage:
             return Use("measuring", used=used, seconds=covered)
         if self._over_since is not None:
             return Use("over", used=used, seconds=covered, over_for=now - self._over_since)
-        if self._blind is not None:
-            return Use("unknown", self._blind, used=used, seconds=covered)
+        blind = self._blind()
+        if blind is not None:
+            return Use("unknown", blind, used=used, seconds=covered)
         return Use("within", used=used, seconds=covered)

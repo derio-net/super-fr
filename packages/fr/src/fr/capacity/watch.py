@@ -176,11 +176,12 @@ def _blocked(_number: int, _frame: object) -> None:
     raise _Blocked
 
 
-def say(line: str, out: int, ended: threading.Event) -> None:
+def say(line: str, out: int, ended: threading.Event) -> bool:
     """Write *line* to the command's stderr *out* in one write while the command runs, when
-    `poll` says there is room and the write ends, all within a second; else drop it."""
+    `poll` says there is room and the write ends, all within a second; else drop it. Whether
+    it was written whole."""
     if ended.is_set():
-        return
+        return False
     data = line.encode()
     deadline = time.monotonic() + WRITE_WAIT
     poll = select.poll()
@@ -189,16 +190,17 @@ def say(line: str, out: int, ended: threading.Event) -> None:
     broken = select.POLLERR | select.POLLHUP | select.POLLNVAL
     left = deadline - time.monotonic()
     if not events or events[0][1] & broken or ended.is_set() or left <= 0:
-        return
+        return False
     before = signal.signal(signal.SIGALRM, _blocked)
     signal.setitimer(signal.ITIMER_REAL, left)
     try:
-        os.write(out, data)  # after the end *out* is /dev/null, so this never reaches the pipe
+        written = os.write(out, data)  # after the end *out* is /dev/null, never the pipe
     except OSError, _Blocked:
-        pass
+        written = 0
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, before)
+    return written == len(data)
 
 
 @dataclass
@@ -219,8 +221,8 @@ class Watch:
     """Waits at most that long for the command's end; whether it ended."""
     sleep: Callable[[float], None]
     clock: Callable[[], float]
-    wall: Callable[[], float]
-    say: Callable[[str], None]
+    say: Callable[[str], bool]
+    """Writes a line to the command's stderr; whether it did."""
     record: Callable[[Use, float], None]
     """Writes the use, with the interval of the readings."""
 
@@ -247,22 +249,24 @@ class Watch:
             if isinstance(reading, Unread):
                 usage.failed(started, reading.reason)
             else:
-                seen = tree.step(reading, self.wall())
+                seen = tree.step(reading)
                 empty = empty + 1 if seen.members == 0 else 0
                 if empty >= 2:
                     return "nothing left"
                 if isinstance(holds, Unread):
                     usage.failed(started, holds.reason)
                 else:
-                    line = usage.read(
-                        started, seen.cpu, interval, blind(seen.names, self.hold, holds)
-                    )
-                    if line is not None and not ended:
-                        self.say(line)
+                    unseen = blind(seen.names, self.hold, holds)
+                    usage.read(started, seen.cpu, interval, self.say if not ended else _no, unseen)
             # the one twentieth; while nothing is seen, the next reading confirms it at once
             interval = SHARE * cost if empty else max(base, SHARE * cost)
             self.record(usage.use(started), interval)
             next_at = started + interval
+
+
+def _no(_line: str) -> bool:
+    """A line after the command's end is never written."""
+    return False
 
 
 def _holds(root: Path, hold: str) -> Holds:
@@ -331,7 +335,6 @@ def _helper(argv: Sequence[str]) -> None:
         wait=ended.wait,
         sleep=time.sleep,
         clock=time.monotonic,
-        wall=time.time,
         say=lambda line: say(line, out, ended),
         record=record,
     )

@@ -413,34 +413,43 @@ processes never count.
 **When it is over.** The limit is the grant plus a quarter, and at least half a CPU more: 1.5
 for a grant of 1, 10 for a grant of 8. Use is over when, over the last 60 seconds, the average is
 above the limit and it was above the limit for at least three quarters of that time. So a short
-peak is not over, and neither are many processes that wait. Use that is over ends after 60
-seconds at or under the limit without a break.
+peak is not over, and neither are many processes that wait. Use is over since the first reading
+above the limit in those 60 seconds. Use that is over ends after 60 seconds at or under the limit
+without a break.
 
 The first time use is over, the helper writes one line to the command's stderr, and one more when
-it ends. This real output comes from a `node` sweep that starts 3 busy workers on a grant of 1;
-the 60 seconds were shortened to 10 for it:
+it ends. The CPUs it names are the least the command used over the time named, as the measure is
+a lowest value. This real output comes from a `node` sweep that starts 3 busy workers on a grant
+of 1; the 60 seconds were shortened to 10 for it:
 
 ```console
 $ fr hosts run -- node sweep.cjs pages 3
-fr hosts run: cpu-e3924e81024c9304: asked 1, least 1: granted 1 of 9 CPUs
+fr hosts run: cpu-69c8032c01462b67: asked 1, least 1: granted 1 of 9 CPUs
 fr hosts run: 1 CPU is reserved for node. If it works in parallel, stop it and declare that: `fr hosts run --cpus MIN-MAX -- …`, with `{cpus}` where it takes its worker count
-fr hosts run: cpu-e3924e81024c9304: node is over its grant: uses 2.4 CPUs of 1 granted, for 11s; start it again with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer workers
-fr hosts run: cpu-e3924e81024c9304: node is back within its grant: uses 0.1 CPUs of 1 granted (last 11s)
+fr hosts run: cpu-69c8032c01462b67: node is over its grant for 12s: uses at least 2.2 CPUs of 1 granted (last 12s); start it again with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer workers
+fr hosts run: cpu-69c8032c01462b67: node is back within its grant: uses at least 0.4 CPUs of 1 granted (last 10s)
 ```
 
 While it was over, `fr hosts capacity` showed:
 
 ```console
 CPU holders:
-  cpu-e3924e81024c9304  node  /private/tmp/app  asked 1, granted 1  21s  running: a process holds its lock (processes 51100, 51240, 51241, 51242)
-      over its grant: uses 2.4 CPUs of 1 granted, for 20s; start it again with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer workers
+  cpu-69c8032c01462b67  node  /private/tmp/app  asked 1, granted 1  21s  running: a process holds its lock (processes 95785, 96102, 96104, 96105)
+      over its grant for 21s: uses at least 2.0 CPUs of 1 granted (last 15s); start it again with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer workers
 ```
 
-A later overuse of the same command gets a line only when 10 minutes have passed since the last
-warning. No line holds an argument, a directory or a variable of the command. The helper writes
-only while the command's own process runs, and drops a line it cannot write within a second. When
-that process ends, the helper lets go of stderr at once, so `fr hosts run -- … 2>&1 | cat` ends
-with the command. The helper ends once nothing of the command is left, or its reservation is gone.
+When a container client ran in the command during those 60 seconds, fr cannot say that use is
+back within the grant. The last line then says that use is no longer seen over the grant, and why
+fr cannot see all of it.
+
+A later overuse of the same command gets a line once 10 minutes have passed since the last
+warning, also when it began before that. No line holds an argument, a directory or a variable of
+the command. The helper writes only while the command's own process runs. A warning it cannot
+write within a second, because the pipe is full, is tried again at the next reading, and the end
+of a warning that was never written gets no line. When the command's own process ends, the
+helper lets go of stderr at once, so `fr hosts run -- … 2>&1 | cat` ends with the command. The
+helper ends once nothing of the command is left, or its reservation is gone. A process that ended
+and was not collected (a zombie) does not count as left.
 
 **What to do.** Start the command again with a range and `{cpus}` where it takes its worker count,
 as in [Custom parallel work](#custom-parallel-work). The range ends at the most one command gets.
@@ -450,9 +459,11 @@ and sets no limit.
 **`unknown`.** fr says `unknown`, with the reason, when it cannot measure: a reading failed, no
 reading came for six times the usual time, the helper is gone, the command was started with
 `--container`, a client of a container runtime (`docker`, `podman`, `nerdctl`) runs in it, a
-`--container` reservation is inside it, or nothing measures it. After a failed reading or a long
-gap the 60 seconds start again. Use that is over stays over, also when a container takes part. A
-command younger than 60 seconds is `measuring`.
+`--container` reservation is inside it, or nothing measures it. It stays `unknown` while any of
+the last 60 seconds had a container client in it. After a failed reading or a long gap the 60
+seconds start again. Use that is over stays over, also when a container takes part. A command
+younger than 60 seconds is `measuring`. A command inside another one is shown as measured in that
+one only while that one's helper runs; when that helper is gone, the inner one is `unknown` too.
 
 The measures of a reservation are in `compute/<id>.use.json` beside its lock file, private to you.
 Only its helper writes that file, and it goes when its reservation does. `compute.json` does not

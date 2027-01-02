@@ -62,19 +62,7 @@ def parse_ps_tree(text: str) -> Tree | Unread:
     return found
 
 
-def _boot(proc: Path) -> float | None:
-    try:
-        text = (proc / "stat").read_text()
-    except OSError:
-        return None
-    for line in text.splitlines():
-        name, _, value = line.partition(" ")
-        if name == "btime" and value.strip().isdigit():
-            return float(value)
-    return None
-
-
-def _proc_entry(entry: Path, boot: float, ticks: int) -> Proc | None:
+def _proc_entry(entry: Path, ticks: int) -> Proc | None:
     try:
         stat = (entry / "stat").read_bytes().decode("utf-8", "replace")
     except OSError:
@@ -92,11 +80,12 @@ def _proc_entry(entry: Path, boot: float, ticks: int) -> Proc | None:
     return Proc(
         pid=int(entry.name),
         ppid=int(fields[1]),
-        start=boot + int(fields[19]) / ticks,
+        start=float(fields[19]),  # ticks since boot, as the kernel keeps it: no clock moves it
         cpu=(int(fields[11]) + int(fields[12])) / ticks,
         name=head.partition("(")[2],
         ids=chain_ids(chains[-1].decode("utf-8", "replace")) if chains else (),
         reaped=(int(fields[13]) + int(fields[14])) / ticks,
+        ended=fields[0] in ("Z", "X"),
     )
 
 
@@ -106,12 +95,9 @@ def read_proc(proc: Path, ticks: int) -> Tree | Unread:
         names = os.listdir(proc)
     except OSError as exc:
         return Unread(reason=f"{proc} cannot be listed: {exc.strerror}")
-    boot = _boot(proc)
-    if boot is None:
-        return Unread(reason=f"{proc}/stat holds no btime")
     found: Tree = {}
     for name in names:
-        if name.isdigit() and (entry := _proc_entry(proc / name, boot, ticks)) is not None:
+        if name.isdigit() and (entry := _proc_entry(proc / name, ticks)) is not None:
             found[entry.pid] = entry
     if not found:
         return Unread(reason=f"no process in {proc} could be read")

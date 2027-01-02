@@ -8,6 +8,7 @@ ends every other process it started."""
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import json
 import os
@@ -49,6 +50,7 @@ class Fake:
         self.spent = 0.0
         self.taken: list[float] = []
         self.said: list[str] = []
+        self.writes = True
         self.records: list[tuple[Use, float]] = []
         self.holds: Callable[[], object] = lambda: ()
 
@@ -68,6 +70,11 @@ class Fake:
     def sleep(self, seconds: float) -> None:
         self.now += seconds
 
+    def say(self, line: str) -> bool:
+        if self.writes:
+            self.said.append(line)
+        return self.writes
+
     def watch(self, window: int = 60) -> Watch:
         return Watch(
             hold=ID,
@@ -82,8 +89,7 @@ class Fake:
             wait=self.wait,
             sleep=self.sleep,
             clock=lambda: self.now,
-            wall=lambda: 1000 + self.now,
-            say=self.said.append,
+            say=self.say,
             record=lambda use, interval: self.records.append((use, interval)),
         )
 
@@ -95,11 +101,13 @@ def _tree(cpu: float, *workers: int) -> dict[int, Proc]:
 
 
 class Busy:
-    """Readings of a command whose three workers use *rate* CPUs each, one reading per call."""
+    """Readings of a command whose three workers use *rate* CPUs each until *idle*, and nothing
+    after it, one reading per call."""
 
-    def __init__(self, fake: Fake, rate: float) -> None:
+    def __init__(self, fake: Fake, rate: float, idle: float = float("inf")) -> None:
         self.fake = fake
         self.rate = rate
+        self.idle = idle
 
     def __call__(self) -> dict[int, Proc]:
         self.fake.taken.append(self.fake.now)
@@ -108,22 +116,44 @@ class Busy:
         self.fake.spent += self.fake.cost
         if t >= self.fake.ends:
             return {}
-        return _tree(self.rate * t, 201, 202, 203)
+        return _tree(self.rate * min(t, self.idle), 201, 202, 203)
 
 
 def test_readings_every_10_seconds_a_line_when_over_and_one_when_back() -> None:
     fake = Fake([{}])
-    busy = Busy(fake, 1.0)
-    fake.read = busy  # type: ignore[method-assign]
-    fake.ends = 200.0
+    fake.read = Busy(fake, 1.0, idle=100.0)  # type: ignore[method-assign]
+    fake.ends = 300.0
     watch = fake.watch()
     ended = watch.run()
     assert ended == "nothing left"
-    gaps = [b - a for a, b in zip(fake.taken, fake.taken[1:], strict=False) if b < 190]
+    gaps = [b - a for a, b in zip(fake.taken, fake.taken[1:], strict=False) if b < 290]
     assert gaps and min(gaps) == pytest.approx(10.0)
-    assert len(fake.said) == 1 and "uses 3.0 CPUs of 1 granted" in fake.said[0]
-    assert 200.0 in fake.taken  # a reading at once when it ended
-    assert any(use.state == "over" for use, _ in fake.records)
+    assert len(fake.said) == 2
+    assert "is over its grant for 1m: uses at least 3.0 CPUs of 1 granted" in fake.said[0]
+    assert "is back within its grant: uses at least 0.0 CPUs of 1 granted" in fake.said[1]
+    assert 300.0 in fake.taken  # a reading at once when it ended
+    states = [use.state for use, _ in fake.records]
+    assert "over" in states and states[states.index("over") :].count("within") >= 1
+
+
+def test_a_warning_the_pipe_did_not_take_is_tried_at_the_next_reading() -> None:
+    """p2-r6, through the loop: the first try is dropped, the next reading writes it."""
+    fake = Fake([{}])
+    fake.read = Busy(fake, 1.0)  # type: ignore[method-assign]
+    fake.ends = 90.0
+    tries: list[float] = []
+
+    def full_once(line: str) -> bool:
+        tries.append(fake.now)
+        if len(tries) == 1:
+            return False
+        fake.said.append(line)
+        return True
+
+    watch = fake.watch()
+    watch.say = full_once
+    watch.run()
+    assert len(tries) == 2 and len(fake.said) == 1 and tries[1] - tries[0] == pytest.approx(10)
 
 
 def test_no_line_after_the_command_ended_and_it_ends_when_nothing_is_left() -> None:
@@ -266,6 +296,8 @@ def test_the_helper_carries_no_variable_of_fr_and_no_id_in_a_variable(env: dict[
         text=True,
     )
     try:
+        # its lock is taken after the first process forked and ended: only the helper is left
+        _until_held(ledger_dir() / "compute", seconds=30)
         pids = _helpers(proc.pid, seconds=20)
         assert pids
         for pid in pids:
@@ -275,6 +307,14 @@ def test_the_helper_carries_no_variable_of_fr_and_no_id_in_a_variable(env: dict[
         assert proc.stdin is not None
         proc.stdin.close()
         proc.wait(30)
+
+
+def _until_held(locks: Path, seconds: float) -> None:
+    deadline = time.monotonic() + seconds
+    while not any(lock_state(p) == "held" for p in locks.glob("*.use.lock")):
+        if time.monotonic() > deadline:
+            raise AssertionError(f"no helper holds its lock within {seconds:g} s")
+        time.sleep(0.05)
 
 
 def _helpers(pid: int, seconds: float) -> list[int]:
@@ -459,7 +499,7 @@ real, calls = cpu_time.read_tree, []
 def slow(*args, **kwargs):
     calls.append(1)
     if len(calls) == 1:
-        time.sleep(6)
+        time.sleep(25)
     return real(*args, **kwargs)
 
 
@@ -483,7 +523,7 @@ def test_a_slow_reading_does_not_hold_a_piped_command(env: dict[str, str], tmp_p
     took = time.monotonic() - started
     assert done.returncode == 0, done.stdout
     assert "granted 1 of 9" in done.stdout
-    assert took < 5, f"the pipe was held {took:.1f} s, past a reading of 6 s"
+    assert took < 15, f"the pipe was held {took:.1f} s, by a reading of 25 s"
 
 
 def test_a_helper_that_finds_the_pipe_closed_ends_at_once(tmp_path: Path) -> None:
@@ -502,31 +542,58 @@ def test_a_helper_that_finds_the_pipe_closed_ends_at_once(tmp_path: Path) -> Non
 # -- stderr -------------------------------------------------------------------------------------
 
 _SAY = """
-import fcntl, os, sys, threading, time
-from fr.capacity.watch import say
+import fcntl, os, select, sys, threading, time
+from fr.capacity import watch
 before = fcntl.fcntl(2, fcntl.F_GETFL)
 file = sys.argv[1] == "file"
 ended = threading.Event()
 if sys.argv[1] == "ended":
     ended.set()
+if sys.argv[1] == "room":  # poll says there is room, as it may for a pipe with a little
+
+    class Room:
+        def register(self, fd, events):
+            self.fd = fd
+
+        def poll(self, timeout):
+            return [(self.fd, select.POLLOUT)]
+
+    watch.select.poll = Room
 if file:
     os.write(2, b"abc")
 started = time.monotonic()
-say("fr hosts run: a line\\n", 2, ended)
+wrote = watch.say("fr hosts run: a line\\n", 2, ended)
 took = time.monotonic() - started
 if file:
     os.write(2, b"def")
-print(took, fcntl.fcntl(2, fcntl.F_GETFL) == before)
+print(took, fcntl.fcntl(2, fcntl.F_GETFL) == before, wrote)
 """
 
 
-def _say(stderr: int, kind: str) -> tuple[float, bool]:
+def _say(stderr: int, kind: str) -> tuple[float, bool, bool]:
     done = subprocess.run(
-        [PY, "-c", _SAY, kind], stderr=stderr, stdout=subprocess.PIPE, text=True, timeout=30
+        [PY, "-c", _SAY, kind], stderr=stderr, stdout=subprocess.PIPE, text=True, timeout=10
     )
     assert done.returncode == 0
-    took, same = done.stdout.split()
-    return float(took), same == "True"
+    took, same, wrote = done.stdout.split()
+    return float(took), same == "True", wrote == "True"
+
+
+def test_a_write_that_blocks_after_poll_said_there_was_room_ends_within_a_second() -> None:
+    """p2-r9: the timer, not poll, bounds the write."""
+    read, write = os.pipe()
+    flags = fcntl.fcntl(write, fcntl.F_GETFL)
+    fcntl.fcntl(write, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+    with contextlib.suppress(BlockingIOError):
+        while True:
+            os.write(write, b"x" * 4096)
+    fcntl.fcntl(write, fcntl.F_SETFL, flags)  # blocking again, and full
+    try:
+        took, same, wrote = _say(write, "room")
+        assert took < 1.5 and same and not wrote
+    finally:
+        os.close(read)
+        os.close(write)
 
 
 def test_a_full_pipe_drops_the_line_within_a_second_and_its_flags_stay() -> None:
@@ -540,8 +607,8 @@ def test_a_full_pipe_drops_the_line_within_a_second_and_its_flags_stay() -> None
         pass
     fcntl.fcntl(write, fcntl.F_SETFL, flags)
     try:
-        took, same = _say(write, "pipe")
-        assert took < 1.5 and same
+        took, same, wrote = _say(write, "pipe")
+        assert took < 1.5 and same and not wrote
     finally:
         os.close(read)
         os.close(write)
@@ -551,8 +618,8 @@ def test_a_closed_pipe_harms_nobody() -> None:
     read, write = os.pipe()
     os.close(read)
     try:
-        took, same = _say(write, "pipe")
-        assert took < 1.5 and same
+        took, same, wrote = _say(write, "pipe")
+        assert took < 1.5 and same and not wrote
     finally:
         os.close(write)
 
@@ -561,7 +628,7 @@ def test_a_file_gets_the_line_at_its_end(tmp_path: Path) -> None:
     path = tmp_path / "err"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        _say(fd, "file")
+        assert _say(fd, "file")[2] is True
     finally:
         os.close(fd)
     assert path.read_text() == "abcfr hosts run: a line\ndef"
@@ -571,7 +638,7 @@ def test_no_line_is_written_after_the_end(tmp_path: Path) -> None:
     path = tmp_path / "err"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        _say(fd, "ended")
+        assert _say(fd, "ended")[2] is False
     finally:
         os.close(fd)
     assert path.read_text() == ""

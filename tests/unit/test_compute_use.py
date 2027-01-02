@@ -11,6 +11,7 @@ from fr.capacity.use import (
     Reading,
     Tree,
     Usage,
+    Use,
     blind,
     describe,
     duration,
@@ -35,8 +36,9 @@ def _p(
     ids: tuple[str, ...] = (),
     name: str = "node",
     reaped: float = 0.0,
+    ended: bool = False,
 ) -> Proc:
-    return Proc(pid=pid, ppid=ppid, start=start, cpu=cpu, name=name, ids=ids, reaped=reaped)
+    return Proc(pid, ppid, start, cpu, name, ids, reaped, ended)
 
 
 def _r(*procs: Proc) -> Reading:
@@ -52,122 +54,170 @@ def _tree() -> Tree:
 
 def test_descendants_at_any_depth_belong_and_their_cpu_time_counts() -> None:
     tree = _tree()
-    base = tree.step(_r(_p(1, 0), _p(ROOT, 50), _p(101, ROOT), _p(102, 101), _p(103, 102)), 10)
+    base = tree.step(_r(_p(1, 0), _p(ROOT, 50), _p(101, ROOT), _p(102, 101), _p(103, 102)))
     assert base.cpu is None and base.members == 4
     seen = tree.step(
-        _r(_p(1, 0, 9), _p(ROOT, 50, 1), _p(101, ROOT, 2), _p(102, 101, 3), _p(103, 102, 4)), 20
+        _r(_p(1, 0, 9), _p(ROOT, 50, 1), _p(101, ROOT, 2), _p(102, 101, 3), _p(103, 102, 4))
     )
     assert seen.cpu == 10 and seen.members == 4  # pid 1 and the shell above are not counted
 
 
 def test_a_carrier_of_the_id_belongs_without_a_known_parent() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50), _p(300, 1, ids=(ID,))), 10)
-    assert tree.step(_r(_p(ROOT, 50), _p(300, 1, 5, ids=(ID,))), 20).cpu == 5
+    tree.step(_r(_p(ROOT, 50), _p(300, 1, ids=(ID,))))
+    assert tree.step(_r(_p(ROOT, 50), _p(300, 1, 5, ids=(ID,)))).cpu == 5
 
 
 def test_a_process_whose_environment_cannot_be_read_belongs_by_its_parent() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50), _p(101, ROOT), _p(500, 1)), 10)
-    seen = tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 3), _p(500, 1, 7)), 20)
+    tree.step(_r(_p(ROOT, 50), _p(101, ROOT), _p(500, 1)))
+    seen = tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 3), _p(500, 1, 7)))
     assert seen.cpu == 3 and seen.members == 2
 
 
 def test_one_whose_parent_ended_stays() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50), _p(101, ROOT), _p(102, 101)), 10)
-    seen = tree.step(_r(_p(102, 1, 4)), 20)  # the command and the middle one are gone
+    tree.step(_r(_p(ROOT, 50), _p(101, ROOT), _p(102, 101)))
+    seen = tree.step(_r(_p(102, 1, 4)))  # the command and the middle one are gone
     assert seen.cpu == 4 and seen.members == 1
 
 
 def test_a_reused_pid_starts_from_zero_and_one_not_below_the_command_is_not_counted() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 50), _p(102, ROOT, 50)), 10)
+    tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 50), _p(102, ROOT, 50)))
     seen = tree.step(
         _r(
             _p(ROOT, 50, 0),
             _p(101, ROOT, 2, start=15),  # a new process with the same pid, below the command
             _p(102, 1, 3, start=15),  # a new process with the same pid, elsewhere
         ),
-        20,
     )
     assert seen.cpu == 2 and seen.members == 2
 
 
 def test_a_carrier_of_only_another_reservation_and_what_is_below_it_do_not_belong() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50), _p(101, ROOT), _p(102, 101)), 10)
+    tree.step(_r(_p(ROOT, 50), _p(101, ROOT), _p(102, 101)))
     seen = tree.step(
-        _r(_p(ROOT, 50, 1), _p(101, ROOT, 5, ids=(OTHER,)), _p(102, 101, 5), _p(103, 102, 5)), 20
+        _r(_p(ROOT, 50, 1), _p(101, ROOT, 5, ids=(OTHER,)), _p(102, 101, 5), _p(103, 102, 5))
     )
     assert seen.cpu == 1 and seen.members == 1  # also 102, which belonged before
 
 
 def test_a_nested_reservation_is_counted_once_in_the_outer_one() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50, ids=(ID,)), _p(101, ROOT, ids=(ID, INNER))), 10)
-    seen = tree.step(_r(_p(ROOT, 50, 1, ids=(ID,)), _p(101, ROOT, 3, ids=(ID, INNER))), 20)
+    tree.step(_r(_p(ROOT, 50, ids=(ID,)), _p(101, ROOT, ids=(ID, INNER))))
+    seen = tree.step(_r(_p(ROOT, 50, 1, ids=(ID,)), _p(101, ROOT, 3, ids=(ID, INNER))))
     assert seen.cpu == 4 and seen.members == 2
 
 
 def test_the_helper_and_what_it_starts_never_belong() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50), _p(OWN, ROOT), _p(OWN + 1, OWN)), 10)
-    seen = tree.step(_r(_p(ROOT, 50), _p(OWN, ROOT, 1), _p(OWN + 1, OWN, 1)), 20)
+    tree.step(_r(_p(ROOT, 50), _p(OWN, ROOT), _p(OWN + 1, OWN)))
+    seen = tree.step(_r(_p(ROOT, 50), _p(OWN, ROOT, 1), _p(OWN + 1, OWN, 1)))
     assert seen.cpu == 0 and seen.members == 1
 
 
 def test_the_command_belongs_by_itself_also_while_it_carries_only_an_outer_id() -> None:
     tree = _tree()  # fr, before it becomes the command, carries the chain it was started in
-    tree.step(_r(_p(ROOT, 50, ids=(OTHER,))), 10)
-    assert tree.step(_r(_p(ROOT, 50, 2, ids=(OTHER, ID))), 20).cpu == 2
+    tree.step(_r(_p(ROOT, 50, ids=(OTHER,))))
+    assert tree.step(_r(_p(ROOT, 50, 2, ids=(OTHER, ID)))).cpu == 2
 
 
 # -- what is counted (R7) -----------------------------------------------------------------------
 
 
-def test_one_seen_late_is_a_base_line_and_one_started_since_the_last_reading_counts_whole() -> None:
+def test_one_seen_late_is_a_base_line_and_one_the_last_reading_missed_counts_whole() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50), _p(101, 1, 9, start=5)), 10)
+    tree.step(_r(_p(ROOT, 50), _p(101, 1, 9, start=5)))
     seen = tree.step(
         _r(
             _p(ROOT, 50),
-            _p(101, ROOT, 9, start=5),  # older than the last reading: base line now
-            _p(102, ROOT, 4, start=12),  # started since: all of its time
+            _p(101, ROOT, 9, start=5),  # listed last time, not in the tree: base line now
+            _p(102, ROOT, 4, start=12),  # not listed last time, so started since: all of it
         ),
-        20,
     )
     assert seen.cpu == 4
     assert (
-        tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 10, start=5), _p(102, ROOT, 4, start=12)), 30).cpu
-        == 1
+        tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 10, start=5), _p(102, ROOT, 4, start=12))).cpu == 1
     )
+
+
+def test_no_clock_decides_what_started_since() -> None:
+    """p2-r2: a start that reads earlier than the last reading (start times are rounded down,
+    a clock may step) still counts whole when the last reading did not list the process."""
+    tree = _tree()
+    tree.step(_r(_p(ROOT, 50, start=1000.0)))
+    assert tree.step(_r(_p(ROOT, 50, start=1000.0), _p(102, ROOT, 4, start=3.0))).cpu == 4
+
+
+def test_collected_time_of_processes_gone_at_every_depth_is_counted_once() -> None:
+    """p2-r1: make -> gcc -> cc1; cc1 was seen at 15 s, then ended at 20 s, and gcc with it;
+    make collected gcc with all of cc1: 5 s were used since, not 20."""
+    tree = _tree()
+    tree.step(_r(_p(ROOT, 50, name="make"), _p(101, ROOT, name="gcc"), _p(102, 101, 15)))
+    assert tree.step(_r(_p(ROOT, 50, 0, reaped=20, name="make"))).cpu == 5
+
+
+def test_a_steady_make_j4_uses_exactly_4_cpus_and_is_never_over() -> None:
+    """p2-r1: compiles of 20 s (make -> gcc -> cc1) start every 5 s, so 4 run at once; each
+    ends and is collected between two readings 10 s apart."""
+
+    def at(t: float) -> dict[int, Proc]:
+        procs = [_p(ROOT, 50, reaped=20.0 * len([k for k in range(40) if 5 * k + 20 <= t]))]
+        for k in range(40):
+            begin = 5.0 * k
+            if begin <= t < begin + 20:
+                procs += [
+                    _p(2000 + k, ROOT, start=begin),
+                    _p(3000 + k, 2000 + k, t - begin, start=begin),
+                ]
+        return _r(*procs)
+
+    tree = _tree()
+    usage = Usage(ID, "make", 4, most=5, window=60, now=30.0)
+    lines: list[str] = []
+    tree.step(at(32.0))
+    usage.read(32.0, None, 10.0, lines.append)  # type: ignore[arg-type]
+    for t in range(42, 190, 10):
+        seen = tree.step(at(float(t)))
+        assert seen.cpu == pytest.approx(40.0)
+        usage.read(float(t), seen.cpu, 10.0, lambda line: lines.append(line) or True)
+    assert usage.use(190.0).state == "within" and lines == []
+
+
+def test_a_zombie_counts_its_time_but_is_no_process_left() -> None:
+    """p2-r4: a command that ended and was never collected, and its child the same."""
+    tree = _tree()
+    tree.step(_r(_p(ROOT, 50), _p(101, ROOT)))
+    seen = tree.step(_r(_p(ROOT, 50, 1, ended=True), _p(101, ROOT, 2, ended=True)))
+    assert seen.cpu == 3 and seen.members == 0
 
 
 def test_collected_childrens_time_counts_less_what_was_seen_of_those_gone() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 3, reaped=1), _p(102, 101, 4), _p(200, 1, 2)), 10)
+    tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 3, reaped=1), _p(102, 101, 4), _p(200, 1, 2)))
     # 102 ended after 6 s (4 seen) and was collected by 101: 101's collected time grew by 6
-    seen = tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 3, reaped=7)), 20)
+    seen = tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 3, reaped=7)))
     assert seen.cpu == 2
 
 
 def test_collected_time_of_one_that_never_belonged_is_taken_off_too_and_never_below_0() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 0, reaped=0), _p(102, 101, 9, ids=(OTHER,))), 10)
-    seen = tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 0, reaped=5)), 20)
+    tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 0, reaped=0), _p(102, 101, 9, ids=(OTHER,))))
+    seen = tree.step(_r(_p(ROOT, 50), _p(101, ROOT, 0, reaped=5)))
     assert seen.cpu == 0
 
 
 def test_a_process_whose_time_went_back_counts_nothing() -> None:
     tree = _tree()
-    tree.step(_r(_p(ROOT, 50, 5)), 10)
-    assert tree.step(_r(_p(ROOT, 50, 4)), 20).cpu == 0
+    tree.step(_r(_p(ROOT, 50, 5)))
+    assert tree.step(_r(_p(ROOT, 50, 4))).cpu == 0
 
 
 def test_the_names_in_the_tree_are_given() -> None:
     tree = _tree()
-    seen = tree.step(_r(_p(ROOT, 50, name="sh"), _p(101, ROOT, name="docker")), 10)
+    seen = tree.step(_r(_p(ROOT, 50, name="sh"), _p(101, ROOT, name="docker")))
     assert seen.names == frozenset({"sh", "docker"})
 
 
@@ -183,18 +233,27 @@ def test_the_limit_is_a_quarter_above_the_grant_and_at_least_half_a_cpu() -> Non
 class _Run:
     """A helper's readings every 10 s, with a made-up clock: *rates* in CPUs, one per reading."""
 
-    def __init__(self, granted: int = 1, window: int = 60) -> None:
-        self.usage = Usage(ID, "sweep", granted, most=5, window=window, now=0.0)
+    def __init__(self, granted: int = 1, window: int = 60, name: str = "sweep") -> None:
+        self.usage = Usage(ID, name, granted, most=5, window=window, now=0.0)
         self.now = 0.0
         self.lines: list[str] = []
-        self.usage.read(0.0, None, 10.0)
+        self.times: list[float] = []
+        self.dropped: list[str] = []
+        self.writes = True
+        self.usage.read(0.0, None, 10.0, self.say)
 
-    def go(self, *rates: float, every: float = 10.0, seen: str | None = None) -> None:
+    def say(self, line: str) -> bool:
+        (self.lines if self.writes else self.dropped).append(line)
+        if self.writes:
+            self.times.append(self.now)
+        return self.writes
+
+    def go(
+        self, *rates: float, every: float = 10.0, interval: float = 10.0, seen: str | None = None
+    ) -> None:
         for rate in rates:
             self.now += every
-            line = self.usage.read(self.now, rate * every, 10.0, seen)
-            if line is not None:
-                self.lines.append(line)
+            self.usage.read(self.now, rate * every, interval, self.say, seen)
 
     def fail(self, reason: str = "ps did not answer") -> None:
         self.now += 10
@@ -299,6 +358,31 @@ def test_a_container_client_in_the_tree_is_unknown_unless_use_is_over() -> None:
     assert run.state == "over"
 
 
+def test_a_window_in_which_a_container_client_ran_is_never_within() -> None:
+    """p2-r3: docker ran for the first 50 s of the window and ended before the last reading."""
+    run = _Run()
+    run.go(0.2, 0.2, 0.2, 0.2, 0.2, seen="docker runs in it")
+    run.go(0.2)
+    use = run.usage.use(run.now)
+    assert use.state == "unknown" and use.reason == "docker runs in it"
+    run.go(0.2, 0.2, 0.2, 0.2, 0.2)
+    assert run.state == "within"  # the last sample with docker left the window
+
+
+def test_an_overuse_that_ends_while_a_container_client_ran_is_not_said_to_be_within() -> None:
+    """p2-r3: use was over, then the command starts `docker run` and its own processes idle."""
+    run = _Run()
+    run.go(3, 3, 3, 3, 3, 3)
+    run.go(0, 0, 0, 0, 0, 0, seen="docker runs in it")
+    assert len(run.lines) == 2
+    assert "back within" not in run.lines[1]
+    assert run.lines[1] == (
+        f"fr hosts run: {ID}: sweep is no longer seen over its grant, but fr cannot see all it "
+        "uses: docker runs in it\n"
+    )
+    assert run.usage.use(run.now).state == "unknown"
+
+
 def test_blind_names_a_container_client_and_a_nested_container_reservation() -> None:
     from datetime import UTC, datetime
 
@@ -331,13 +415,52 @@ def test_blind_names_a_container_client_and_a_nested_container_reservation() -> 
 def test_one_line_when_it_starts_and_one_when_it_ends() -> None:
     run = _Run()
     run.go(4.2, 4.2, 4.2, 4.2, 4.2, 4.2)
-    assert len(run.lines) == 1
-    warn = run.lines[0]
-    assert warn.startswith(f"fr hosts run: {ID}: sweep is over its grant: uses 4.2 CPUs of 1 ")
-    assert "for 1m" in warn and "`--cpus 1-5`" in warn and "{cpus}" in warn
+    assert run.lines == [
+        f"fr hosts run: {ID}: sweep is over its grant for 1m: uses at least 4.2 CPUs of 1 "
+        "granted (last 1m); start it again with `--cpus 1-5` and `{cpus}` where it takes its "
+        "worker count, or make it run fewer workers\n"
+    ]
     run.go(0, 0, 0, 0, 0, 0)
+    assert run.lines[1:] == [
+        f"fr hosts run: {ID}: sweep is back within its grant: uses at least 0.0 CPUs of 1 "
+        "granted (last 1m)\n"
+    ]
+
+
+def test_it_is_over_since_the_first_time_above_the_limit_in_the_window() -> None:
+    run = _Run()
+    run.go(1, 3, 3, 3, 3, 3)  # the first 10 s were under the limit
+    assert run.usage.use(run.now).over_for == 50
+    assert "over its grant for 50s" in run.lines[0]
+
+
+def test_an_overuse_that_began_within_10_minutes_is_told_once_they_have_passed() -> None:
+    """p2-r5: a warning at 1m, back at 2m, over again from 4m on, for an hour."""
+    run = _Run()
+    run.go(*[3] * 6, *[0] * 6)
     assert len(run.lines) == 2
-    assert run.lines[1].startswith(f"fr hosts run: {ID}: sweep is back within its grant")
+    run.go(*[0] * 6)
+    run.go(*[3] * 360)
+    assert run.times == [60, 120, 660]  # 10 minutes after the first warning
+    assert "is over its grant for 8m" in run.lines[2]
+
+
+def test_a_dropped_warning_is_tried_again_and_its_end_is_only_said_when_it_was_told() -> None:
+    """p2-r6: the pipe is full when use goes over."""
+    run = _Run()
+    run.writes = False
+    run.go(3, 3, 3, 3, 3, 3)
+    assert run.lines == [] and len(run.dropped) == 1
+    run.writes = True
+    run.go(3)
+    assert len(run.lines) == 1 and "is over its grant" in run.lines[0]
+    run = _Run()
+    run.writes = False
+    run.go(*[3] * 12, *[0] * 6)  # every try dropped, until its end
+    assert run.dropped and all("is over its grant" in line for line in run.dropped)
+    run.writes = True
+    run.go(0)
+    assert run.lines == []  # no end of a warning nobody saw
 
 
 def test_a_second_overuse_within_10_minutes_is_not_told_nor_its_end_but_one_after_it_is() -> None:
@@ -358,10 +481,9 @@ def test_unknown_writes_nothing() -> None:
 
 
 def test_a_line_is_at_most_512_bytes_and_its_name_has_no_control_character() -> None:
-    usage = Usage(ID, "\x1b[31m" + "é" * 400, 1, most=5, window=60, now=0.0)
-    usage.read(0.0, None, 10.0)
-    lines = [usage.read(10.0 * n, 30.0, 10.0) for n in range(1, 8)]
-    said = [line for line in lines if line is not None]
+    run = _Run(name="\x1b[31m" + "é" * 400)
+    run.go(3, 3, 3, 3, 3, 3, 3)
+    said = run.lines
     assert len(said) == 1
     assert len(said[0].encode()) <= LINE_BYTES and said[0].endswith("\n")
     assert "\x1b" not in said[0]
@@ -374,13 +496,21 @@ def test_the_shown_text_of_each_state() -> None:
     over = run.usage.use(run.now)
     assert over.state == "over" and over.over_for == 120
     text = describe(over, 1, 5)
-    assert text.startswith("over its grant: uses 3.0 CPUs of 1 granted, for 2m; start it again")
+    assert text.startswith(
+        "over its grant for 2m: uses at least 3.0 CPUs of 1 granted (last 1m); start it again"
+    )
     run = _Run()
     run.go(0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
     assert describe(run.usage.use(run.now), 1, 5) == "uses at least 0.5 CPUs of 1 granted (last 1m)"
     run = _Run()
+    assert describe(run.usage.use(run.now), 1, 5) == "measuring: no reading yet"
     run.go(0.5)
-    assert describe(run.usage.use(run.now), 1, 5).startswith("measuring: uses at least 0.5 CPUs")
+    assert describe(run.usage.use(run.now), 1, 5) == (
+        "measuring: uses at least 0.5 CPUs of 1 granted (last 10s)"
+    )
+    assert describe(Use("unknown", "ps did not answer"), 1, 5) == "use unknown: ps did not answer"
+    nested = Use("unknown", "it is measured in x", measured_in=OTHER)
+    assert describe(nested, 1, 5) == f"use: measured in {OTHER}, the reservation around it"
 
 
 def test_duration_reads_as_the_holder_lines_do() -> None:
@@ -400,10 +530,5 @@ def test_the_window_is_a_whole_number_from_6_to_60_else_60(text: str | None, win
 
 def test_a_shorter_window_judges_sooner() -> None:
     run = _Run(window=6)
-    run.usage.read(run.now, None, 1.0)
-    for _ in range(6):
-        run.now += 1
-        line = run.usage.read(run.now, 3.0, 1.0)
-        if line is not None:
-            run.lines.append(line)
+    run.go(3, 3, 3, 3, 3, 3, every=1.0, interval=1.0)
     assert run.state == "over" and len(run.lines) == 1

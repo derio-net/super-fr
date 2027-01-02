@@ -528,8 +528,8 @@ def test_capacity_shows_what_each_holder_uses(world: World, cpus: Cpus) -> None:
         return [line.strip() for line in lines[at + 1 : at + 3]]
 
     assert (
-        "over its grant: uses 4.2 CPUs of 1 granted, for 3m; start it again with "
-        "`--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer "
+        "over its grant for 3m: uses at least 4.2 CPUs of 1 granted (last 1m); start it again "
+        "with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer "
         "workers"
     ) in under(RUNNING)
     assert f"inside {RUNNING}" in under(NESTED)

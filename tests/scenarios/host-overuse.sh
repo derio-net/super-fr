@@ -156,9 +156,9 @@ real="$(helper rate busy)"
   "$used" "$real" || fail "the use shown, $used CPUs, does not follow what the workers report: $real"
 run_fr out hosts capacity
 require_exit 0 "$out"
-expect_grep "^ +over its grant: uses [0-9.]+ CPUs of 1 granted, for [0-9]+s; start it again with \`--cpus 1-5\` and \`\{cpus\}\` where it takes its worker count, or make it run fewer workers$" \
+expect_grep "^ +over its grant for [0-9]+s: uses at least [0-9.]+ CPUs of 1 granted \(last [0-9]+s\); start it again with \`--cpus 1-5\` and \`\{cpus\}\` where it takes its worker count, or make it run fewer workers$" \
   "$out" "capacity shows the overuse, since when and what to do"
-expect_grep "^fr hosts run: $BH: busy-job is over its grant: uses [0-9.]+ CPUs of 1 granted, for [0-9]+s; start it again with \`--cpus 1-5\`" \
+expect_grep "^fr hosts run: $BH: busy-job is over its grant for [0-9]+s: uses at least [0-9.]+ CPUs of 1 granted \(last [0-9]+s\); start it again with \`--cpus 1-5\`" \
   "$(cat "$STATE/busy.err")" "the warning names the hold, the program, the CPUs and what to do"
 : > "$STATE/idle-busy"
 helper wait-text "$STATE/busy.err" 'is back within its grant' 60
