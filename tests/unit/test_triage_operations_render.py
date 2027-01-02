@@ -717,3 +717,30 @@ def test_a_reload_shows_what_the_page_showed_whatever_the_reader_did() -> None:
     from fr.triage.inspector import INSPECT_SCRIPT
 
     run_node(DOM + MATRIX % json.dumps(ADDRESS_SCRIPT + SCRIPT + FOLD_SCRIPT + INSPECT_SCRIPT))
+
+
+@needs_node
+def test_the_address_an_issue_opened_from_a_linked_card_leaves_names_no_card() -> None:
+    """Opening an issue drops the anchor (S2); the card a link showed stays shown while the
+    issue is open, and a fresh visit to the copied address opens the issue in the view it
+    names, and no card, since nothing there holds one (spec 2027-01-batch-wave-operations
+    R3)."""
+    from fr.triage.inspector import INSPECT_SCRIPT
+
+    script = ADDRESS_SCRIPT + SCRIPT + FOLD_SCRIPT + INSPECT_SCRIPT
+    run_node(
+        DOM
+        + MATRIX.split("const starts = {")[0] % json.dumps(script)
+        + """
+const p = load(memory(), { hash: "#card-old" });
+p.click(p.get("card-old").querySelector("a[data-inspect]"));
+p.settle();
+assert.strictEqual(p.location.hash, "#view=kanban&inspect=k-old");
+assert.deepStrictEqual(p.seen().cards, ["card-new", "card-old"], "the card stays shown");
+const fresh = load(memory(), { hash: p.location.hash });
+assert.strictEqual(fresh.seen().view, "kanban");
+const shows = fresh.document.body.querySelector("aside.inspector .record-title");
+assert.strictEqual(shows.textContent, "k-old", "the issue is what it shows");
+assert.deepStrictEqual(fresh.seen().cards, ["card-new"], "elsewhere it holds no card");
+"""
+    )

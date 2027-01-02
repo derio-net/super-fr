@@ -132,8 +132,10 @@ VIEW_SCRIPT = """
     var v = frAddress.value("view");
     return known(v) ? v : "";
   }
-  // An anchor still in the address is one the reader has not moved on from: its view.
-  function wanted() { return holder(frAddress.anchor()) || asked() || remembered() || "flow"; }
+  // What a link showed and the reader has not moved on from: the anchor still in the address,
+  // else what the entry holds for it (`frAddress.held`, after an issue opened from it).
+  function named() { return frAddress.anchor() || frAddress.held(); }
+  function wanted() { return holder(named()) || asked() || remembered() || "flow"; }
   show(wanted());
   control.hidden = false;
   buttons.forEach(function (b) {
@@ -142,13 +144,16 @@ VIEW_SCRIPT = """
       if (!known(v)) { return; }
       show(v);
       remember(v);
-      frAddress.write({ view: [v] }, "replace", holder(frAddress.anchor()) === v);
+      if (named() && holder(named()) !== v) { frAddress.moveOn({ view: [v] }); }
+      else { frAddress.write({ view: [v] }, "replace", true); }
     });
   });
   document.addEventListener("fr:anchor", function (e) {
-    var v = holder(e.detail && e.detail.id);
+    var id = e.detail && e.detail.id;
+    var v = holder(id);
     if (!v) { return; }
     show(v);
+    frAddress.hold(id);
     if (asked() !== v) { frAddress.write({ view: [v] }, "replace", true); }
   });
   document.addEventListener("fr:state", function () { show(wanted()); });

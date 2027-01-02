@@ -8,15 +8,16 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   (`history.state.fr`) and so tells a followed link or a typed address (an unmarked entry: it
   is marked, the current state is added after its anchor, and `fr:anchor` announces the
   anchor), Back and Forward (a marked entry: only the inspected item and the view are taken
-  from it, only the item on the inspector's own close, and `fr:state` says so) and a change fr
-  makes (`frAddress.write`) apart. On load it announces the anchor once the page's scripts ran.
-  The browser restores no scroll position, so a step through the history moves nothing (the
-  inspector closes by going back); the position is kept in the entry's state while the page is
-  alive (Chrome drops a write made while the page is left), with the sections that differ from
-  the state the page loaded in, and a return to the page (a reload, or a step back to it from
-  another page) restores those sections, then the position, revealing nothing again. Only a
-  visit reveals the anchor or the issue. It starts with `frDom`, the three element helpers the
-  inspector and the filter bar build their controls with.
+  from it, only the item on the inspector's own close, `fr:state` says so and `fr:step`
+  follows) and a change fr makes (`frAddress.write`) apart. On load it announces the anchor
+  once the page's scripts ran. The browser restores no scroll position, so a step through the
+  history moves nothing (the inspector closes by going back); the position is kept in the
+  entry's state while the page is alive (Chrome drops a write made while the page is left),
+  with the sections that differ from the state the page loaded in, and a return to the page (a
+  reload, or a step back to it from another page) restores those sections, then the position,
+  revealing nothing again. Only a visit reveals the anchor or the issue. It starts with
+  `frDom`, the three element helpers the inspector and the filter bar build their controls
+  with.
 - **`INSPECT_SCRIPT`** and **`INSPECT_CSS`** are the inspector: one panel at the right edge,
   docked from 900px and covering the window below it; the separator that sets its width; the
   place keeping; the keys and the key list.
@@ -85,6 +86,10 @@ var frAddress = (function () {
     return p && p[1].length ? p[1][0] : "";
   }
   function marked(state) { return !!state && typeof state === "object" && state.fr === 1; }
+  // The id of what the page shows for a link its entry followed (`state.a`, spec
+  // 2027-01-batch-wave-operations R2): kept with the entry, not in the address, carried to the
+  // entry an issue opened from it pushes, and cleared once the reader moves on (`moveOn`).
+  function held(state) { return marked(state) && typeof state.a === "string" ? state.a : ""; }
   function base() { return location.href.split("#")[0]; }
   function emit(type, detail) {
     document.dispatchEvent(new CustomEvent(type, { detail: detail }));
@@ -92,7 +97,7 @@ var frAddress = (function () {
   // What an entry of the history owns: a step to it takes these from it (the inspected item
   // and the view it showed, spec 2027-01-batch-wave-operations R3), and keeps every other name.
   var OWN = ["inspect", "view"];
-  // The inspector's own close, going back: the anchor its entry still had, or null.
+  // The inspector's own close, going back: what its entry still held, or null.
   var closing = null;
   var how = "navigate";
   try {
@@ -202,17 +207,19 @@ var frAddress = (function () {
     var was = first(cur.pairs, "inspect");
     if (marked(state)) {
       // The inspector's own close takes only the issue back: the view chosen while it was
-      // open stays, and the entry reached is rewritten with it; its anchor stays only if the
-      // reader had not moved on from it meanwhile.
+      // open stays, and the entry reached is rewritten with it; its anchor and what it held
+      // stay only if the reader had not moved on from them meanwhile.
       var own = closing !== null ? ["inspect"] : OWN;
-      var anchor = closing === null || closing === next.anchor ? next.anchor : "";
+      var stays = closing === null || closing === held(state);
       closing = null;
+      if (!stays) { delete state.a; }
       var viewed = first(cur.pairs, "view");
       var others = cur.pairs.filter(function (p) { return own.indexOf(p[0]) < 0; });
       var taken = next.pairs.filter(function (p) { return own.indexOf(p[0]) >= 0; });
-      cur = { anchor: anchor, pairs: taken.concat(others) };
+      cur = { anchor: stays ? next.anchor : "", pairs: taken.concat(others) };
       put(state, false);
-      if (anchor !== next.anchor) { emit("fr:moved", {}); }
+      if (!stays) { emit("fr:moved", {}); }
+      emit("fr:step", {});
       if (first(cur.pairs, "inspect") !== was || first(cur.pairs, "view") !== viewed) {
         emit("fr:state", { how: "history" });
       }
@@ -276,6 +283,25 @@ var frAddress = (function () {
     settle: settle,
     setOpen: setOpen,
     anchor: function () { return cur.anchor; },
+    held: function () { return held(history.state); },
+    // The page shows *id* for the link its entry followed; only ever looked up by id.
+    hold: function (id) {
+      var state = marked(history.state) ? history.state : { fr: 1 };
+      if (state.a === id) { return; }
+      state.a = id;
+      try { history.replaceState(state, "", location.href); } catch (e) { /* none */ }
+    },
+    // The reader moved on (a view, a column or a filter of the page's own): the anchor and
+    // what the entry held go, *changes* are written, and `fr:moved` says so.
+    moveOn: function (changes) {
+      var state = history.state;
+      if (held(state)) {
+        delete state.a;
+        try { history.replaceState(state, "", location.href); } catch (e) { /* none */ }
+      }
+      this.write(changes, "replace");
+      emit("fr:moved", {});
+    },
     names: function () { return cur.pairs.map(function (p) { return p[0]; }); },
     value: function (name) { return first(cur.pairs, name); },
     values: function (name) {
@@ -285,10 +311,9 @@ var frAddress = (function () {
     // *changes* maps a name to its values (a list) or to null, which removes it. `push`
     // adds an entry marked as the one that opened; `replace` keeps the entry and its mark;
     // `close` goes back from the entry that opened, keeping the view in force, and replaces
-    // any other. The anchor is dropped (the reader has moved on), but with *keepAnchor*, and
-    // `fr:moved` says so: what the page set aside for it ends.
+    // any other. The anchor is dropped (the reader has moved on), but with *keepAnchor*; what
+    // the entry held goes with the entry an opening pushes and survives a close.
     write: function (changes, how, keepAnchor) {
-      var had = cur.anchor;
       var pairs = cur.pairs.map(function (p) { return [p[0], p[1].slice()]; });
       Object.keys(changes).forEach(function (name) {
         var p = find(pairs, name);
@@ -299,14 +324,15 @@ var frAddress = (function () {
       });
       cur = { anchor: keepAnchor ? cur.anchor : "", pairs: pairs };
       var state = marked(history.state) ? history.state : { fr: 1 };
-      if (how === "push") { put({ fr: 1, opened: 1 }, true); }
-      else if (how === "close" && state.opened === 1) {
+      var fresh = held(state) ? { fr: 1, a: state.a } : { fr: 1 };
+      if (how === "push") {
+        fresh.opened = 1;
+        put(fresh, true);
+      } else if (how === "close" && state.opened === 1) {
         seen = "";
-        closing = had;
+        closing = held(state);
         history.back();
-        return;
-      } else { put(how === "close" ? { fr: 1 } : state, false); }
-      if (had && !cur.anchor) { emit("fr:moved", {}); }
+      } else { put(how === "close" ? fresh : state, false); }
     }
   };
 })();
@@ -618,7 +644,7 @@ INSPECT_SCRIPT = """
       layout();
     });
     inner.scrollTop = 0;
-    if (write) { A.write({ inspect: [k] }, opening ? "push" : "replace", true); }
+    if (write) { A.write({ inspect: [k] }, opening ? "push" : "replace"); }
     where();
     announce(found);
   }

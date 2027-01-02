@@ -231,12 +231,22 @@ SCRIPT = (
   // A card or a column an anchor names (a link, an old address, a Flow row) is shown for that
   // visit, before the fold script opens it and scrolls: the cutoff and the column's collapse
   // are set aside for it, and nothing about either is stored (spec
-  // 2027-01-batch-wave-operations R2). A load shows the one the address names too, without
-  // scrolling: a reload that kept its entry's sections announces no anchor. The reader
-  // moves on with the cutoff or a column's toggle, which drops the anchor (spec
-  // 2026-12-batch-triage-interactions, The address); once it is dropped (`fr:moved`), what
-  // was set aside for it ends.
+  // 2027-01-batch-wave-operations R2). A load and a step through the history show the one the
+  // address names, else the one its entry holds (`frAddress.held`: an issue opened from it
+  // dropped the anchor), without scrolling. The reader moves on with the cutoff or a
+  // column's toggle (`frAddress.moveOn`, spec 2026-12-batch-triage-interactions, The
+  // address); then (`fr:moved`) what was set aside ends.
   var aside = [];
+  function linked() { return frAddress.anchor() || frAddress.held(); }
+  function endAside() {
+    aside.forEach(function (col) {
+      col.classList.add("collapsed");
+      var toggle = col.querySelector("button.coltoggle");
+      if (toggle) { toggle.setAttribute("aria-expanded", "false"); }
+    });
+    aside = [];
+    if (cutoff) { applyCutoff(); }
+  }
   function showNamed(id) {
     var target = id ? document.getElementById(id) : null;
     if (!target || !target.closest) { return; }
@@ -251,20 +261,16 @@ SCRIPT = (
     }
   }
   document.addEventListener("fr:anchor", function (e) { showNamed(e.detail && e.detail.id); });
-  showNamed(frAddress.anchor());
+  showNamed(linked());
+  document.addEventListener("fr:step", function () {
+    endAside();
+    showNamed(linked());
+  });
   document.addEventListener("click", function (e) {
     var t = e.target && e.target.closest ? e.target.closest("button.coltoggle, #cutoff") : null;
-    if (t && frAddress.anchor()) { frAddress.write({}, "replace"); }
+    if (t && linked()) { frAddress.moveOn({}); }
   });
-  document.addEventListener("fr:moved", function () {
-    aside.forEach(function (col) {
-      col.classList.add("collapsed");
-      var toggle = col.querySelector("button.coltoggle");
-      if (toggle) { toggle.setAttribute("aria-expanded", "false"); }
-    });
-    aside = [];
-    if (cutoff) { applyCutoff(); }
-  });
+  document.addEventListener("fr:moved", endAside);
   var saved = read();
   (saved.open || []).forEach(function (id) {
     var card = document.getElementById(id);

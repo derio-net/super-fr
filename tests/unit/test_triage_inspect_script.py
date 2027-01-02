@@ -220,6 +220,25 @@ assert.ok(p.open(), "the anchor a load announces leaves the issue its address na
 
 
 @needs_node
+def test_opening_an_issue_after_an_anchor_drops_it_from_the_address_on_every_page() -> None:
+    """S2 (The address): opening is a change the reader makes, so the anchor goes (p1-r18's
+    fix must not keep it); a fresh visit to an address with both an anchor and an issue opens
+    the issue and the sections around the anchor."""
+    _node("""
+for (const page of ["overview", "issues", "history", "operations"]) {
+  let p = load({ page: page });
+  p.go("#fold");
+  p.click(p.links("k3")[0]);
+  assert.strictEqual(p.location.hash, "#inspect=k3", page);
+  p = load({ page: page, hash: "#fold&inspect=k9" });
+  assert.ok(p.open() && p.shows() === "title k9", page + ": the issue the address names");
+  assert.ok(p.get("fold").open, page + ": the sections around the anchor");
+  assert.strictEqual(p.location.hash, "#fold&inspect=k9", page);
+}
+""")
+
+
+@needs_node
 def test_in_full_width_the_covered_page_takes_no_focus_and_slash_leaves_full_width() -> None:
     _node("""
 const p = load();
