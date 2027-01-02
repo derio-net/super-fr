@@ -478,6 +478,11 @@ class GatedCard:
     url: str
     reason: str
     batch: str | None = None  # the batch whose PR it is (a closed-out one), if any
+    # The gates held by its counted labels, those whose pass label was not counted, and each
+    # malformed hold (label, gate): the copy names them without the reason's command.
+    held: tuple[str, ...] = ()
+    uncounted: tuple[str, ...] = ()
+    bad_holds: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1221,7 +1226,15 @@ def build_board(
         if (placed := gated_pr_lane(g)) is not None:
             gated_cards.setdefault(placed.lane, []).append(
                 GatedCard(
-                    g.repo, g.number, g.title, g.url, placed.reason, pr_of.get((g.url, g.number))
+                    g.repo,
+                    g.number,
+                    g.title,
+                    g.url,
+                    placed.reason,
+                    pr_of.get((g.url, g.number)),
+                    held=tuple(sorted(held_gates(g.labels or []))),
+                    uncounted=tuple(uncounted_gates(g)),
+                    bad_holds=tuple(malformed_holds(g.labels).items()),
                 )
             )
     columns = tuple(

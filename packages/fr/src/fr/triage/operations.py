@@ -267,6 +267,7 @@ class Owner:
     names: tuple[str, ...] = ()
     since: Since = Since()
     ledger: bool = False  # the dwell ledger dated it
+    action: str = ""  # what to do next, by the same row of the table (R17, R19)
 
     @property
     def yours(self) -> bool:
@@ -423,40 +424,100 @@ def _working(a: _Ask) -> Owner:
     return Owner("background" if _board("background")(a) else "agent")
 
 
-_Table = tuple[tuple[Callable[[_Ask], bool], Callable[[_Ask], Owner], Callable[[_Ask], Since]], ...]
+def _says(words: str) -> Callable[[_Ask], str]:
+    return lambda a: words
+
+
+ANSWER = "answer it in its session"
+NOT_KNOWN = "not known: its session could not be read"
+
+
+def _gate_action(a: _Ask) -> str:
+    return a.card.gates.lane.reason if a.card.gates is not None else NOT_KNOWN
+
+
+def _lane_action(a: _Ask) -> str:
+    return a.card.lane.reason if a.card.lane is not None else NOT_KNOWN
+
+
+def _review_action(a: _Ask) -> str:
+    """The verdict's next action while the verdict says it is the operator's move, as the
+    party does; else the lane's reason."""
+    r = a.card.readiness
+    if r is not None and r.facts.whose_move == "the operator" and r.facts.next_action:
+        return r.facts.next_action
+    return _lane_action(a)
+
+
+def _need_action(a: _Ask) -> str:
+    """The board needs you: a session the board or the record holds blocked has a question to
+    answer; else the need the board words for the card (a merge stop, a held queue or
+    archive, a dependency that cannot land), never a status hint."""
+    seen = [s.seen.status for s in a.entry.sessions.values() if s.seen] if a.entry else []
+    if "blocked" in (a.card.status, a.card.closeout_status, *seen):
+        return ANSWER
+    if a.card.hint.startswith("needs you") or a.card.blocked:
+        return a.card.hint
+    return "not known: the board needs you and does not say why"
+
+
+def _after_action(a: _Ask) -> str:
+    return "nothing for you to do: " + ", ".join(_batches(a).names) + " land first"
+
+
+def _working_action(a: _Ask) -> str:
+    who = "background work runs" if _board("background")(a) else "the agent works on it"
+    return f"nothing for you to do: {who}"
+
+
+def _not_shown(a: _Ask) -> str:
+    return "not shown"
+
+
+_Table = tuple[
+    tuple[
+        Callable[[_Ask], bool], Callable[[_Ask], Owner], Callable[[_Ask], Since],
+        Callable[[_Ask], str],
+    ],
+    ...,
+]  # fmt: skip
 
 PARTIES: _Table = (
-    (_waits, _who("you"), _wait_start),
-    (_gated, _who("you", _gate_role), _merged_at),
-    (_ci_then_review, _who("ci-then-you"), _fact("ci")),
+    (_waits, _who("you"), _wait_start, _says(ANSWER)),
+    (_gated, _who("you", _gate_role), _merged_at, _gate_action),
+    (_ci_then_review, _who("ci-then-you"), _fact("ci"),
+     _says("nothing for you to do yet: CI runs, then you review it")),
     (lambda a: _reviewer(a) or _awaited(a), _who("you", lambda a: "reviewer"),
-     _fact("approval")),
-    (_other_lane, _who("you", _lane_role), _column_since),
-    (_board("you"), _who("you", _board_role), _fact("blocked", "stalled")),
-    (_board("dependency"), _batches, _wait_since),
+     _fact("approval"), _review_action),
+    (_other_lane, _who("you", _lane_role), _column_since, _lane_action),
+    (_board("you"), _who("you", _board_role), _fact("blocked", "stalled"), _need_action),
+    (_board("dependency"), _batches, _wait_since, _after_action),
     (lambda a: _board("agent")(a) or _board("background")(a), _working,
-     _fact("working", "idle")),
-    (_board("ci"), _who("ci"), _fact("ci")),
-    (_queued, _who("queue"), _fact("queue")),
-    (_unread, _who("not-known"), _no_time),
-    (lambda a: True, _who("driver"), _fact("gone")),
+     _fact("working", "idle"), _working_action),
+    (_board("ci"), _who("ci"), _fact("ci"), _says("nothing for you to do: CI runs")),
+    (_queued, _who("queue"), _fact("queue"),
+     _says("nothing for you to do: the merge queue merges it")),
+    (_unread, _who("not-known"), _no_time, _says(NOT_KNOWN)),
+    (lambda a: True, _who("driver"), _fact("gone"),
+     _says("nothing for you to do: the driver acts next")),
 )  # fmt: skip
 """The spec's party table (R10, R11), in its order: the first row that holds names the party,
-and its last column is the only source of its time."""
+its third column is the only source of its time, and its last says what to do next, so the
+record's next action never contradicts whom the batch waits for (R17, R19)."""
 
 PUBLISHED: _Table = (
-    (_gated, _who("you", _gate_role), _merged_at),
-    (_ci_then_review, _who("ci-then-you"), _withheld),
-    (_other_lane, _who("you", _lane_role), _withheld),
-    (_board("dependency"), _batches, _withheld),
-    (_delivered_ci, _who("ci"), _withheld),
-    (lambda a: _queued(a) and delivered(a.card, None), _who("queue"), _withheld),
-    (lambda a: True, _who("not-shown"), _withheld),
+    (_gated, _who("you", _gate_role), _merged_at, _not_shown),
+    (_ci_then_review, _who("ci-then-you"), _withheld, _not_shown),
+    (_other_lane, _who("you", _lane_role), _withheld, _not_shown),
+    (_board("dependency"), _batches, _withheld, _not_shown),
+    (_delivered_ci, _who("ci"), _withheld, _not_shown),
+    (lambda a: _queued(a) and delivered(a.card, None), _who("queue"), _withheld, _not_shown),
+    (lambda a: True, _who("not-shown"), _withheld, _not_shown),
 )  # fmt: skip
 """The party table of the published copy (R20), made without a session: you for a gate or a
 lane, other batches, and, once the run delivered, CI while checks run and then the merge queue;
 any party a session could tell or overrule is `not shown`, and the merge time is the only
-age."""
+age. The copy holds no next action: a gate's and a lane's hand out commands."""
 
 
 def _exact(*words: str) -> Callable[[Card], str]:
@@ -519,10 +580,10 @@ def owner_of(card: Card, entry: Entry | None, kept: Kept | None, now: datetime) 
 
 
 def _owner(ask: _Ask, table: _Table = PARTIES) -> Owner:
-    _, who, since = next(row for row in table if row[0](ask))
+    _, who, since, act = next(row for row in table if row[0](ask))
     owner = who(ask)
     ledger = since in (_column_since, _wait_since) and ask.kept is not None
-    return Owner(owner.party, owner.role, owner.names, since(ask), ledger)
+    return Owner(owner.party, owner.role, owner.names, since(ask), ledger, act(ask))
 
 
 # ------------------------------------------------------------------------ flow
@@ -552,11 +613,24 @@ def gate_holds(card: Card) -> tuple[GateHold, ...]:
     queue_gated = card.queue is not None and state_kind(card.queue.state) == "gated"
     if card.stage == "pr-open" and (card.ops_pre or queue_gated):
         out.append(GateHold("ops-pre", "you · devops"))
-    if card.gates is not None:
-        out += [GateHold(g, _gate_who(g)) for g in card.gates.held]
-        out += [GateHold(g, _gate_who(g), counted=False) for g in card.gates.uncounted]
-    out += [GateHold(label, _gate_who(gate), malformed=True) for label, gate in card.bad_holds]
-    return tuple(out)
+    gates = card.gates
+    held = _holds(gates.held if gates else (), gates.uncounted if gates else (), card.bad_holds)
+    return (*out, *held)
+
+
+def _holds(
+    held: Sequence[str], uncounted: Sequence[str], bad: Sequence[tuple[str, str]]
+) -> tuple[GateHold, ...]:
+    return (
+        *(GateHold(g, _gate_who(g)) for g in held),
+        *(GateHold(g, _gate_who(g), counted=False) for g in uncounted),
+        *(GateHold(label, _gate_who(gate), malformed=True) for label, gate in bad),
+    )
+
+
+def loose_holds(g: GatedCard) -> tuple[GateHold, ...]:
+    """The gates that hold a merged PR of no batch, as `gate_holds` names a batch's (R13)."""
+    return _holds(g.held, g.uncounted, g.bad_holds)
 
 
 @dataclass(frozen=True)

@@ -55,7 +55,15 @@ from fr.triage.kanban import (
     PrView,
     cutoff_hidden_waves,
 )
-from fr.triage.operations import COPY_VERDICTS, checks_words, copy_action, copy_hint
+from fr.triage.operations import (
+    COPY_VERDICTS,
+    GateHold,
+    checks_words,
+    copy_action,
+    copy_hint,
+    gate_holds,
+    loose_holds,
+)
 from fr.triage.readiness import Readiness
 from fr.triage.records import esc, issue_title, safe_url
 from fr.triage.render import epic_order_warning, noun
@@ -431,6 +439,31 @@ def lag_line(collected_at: str) -> str:
     return f'<p class="meta">as of facts collected {_stamp(collected_at)}</p>'
 
 
+def _gate_words(g: GateHold) -> str:
+    if g.malformed:
+        return (
+            f"label {esc(g.gate)} · {esc(g.who)} · malformed: "
+            "relabel it gate:&lt;gate&gt; or gate:&lt;gate&gt;@&lt;env&gt;"
+        )
+    unread = "" if g.counted else " · its pass label was not counted"
+    return f"gate:{esc(g.gate)} · {esc(g.who)}{unread}"
+
+
+def gate_item(g: GateHold) -> str:
+    """A gate that holds a batch or a merged PR (spec 2027-01-batch-wave-operations R13), with
+    who passes it; a pass label not counted and a malformed label say so, and the malformed one
+    names its fix."""
+    cls = " gate-malformed" if g.malformed else "" if g.counted else " gate-unread"
+    return f'<li class="gate{cls}">{_gate_words(g)}</li>'
+
+
+def _gates_line(holds: Sequence[GateHold]) -> str:
+    """The gates that hold it, on a card of the copy, where a gate's reason would hand out its
+    command (R20)."""
+    said = "; ".join(_gate_words(h) for h in holds)
+    return f'<span class="hint gates">{said}</span>' if said else ""
+
+
 def _copy_rows(r: Readiness) -> list[tuple[str, str]]:
     """The verdict's facts as the published copy says them (spec 2027-01-batch-wave-operations
     R20): no "Whose move" and no command, and a next action only where `copy_action` allows."""
@@ -654,7 +687,8 @@ def _card(
         f'<summary>{lead}<span class="mono">{esc(bid)}</span>{inspect}'
         f'<span class="title">{esc(card.batch.title)}</span>'
         f'<span class="meta">{esc(" · ".join(meta))}</span>{pills}{jump}'
-        f'<span class="hint">{esc(hint)}</span>{dwell_line}</summary>'
+        f'<span class="hint">{esc(hint)}</span>{dwell_line}'
+        f"{_gates_line(gate_holds(card)) if published else ''}</summary>"
     )
     return (
         f'<details class="{classes}" id="card-{esc(bid)}" data-batch="{esc(bid)}" '
@@ -844,7 +878,8 @@ def _gated_card(g: GatedCard, column: ColumnView, published: bool = False) -> st
     command (spec 2027-01-batch-wave-operations R20)."""
     role = column.key.removeprefix("needs-")
     wait = _wait(Wait("you", cast(Role, role)), column.owners.get(g.repo, ()))
-    reason = "" if published else f'<span class="hint">{esc(g.reason)}</span>'
+    hint = f'<span class="hint">{esc(g.reason)}</span>'
+    reason = _gates_line(loose_holds(g)) if published else hint
     return (
         f'<div class="card needs-you" data-gated-pr="{esc(g.repo)}#{g.number}">'
         f'<span class="mono">{_link(f"PR #{g.number}", g.url)}</span> '

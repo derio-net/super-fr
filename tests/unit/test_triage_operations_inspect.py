@@ -14,7 +14,8 @@ from datetime import UTC, datetime, timedelta
 from fr.triage import activity, dwell
 from fr.triage.components import FOLD_SCRIPT, batch_key
 from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_SCRIPT
-from fr.triage.kanban import Board, ColumnView, build_board
+from fr.triage.kanban import Board, ColumnView, Gates, build_board
+from fr.triage.lanes import LaneVerdict
 from fr.triage.operations_render import SCRIPT, render_operations
 from fr.triage.records import forge_records
 
@@ -70,10 +71,40 @@ def _panel(record: str, name: str) -> str:
 # ---------------------------------------------------------------- the record (R17, R19)
 
 
+def _timed_record() -> activity.Record:
+    """Five times apart (p2-r15): r-run's session last read well at 20:40, the record's last
+    good read (of r-blocked's session) at 21:10, the record observed at 21:20 when no read
+    succeeded; the forge facts are of 2026-10-02 12:00 and the page renders at 21:30."""
+    flights = tuple(
+        activity.Flight(
+            batch=bid, repo=REPO, issues=(f"{REPO}#1",),
+            forge=activity.Forge(read_at=AT - timedelta(minutes=60)),
+            items=(activity.Item(id=item(bid), runner="herdr-core", repo=REPO),),
+        )
+        for bid in ("r-run", "r-blocked")
+    )  # fmt: skip
+    published = activity.Published(flights, frozenset({REPO}))
+    seen = activity.Seen(status="working", changed_at=AT - timedelta(minutes=70))
+    reads = {item("r-run"): seen, item("r-blocked"): seen}
+    record, _ = activity.observe(activity.Record(), published, reads, AT - timedelta(minutes=50))
+    record, _ = activity.observe(
+        record, published, {item("r-blocked"): seen}, AT - timedelta(minutes=20)
+    )
+    record, _ = activity.observe(record, published, {}, AT - timedelta(minutes=10))
+    return record
+
+
 def test_a_batch_has_four_panels_each_naming_its_source_and_its_time() -> None:
     board, _, _ = _world()
-    seen = activity.Seen(status="working", changed_at=AT - timedelta(minutes=9))
-    rec = _template(_page(board, record=_record(seen)), "batch:r-run")
+    record = _timed_record()
+    assert (record.read_at, record.observed_at) == (
+        AT - timedelta(minutes=20), AT - timedelta(minutes=10)
+    )  # fmt: skip
+    kept = dwell.Entry(column="waiting", column_since=AT - timedelta(minutes=90),
+                       column_first_seen=False, wait="dependency",
+                       wait_since=AT - timedelta(minutes=80), wait_first_seen=False)  # fmt: skip
+    page = _page(board, record=record, dwell=dwell.Ledger(batches={"w-wait": kept}))
+    rec = _template(page, "batch:r-run")
     names = re.findall(r'<section data-tab="([a-z]+)" data-label="([A-Za-z]+)">', rec)
     assert names == [
         ("summary", "Summary"), ("session", "Session"), ("ci", "CI"), ("timeline", "Timeline"),
@@ -82,16 +113,25 @@ def test_a_batch_has_four_panels_each_naming_its_source_and_its_time() -> None:
     for name in ("Stage", "Now", "Waits for", "Issues", "Wave", "After", "Gates", "Rationale",
                  "Next action"):  # fmt: skip
         assert f"<dt>{name}</dt>" in summary, name
-    assert "Read from the forge facts of 2026-10-02 12:00 UTC and the activity record of " \
-        "2026-10-05 21:30 UTC." in summary  # fmt: skip
+    assert _sources(summary) == (
+        "Read from the forge facts of 2026-10-02 12:00 UTC and the activity record of "
+        "2026-10-05 21:10 UTC."
+    ), "the record's last good read, never its last observation or the render"
     session = _panel(rec, "session")
     assert "<dt>Status</dt><dd>working</dd>" in session
-    assert "<dt>Since</dt><dd>2026-10-05 21:21 UTC</dd>" in session
-    assert "<dt>Last read</dt><dd>2026-10-05 21:30 UTC</dd>" in session
+    assert "<dt>Last read</dt><dd>2026-10-05 20:40 UTC</dd>" in session
+    assert "<dt>Reads fail since</dt><dd>2026-10-05 21:10 UTC</dd>" in session
     assert "<dt>Runner</dt><dd>herdr-core</dd>" in session
-    assert "Read from the session reads of 2026-10-05 21:30 UTC." in session
-    assert "Read from the forge facts of 2026-10-02 12:00 UTC." in _panel(rec, "ci")
-    assert "Read from the recorded events of 2026-10-01 10:00 UTC." in _panel(rec, "timeline")
+    assert _sources(session) == "Read from the session reads of 2026-10-05 20:40 UTC."
+    assert _sources(_panel(rec, "ci")) == "Read from the forge facts of 2026-10-02 12:00 UTC."
+    assert _sources(_panel(rec, "timeline")) == (
+        "Read from the recorded events of 2026-10-01 10:00 UTC."
+    )
+    waiting = _panel(_template(page, "batch:w-wait"), "summary")
+    assert _sources(waiting) == (
+        "Read from the forge facts of 2026-10-02 12:00 UTC and the dwell ledger of "
+        "2026-10-05 21:30 UTC."
+    ), "the ledger the page observed as it rendered, for the row it dated"
 
 
 def _sources(panel: str) -> str:
@@ -126,19 +166,43 @@ def test_each_tab_names_only_the_sources_it_used_and_says_a_read_that_failed() -
     failed = _panel(_template(plain, "batch:o-ready"), "session")
     assert "This page could not read its session." in failed and _sources(failed) == ""
     read = _panel(_template(plain, "batch:r-run"), "session")
-    assert _sources(read) == "Read from the session reads of 2026-10-05 21:30 UTC."
+    assert _sources(read) == "Read from the session reads of 2026-10-05 21:30 UTC.", "this page's"
 
 
-def test_summary_gives_the_verdicts_next_action_or_none_never_a_hint() -> None:
-    """p2-r8: a status hint is never the next action."""
-    board, _, _ = _world()
-    page = _page(board)
-    for bid in ("r-run", "r-absent", "r-blocked", "d-done", "p-queued"):
+def _said(summary: str, name: str) -> str:
+    m = re.search(rf"<dt>{name}</dt><dd>(.*?)</dd>", summary, re.S)
+    assert m, name
+    return m.group(1)
+
+
+def test_summary_gives_the_next_action_of_whom_the_batch_waits_for() -> None:
+    """p2-r8: the next action comes with the party, a question's and a gate's too; it is
+    never `none` for a batch that waits for you, nor a status hint."""
+    f, jd, statuses, _ = world()
+    board = build_board(f, jd, statuses)  # type: ignore[arg-type]
+    question = activity.Seen(status="blocked", reason="question", changed_at=AT)
+    page = _page(board, record=_record(question, "r-blocked"))
+    wanted = {
+        "r-blocked": ("you", "answer it in its session"),
+        "r-run": ("the agent", "nothing for you to do: the agent works on it"),
+        "w-wait": ("other batches: p-queued", "nothing for you to do: p-queued land first"),
+        "p-queued": ("the driver", "nothing for you to do: the driver acts next"),
+    }
+    for bid, (party, action) in wanted.items():
         summary = _panel(_template(page, f"batch:{bid}"), "summary")
-        assert "<dt>Next action</dt><dd>none</dd>" in summary, bid
+        assert _said(summary, "Waits for").startswith(html.escape(party)), bid
+        assert _said(summary, "Next action") == html.escape(action), bid
     ready = _panel(_template(page, "batch:o-ready"), "summary")
-    action = board.card("o-ready").readiness
-    assert action is not None and f"{html.escape(action.facts.next_action)}</a>" in ready
+    verdict = board.card("o-ready").readiness
+    assert verdict is not None and _said(ready, "Waits for").startswith("you · reviewer")
+    assert f"{html.escape(verdict.facts.next_action)}</a>" in _said(ready, "Next action")
+    command = "merged, held by gate:tester (`fr gate pass --pr 12 --gate tester`)"
+    gated = replace(board.card("c-none"), gates=Gates(LaneVerdict("needs-tester", command),
+                                                      ("tester",), ()))  # fmt: skip
+    one = Board(board.scope, board.collected_at, (ColumnView("done", "Done", (gated,)),))
+    summary = _panel(_template(_page(one), "batch:c-none"), "summary")
+    assert _said(summary, "Waits for").startswith("you · tester")
+    assert _said(summary, "Next action") == html.escape(command)
 
 
 def test_the_session_panel_names_the_place_a_person_reads_and_the_command_that_reaches_it() -> None:

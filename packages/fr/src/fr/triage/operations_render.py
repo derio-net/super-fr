@@ -30,6 +30,7 @@ from fr.triage.kanban_render import (
     STATUS_LABELS,
     activity_section,
     focus_command,
+    gate_item,
     held_section,
     kanban_view,
     lifecycle_rows,
@@ -42,13 +43,13 @@ from fr.triage.kanban_render import (
 from fr.triage.operations import (
     STRIP,
     Flow,
-    GateHold,
     Row,
     WaveFlow,
     build_flow,
     checks_words,
     copy_hint,
     hint_of,
+    loose_holds,
     row_of,
     since_words,
 )
@@ -245,27 +246,13 @@ def _queue_ci(card: Card) -> str:
     return f'<li class="queue-ci">{", ".join(parts)}</li>'
 
 
-def _gate(g: GateHold) -> str:
-    """A gate that holds the batch (R13), with who passes it; a pass label not counted and a
-    malformed label say so, and the malformed one names its fix."""
-    if g.malformed:
-        return (
-            f'<li class="gate gate-malformed">label {esc(g.gate)} · {esc(g.who)} · malformed: '
-            "relabel it gate:&lt;gate&gt; or gate:&lt;gate&gt;@&lt;env&gt;</li>"
-        )
-    return (
-        f'<li class="gate{"" if g.counted else " gate-unread"}">gate:{esc(g.gate)} · '
-        f"{esc(g.who)}{'' if g.counted else ' · its pass label was not counted'}</li>"
-    )
-
-
 def _now(row: Row, now: datetime, published: bool = False) -> str:
     """What holds for the batch (R9): its activity facts in their own words, PR CI, queue CI
     and the gates that hold it; the card's hint, without a runner's words, when none of them
     does (R19). *published*: the copy's hint (`copy_hint`), else `not shown` (R20)."""
     items = [f"<li>{esc(fact_line(f, now))}</li>" for f in row.facts]
     items += [_pr_ci(row.card), _queue_ci(row.card)]
-    items += [_gate(g) for g in row.gates]
+    items += [gate_item(g) for g in row.gates]
     said = "".join(i for i in items if i)
     hint = (copy_hint(row.card) or "not shown") if published else hint_of(row.card)
     if not said and hint:
@@ -339,15 +326,19 @@ def _wave(w: WaveFlow, linker: Linker, now: datetime, published: bool) -> str:
 
 def _loose(loose: Sequence[GatedCard], published: bool) -> str:
     """The merged PRs a gate holds that are no batch's PR, one closed section (R13); in the
-    copy without their reasons, which hand out the pass command (R20)."""
+    copy each names its gates and who passes them in place of the reason, which hands out the
+    pass command (R20)."""
     if not loose:
         return ""
     items = "".join(
         f"<li>{_link(f'{g.repo}#{g.number}', g.url)} {issue_title(g.title)}"
-        + ("" if published else f'<span class="meta"> · {esc(g.reason)}</span>')
+        + (
+            f'<ul class="now">{"".join(gate_item(h) for h in loose_holds(g))}</ul>' if published
+            else f'<span class="meta"> · {esc(g.reason)}</span>'
+        )
         + "</li>"
         for g in loose
-    )
+    )  # fmt: skip
     return fold(
         "flow-gated", "Merged, held by a gate, in no batch", len(loose),
         f'<ul class="loose">{items}</ul>', heading="h3",
@@ -405,11 +396,17 @@ def _summary(
     row: Row, linker: Linker, now: datetime, sources: list[tuple[str, str]], missing: list[str]
 ) -> str:
     """Summary (R17): stage, what happens now, whom it waits for, its issues, wave,
-    dependencies, gates, rationale and the verdict's next action, or `none` with no verdict: a
-    status hint is never an action (R19)."""
+    dependencies, gates, rationale and the next action the party table's row gives with the
+    party (`Owner.action`), so it never contradicts Waits for; a status hint is never an
+    action (R19). The verdict's own action keeps its link."""
     card = row.card
+    r = card.readiness
+    action = (
+        next_action(r) if r is not None and row.owner.action == r.facts.next_action
+        else esc(row.owner.action)
+    )  # fmt: skip
     life = dict(lifecycle_rows(card))
-    gates = "".join(_gate(g) for g in row.gates)
+    gates = "".join(gate_item(g) for g in row.gates)
     rows = [
         ("Stage", esc(row.stage.words)),
         ("Now", _now(row, now)),
@@ -420,7 +417,7 @@ def _summary(
         ("After", life["After"]),
         ("Gates", f'<ul class="now">{gates}</ul>' if gates else "none holds it"),
         ("Rationale", life["Rationale"]),
-        ("Next action", next_action(card.readiness) if card.readiness is not None else "none"),
+        ("Next action", action),
     ]  # fmt: skip
     return _panel("summary", "Summary", record_values(rows), sources, missing)
 

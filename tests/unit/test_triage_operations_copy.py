@@ -23,7 +23,7 @@ from fr.commands import triage_kanban_cmd
 from fr.commands.triage_kanban_cmd import Written, publish, write_board
 from fr.triage import activity, drive_limits, dwell, operations_render
 from fr.triage.drive_log import DriveLog
-from fr.triage.kanban import Board, ColumnView, Gates, QueueEntry, build_board
+from fr.triage.kanban import Board, ColumnView, GatedCard, Gates, QueueEntry, build_board
 from fr.triage.lanes import LaneVerdict
 from fr.triage.model import Scope
 from fr.triage.operations import COPY_HINTS, PUBLISHED, Flow, copy_hint
@@ -235,6 +235,41 @@ def test_the_copy_links_no_page_it_is_not_published_with() -> None:
     f, jd, _, _ = world()
     links = re.findall(r'href="([^"]*)"', _copy(build_board(f, jd)))  # type: ignore[arg-type]
     assert links and all(h.startswith(("#", "https://")) for h in links), links
+
+
+def test_the_copy_names_each_gate_and_who_passes_it_without_the_command() -> None:
+    """p2-r14: a merged PR of no batch, in Flow's section and on its Kanban card, and a
+    batch's own PR, each with a gate held, one whose pass label was not counted and a malformed
+    label, name the gate, its environment and who passes it, never the pass command."""
+    f, jd, _, _ = world()
+    board = build_board(f, jd)  # type: ignore[arg-type]
+    command = "merged, held by gate:tester (`fr gate pass --pr 300 --gate tester`)"
+    loose = GatedCard(
+        "example-org/gadgets", 300, "pull 300", "https://github.com/example-org/gadgets/pull/300",
+        command, held=("ops-post@prod", "tester"), uncounted=("tester@prod",),
+        bad_holds=(("gate:Tester", "tester"),),
+    )  # fmt: skip
+    own = replace(
+        board.card("c-none"), hint=command, bad_holds=(("gate:ops post", "ops-post"),),
+        gates=Gates(LaneVerdict("needs-tester", command), ("tester",), ("ops-post",)),
+    )  # fmt: skip
+    columns = (ColumnView("needs-tester", "Needs you · Tester", (own,), (loose,)),)
+    copy = _copy(Board(board.scope, board.collected_at, columns))
+    assert "fr gate pass" not in copy and "merged, held by" not in copy
+    flow = copy[copy.index('id="flow-gated"') : copy.index('id="kanban"')]
+    gated = re.search(r'<div class="card needs-you" data-gated-pr="[^"]+">.*?</div>', copy)
+    summary = re.search(r'id="card-c-none".*?</summary>', copy, re.S)
+    assert gated and summary
+    for said in ("gate:ops-post@prod · you · devops", "gate:tester · you · tester",
+                 "gate:tester@prod · you · tester · its pass label was not counted",
+                 "label gate:Tester · you · tester · malformed"):  # fmt: skip
+        assert said in flow and said in gated.group(0), said
+    for said in ("gate:tester · you · tester",
+                 "gate:ops-post · you · devops · its pass label was not counted",
+                 "label gate:ops post · you · devops · malformed"):  # fmt: skip
+        assert said in summary.group(0), said
+    row = re.search(r'<tr data-batch="c-none">.*?</tr>', copy, re.S)
+    assert row and "gate:tester · you · tester" in row.group(0), "Flow keeps a batch's gates"
 
 
 def test_the_copy_claims_no_limit_holds_a_batch() -> None:

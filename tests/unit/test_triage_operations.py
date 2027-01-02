@@ -82,11 +82,14 @@ def _approved() -> Readiness:
 
 def _entry(*, status: str | None = None, wait: bool = False, **forge: Any) -> act.Entry:
     """An activity entry for batch `b`, read at NOW: its session's *status* (read 2 minutes
-    ago, holding for 40 minutes), an open wait for an answer 90 minutes old, and its *forge*."""
+    ago, holding for 40 minutes since the record first saw it, the runner's change 44 minutes
+    ago), an open wait for an answer that started 90 minutes ago (its change 93, confirmed 3),
+    and its *forge* (read a minute ago). Every time differs, so a row dated from the wrong one
+    fails (p2-r15)."""
     item = act.Item(id="o/r/run/batch-b")
     sessions = {}
     if status is not None:
-        seen = act.Seen(status=status, changed_at=_at(-40))  # type: ignore[arg-type]
+        seen = act.Seen(status=status, changed_at=_at(-44))  # type: ignore[arg-type]
         sessions[item.id] = act.Session(
             seen=seen, seen_at=_at(-2), since=_at(-40), exact=True, first_read_at=_at(-300)
         )
@@ -94,8 +97,8 @@ def _entry(*, status: str | None = None, wait: bool = False, **forge: Any) -> ac
     if wait:
         waits = (
             act.Wait(
-                item=item.id, handle="t1", reason="question", changed_at=_at(-90),
-                start=_at(-90), exact=True, confirmed_at=_at(-2),
+                item=item.id, handle="t1", reason="question", changed_at=_at(-93),
+                start=_at(-90), exact=True, confirmed_at=_at(-3),
             ),
         )  # fmt: skip
     flight = act.Flight(
@@ -245,7 +248,7 @@ def test_a_post_merge_gate_is_you_with_its_role_since_the_merge() -> None:
     devops = Gates(LaneVerdict("needs-devops", "merged, held"), ("ops-post@prod",), ())
     assert base.pr is not None
     unmerged = replace(base, stage="merged", gates=devops, pr=replace(base.pr, merged_at=None))
-    assert _owner(unmerged) == Owner("you", "devops", since=Since())
+    assert _owner(unmerged) == Owner("you", "devops", since=Since(), action="merged, held")
 
 
 def test_ci_then_the_reviewer_while_checks_run_and_it_does_not_count_as_yours() -> None:
@@ -335,8 +338,57 @@ def test_the_merge_queue_only_while_it_holds_the_entry_as_ready_in_a_train_or_wa
 
 def test_an_unread_session_of_a_dispatched_batch_is_not_known() -> None:
     card = _card(status="unknown", wait=Wait("queue"))
-    assert _owner(card) == Owner("not-known")
+    assert _owner(card) == Owner("not-known", action="not known: its session could not be read")
     assert _owner(card).words == "not known"
+
+
+def _verdict(whose: str, action: str) -> Readiness:
+    facts_ = ReadinessFacts("yes", "green", "clean", "none", whose, action, "")
+    return Readiness("ready-for-approval", "Ready", "", facts_, True, Delivered("delivered"))
+
+
+def test_each_row_of_the_party_table_gives_the_next_action_with_its_party() -> None:
+    """p2-r8: the record's next action comes from the row that names the party, so it never
+    contradicts whom the batch waits for: one batch per row of `PARTIES`."""
+    merged = replace(_base(state="MERGED", merged_at="2026-10-02T09:00:00Z"), stage="merged")
+    gate = "merged, held by gate:tester: `fr gate pass --pr 7 --gate tester`"
+    reviewer = LaneVerdict("needs-reviewer", "PR #7 is delivered: approve it")
+    deps = (Dep("x", "pending"), Dep("y", "satisfied"), Dep("z", "pending"))  # type: ignore[arg-type]
+    cases: list[tuple[Card, act.Entry | None, str, str]] = [
+        (_card(wait=Wait("agent")), _entry(status="blocked", wait=True), "you",
+         "answer it in its session"),
+        (replace(merged, gates=Gates(LaneVerdict("needs-tester", gate), ("tester",), ())), None,
+         "you · tester", gate),
+        (_pr_card({"pass": 1, "fail": 0, "pending": 3}, lane=reviewer), None,
+         "CI, then you · reviewer", "nothing for you to do yet: CI runs, then you review it"),
+        (_pr_card(lane=reviewer, readiness=_verdict("the operator", "review the PR")), None,
+         "you · reviewer", "review the PR"),
+        (_pr_card(lane=LaneVerdict("needs-developer", "the plan is refused: fix it")), None,
+         "you · developer", "the plan is refused: fix it"),
+        (_card(wait=Wait("you")), _entry(status="blocked"), "you", "answer it in its session"),
+        (_card(wait=Wait("dependency"), after=deps), None, "other batches: x, z",
+         "nothing for you to do: x, z land first"),
+        (_card(wait=Wait("agent")), _entry(status="working"), "the agent",
+         "nothing for you to do: the agent works on it"),
+        (_pr_card({"pass": 1, "fail": 0, "pending": 1}, wait=Wait("ci")), None, "CI",
+         "nothing for you to do: CI runs"),
+        (_pr_card(queue=QueueEntry("ready"), wait=Wait("queue")), None, "the merge queue",
+         "nothing for you to do: the merge queue merges it"),
+        (_card(status="unknown", wait=Wait("queue")), None, "not known",
+         "not known: its session could not be read"),
+        (_card(status="absent", wait=Wait("queue")), None, "the driver",
+         "nothing for you to do: the driver acts next"),
+    ]  # fmt: skip
+    assert len(cases) == len(PARTIES)
+    for card, entry, words, action in cases:
+        owner = _owner(card, entry)
+        assert (owner.words, owner.action) == (words, action), words
+    other = _owner(_pr_card(lane=reviewer, readiness=_verdict("the driver", "none: it reads")))
+    assert other.action == reviewer.reason, "a verdict of another party's move is not yours"
+    background = _owner(_card(wait=Wait("background")), _entry(status="working"))
+    assert background.action == "nothing for you to do: background work runs"
+    stopped = _owner(_card(wait=Wait("you"), hint="needs you: merge stopped: red at abc"))
+    assert stopped.action == "needs you: merge stopped: red at abc", "the board's need"
 
 
 def test_the_driver_for_anything_else_since_the_gone_fact() -> None:
