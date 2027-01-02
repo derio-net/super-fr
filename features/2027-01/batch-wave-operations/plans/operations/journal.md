@@ -305,3 +305,80 @@ aec401bcfb, 87b934f0c8: both parties in the scenario, a guard that can fail. Con
 ### p1-r19-resolved · finding [fixed] · resolves p1-r19: A column the reader collapses, or a cutoff set again, is undone by every reload while the address still names a card it hides (phase 1)
 
 80d44207f3, 91cac2b8bb: a column's or the cutoff's toggle counts as moving on. Confirmed by FixCheckP1c.
+
+<!-- fr:journal kind=decision scope=plan id=tab-owned-by-entry created=2027-01-02T02:51:10+00:00 phase=2 -->
+### tab-owned-by-entry · decision · The tab belongs to a history entry like the item and the view; the visit's choice is kept in every entry fr writes (phase 2)
+
+`ADDRESS_SCRIPT`'s OWN is now inspect, tab and view, so Back and Forward take the tab
+with the item; the inspector's own close writes `tab: null` with `inspect: null`, so no
+tab outlives its batch in the address. The tab chosen for the visit is kept in
+`history.state.v` (`frAddress.visit`), written only once a choice exists, so a reload
+and the page's own 30-second reload keep it also while an issue is shown. An address
+naming only the item and its tab keeps the other names (view, filters). Pages with no
+batch never write a tab or `v`: an issue behaves exactly as before.
+
+<!-- fr:journal kind=decision scope=plan id=copy-from-shared-inputs created=2027-01-02T02:51:10+00:00 phase=2 -->
+### copy-from-shared-inputs · decision · The published copy is `operations_copy.Shared.copy`, a second board and render given only what Shared lists (phase 2)
+
+`write_board` builds one `Shared` (facts, ranking, merge stops, claims id, ci_none, envs,
+gated window, overlaps, board reads, forge budget, skew banner, and the notes made from
+these plus the driver's stop) and returns `Written(path, cards, copy)`. The full page adds
+statuses, session notes, background, limits, the record, the ledger and the log; `copy`
+calls `build_board` and `render_operations(published=True)` without them (statuses is
+now optional in `build_board`). `publish` takes the function and calls it only when
+scope.yaml has a `publish` command; the watch, the supervisor's render and the driver's
+port pass `written.copy`. The copy's parties come from `operations.PUBLISHED`.
+
+<!-- fr:journal kind=decision scope=plan id=record-shares-card-text created=2027-01-02T02:51:10+00:00 phase=2 -->
+### record-shares-card-text · decision · A batch's record reuses the card's and Flow's helpers for every value (phase 2)
+
+`kanban_render` exposes `readiness_rows(whose=False)`, `pr_rows`, `lifecycle_rows`,
+`timeline`, `member_item`, `focus_command`, `lag_line`, `next_action` and `STATUS_LABELS`;
+`operations.row_of` gives Flow's row and the record the same stage, party and facts;
+`operations.hint_of` drops a blocked session's runner words from Flow and the record
+(R19), so only the Kanban card keeps them.
+
+<!-- fr:journal kind=discovery scope=plan id=page-weight-batch-records created=2027-01-02T02:51:10+00:00 phase=2 -->
+### page-weight-batch-records · discovery · Embedding every batch's record grows the live Operations page from 2.77 MB to 4.42 MB (phase 2)
+
+273 batches, one template each (the Kanban's inspect links mark every card). Rendered
+over the scratch copy of the live scope; nothing loads from the network and the page
+opened without error in Chrome. Records are built lazily but every marked key is embedded.
+
+<!-- fr:journal kind=discovery scope=plan id=browser-evidence-p2 created=2027-01-02T02:51:10+00:00 phase=2 -->
+### browser-evidence-p2 · discovery · The phase 2 browser pass ran over a copy of the live scope and the scenario fixture, outside the repo (phase 2)
+
+~/.cache/fr/scratch/operations-p2/ (render.py renders a copy with no runner and a stub
+gh; run-shots.sh takes 30+ shots with Chrome headless). Session-tab and Kanban shots use
+the fixture, so no live tab, handle or terminal is kept; live shots show forge data only.
+No script error; no sideways scroll; inspector boxes in bounds at 1440, 390 and 320.
+
+<!-- fr:journal kind=finding scope=plan id=column-test-red-at-head created=2027-01-02T02:51:10+00:00 phase=2 state=fixed review_scope=in -->
+### column-test-red-at-head · finding [fixed] (reviewer: in scope) · test_triage_board_columns failed at the branch head; the Kanban script wired column toggles itself (phase 2)
+
+Phase 1's Kanban script matched `button.coltoggle` clicks and set collapsed columns by
+hand. COLUMN_SCRIPT now announces a toggle (`fr:column`) and exposes `frColumns.set`; the
+Kanban script uses both, and the test passes.
+
+<!-- fr:journal kind=finding scope=plan id=kanban-pill-overflow created=2027-01-02T02:51:10+00:00 phase=2 state=fixed review_scope=in -->
+### kanban-pill-overflow · finding [fixed] (reviewer: in scope) · A card's wait pill ran past its card in narrow Kanban columns (seen in the browser) (phase 2)
+
+`.pill` is nowrap; inside a card it now wraps at the card's width with a rounded
+rectangle. Checked in Chrome at 1440 and 390: no pill outside its card.
+
+<!-- fr:journal kind=finding scope=plan id=queue-ci-words-closed-pr created=2027-01-02T02:51:10+00:00 phase=2 state=fixed review_scope=in -->
+### queue-ci-words-closed-pr · finding [fixed] (reviewer: in scope) · The CI tab said "no queue build for this PR" for a batch with no PR or a merged one (seen in the browser) (phase 2)
+
+It now says `no PR yet` or `none, the PR is not open`; test_what_the_page_does_not_hold_is_said
+pins both.
+
+<!-- fr:journal kind=finding scope=plan id=flow-hint-runner-words created=2027-01-02T02:51:10+00:00 phase=2 state=fixed review_scope=in -->
+### flow-hint-runner-words · finding [fixed] (reviewer: in scope) · Flow's row fell back to the card's hint, which carries a blocked cloud session's runner words (phase 2)
+
+R19 keeps those words on the Kanban card alone; Flow and the record use `hint_of`.
+test_a_blocked_cloud_sessions_words_stay_on_its_card_alone covers it.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2027-01-02T02:51:10+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+docs, the scenario and a browser pass: each defect the browser showed was fixed under its own test where a test can see it (queue CI's words); the two CSS fixes have no non-browser test, and no new code repeats another

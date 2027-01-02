@@ -477,7 +477,7 @@ steps:
           findings: fixture-pre-gate-party,landed-gates-own-pr,gated-card-padding,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19
           fix_checks: 1:FixCheckP1:9a3bed159d45..0f9f4e20108e;2:FixCheckP1b:0f9f4e20108e..281c123d25f8;3:FixCheckP1c:281c123d25f8..91cac2b8bb6a
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-02T01:02:56+00:00'
           ticket:
@@ -526,12 +526,20 @@ steps:
             - predecessor: 7c5ddc1c4fdcb593b20f6c61e3ad033ad6e461359a9343d91ca73f5ad81fe939
               event: claim
               results: {}
+            receipt: caaabf6f30a3c570faba8e3b6bbb90687da39145eb1123adb5d0ac860777276a
+            results:
+              plan: 7765f8170497596f32e2b9f1c2427a4adae748d4821889ffeade6a8be4a8d9d4
           agent: ExecOperationsP2
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: 81b76862-3534-4fc4-bf3e-d16dcf834401
+          returned: '2027-01-02T02:51:47+00:00'
+          outcome: done
+        evidence:
+          visual: triage-operations-inspect-batch:15:db5639426ca2,triage-operations-links:7:6746bfd855c5,triage-operations-published:2:f5a63fb08f54
   journal-check:
     state: pending
   lens-review:
