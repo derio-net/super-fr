@@ -3,7 +3,7 @@ run: 2027-01-batch-triage-preview-safety
 workflow: fr-goal-light@2
 branch: feat/batch-triage-preview-safety
 started: '2027-01-02T12:31:24+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2027-01-02T12:46:30+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2027-01-02T12:47:26+00:00'
+    state: done
+    at: '2027-01-02T12:48:44+00:00'
+    emitted:
+      plan: plans/triage-preview-safety
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: 4fa1204e7ccd89f90e54caeb61d6e860aed786ed69cab4818529dffdfa66d2fb
+            receipt: 8522a26452019c0fe0de33ef95511a26a28a6173c82b1181e241405a90492c96
+            results:
+              spec: 4fa1204e7ccd89f90e54caeb61d6e860aed786ed69cab4818529dffdfa66d2fb
           harness: omp
           session: c5d4751f-bb1d-404e-9173-61c8e923ec93
+          returned: '2027-01-02T12:48:44+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
