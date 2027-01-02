@@ -873,8 +873,6 @@ def _host_capacity_off_the_operators_machine(
     itself."""
     from fr.capacity.parallel import TOOL_VARIABLES
 
-    from tests.unit.compute_helpers import end_helpers
-
     ledger = tmp_path / "host-cache-sandbox"
     monkeypatch.setenv("FR_HOST_CACHE_DIR", str(ledger))
     dropped = (
@@ -886,7 +884,10 @@ def _host_capacity_off_the_operators_machine(
     for name in (*dropped, *TOOL_VARIABLES):
         monkeypatch.delenv(name, raising=False)
     yield
-    end_helpers(ledger)
+    if any((ledger / "compute").glob("*.use.lock")):
+        from tests.unit.compute_helpers import end_helpers
+
+        end_helpers(ledger)
 
 
 @pytest.fixture(autouse=True)

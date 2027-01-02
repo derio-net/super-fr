@@ -136,7 +136,9 @@ ends "$X" 0 "the bare sweep did not end well"
 export FR_COMPUTE_OVERUSE_SECONDS=6
 stub "$work/bin/busy-job" busy-job
 stub "$work/bin/idle-job" idle-job
-ln -s "$(command -v sleep)" "$work/bin/docker"  # its program is named docker, as the real one
+# its program is named docker, as the real one's is; a renamed `sleep` refuses that name on
+# Ubuntu 26.04, where all core tools are one program
+ln -s "$("$PY" -c 'import os, sys; print(os.path.realpath(sys.executable))')" "$work/bin/docker"
 holds_in() { grep -Eo 'cpu-[0-9a-f]{16}' "$1" | awk '!seen[$0]++'; }  # in the order told
 hold_in() { holds_in "$1" | sed -n "${2:-1}p"; }
 use_of() { "$PY" "$HELPER" use "$1" || fail "no use of $1"; }
@@ -174,7 +176,7 @@ ends "$BUSY" 0 "the busy job did not end well"
 "$PY" "$HELPER" spin spin & SPIN=$!
 bg+=("$SPIN")
 start "$STATE/idle.err" env TAG=idle fr hosts run -- idle-job 40; IDLE=$PID
-start "$STATE/dock.err" fr hosts run -- sh -c "docker 60 & echo \$! > '$STATE/docker.pid'; wait"
+start "$STATE/dock.err" fr hosts run -- sh -c "docker -I -S -c 'import time; time.sleep(60)' & echo \$! > '$STATE/docker.pid'; wait"
 DOCK=$PID
 helper wait-text "$STATE/idle.err" 'granted 1 of' 30
 helper wait-text "$STATE/dock.err" 'granted 1 of' 30
