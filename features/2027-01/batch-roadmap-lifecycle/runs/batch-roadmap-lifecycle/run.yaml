@@ -3,7 +3,7 @@ run: 2027-01-batch-roadmap-lifecycle
 workflow: fr-goal@2
 branch: feat/batch-roadmap-lifecycle
 started: '2027-01-02T08:30:43+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -189,8 +189,12 @@ steps:
           returned: '2027-01-02T09:08:23+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2027-01-02T09:08:42+00:00'
+    state: done
+    at: '2027-01-02T09:12:00+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2027-01-batch-roadmap-lifecycle--roadmap-lifecycle'\
+      \ is \n55 chars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter \nslug (rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -235,6 +239,10 @@ steps:
             predecessor: 6fdc74dd6dc7dcbb85f04a1bddf3cd94f1d821a0cb1b1e6dc6a87ac63b70b9dc
             revision: dd1a70ff85e181cb41e26c4470dc4e6b45cbf7b7b85eba15af5fbd34bac4c0f5
             transitions: []
+            receipt: f824d36f68dd090e7b6c6427bf028f65333ccd88eb7c3c9fdb01137e0c075ca9
+            results: {}
+          returned: '2027-01-02T09:12:00+00:00'
+          outcome: done
   implement:
     state: pending
     members:
