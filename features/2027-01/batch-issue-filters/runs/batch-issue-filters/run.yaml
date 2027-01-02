@@ -459,7 +459,52 @@ steps:
           findings: p1-f1,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12
           fix_checks: 1:FixCheckerOne:6a872bb83c87..bc963d209e61;2:FixCheckerTwo:bc963d209e61..a675dc115df6;3:FixCheckerThree:a675dc115df6..67a84d09b4cc;4:FixCheckerFour:67a84d09b4cc..f5b89a775d11
   journal-check:
-    state: pending
+    state: running
+    at: '2027-01-02T07:28:36+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2027-01-02T07:28:36+00:00'
+          ticket:
+            id: 0211f1c505d297811c8408097eaaa33d179184a945321d97f488756c71169dfa
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-issue-filters
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2027-01-batch-issue-filters--issue-filters
+              journal:plan: journal:plan:2027-01-batch-issue-filters--issue-filters
+            effect: command
+            inputs:
+              plan: fef55257644d9ee72f0278185d84ad94506f62bda7a996004eab5ce9f81215ef
+              journal:plan: 154ea98efbf21e1e17a63dc05212936eb6925b536dd41f2b4cc4aa0cb438a8c7
+            product_head: f5b89a775d1181e26b43b1b0d923dc3b54c63ced
+            code_tree: 78035d002549be63eb1b594a8bc0b1498f132bef21f978e9518333e2892d3263
+            changes: []
+            predecessor: e99a5784efdf92e22e1eb7372c47bcf1c5fe8116bd8c7f67d1325e9430239757
+            revision: d01104d4e460ca4289888e7d50113356124a592fef1832a59f5e836b8aaff5ec
+            transitions: []
   lens-review:
     state: pending
   deliver:
