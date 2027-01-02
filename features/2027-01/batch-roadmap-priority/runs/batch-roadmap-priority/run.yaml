@@ -3,7 +3,7 @@ run: 2027-01-batch-roadmap-priority
 workflow: fr-goal@2
 branch: feat/batch-roadmap-priority
 started: '2027-01-01T18:05:57+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -563,8 +563,11 @@ steps:
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11
           fix_checks: 1:Phase2FixCheck:5be630d6c987..94fc6a9f6aa2
   journal-check:
-    state: running
-    at: '2027-01-02T01:42:58+00:00'
+    state: done
+    at: '2027-01-02T01:43:18+00:00'
+    exit: 0
+    stdout: |
+      2 out-of-scope finding(s): p2-r10, p2-r11
     units:
       step/journal-check:
         attempts:
@@ -609,6 +612,10 @@ steps:
             predecessor: 1192a60e2f75894513de4c08f96289d19baaad13fff7c7ed3dfbbafb3b6772e4
             revision: 26e1ef76dc0914a62d220ddc596494a3a11390835ccf4c55467f571f4076e318
             transitions: []
+            receipt: af22a220c9e9415e5b771624f0cfd026028e7937621f1d122a3400967f34a5f6
+            results: {}
+          returned: '2027-01-02T01:43:18+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
