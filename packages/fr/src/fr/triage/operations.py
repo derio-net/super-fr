@@ -370,10 +370,6 @@ def _asked(a: _Ask) -> bool:
     return waits or blocked or any(f.kind == "blocked" for f in a.facts)
 
 
-def _gated(a: _Ask) -> bool:
-    return a.card.gates is not None
-
-
 def _reviewer(a: _Ask) -> bool:
     return a.card.lane is not None and a.card.lane.lane == "needs-reviewer"
 
@@ -408,17 +404,6 @@ def _asks(card: Card) -> str:
     """The card's hint when the board gave it as a need or a remedy; "" for any other kind: a
     status is no action (R19)."""
     return card.hint if card.hint_kind == "need" else ""
-
-
-def _needs_you(a: _Ask) -> bool:
-    """Overview lists the batch, or the board needs you for a reason of its own: a card it
-    marks with no lane (an idle session, a held or stopped archive, a held queue), a dependency
-    that cannot land, or, before its dispatch, what its hint asks (obsolete, a landing only a
-    step of yours proves)."""
-    card = a.card
-    marked = card.needs_you and card.lane is None
-    first = not card.dispatched and bool(_dead(card) or _asks(card))
-    return _need(card) is not None or marked or first
 
 
 def _after(a: _Ask) -> bool:
@@ -523,47 +508,53 @@ def _working(a: _Ask) -> Owner:
     return Owner("background" if _in_background(a) else "agent")
 
 
-def _says(words: str) -> Callable[[_Ask], str]:
-    return lambda a: words
+def _when(holds: Callable[[_Ask], bool], words: str) -> Callable[[_Ask], str]:
+    return lambda a: words if holds(a) else ""
 
 
-def _gate_action(a: _Ask) -> str:
+def _gate_next(a: _Ask) -> str:
     return a.card.gates.lane.reason if a.card.gates is not None else ""
 
 
-def _lane_action(a: _Ask) -> str:
-    return a.card.lane.reason if a.card.lane is not None else ""
+def _lane_next(holds: Callable[[_Ask], bool]) -> Callable[[_Ask], str]:
+    return lambda a: a.card.lane.reason if a.card.lane is not None and holds(a) else ""
 
 
-def _need_action(a: _Ask) -> str:
-    """What the card's hint asks, else the need's text, else the dependencies that cannot
-    land."""
-    need, dead = _need(a.card), ", ".join(_dead(a.card))
-    text = need.text if need is not None else ""
-    return (
-        _asks(a.card)
-        or text
-        or (f"{dead} cannot land: re-plan or cancel this batch" if dead else "")
-    )
+def _need_next(a: _Ask) -> str:
+    """What needs you: Overview's first need, the board's own (`Card.own_need`), or, before the
+    dispatch, what the hint asks (a landing only a step of yours proves) or the dependencies
+    that cannot land. The hint words it when the board gave it as a need."""
+    card = a.card
+    need, dead, asks = _need(card), ", ".join(_dead(card)), _asks(card)
+    first = "" if card.dispatched else asks
+    last = f"{dead} cannot land: re-plan or cancel this batch" if dead else ""
+    words = (need.text if need is not None else "") or card.own_need or first or last
+    return words and (asks or words)
 
 
-def _after_action(a: _Ask) -> str:
+def _after_next(a: _Ask) -> str:
     """The card's own line for what it waits for."""
+    if not _after(a):
+        return ""
     waits = a.card.hint_kind == "waits"
     return a.card.hint if waits else dependency_hint(_batches(a).names)
 
 
-def _working_action(a: _Ask) -> str:
+def _working_next(a: _Ask) -> str:
+    if not _works(a):
+        return ""
     who = "background work runs" if _in_background(a) else "the agent works on it"
     return f"nothing for you to do: {who}"
 
 
-def _verdict_action(a: _Ask) -> str:
+def _verdict_next(a: _Ask) -> str:
     r = a.card.readiness
-    return _asks(a.card) or (r.facts.next_action if r is not None else "")
+    return _asks(a.card) or r.facts.next_action if r is not None and _your_move(a) else ""
 
 
-def _done_action(a: _Ask) -> str:
+def _done_next(a: _Ask) -> str:
+    if not _owes_nothing(a):
+        return ""
     stage = a.card.stage
     if stage in ("cancelled", "abandoned"):
         return "none: it was cancelled"
@@ -579,38 +570,38 @@ def _never(a: _Ask) -> bool:
 
 
 class PartyRow(NamedTuple):
-    """One row of the party table: when it holds, the party it names, the only source of its
-    time, what it says next, and whether the published copy names its party too."""
+    """One row of the party table: what it says next, which is "" exactly when the row does not
+    hold, so the row that holds always has a next action; the party it names, the only source
+    of its time, and whether the published copy names its party too."""
 
-    holds: Callable[[_Ask], bool]
+    next: Callable[[_Ask], str]
     who: Callable[[_Ask], Owner]
     since: Callable[[_Ask], Since]
-    action: Callable[[_Ask], str]
     copied: Callable[[_Ask], bool] = _never
 
 
 PARTIES: tuple[PartyRow, ...] = (
-    PartyRow(_owes_nothing, _who("no-one"), _no_time, _done_action, _always),
-    PartyRow(_asked, _who("you"), _asked_since, _says("answer it in its session")),
-    PartyRow(_gated, _who("you", _gate_role), _merged_at, _gate_action, _always),
-    PartyRow(_ci_then_review, _who("ci-then-you"), _fact("ci"),
-             _says("nothing for you to do yet: CI runs, then you review it"), _always),
-    PartyRow(_reviews, _who("you", _lane_role), _fact("approval"), _lane_action, _delivered),
-    PartyRow(_other_lane, _who("you", _lane_role), _column_since, _lane_action, _always),
-    PartyRow(_needs_you, _who("you"), _fact("blocked", "stalled"), _need_action),
-    PartyRow(_after, _batches, _wait_since, _after_action, _always),
-    PartyRow(_works, _working, _fact("working", "idle"), _working_action),
-    PartyRow(_your_move, _who("you"), _no_time, _verdict_action),
-    PartyRow(_checks_run, _who("ci"), _fact("ci"), _says("nothing for you to do: CI runs"),
+    PartyRow(_done_next, _who("no-one"), _no_time, _always),
+    PartyRow(_when(_asked, "answer it in its session"), _who("you"), _asked_since),
+    PartyRow(_gate_next, _who("you", _gate_role), _merged_at, _always),
+    PartyRow(_when(_ci_then_review, "nothing for you to do yet: CI runs, then you review it"),
+             _who("ci-then-you"), _fact("ci"), _always),
+    PartyRow(_lane_next(_reviews), _who("you", _lane_role), _fact("approval"), _delivered),
+    PartyRow(_lane_next(_other_lane), _who("you", _lane_role), _column_since, _always),
+    PartyRow(_need_next, _who("you"), _fact("blocked", "stalled")),
+    PartyRow(_after_next, _batches, _wait_since, _always),
+    PartyRow(_working_next, _working, _fact("working", "idle")),
+    PartyRow(_verdict_next, _who("you"), _no_time),
+    PartyRow(_when(_checks_run, "nothing for you to do: CI runs"), _who("ci"), _fact("ci"),
              _delivered),
-    PartyRow(_queued, _who("queue"), _fact("queue"),
-             _says("nothing for you to do: the merge queue merges it"), _always),
-    PartyRow(_unread, _who("not-known"), _no_time,
-             _says("not known: its session could not be read")),
-    PartyRow(_not_driven, _who("you"), _no_time,
-             _says("not driven: give it a wave, or drive it by name")),
-    PartyRow(_always, _who("driver"), _fact("gone"),
-             _says("nothing for you to do: the driver acts next")),
+    PartyRow(_when(_queued, "nothing for you to do: the merge queue merges it"), _who("queue"),
+             _fact("queue"), _always),
+    PartyRow(_when(_unread, "not known: its session could not be read"), _who("not-known"),
+             _no_time),
+    PartyRow(_when(_not_driven, "not driven: give it a wave, or drive it by name"), _who("you"),
+             _no_time),
+    PartyRow(_when(_always, "nothing for you to do: the driver acts next"), _who("driver"),
+             _fact("gone")),
 )  # fmt: skip
 """Whom a batch waits for, since when and what it says next (R10, R11, R17, R19): the first row
 that holds decides all three. The published copy (R20), made without a session, reads the same
@@ -687,14 +678,14 @@ def owner_of(card: Card, entry: Entry | None, kept: Kept | None, now: datetime) 
 
 
 def _owner(ask: _Ask, published: bool = False) -> Owner:
-    row = next(row for row in PARTIES if row.holds(ask))
+    row, action = next((row, said) for row in PARTIES if (said := row.next(ask)))
     if published:
         owner = row.who(ask) if row.copied(ask) else Owner("not-shown")
         dated = row.since in (_merged_at, _no_time) and row.copied(ask)
         since = row.since(ask) if dated else Since(withheld=True)
         return replace(owner, since=since, action="not shown")
     ledger = row.since in (_column_since, _wait_since) and ask.kept is not None
-    return replace(row.who(ask), since=row.since(ask), ledger=ledger, action=row.action(ask))
+    return replace(row.who(ask), since=row.since(ask), ledger=ledger, action=action)
 
 
 # ------------------------------------------------------------------------ flow

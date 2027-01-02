@@ -86,10 +86,13 @@ from fr.triage.wave_queue import (
     OtherEntry,
     QueueSnapshot,
     base_refusal,
+    current_record,
     entry_key,
+    live_halt,
     old_pre,
     queue_held_reason,
     queue_unproven,
+    retry_command,
     state_kind,
     unheld,
 )
@@ -637,7 +640,8 @@ def held_readiness(key: str, qs: QueueSnapshot, state: str) -> Readiness:
     triage-board-fixes R3): the hold only where nothing else stops the PR, else the verdict it
     has without it, so the card names who really moves next. *state* is its queue state: the
     operator moves only when that is the hold itself; a PR the queue ejected waits for its
-    session, and one that waits for something else keeps its mover."""
+    session, and one that waits for something else keeps its mover: the operator when the queue
+    is halted too, whose next action names the hold, the halt and what lifts it."""
     batch = next((b for b in qs.batches if b.id == key), None)
 
     def judged(at: QueueSnapshot) -> Readiness:
@@ -652,6 +656,11 @@ def held_readiness(key: str, qs: QueueSnapshot, state: str) -> Readiness:
     mover, action = free.mover, f"none: {state}"
     if state_kind(state) in ("red", "conflicts"):
         mover, action = "session", f"answer the queue's eject: {state}"
+    elif mover == "operator":
+        action = f"queue held: {qs.config.hold}; {free.reason}"
+        record = current_record(qs)
+        if record is not None and live_halt(record, qs) is not None:
+            action += f"; once you fix the cause, run `{retry_command(qs)} --yes`"
     return _moved(held, mover, batch, qs, action, held.facts.link)
 
 

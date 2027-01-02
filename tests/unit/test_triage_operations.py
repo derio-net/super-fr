@@ -307,7 +307,11 @@ def test_the_board_saying_you_for_another_reason_dates_from_blocked_or_stalled()
     assert owner.words == "you" and owner.since == Since(_at(-40), False, None)
     assert _owner(card).since == Since()
     marked = _card(
-        wait=Wait("you"), needs_you=True, hint="idle, no PR", hint_kind="need", status="idle"
+        wait=Wait("you"),
+        own_need="idle, no PR",
+        hint="idle, no PR",
+        hint_kind="need",
+        status="idle",
     )
     entry = _entry(status="idle")
     item = entry.flight.items[0].model_copy(update={"owes_from": _at(-20)})
@@ -413,7 +417,7 @@ def test_each_row_of_the_party_table_gives_the_next_action_with_its_party() -> N
          "you · reviewer", "PR #7 is delivered: approve it"),
         (_pr_card(lane=LaneVerdict("needs-developer", "the plan is refused: fix it")), None,
          "you · developer", "the plan is refused: fix it"),
-        (_card(wait=Wait("you"), needs_you=True, hint="idle, no PR as of now", hint_kind="need"),
+        (_card(wait=Wait("you"), own_need="idle, no PR as of now"),
          None, "you", "idle, no PR as of now"),
         (_pr_card(readiness=_verdict("operator", "merge it by hand")), None, "you",
          "merge it by hand"),
@@ -444,7 +448,7 @@ def test_each_row_of_the_party_table_gives_the_next_action_with_its_party() -> N
         "obsolete: every member closed, retire it with batch cancel",
         "idle, dispatched 9 min ago, no PR",
     ):
-        marked = _card(wait=Wait("you"), needs_you=True, hint=hint, hint_kind="need")
+        marked = _card(wait=Wait("you"), own_need=hint)
         assert _owner(marked).action == hint, "p2-r18: its hint"
     dead = _card(wait=Wait("you"), hint="", dispatched=False, after=(Dep("x", "unsatisfiable"),))
     assert _owner(dead).action == "x cannot land: re-plan or cancel this batch"
@@ -508,14 +512,15 @@ AXES: dict[str, tuple[str, ...]] = {
                "at a gate", "delivered"),
     "checks": ("none", "zero", "pending", "red", "red, run again", "green", "no ci"),
     "approval": ("none", "recorded", "voided", "unread"),
-    "queue": ("configured", "not configured", "held", "halted"),
+    "queue": ("configured", "not configured", "held", "halted", "held and halted"),
     "entry": ("none", "in a train", "ejected red", "ejected conflict"),
     "session": ("unknown", "working", "idle", "stalled", "background", "done", "blocked",
                 "question", "question, now unread", "absent", "blocked behind its close-out"),
     "gate": ("none", "ops-pre", "tester", "ops-post", "uncounted", "malformed"),
     "closeout": ("none", "started", "by hand", "archived", "archive stopped", "archive held",
                  "archive open", "held"),
-    "dependency": ("none", "pending", "dead", "satisfied", "gated", "no clone", "not landed"),
+    "dependency": ("none", "pending", "dead", "satisfied", "gated", "no clone", "not landed",
+                   "stopped"),
     "stop": ("no", "yes"),
     "handback": ("none", "red taken", "red taken long ago", "red, no taker", "conflict taken",
                  "conflict fresh", "conflict held", "owed long ago"),
@@ -584,6 +589,11 @@ FINDINGS: dict[str, dict[str, str]] = {
     "p2-r29 cursor": {"cursor": "none", "session": "blocked"},
     "p2-r29 clone": {"cursor": "no clone", "session": "blocked"},
     "p2-r29 halted": {"cursor": "at a step", "queue": "halted", "session": "blocked"},
+    "p2-r30 handed back": {"approval": "recorded", "queue": "held",
+                           "handback": "conflict taken"},
+    "p2-r30 dependency stopped": {"approval": "recorded", "queue": "held",
+                                  "dependency": "stopped"},
+    "p2-r31": {"approval": "recorded", "queue": "held and halted"},
 }  # fmt: skip
 """The inputs the reviews found, always among the boards."""
 
@@ -591,11 +601,21 @@ QUIET = {"handback": "none", "merge": "clean", "intake": "admitted", "foreign": 
          "marker": "none", "dependency": "none"}  # fmt: skip
 
 
+TOGETHER = {
+    "queue": AXES["queue"], "dependency": ("none", "stopped"),
+    "handback": ("none", "conflict taken", "conflict fresh"), "approval": ("none", "recorded"),
+    "session": ("absent", "idle", "working"),
+}  # fmt: skip
+"""The values every sample holds in every combination, on a delivered green PR: a held or halted
+queue, a dependency whose merge is stopped, and a handed-back conflict that now merges (p2-r30
+and p2-r31 took three of them at once)."""
+
+
 def _worlds(extra: int = 1500) -> list[dict[str, str]]:
-    """The findings' inputs, then rows until every pair of values of two axes met, then
-    *extra* more, mostly of a batch with an open PR, and half of those with nothing that
-    makes it a need. The same rows on every run."""
-    from itertools import combinations
+    """The findings' inputs and every combination of `TOGETHER`, then rows until every
+    pair of values of two axes met, then *extra* more, mostly of a batch with an open PR, and
+    half of those with nothing that makes it a need. The same rows on every run."""
+    from itertools import combinations, product
     from random import Random
 
     rng = Random(2312)
@@ -604,6 +624,8 @@ def _worlds(extra: int = 1500) -> list[dict[str, str]]:
         return {k: rng.choice(v) for k, v in AXES.items()} | fixed
 
     rows = [PLAIN | changes for changes in FINDINGS.values()]
+    every = product(*TOGETHER.values())
+    rows += [PLAIN | dict(zip(TOGETHER, values, strict=True)) for values in every]
     met: set[tuple[tuple[str, str], tuple[str, str]]] = set()
     for a, b in combinations(AXES, 2):
         for x in AXES[a]:
@@ -723,7 +745,7 @@ def _queue(w: dict[str, str], scope: str) -> dict[str, Any]:
             reason = w["entry"].removeprefix("ejected ")
             events.append({"kind": "queue_eject", "at": _iso(-11), "entry": ref,
                            "reason": reason, "head": HEAD})  # fmt: skip
-    if w["queue"] == "halted":
+    if w["queue"].endswith("halted"):
         events.append({"kind": "queue_halt", "at": _iso(-9), "state": "held",
                        "detail": "the remote refused the push", "land": "push"})  # fmt: skip
     return {"repo": REPO, "scope": scope, "base": main, "events": events}
@@ -746,7 +768,7 @@ def _reads_of(w: dict[str, str]) -> Any:
         "not landed": Hold("not-landed", "dep", "its landing", "main lacks it", AGAIN),
     }.get(w["dependency"])  # fmt: skip
     return BoardReads(
-        holds={REPO: "git.push: ask"} if w["queue"] == "held" else {},
+        holds={REPO: "git.push: ask"} if w["queue"].startswith("held") else {},
         reruns={"b": RerunVerdict("rerun", (1,))} if w["checks"] == "red, run again" else {},
         proofs={"b": StartProof("b", "feat/batch-b", True, hold=hold)},
     )
@@ -777,6 +799,8 @@ def _make(w: dict[str, str]) -> _Made:
     met = w["dependency"] in ("satisfied", "gated", "no clone", "not landed")
     dep_pr = pr_(9, "feat/batch-dep", state="MERGED", merged_at=_iso(-900), labels=gated,
                  passes_counted=[])  # fmt: skip
+    dep_open = pr_(9, "feat/batch-dep", created_at=_iso(-55), **DELIVERED)
+    dep_prs = [dep_pr] if met else [dep_open] if w["dependency"] == "stopped" else []
     dep = [] if w["dependency"] == "none" else [dispatch("dep")]
     if w["dependency"] == "dead":
         dep.append({"kind": "cancel", "at": _iso(-400), "reason": "x"})
@@ -794,7 +818,7 @@ def _make(w: dict[str, str]) -> _Made:
                   **(mark if w["marker"] == "stale" else {}),
                   **({"author_association": "NONE", "author": "sam"} if w["intake"] == "refused"
                      else {})),
-            issue(2, state="closed" if met else "open", prs=[dep_pr] if met else []),
+            issue(2, state="closed" if met else "open", prs=dep_prs),
             issue(3, prs=[ahead] if w["second"] == "yes" else []),
         ],
         schema=29, prs=[archive] if closing.startswith("archive ") else [],
@@ -839,6 +863,8 @@ def _make(w: dict[str, str]) -> _Made:
     stops: dict[str, MergeStop] = {}
     if w["stop"] == "yes":
         stops["b"] = MergeStop(HEAD, "the merge was refused", _iso(-3))
+    if w["dependency"] == "stopped":
+        stops["dep"] = MergeStop("sha-9", "the merge was refused", _iso(-3))
     if closing == "archive stopped":
         stops[archive_stop_key("b")] = MergeStop("sha-8", "the merge was refused", _iso(-3))
     shared |= {"stops": stops, "now": NOW}
@@ -862,7 +888,13 @@ def _move_of(w: dict[str, str], card: Card) -> Mover:
     """Whose move the open PR of *w* is, by the readiness spec's verdicts (2026-11-24 R5, R6,
     R12; triage-board-fixes R3), from the inputs."""
     state = card.queue.state if card.queue is not None else ""
-    if w["cursor"] == "none" or w["queue"] in ("not configured", "halted"):
+    ejected = state.startswith(("red", "conflicts"))
+    if w["queue"] == "held and halted" and w["cursor"] == "delivered":
+        ready = w["checks"] in ("green", "no ci") and w["approval"] == "recorded"
+        ready = ready and w["gate"] != "ops-pre" and w["merge"] == "clean"
+        driven = w["state"] != "dispatched, no wave"
+        return "session" if ready and driven and ejected else "operator"
+    if w["cursor"] == "none" or w["queue"] in ("not configured", "halted", "held and halted"):
         return "operator"
     if w["cursor"] in ("at a step", "at a gate"):
         return "session"
@@ -879,7 +911,7 @@ def _move_of(w: dict[str, str], card: Card) -> Mover:
     if w["approval"] in ("none", "voided"):
         return "operator"
     if w["queue"] == "held" and w["approval"] == "recorded":
-        if state.startswith(("red", "conflicts")):
+        if ejected:
             return "session"
         return "operator" if state == "waiting: git.push: ask" else "driver"
     return "driver"
@@ -958,8 +990,10 @@ def _expected(m: _Made, *, copy: bool = False) -> Said:
     own = _own_reason(m, "unknown" if copy else front)
     if own or needs:
         return 7, "you", f"{own}…" if own else needs[0].text
-    if not dispatched and w["dependency"] in ("pending", "gated"):
-        return 8, "other batches: dep", "waits for dep …"
+    if not dispatched and w["dependency"] in ("pending", "gated", "stopped"):
+        stopped = w["dependency"] == "stopped"
+        waits_for = "waits on dep (merge stopped)" if stopped else "waits for dep …"
+        return 8, "other batches: dep", waits_for
     closing = merged and w["closeout"] == "started"
     move = _move_of(w, card) if is_open else None
     ejected = card.queue is not None and card.queue.ejected
@@ -981,6 +1015,8 @@ def _expected(m: _Made, *, copy: bool = False) -> Said:
     if move == "operator" and not (done and pending):
         assert card.readiness is not None
         approved = card.readiness.approved and w["merge"] == "clean"
+        status = w["handback"].startswith("conflict") or w["dependency"] == "stopped"
+        approved = approved and not status  # its hint says that instead
         if done and green and approved and w["queue"] == "not configured":
             return 10, "you", "queue held: add `queue: {ci: push}` to .fr/triage.yaml"
         return 10, "you", card.readiness.facts.next_action
@@ -1035,6 +1071,8 @@ def _broken(m: _Made) -> list[str]:
     told = owner.party in ("no-one", "not-known", "batches")
     if not told and undone == owner.yours:
         out.append("nothing to do beside you, or an ask beside another party")
+    if owner.yours and owner.action.startswith("none"):
+        out.append("none beside you")
     if row != 1 and listed and not owner.yours and owner.party != "ci-then-you":
         out.append(f"Overview lists {listed[0].kind}, the row says {owner.words}")
     if "unknown" not in (m.batch_status, m.closeout_status) and owner.party == "not-known":
@@ -1051,6 +1089,8 @@ def _broken(m: _Made) -> list[str]:
                 out.append(f"{r.kind}: the mover is {r.mover}, not {_move_of(w, card)}")
             if not r.facts.whose_move.startswith(f"the {r.mover}"):
                 out.append(f"{r.kind}: {r.mover} moves, worded {r.facts.whose_move}")
+            if r.mover == "operator" and r.facts.next_action.startswith("none"):
+                out.append(f"{r.kind}: the operator moves, and the next action is none")
             if r.kind == "not-queued" and "merges it" in r.facts.next_action:
                 out.append("not-queued: the next action says the queue merges it")
     overruled = row in (2, 9) or (row == 7 and w["session"] == "stalled")
@@ -1065,11 +1105,12 @@ def _broken(m: _Made) -> list[str]:
 
 
 def test_the_party_table_holds_over_every_pair_of_inputs_the_real_builders_take() -> None:
-    """p2-r24 to p2-r29: boards of the real builders over `AXES`, every pair of values met,
+    """p2-r24 to p2-r31: boards of the real builders over `AXES`, every pair of values met,
     each against the table as `_expected` reads it from the inputs, and against what must hold
     whatever the table says: a next action always; every batch Overview lists under Needs you
     now waits for you, or for CI and then you; no approval asked of a red or undelivered PR; no
-    ask beside another party; no session called unread that was read; the merge queue never
+    ask beside another party, and no `none` beside you or a verdict that is the operator's
+    move; no session called unread that was read; the merge queue never
     for a PR it does not merge; the verdict's mover and its words one answer; and the copy
     naming another party than the page only where a session overrules it."""
     met: set[int] = set()
@@ -1081,6 +1122,22 @@ def test_the_party_table_holds_over_every_pair_of_inputs_the_real_builders_take(
             wrong.setdefault(said, {k: v for k, v in w.items() if PLAIN[k] != v})
     assert not wrong, "\n".join(f"{said}: {w}" for said, w in wrong.items())
     assert met == set(range(1, len(PARTIES) + 1)), "every row of the table is met"
+
+
+def test_a_held_repos_next_action_names_every_hold_and_what_lifts_it() -> None:
+    """p2-r30, p2-r31: the hold words the next action whatever hint the card has, and with the
+    queue halted too the halt and the retry that lifts it are named beside it."""
+    held = PLAIN | {"approval": "recorded", "queue": "held"}
+    for also in ({"handback": "conflict taken"}, {"dependency": "stopped"}):
+        card = _make(held | also).card
+        assert "queue held" not in card.hint, also
+        assert _owner(card).action == "needs you: queue held: git.push: ask", also
+    both = _owner(_make(held | {"queue": "held and halted"}).card)
+    assert (both.words, both.action) == (
+        "you",
+        "queue held: git.push: ask; held: the remote refused the push; once you fix the cause, "
+        "run `fr triage queue retry example-org/widgets --repo example-org/widgets --yes`",
+    )
 
 
 # ------------------------------------------------------------------- gates (R13)
@@ -1249,7 +1306,7 @@ def test_the_kanban_and_the_stored_ledger_read_nothing_flow_adds() -> None:
                 replace(c, lane=None, gates=None, dispatched=False, delivered=False, step=None,
                         queue=None, no_ci=False, merge_stop=False, awaiting=False, needs=(),
                         driven=True, background=False, closing=False, handed_back=False,
-                        hint_kind="status")
+                        own_need="",                        hint_kind="status")
                 for c in col.cards
             ))
             for col in board.columns

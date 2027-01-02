@@ -445,6 +445,10 @@ class Card:
     closing: bool = False
     handed_back: bool = False
     hint_kind: HintKind = "status"
+    # What the board itself needs the operator for with no lane (a stopped or held archive, an
+    # idle session, the queue's hold, an obsolete batch), in its own words whatever hint won;
+    # "" for nothing (spec 2027-01-batch-wave-operations R10)
+    own_need: str = ""
 
     @property
     def front(self) -> Literal["batch", "closeout"]:
@@ -934,14 +938,17 @@ def _card(
     # waits for the operator; any other PR of that repo waits for what it always waits for
     config = snapshot.wave_queues.get(repo or "") if snapshot is not None else None
     queue_hold = config.hold if config is not None and batch.id in only_held else ""
+    first_need = (
+        f"{NEEDS_YOU_MERGE_STOPPED}: {stop.reason}" if stop is not None
+        else held_archive if held_archive is not None
+        else _idle_hint(idle, facts.collected_at) if idle is not None
+        else ""
+    )  # fmt: skip
+    hold_need = f"needs you: queue held: {queue_hold}" if queue_hold else ""
+    own_need = first_need or hold_need
     needs_you = (
-        "blocked" in (status, closeout_status)
-        or stop is not None
-        or lane is not None
-        or idle is not None
-        or held_archive is not None
-        or bool(queue_hold)
-    )
+        "blocked" in (status, closeout_status) or lane is not None or bool(own_need)
+    )  # fmt: skip
     kind: HintKind = "status"
     if "blocked" in (status, closeout_status):
         # A runner that says why (`SessionNotes`, cloud-triage R15) adds its words.
@@ -952,12 +959,8 @@ def _card(
         hint, kind = lane_hint(lane), "lane"  # p5-r5: the column's own reason, always
     elif lane is not None:
         hint, kind = red or ("", "status")  # p5-r4: a red delivered PR is not one to approve
-    elif stop is not None:
-        hint, kind = f"{NEEDS_YOU_MERGE_STOPPED}: {stop.reason}", "need"
-    elif held_archive is not None:
-        hint, kind = held_archive, "need"
-    elif idle is not None:
-        hint, kind = _idle_hint(idle, facts.collected_at), "need"
+    elif first_need:
+        hint, kind = first_need, "need"
     elif (wait := _archive_wait(batch, archives)) is not None:
         hint = wait
     elif held := [d for d in batch.after if d in stops]:
@@ -968,8 +971,8 @@ def _card(
         hint = CONFLICT_HANDED_BACK_HINT  # R18: its conflict went to its session; no approval
     elif batch.id in actions:
         hint, kind = _action_hint(batch, actions[batch.id], snapshot)
-    elif queue_hold:
-        hint, kind = f"needs you: queue held: {queue_hold}", "need"
+    elif hold_need:
+        hint, kind = hold_need, "need"
     elif (batch.id in queued or batch.id in ready) and _conflicting(batch, facts):
         hint = CONFLICT_HINT  # R19: the queue still plans it; the card never says ready
     elif (repo or "") in (queue_held or {}) and (batch.id in queued or batch.id in ready):
@@ -1065,6 +1068,7 @@ def _card(
         merge_stop=merge_stop,
         awaiting=batch.id in awaiting,
         hint_kind=kind,
+        own_need=own_need or (HINT_OBSOLETE if stage == "obsolete" else ""),
         needs=needs,
         driven=batch.id in selected,
         background=front_key in background,
