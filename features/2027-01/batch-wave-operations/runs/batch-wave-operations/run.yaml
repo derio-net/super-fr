@@ -288,7 +288,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2027-01-02T02:52:04+00:00'
+    at: '2027-01-02T04:57:42+00:00'
     members:
     - implement-phase
     - review-phase
@@ -605,6 +605,62 @@ steps:
                 opened: '2027-01-02T04:20:13.080981+00:00'
                 session: 81b76862-3534-4fc4-bf3e-d16dcf834401
             journaled: 61
+          harness: omp
+          session: 81b76862-3534-4fc4-bf3e-d16dcf834401
+          returned: '2027-01-02T04:57:42+00:00'
+          outcome: abandoned
+        - dispatched: '2027-01-02T04:57:42+00:00'
+          ticket:
+            id: 34c22c6db9a43e79ce74ab3752ae3a3e09d572607d0f3e4d16a6f40da936b977
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-wave-operations
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-wave-operations
+              plan: plan:2027-01-batch-wave-operations--operations
+              journal:plan: journal:plan:2027-01-batch-wave-operations--operations
+            effect: agent
+            inputs:
+              spec: 6475ca6ce9f9b2a31cfb42437170a0d99e8007cb886374aff8321483b7b63fb2
+              plan: 7765f8170497596f32e2b9f1c2427a4adae748d4821889ffeade6a8be4a8d9d4
+              journal:plan: dc8e5c234a4e189bd472b82b466fca7e0519917185739e58f7541c3da6a90711
+            product_head: cb297b07d3f9102a876e213f058b13ade8c1345a
+            code_tree: dc5d7c5588465ce9a8cec5c0779189766620b1fdde2d76ad7cf3429a1076b319
+            changes: []
+            predecessor: 58cafdfb59c4e73affa11f693160cdcbc0f2e5a8ca21828016eb8f88fe9829b9
+            revision: 0f94db06d9643e9256f7203b4b5e683f69931a681b5ba3d89874991bcc1e0467
+            transitions: []
+            journaled: 76
           harness: omp
           session: 81b76862-3534-4fc4-bf3e-d16dcf834401
   journal-check:

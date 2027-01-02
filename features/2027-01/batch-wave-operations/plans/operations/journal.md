@@ -382,3 +382,78 @@ test_a_blocked_cloud_sessions_words_stay_on_its_card_alone covers it.
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 docs, the scenario and a browser pass: each defect the browser showed was fixed under its own test where a test can see it (queue CI's words); the two CSS fixes have no non-browser test, and no new code repeats another
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · The published copy's cards carry "the session, working" and the `fr triage batch focus` jump command (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r10 · finding [open] (reviewer: in scope) · A tab= typed onto the issue or missing batch already shown stays in the address (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r11 · finding [open] (reviewer: in scope) · Each batch's record repeats its card's timeline, CI facts and PR block, over half of the 1.57 MB added (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r12 · finding [open] (reviewer: in scope) · The copy's tests pass with most of its party table removed and never check for the focus command or a raising copy (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r13 · finding [open] (reviewer: in scope) · AGENTS.md and a touched docstring still say Batches, and _facts duplicates records._values (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r14 · finding [open] (reviewer: in scope) · The published copy no longer names the gate that holds a merged PR of no batch, though R20 keeps gates (phase 2)
+
+Returned by FixCheckP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r15 · finding [open] (reviewer: in scope) · The tests for the tabs' source times pass when the render time is shown as the time of the session read, because every time in them is the same (phase 2)
+
+Returned by FixCheckP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · The published copy says "session running, no PR yet" for batches whose session is blocked or gone (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · The published copy says batches are held by the outstanding and worker limits, computed from defaults (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · The published copy names the merge queue as the party of an undelivered run, which a session overrules (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · The published copy's "finished waves: History" link points to a page that is not published (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · An error other than TriageError or OSError while rendering the copy escapes publish and the driver's pass (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · The Session and Summary tabs give the render time as the time of session reads that failed or never happened (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · Summary shows the card's status hint as the next action, contradicting Now and Waits for (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2027-01-02T04:57:48+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · After a batch is closed, a view address or a history step writes tab= with no batch shown (phase 2)
+
+Returned by ReviewOperationsP2 to a review that was abandoned (ticket d8206dc6e47a); kept by fr at the abandon.
