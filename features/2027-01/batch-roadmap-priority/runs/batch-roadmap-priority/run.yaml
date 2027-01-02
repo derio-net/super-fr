@@ -563,7 +563,52 @@ steps:
           findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11
           fix_checks: 1:Phase2FixCheck:5be630d6c987..94fc6a9f6aa2
   journal-check:
-    state: pending
+    state: running
+    at: '2027-01-02T01:42:58+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2027-01-02T01:42:58+00:00'
+          ticket:
+            id: c612693caea4e2ce104e9f76a39802b366c6af49c698449c00988f238809ab77
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-roadmap-priority
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2027-01-batch-roadmap-priority--roadmap-priority
+              journal:plan: journal:plan:2027-01-batch-roadmap-priority--roadmap-priority
+            effect: command
+            inputs:
+              plan: 7ff3d4d83d92a938431e312b660306fdde70151117cd7fd038e2b291bb80c808
+              journal:plan: 4e09fbd5705f349906b07db98da117178b40ed648b615a2067b76c20a854525b
+            product_head: 94fc6a9f6aa289deb3fa5faa69142b94a6babffe
+            code_tree: 8c3dc82edeb8cdb848d0c7b46390d368951b20fcc273e28554574d4c835ef65f
+            changes: []
+            predecessor: 1192a60e2f75894513de4c08f96289d19baaad13fff7c7ed3dfbbafb3b6772e4
+            revision: 26e1ef76dc0914a62d220ddc596494a3a11390835ccf4c55467f571f4076e318
+            transitions: []
   lens-review:
     state: pending
   deliver:
