@@ -209,3 +209,9 @@ states. Kept evidence is redacted.
 ## Test Plan
 
 Nothing to walk: the page is a file a command writes, and the candidate walk and the browser evidence exercise it before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2027-01-batch-roadmap-lifecycle--roadmap-lifecycle | `derio-net/super-fr` | `2027-01-batch-roadmap-lifecycle--roadmap-lifecycle` | — |

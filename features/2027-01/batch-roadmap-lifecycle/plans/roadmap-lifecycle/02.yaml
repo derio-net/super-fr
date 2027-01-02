@@ -1,0 +1,125 @@
+schema_version: 2
+phase:
+  number: 2
+  title: What each initiative waits on and what waits on it (#2317)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - roadmap-dependency-states
+  - roadmap-downstream-impact
+  - roadmap-stage-dependency-filter
+  - roadmap-lifecycle-docs
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/epic/*.py
+  - packages/fr/src/fr/commands/*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - docs/**
+  - AGENTS.md
+  - .docs-reviews/*
+  estimate_lines: 1700
+tasks:
+- number: 1
+  title: The links of an initiative and their evidence (R9, R10, R11, R13, R14, R17)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      Red, tests/unit/test_triage_roadmap_links.py, over charts: a Needs within a chart, a confirmed link across charts that is satisfied, blocking and unknown (an unreadable chart, no such chart or child, an issue not collected, a target with no issue that an archived spec delivered, that none did, and with specs that cannot be read), and a suggestion; the links of a closed chart, both ways; the overview and related work, never as a prerequisite; no link from a shared wave, a batch order, a shared overview or an imported decision. Each link carries its reason, decision, source with date, cause and the stage of both ends, and a satisfied one whose work still owes a gate says so. The state agrees with `fr.epic.links.held` for every case.
+  - id: P2.T1.S2
+    text: |-
+      Red, over indexes where the chart was not read: a prerequisite, a suggestion, an undisclosed target, a disclosed target with no issue, a Needs whose sub-feature has no issue, an overview and related work; each says the index gives no reason, and the card says links from unpublished charts may be missing. A chart that was read wins over its index, with no link twice. A repo with no clone in a scope of two.
+  - id: P2.T1.S3
+    text: |-
+      Green: `Shown` carries the cause; `dependencies(found, facts, charts)` in the new packages/fr/src/fr/triage/roadmap_links.py; one function in epics.py reads an issue's state from the facts, for this and for `batch_warnings`, whose tests pass unchanged.
+  - id: P2.T1.S4
+    text: |-
+      Refactor: no rule of `fr.epic.links` is worded a second time in the triage package.
+- number: 2
+  title: Downstream impact (R12)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      Red: direct and indirect dependents, in the same chart and across charts, each counted once however many paths reach it; finished dependents and satisfied or suggested links left out; what is reached only through an unknown link counted apart; a cycle ends and never counts the initiative's own start twice; the initiatives they belong to are named; the work grows linearly with the links, pinned by counting steps on a long chain.
+  - id: P2.T2.S2
+    text: |-
+      Green: the walk in roadmap_links.py, over one graph built once for the page.
+- number: 3
+  title: Dependencies on the page and in the filter (R9 to R16)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      Red: the card's Waits on, Suggested, Waiting on this, Overview and Related parts, with blocking and unknown first and satisfied ones behind a control; links to the other card by its anchor; a card with no link says nothing waits and it waits on nothing that is recorded; the dependency filter's four values on the card and its Lifecycle row; hostile reasons, decisions and chart names stay text; equal bytes twice. Under node: a link to another card switches the view and opens what hides it.
+  - id: P2.T3.S2
+    text: |-
+      Green: the parts in roadmap_sections.py and the fourth dimension of the bar; `write_overview` builds the links once.
+- number: 4
+  title: The installed build, a browser and the docs (R16, R17, R18)
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      tests/scenarios/roadmap-dependencies.sh and its fixture charts as the spec's Verification says, the leak check for a chart that is only the far end of a link included, registered in tests/integration/test_scenarios.py; show that it fails on a planted defect (an unreadable target read as satisfied), then passes. Name it as evidence of the linked rows.
+  - id: P2.T4.S2
+    text: |-
+      Drive the page in a real browser as in phase 1, for the states and interactions the linked rows name for dependencies, over the fixture and a scratch copy of the live scope; compare the live scope's links with `fr epic links --json`. Record the page's size and write time. Open every screenshot, redact what is kept, and add a test for each defect a test can catch.
+  - id: P2.T4.S3
+    text: |-
+      The skill and its mirrors, docs/explainers/fr-triage.md and docs/epics.md: how to read a dependency, its evidence, the unknown and suggested ones, the impact counts, and that Roadmap is the consumer the relationships section speaks of. Bring the change fragment up to date. Run the docs check and the tripwires.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

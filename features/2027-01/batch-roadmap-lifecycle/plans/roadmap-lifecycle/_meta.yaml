@@ -1,0 +1,6 @@
+schema_version: 2
+plan: 2027-01-batch-roadmap-lifecycle--roadmap-lifecycle
+spec: 2027-01-batch-roadmap-lifecycle
+target_repo: derio-net/super-fr
+fr_version: '>=4.20.0,<12.0.0'
+created: '2027-01-02'

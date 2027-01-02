@@ -1,0 +1,134 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Stages, merged against verified, and the Lifecycle view (#2316)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - roadmap-lifecycle-stages
+  - roadmap-merged-not-verified
+  - roadmap-counts-once
+  - roadmap-stage-dependency-filter
+  - roadmap-lifecycle-docs
+  - triage-roadmap-completed-unknown
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/epic/*.py
+  - packages/fr/src/fr/commands/*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - docs/**
+  - AGENTS.md
+  - .docs-reviews/*
+  estimate_lines: 2000
+tasks:
+- number: 1
+  title: What the merged work of an issue proves (R2, R8)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Smoke first: run tests/unit/test_triage_roadmap.py unchanged and see it pass. Then red, tests/unit/test_triage_lifecycle.py: `merged_work` over one issue with no merged pull request; one with a held gate (named), a malformed hold, a pass that counts, a pass that does not count, a hold and a pass together, no gate label; labels never read, a truncated or unread gate list, a cut pass list, facts below schema 27 (each "not recorded"); two merged pull requests of which one holds or is not read; a batch's pull request that closes no issue. A fixture for real label sets is captured from the live facts and redacted, never invented.
+  - id: P1.T1.S2
+    text: |-
+      Green: `pr_gate_labels(pr, facts)` out of `batch.dependency_labels`, which keeps its answers, and `merged_work(issue, facts, batches)` in the new packages/fr/src/fr/triage/lifecycle.py, which imports nothing of roadmap.py at run time.
+  - id: P1.T1.S3
+    text: |-
+      Red then green: an initiative whose issues are all closed and whose merged work holds a known gate is `open`, not `completed`, and names the gate and the issue; one that is only not recorded stays completed. `initiatives` calls `merged_work` and `_progress` takes the owed gates. Every merged test of completion that still applies passes unchanged.
+- number: 2
+  title: A stage per workstream and a main stage per initiative (R1, R3, R6, R7)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red: each value of `Issue.stage` for an open issue; a draft that is delivered, not delivered, and whose cursor was not read; `fr:awaiting-live`; closed with each answer of `merged_work`; a sub-feature with no issue that nothing delivered, that an archived spec delivered, in a closed chart, and with specs that cannot be read; an unknown issue with its reason. The main stage as a table of R3's four steps: unknown beside under way, beside planned and beside finished; Merged with each of its notes; an empty list, an empty closed chart, a list not read in full; the operator's example (6 merged, 2 building, 4 planned reads Building). A nested epic takes its card's main stage, a loop of them is Unknown, a parked one keeps its stage, a shared issue is on both.
+  - id: P1.T2.S2
+    text: |-
+      Green: `workstreams(found, facts, judgements, charts)` and its `Lifecycle`. `Landed.charts` takes the specs as callables (its three other callers with it), `read_charts` gives `landed_specs` at the same tip, read once and only when asked; a failed read gives one unread archived spec with the cause and the page is still written. A test counts the reads: none for a scope whose sub-features all have issues.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: one table maps a stage to its name, its order and whether it is under way, not started or finished; no second list of stages anywhere.
+- number: 3
+  title: The breakdown on a card and the Lifecycle view (R4, R5, R6, R7, R15, R16)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red, tests/unit/test_triage_roadmap_sections.py: a card shows its main stage and counts per stage and its workstreams under their stages, with what Merged waits for and the parked mark; Lifecycle lists each initiative that is not completed once, under its main stage in the order of the stages, links to its card, and holds the completed ones in a closed section; the masthead counts are the same as before; both views carry equal `item_attrs`; the stage filter matches the main stage; hostile titles stay text; ids are unique over both views; two renders give equal bytes. Under node: the address `#lifecycle` opens that view, a filter hides the row and the card together and counts the initiative once, an empty stage group is hidden and comes back, a view with nothing left says so, the expand control is hidden until the script runs, opens every initiative's workstreams and stores nothing, and a link to a card from Lifecycle switches the view and shows it.
+  - id: P1.T3.S2
+    text: |-
+      Green: packages/fr/src/fr/triage/roadmap_sections.py and the two views as one `data-tabs` set in roadmap_render.py; `write_overview` hands the lifecycle to the page, built once.
+  - id: P1.T3.S3
+    text: |-
+      Refactor: the script that hides empty rank groups is the one that hides empty stage groups; no second copy of a style or helper another page has.
+- number: 4
+  title: The installed build, a browser and the docs (R16, R18)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      tests/scenarios/roadmap-lifecycle.sh and its fixture as the spec's Verification says, registered in tests/integration/test_scenarios.py; show that it fails on a planted defect (a closed issue read as Verified), then passes. Replace the assertion of triage-roadmap.sh that refuses the word "verified" with the one the spec names. Name the scenario as evidence of the linked rows.
+  - id: P1.T4.S2
+    text: |-
+      Render Roadmap from a scratch copy of the live scope's state, never written back, and from the fixture. Drive both views in a real browser at 1440px and 390px wide, light and dark, with a mouse, with the keyboard alone and with scripts off: every state and interaction the linked rows name for stages. Count the initiatives and the workstreams per stage a second way from the source data and compare. Record the page's size and the time to write it before and after. Open every screenshot, redact what is kept, and add a test for each defect a test can catch.
+  - id: P1.T4.S3
+    text: |-
+      The fr-triage skill and its mirrors through both sync scripts, docs/explainers/fr-triage.md and docs/epics.md: the stages, what proves each, why Merged is not Verified, the held gate, the two views. AGENTS.md names the new modules. Stamp the other pages `fr docs check` names, when still true, in one file of this branch. Write the minor change fragment in the feature's change.yaml on the fr branch. Run the docs check and the mirror and README tripwires.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
