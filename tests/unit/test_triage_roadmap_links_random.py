@@ -1,7 +1,9 @@
 """Roadmap's links against a brute force of its own rules, over random scopes (spec
 2027-01-batch-roadmap-lifecycle R9-R13): charts and published indexes mixed, charts that cannot be
 read, issues shared by charts and groups, nested epics, cycles, rows from a whole chart or from
-no child, targets that name nothing, issues not collected. Seeded: the same scopes each run.
+no child, targets that name nothing, issues not collected, entries that identify nothing, two
+indexes with one slug, facts too old to hold an index's links, merged work that still owes its
+verification. Seeded: the same scopes each run.
 `FR_LINKS_SCOPES=<n>` runs more."""
 
 from __future__ import annotations
@@ -19,7 +21,15 @@ from fr.epic.links import charts_from, held, holds
 from fr.triage.charts import NO_CLONE, RepoCharts
 from fr.triage.epics import EpicRelationships, FactStates, issue_ref
 from fr.triage.lifecycle import Lifecycle, workstreams
-from fr.triage.model import EpicIndex, EpicLink, EpicSubFeature, Facts, Issue, Judgements
+from fr.triage.model import (
+    EpicIndex,
+    EpicLink,
+    EpicSubFeature,
+    Facts,
+    Issue,
+    Judgements,
+    PullRequest,
+)
 from fr.triage.roadmap import Initiative, initiatives
 from fr.triage.roadmap_links import Dep, Links, dependencies, stream_key
 from fr.triage.roadmap_render import render_roadmap
@@ -27,6 +37,7 @@ from fr.triage.roadmap_render import render_roadmap
 from tests.unit.epic_helpers import EPIC, charted
 
 REPO = "team/product"
+OTHER = "team/tools"
 AT = "2027-01-01T10:00:00+00:00"
 SCOPES = int(os.environ.get("FR_LINKS_SCOPES", "800"))
 
@@ -98,6 +109,12 @@ class _Scope:
             for _ in range(rnd.randint(0, 2))
         ]
         self.no_clone = rnd.random() < 0.15
+        self.old = rnd.random() < 0.1  # facts before an index's links were collected
+        self.twin = rnd.random() < 0.2  # epic #200's index carries the slug of another chart
+        self.lost = rnd.random() < 0.15  # an entry that names no repo of the scope
+        self.partly = rnd.random() < 0.15  # a group one of whose ids names no repo
+        self.merged = {i: rnd.choice(["none"] * 6 + ["held", "unread", "passed", "walk"])
+                       for i in self.states}  # fmt: skip
 
     def texts(self) -> dict[str, str]:
         out = {}
@@ -141,14 +158,27 @@ class _Scope:
             ))  # fmt: skip
         rows = [EpicSubFeature(id=s, issue=f"#{i}" if i else None, needs=list(nd))
                 for s, i, nd in subs]  # fmt: skip
-        return EpicIndex(slug=slug, sub_features=rows, links=links)
+        return EpicIndex(slug=slug, sub_features=rows, links=[] if self.old else links)
+
+    def issue(self, i: int, state: str) -> Issue:
+        """Issue *i* in *state* with its merged work (`self.merged`); its pull request is
+        1000 + i, of the other repo when its labels cannot be told."""
+        how = self.merged[i]
+        pr = PullRequest(
+            repo=OTHER if how == "unread" else REPO, number=1000 + i, title="PR", state="MERGED",
+            is_draft=False, url=f"https://github.com/{REPO}/pull/{1000 + i}",
+            labels={"held": ["gate:tester"], "passed": ["gate:tester-passed"]}.get(how),
+            passes_counted=["gate:tester-passed"] if how == "passed" else None,
+        )  # fmt: skip
+        return Issue(
+            repo=REPO, number=i, title=f"Work {i}", state=state,
+            url=f"https://github.com/{REPO}/issues/{i}",
+            prs=[pr] if how in ("held", "unread", "passed") else [],
+            labels=["fr:awaiting-live"] if how == "walk" else [],
+        )  # fmt: skip
 
     def build(self) -> tuple[Facts, Judgements, dict[str, RepoCharts]]:
-        issues = [
-            Issue(repo=REPO, number=i, title=f"Work {i}", state=s,
-                  url=f"https://github.com/{REPO}/issues/{i}")
-            for i, s in sorted(self.states.items())
-        ]  # fmt: skip
+        issues = [self.issue(i, s) for i, s in sorted(self.states.items())]
         epics = {}
         for slug in self.slugs:
             if self.epic[slug] and (slug in self.unreadable or self.rnd.random() < 0.5):
@@ -156,13 +186,28 @@ class _Scope:
                     epics[f"{REPO}#{self.epic[slug]}"] = self.index(slug)
                 except ValueError:
                     pass
+        if self.twin:
+            rows = [
+                EpicSubFeature(id="S1", issue=None, needs=[]),
+                EpicSubFeature(id="S2", issue=None, needs=["S1"]),
+            ]
+            epics[f"{REPO}#200"] = EpicIndex(slug=self.rnd.choice(self.slugs), sub_features=rows)
+            issues.append(Issue(repo=REPO, number=200, title="Twin", state="open",
+                                url=f"https://github.com/{REPO}/issues/200"))  # fmt: skip
         facts = Facts(scope=REPO, kind="repo", collected_at=AT, repos=[REPO], issues=issues,
                       epics=epics)  # fmt: skip
+        if self.old:
+            facts = facts.model_copy(update={"schema_": 27})
+        features = [{"rank": 1, "title": f"Group {n}", "ids": [f"product#{i}" for i in g]}
+                    for n, g in enumerate(self.groups)]  # fmt: skip
+        if self.lost:
+            features.append({"rank": 1, "title": "Lost", "epic": "nowhere#5"})
+        if self.partly and self.states:
+            features.append({"rank": 1, "title": "Partly",
+                             "ids": [f"product#{min(self.states)}", "nowhere#7"]})  # fmt: skip
         judged = Judgements.model_validate(
-            {"schema": 23, "tiers": [{"n": 1, "title": "Now"}],
-             "features": [{"rank": 1, "title": f"Group {n}", "ids": [f"product#{i}" for i in g]}
-                          for n, g in enumerate(self.groups)]}
-        )  # fmt: skip
+            {"schema": 23, "tiers": [{"n": 1, "title": "Now"}], "features": features}
+        )
         if self.no_clone:
             return facts, judged, {REPO: RepoCharts(unread=NO_CLONE)}
         files = {s: (f"epic:{s}", t) for s, t in self.texts().items()}
@@ -347,14 +392,99 @@ def _check(
         states = {dep.state for _, dep in card.waits_on}
         assert ("waiting" in card.values()) == ("blocking" in states)
         assert ("waited-on" in card.values()) == bool(card.impact.waiting)
-    # a claim of none names every chart that was not read but the card's own chart file
+    # a claim of none names every chart that was not read but the card's own chart file, and
+    # below the schema that holds them, the relationships of every index read for another card
+    indexed = {a for a, c in links.cards.items() if c.index is not None}
     for ini in found:
         card = links.cards[ini.anchor]
         want = {"branch"} if scope.no_clone else {
             s for s in scope.unreadable if ini.chart != (REPO, s)
         }  # fmt: skip
-        got = {"branch" if e.startswith("the charts of") else e.split()[1] for e in card.elsewhere}
+        if scope.old:
+            want |= {f"index {a}" for a in indexed if a != ini.anchor}
+        got = set()
+        for e in card.elsewhere:
+            if e.startswith("the relationships of the published index on "):
+                name = e.removeprefix("the relationships of the published index on ").split()[0]
+                got |= {f"index {a}" for a in indexed if links.cards[a].index == name}
+            else:
+                got.add("branch" if e.startswith("the charts of") else e.split()[1])
         assert got == want, (ini.anchor, got, want)
+        assert bool(card.unknown) == (
+            (scope.old and ini.anchor in indexed)
+            or (ini.issue is None and ini.chart is None
+                and all(m.issue is None for m in ini.members))
+        ), ini.anchor  # fmt: skip
+        assert card.unidentified == (
+            tuple(f"{m.key} ({m.why})" for m in ini.members if m.issue is None)
+            if ini.issue is not None or ini.chart is not None
+            or any(m.issue is not None for m in ini.members) else ()
+        ), ini.anchor  # fmt: skip
+    if scope.lost:
+        [lost] = [ini for ini in found if ini.title == "Lost"]
+        assert links.cards[lost.anchor].unknown, "an entry that names no repo knows nothing"
+    if scope.partly and scope.states:
+        [part] = [ini for ini in found if ini.title == "Partly"]
+        assert [u.split(" ", 1)[0] for u in links.cards[part.anchor].unidentified] == ["nowhere#7"]
+    # each child of a chart that was read is held by the chart's card, an ambiguous one too
+    if read is not None:
+        for slug, chart in read.charts.items():
+            for sub in chart.epic.sub_features:
+                key = str(issue_ref(sub.issue, REPO)) if sub.issue else f"{REPO}:{slug}#{sub.id}"
+                assert key in links.starts[chart_card[slug]], (slug, sub.id)
+    # an index whose slug is not certain to mean one chart keys its sub-features by its epic
+    slugs = Counter(index.slug for index in facts.epics.values())
+    for ref, index in facts.epics.items():
+        certain = slugs[index.slug] == 1 and (read is None or index.slug not in read.charts)
+        epic = ref.rsplit("#", 1)[1]
+        for dep in links.deps:
+            if dep.where == f"the published index on product#{epic}":
+                for k in dep.dependent.keys:
+                    if k.startswith((f"{REPO}:", f"{REPO}#{epic}/")):
+                        assert k.startswith(
+                            f"{REPO}:{index.slug}#" if certain else f"{REPO}#{epic}/"
+                        ), (ref, k)
+    # what a satisfied prerequisite still owes: its work and all that is nested below it
+    by_issue = {ini.issue: ini for ini in found if ini.issue is not None}
+
+    def below(i: int) -> list[int]:
+        ini = by_issue.get(issue_ref(f"#{i}", REPO))  # type: ignore[arg-type]
+        if ini is not None:
+            return [w.issue.number for w in lifecycles[ini.anchor].workstreams if w.issue]
+        named = [s for s in scope.slugs if scope.epic[s] == i]
+        if read is not None and len(named) == 1 and named[0] in read.charts:
+            return [n for _, n, _ in scope.subs[named[0]] if n]
+        index = facts.epics.get(f"{REPO}#{i}")
+        return [int(r.issue[1:]) for r in index.sub_features if r.issue] if index else []
+
+    for dep in links.deps:
+        if dep.state != "satisfied":
+            assert dep.owes == (), dep.link
+            continue
+        want_owed: set[tuple[int, str]] = set()
+        todo = [int(k.rsplit("#", 1)[1]) for k in dep.prerequisite.keys
+                if re.fullmatch(rf"{REPO}#\d+", k)]  # fmt: skip
+        asked: set[int] = set()
+        while todo:
+            i = todo.pop()
+            if i in asked:
+                continue
+            asked.add(i)
+            how = scope.merged.get(i, "none")
+            if how in ("held", "walk", "unread"):
+                want_owed.add((i, how))
+            todo += below(i)
+        got_owed: set[tuple[int, str]] = set()
+        own = [int(k.rsplit("#", 1)[1]) for k in dep.prerequisite.keys
+               if re.fullmatch(rf"{REPO}#\d+", k)]  # fmt: skip
+        for line in dep.owes:
+            for part in line.removeprefix("its work still owes verification: ").split("; "):
+                m = re.search(r"product#(\d+): ", part)
+                i = int(m[1]) if m else own[0]
+                how = ("held" if "still owed" in part else "walk" if "live walk" in part
+                       else "unread")  # fmt: skip
+                got_owed.add((i, how))
+        assert got_owed == want_owed, (dep.link, dep.owes, want_owed)
     if not scope.no_clone and scope.shared and not scope.unreadable & set(scope.shared):
         if 100 in epic_card:
             assert links.cards[epic_card[100]].ambiguous, "two charts name one epic"
@@ -373,9 +503,13 @@ def _claims(page: str, links: Links) -> None:
         body = re.search(rf'<article class="init" id="{anchor}".*?</article>', page, re.S)
         assert body, anchor
         text = html.unescape(re.sub(r"<[^>]+>", " ", body[0]))
-        for said in NONE.findall(" ".join(text.split())):
+        said_all = NONE.findall(" ".join(text.split()))
+        if card.unknown:
+            assert said_all == [], (anchor, "a card that knows nothing claims none")
+        for said in said_all:
             limited = "in the charts that were read" in said
-            assert limited == bool(card.elsewhere or card.ambiguous), (anchor, said)
+            assert limited == bool(card.elsewhere or card.ambiguous or card.unidentified), (
+                anchor, said)  # fmt: skip
 
 
 def _dep_ids(deps: tuple[Dep, ...]) -> list[str]:
@@ -397,7 +531,7 @@ def test_links_agree_with_a_brute_force_over_random_scopes(seed: int) -> None:
             continue
         found = initiatives(facts, judged, charts)
         lifecycles = workstreams(found, facts, charts)
-        links = dependencies(found, facts, charts, lifecycles)
+        links = dependencies(found, facts, charts, lifecycles, judged.batches)
         _check(scope, found, links, facts, charts, lifecycles)
         seen["scopes"] += 1
         seen["links"] += len(links.deps)
@@ -406,6 +540,14 @@ def test_links_agree_with_a_brute_force_over_random_scopes(seed: int) -> None:
         seen["finished"] += sum(len(c.finished) for c in links.cards.values())
         seen["impact"] += sum(len(c.impact.waiting) + len(c.impact.unknown)
                               for c in links.cards.values())  # fmt: skip
+        seen["owes"] += sum(bool(d.owes) for d in links.deps)
+        seen["not known"] += sum(bool(c.unknown) for c in links.cards.values())
+        seen["not identified"] += sum(bool(c.unidentified) for c in links.cards.values())
+        seen["twin"] += scope.twin and any(d.where.endswith("#200") for d in links.deps)
+        seen["old"] += scope.old and any(c.index for c in links.cards.values())
+        seen["ambiguous children"] += sum(
+            bool(c.ambiguous) and bool(links.starts[a]) for a, c in links.cards.items()
+        )
         assert len(set(_dep_ids(links.deps))) == len(links.deps)
         if n % 10 == 0:
             page = render_roadmap(facts, judged, found, charts, lifecycles=lifecycles,
@@ -414,5 +556,6 @@ def test_links_agree_with_a_brute_force_over_random_scopes(seed: int) -> None:
             assert [i for i, c in Counter(ids).items() if c > 1] == [], seed
             _claims(page, links)
     assert seen["scopes"] > SCOPES // 8, seen
-    for what in ("links", "index", "unknown", "finished", "impact"):
+    for what in ("links", "index", "unknown", "finished", "impact", "owes", "not known",
+                 "not identified", "twin", "old", "ambiguous children"):  # fmt: skip
         assert seen[what], (what, seen)
