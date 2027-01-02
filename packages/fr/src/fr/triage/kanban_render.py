@@ -111,6 +111,7 @@ section.queue, section.wave-time { margin-top: 16px; }
 .card dd { margin: 0; overflow-wrap: break-word; }
 .pill { display: inline-block; font-size: .72rem; border-radius: 999px; padding: 0 8px;
   border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.card .pill { max-width: 100%; white-space: normal; border-radius: 8px; }
 .status-working { color: var(--accent); border-color: var(--accent); }
 .status-blocked { color: var(--sev-1); border-color: var(--sev-1); font-weight: 600; }
 .status-done { color: var(--live); border-color: var(--live); }

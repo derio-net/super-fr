@@ -110,6 +110,9 @@ def test_what_the_page_does_not_hold_is_said() -> None:
     running = _template(page, "batch:r-run")
     assert "No record of this batch&#x27;s sessions on this host." in _panel(running, "session")
     assert "No PR yet." in _panel(running, "ci") and "PR CI: no PR yet" in running
+    assert "<li>queue CI: no PR yet</li>" in _panel(running, "ci")
+    merged = _panel(_template(page, "batch:c-none"), "ci")
+    assert "<li>PR CI: #12 merged</li><li>queue CI: none, the PR is not open</li>" in merged
     assert "Not dispatched: no session yet." in _panel(_template(page, "batch:p-queued"), "session")
     unread = _page(board, record=_record(None))
     assert "No session read." in _panel(_template(unread, "batch:r-run"), "session")

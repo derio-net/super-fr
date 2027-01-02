@@ -103,6 +103,7 @@ ul.loose li { margin: 4px 0; overflow-wrap: anywhere; }
 .record [data-tab] ul.now, .record [data-tab] ul.members { margin: 0; }
 .record .record-missing { color: var(--sev-2); font-size: .88rem; }
 .record code.cmd { display: inline; padding: 0 4px; }
+.record.tabs [role="tab"] { padding: 6px 10px; }
 .record h4 { margin: 12px 0 4px; }
 """
 
@@ -481,7 +482,12 @@ def _ci(row: Row, collected_at: str) -> str:
     pr_ci = _pr_ci(card) or (
         f"<li>PR CI: {'no PR yet' if pr is None else f'#{pr.number} {esc(pr.state.lower())}'}</li>"
     )
-    queue_ci = _queue_ci(card) or "<li>queue CI: no queue build for this PR</li>"
+    queue_words = (
+        "no PR yet" if pr is None
+        else "none, the PR is not open" if pr.state != "OPEN"
+        else "no queue build for this PR"
+    )  # fmt: skip
+    queue_ci = _queue_ci(card) or f"<li>queue CI: {queue_words}</li>"
     parts = [f'<ul class="now">{pr_ci}{queue_ci}</ul>']
     if card.readiness is not None:
         parts.append(_facts(readiness_rows(card.readiness, whose=False)) + lag_line(collected_at))
