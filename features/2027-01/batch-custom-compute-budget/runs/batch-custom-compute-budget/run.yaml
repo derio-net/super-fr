@@ -3,7 +3,7 @@ run: 2027-01-batch-custom-compute-budget
 workflow: fr-goal@2
 branch: feat/batch-custom-compute-budget
 started: '2027-01-01T08:16:18+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -666,8 +666,11 @@ steps:
           findings: p2-f1,p2-f2,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15
           fix_checks: 1:CheckPhase2:eb2bb293c4da..70034c317f2d;2:CheckPhase2:70034c317f2d..a55ae227d89c
   journal-check:
-    state: running
-    at: '2027-01-02T02:05:53+00:00'
+    state: done
+    at: '2027-01-02T02:06:16+00:00'
+    exit: 0
+    stdout: |
+      1 out-of-scope finding(s): p1-r8
     units:
       step/journal-check:
         attempts:
@@ -712,6 +715,10 @@ steps:
             predecessor: ee11372248fbc290e0179e948a0e17551f24eaf0fa9165b608e0c822524c6df2
             revision: 595827ba052b484bcff3a8c482442012db5e97192950304df45b5e2619261db2
             transitions: []
+            receipt: 330871f43310b8149d67542e51442cc504c16743531a9aa311e6b9c890b31cbf
+            results: {}
+          returned: '2027-01-02T02:06:16+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
