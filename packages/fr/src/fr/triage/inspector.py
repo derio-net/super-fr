@@ -21,7 +21,9 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   with.
 - **`INSPECT_SCRIPT`** and **`INSPECT_CSS`** are the inspector: one panel at the right edge,
   docked from 900px and covering the window below it; the separator that sets its width; the
-  place keeping; the keys and the key list.
+  place keeping; the keys and the key list; and the tabs of a batch's record on Operations
+  (spec 2027-01-batch-wave-operations R16-R18), whose tab is in the address while the batch is
+  shown. An issue has no tabs.
 
 Nothing from the facts, the ranking, the address or the browser's storage is parsed as HTML
 or put in a selector: a record is cloned from its row or its `<template>`, found by comparing
