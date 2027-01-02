@@ -9,8 +9,9 @@
   (`[data-tabs]`: a `tablist` of buttons with roving `tabindex`, one `tabpanel` each), and
   `tab_set`, the one a generated page writes (Roadmap's two views). The markup is complete
   with scripts off: no panel carries `hidden` and the tab row is itself `hidden`, so every
-  pane shows; the script hides all but the selected one, reveals the row, and selects the tab
-  of a panel an anchor names.
+  pane shows; the script hides all but the selected one, reveals the row, selects the tab
+  of a panel an anchor names, and gives the shown panel a scroll margin of its tab row, so an
+  address naming it shows the view switch.
 
 Untrusted text never reaches a script: every one is a constant.
 """
@@ -287,14 +288,27 @@ TABS_SCRIPT = """
       return document.getElementById(t.getAttribute("aria-controls"));
     });
     root.classList.add("js");
+    var current = 0;
+    // The shown panel's scroll margin is the height of what sits above it in its set (the tab
+    // row), so scrolling to it, by the browser's own fragment scroll or a script's, shows the
+    // view switch too.
+    function margin() {
+      var p = panels[current];
+      if (!p) { return; }
+      var above = p.getBoundingClientRect().top - root.getBoundingClientRect().top;
+      p.style.scrollMarginTop = Math.max(0, Math.round(above)) + "px";
+    }
     function select(i, focus) {
+      current = i;
       tabs.forEach(function (t, j) {
         t.setAttribute("aria-selected", j === i ? "true" : "false");
         t.setAttribute("tabindex", j === i ? "0" : "-1");
         if (panels[j]) { panels[j].hidden = j !== i; }
       });
+      margin();
       if (focus) { tabs[i].focus(); }
     }
+    window.addEventListener("resize", margin);
     groups.push({ panels: panels, select: select });
     tabs.forEach(function (t, i) {
       t.addEventListener("click", function () { select(i, false); });
@@ -336,8 +350,7 @@ TABS_SCRIPT = """
 # applied, then a closed section whose `data-rev` differs from `seen` is marked `changed`,
 # then the element an anchor the address announces (`fr:anchor`, spec
 # 2026-12-batch-triage-interactions R8, R19) names is revealed: every `details` around it
-# opens and it is scrolled to (a tab panel: its tab set, so its tab row shows), without
-# touching storage. A closed section with `data-f-open`
+# opens and it is scrolled to, without touching storage. A closed section with `data-f-open`
 # opens while the filter bar is in use (its `data-on`) and shows an item in it, and closes
 # again after, without touching storage; once the reader clicks its summary or follows a link
 # into it, it is left as that leaves it until no filter is in use. Every storage access is
@@ -453,9 +466,7 @@ FOLD_SCRIPT = """
     for (var n = target; n; n = n.parentElement) {
       if (n.tagName === "DETAILS") { n.open = true; take(n); }
     }
-    // A tab panel's tab row sits above it: the view it names is shown with its switch.
-    var tabs = target.getAttribute("role") === "tabpanel" && target.closest("[data-tabs]");
-    (tabs || target).scrollIntoView();
+    target.scrollIntoView();
   });
 })();
 """

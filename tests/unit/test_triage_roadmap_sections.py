@@ -295,14 +295,17 @@ assert.ok(!q.panel("priority").hidden && q.panel("lifecycle").hidden, "Priority 
 
 @needs_node
 def test_an_address_naming_a_view_scrolls_to_the_view_switch() -> None:
-    """p1-r12: the tab row sits above the panel, so the page scrolls to the tab set, which
-    the scroll padding keeps below the sticky bar."""
+    """p1-r12: the tab row sits above the panel, so the shown panel's scroll margin is the
+    height of what is above it in its tab set, and a scroll to it (the browser's own fragment
+    scroll, or the fold script's) shows the view switch below the sticky bar."""
     _run("""
-const p = with_(load("#lifecycle"));
-assert.ok(p.body.querySelector("div.tabs").scrolled, "the tab set is scrolled to");
-assert.ok(!p.panel("lifecycle").scrolled, "not the panel below its tab row");
-const q = with_(load("#initiative-alpha"));
-assert.ok(q.card("initiative-alpha").scrolled, "a card is still scrolled to itself");
+const at = { tabs: 300, priority: 345, lifecycle: 352 };
+const shift = (doc, el) => el.classList.contains("tabs") ? at.tabs : at[el.id] || 0;
+const p = with_(load("#lifecycle", { shift: shift }));
+assert.ok(p.panel("lifecycle").scrolled, "the panel is scrolled to");
+assert.strictEqual(p.panel("lifecycle").style.scrollMarginTop, "52px", "past its tab row");
+p.click(p.body.querySelector("#tab-priority"));
+assert.strictEqual(p.panel("priority").style.scrollMarginTop, "45px", "each view when shown");
 """)
 
 
