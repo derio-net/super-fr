@@ -776,6 +776,8 @@ steps:
             journaled: 81
           harness: omp
           session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+          returned: '2027-01-02T02:13:31+00:00'
+          outcome: abandoned
   deliver:
     state: pending
 execution:
