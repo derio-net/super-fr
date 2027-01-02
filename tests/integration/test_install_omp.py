@@ -35,7 +35,8 @@ case "$*" in
     [ -f "$HOME/omp-marketplaces" ] && cat "$HOME/omp-marketplaces" ;;
   "plugin list --json")
     if [ -f "$HOME/omp-installed" ]; then
-      echo '{"marketplace":[{"id":"super-fr@derio-net--super-fr"}]}'
+      echo '{"marketplace":[{"id":"super-fr@derio-net--super-fr",' \\
+        '"entries":[{"version":"'"$(cat "$HOME/omp-installed")"'"}]}]}'
     else
       echo '{"marketplace":[]}'
     fi ;;
@@ -43,7 +44,11 @@ case "$*" in
     printf 'Configured Marketplaces:\\n\\n  derio-net--super-fr  %s\\n' "$4" \\
       > "$HOME/omp-marketplaces" ;;
   "plugin marketplace remove "*) rm -f "$HOME/omp-marketplaces" ;;
-  "plugin install "* | "plugin upgrade "*) : > "$HOME/omp-installed" ;;
+  "plugin install "* | "plugin upgrade "*)
+    # The installed version is the registered source's: `current` from omp's copy.
+    if grep -q '/omp/marketplace$' "$HOME/omp-marketplaces" 2>/dev/null; then
+      printf current > "$HOME/omp-installed"
+    fi ;;
   "plugin uninstall "*) rm -f "$HOME/omp-installed" ;;
 esac
 exit 0
@@ -77,6 +82,7 @@ def _mutations(lines: list[str]) -> list[str]:
 REPO = Path(__file__).resolve().parents[2]
 # The recovery message of the one-time move (R3): its three parts, in this order.
 RECOVERY = ("/reload keep", "skill://fr-goal", "without fr's rules until")
+OLD_VERSION = "11.0.0"
 
 
 def _copy(home: Path) -> Path:
@@ -89,10 +95,10 @@ def _claude_marketplace(home: Path) -> Path:
 
 
 def _registered(home: Path, source: Path) -> None:
-    """omp lists our marketplace at `source` and the plugin as installed."""
+    """omp lists our marketplace at `source` and the plugin as installed from it."""
     listed = f"Configured Marketplaces:\n\n  {MARKETPLACE}  {source}\n"
     (home / "omp-marketplaces").write_text(listed)
-    (home / "omp-installed").write_text("")
+    (home / "omp-installed").write_text("current" if source == _copy(home) else OLD_VERSION)
 
 
 def _version(plugin: Path) -> str:
@@ -204,13 +210,79 @@ def test_a_move_omp_refused_prints_no_recovery_steps(fake_home: Path) -> None:  
     assert not any(part in result.stdout for part in RECOVERY[1:]), result.stdout
 
 
+def test_the_steps_are_printed_by_the_install_that_replaces_the_versioned_plugin(
+    fake_home: Path,  # noqa: F811
+) -> None:
+    """The marketplace moved but the upgrade failed: omp still has the versioned directory, so
+    that install says nothing, and the one whose upgrade works does."""
+    _stub(fake_home, "omp", _OMP_STUB)
+    _registered(fake_home, _claude_marketplace(fake_home))
+    (fake_home / "omp-fails").write_text(f"plugin upgrade {PLUGIN}\n")
+    first = _run_install(fake_home)
+    assert f"omp could not upgrade {PLUGIN}" in first.stderr
+    assert not any(part in first.stdout for part in RECOVERY[1:]), first.stdout
+    (fake_home / "omp-fails").unlink()
+    second = _run_install(fake_home)
+    assert all(part in second.stdout for part in RECOVERY), second.stdout
+
+
+def test_a_move_with_no_plugin_installed_prints_no_recovery_steps(fake_home: Path) -> None:  # noqa: F811
+    _stub(fake_home, "omp", _OMP_STUB)
+    _registered(fake_home, _claude_marketplace(fake_home))
+    (fake_home / "omp-installed").unlink()
+    result = _run_install(fake_home)
+    assert f"plugin install {PLUGIN}" in _log(fake_home, "omp.log")
+    assert not any(part in result.stdout for part in RECOVERY[1:]), result.stdout
+
+
+def test_the_copy_is_recognised_under_another_spelling_of_its_path(fake_home: Path) -> None:  # noqa: F811
+    """omp stores a normalised source; a HOME with a trailing slash spells the same directory
+    differently, which is no move."""
+    _stub(fake_home, "omp", _OMP_STUB)
+    _registered(fake_home, _copy(fake_home))
+    _run_install(fake_home, extra_env={"HOME": f"{fake_home}/"})
+    assert _mutations(_log(fake_home, "omp.log")) == [
+        f"plugin marketplace update {MARKETPLACE}",
+        f"plugin upgrade {PLUGIN}",
+    ]
+
+
+def test_an_interrupted_builds_directories_are_cleared_by_the_next_install(
+    fake_home: Path,  # noqa: F811
+) -> None:
+    _stub(fake_home, "omp", _OMP_STUB)
+    for name in ("marketplace.new", "marketplace.old"):
+        (_copy(fake_home).parent / name / "plugins").mkdir(parents=True)
+    _run_install(fake_home)
+    assert [p.name for p in _copy(fake_home).parent.iterdir()] == ["marketplace"]
+
+
+def test_a_swap_that_fails_puts_the_old_copy_back(fake_home: Path) -> None:  # noqa: F811
+    _stub(fake_home, "omp", _OMP_STUB)
+    _run_install(fake_home)
+    mark = _copy(fake_home) / "first-copy"
+    mark.write_text("")
+    (fake_home / "omp.log").unlink()
+    _stub(
+        fake_home,
+        "mv",
+        '#!/bin/sh\ncase "$1" in */omp/marketplace.new) exit 1 ;; esac\nexec /bin/mv "$@"\n',
+    )
+    result = _run_install(fake_home)
+    assert result.returncode == 0
+    assert "omp was left as it was" in result.stderr
+    assert mark.exists()
+    assert [p.name for p in _copy(fake_home).parent.iterdir()] == ["marketplace"]
+    assert _mutations(_log(fake_home, "omp.log")) == []
+
+
 def test_the_install_after_a_half_done_move_prints_the_recovery_steps(
     fake_home: Path,  # noqa: F811
 ) -> None:
     """omp removed the old marketplace but refused the copy: the plugin stays installed in its
     versioned directory, which the next install's upgrade replaces under open sessions."""
     _stub(fake_home, "omp", _OMP_STUB)
-    (fake_home / "omp-installed").write_text("")
+    (fake_home / "omp-installed").write_text(OLD_VERSION)
     result = _run_install(fake_home)
     assert _mutations(_log(fake_home, "omp.log")) == [
         f"plugin marketplace add {_copy(fake_home)}",
@@ -224,13 +296,11 @@ def test_a_copy_that_cannot_be_built_warns_and_registers_nothing(
     fake_home: Path,  # noqa: F811
 ) -> None:
     _stub(fake_home, "omp", _OMP_STUB)
+    # A file where the directory belongs: root cannot build there either.
     parent = _copy(fake_home).parent
-    parent.mkdir(parents=True)
-    parent.chmod(0o555)
-    try:
-        result = _run_install(fake_home)
-    finally:
-        parent.chmod(0o755)
+    parent.parent.mkdir(parents=True, exist_ok=True)
+    parent.write_text("")
+    result = _run_install(fake_home)
     assert result.returncode == 0
     assert f"could not build omp's copy of the plugin in {_copy(fake_home)}" in result.stderr
     assert _mutations(_log(fake_home, "omp.log")) == []
@@ -258,10 +328,11 @@ def test_an_id_that_only_contains_ours_does_not_count_as_installed(
     fake_home: Path,  # noqa: F811
 ) -> None:
     body = _OMP_STUB.replace(
-        '{"marketplace":[{"id":"super-fr@derio-net--super-fr"}]}',
+        '{"marketplace":[{"id":"super-fr@derio-net--super-fr",',
         '{"marketplace":[{"id":"xsuper-fr@derio-net--super-fr"},'
-        '{"id":"super-fr@derio-net--super-fr-fork"}]}',
+        '{"id":"super-fr@derio-net--super-fr-fork",',
     )
+    assert "-fork" in body
     _stub(fake_home, "omp", body)
     _registered(fake_home, _copy(fake_home))
     result = _run_install(fake_home)
@@ -309,13 +380,14 @@ def test_uninstall_reverses_exactly_the_omp_install(fake_home: Path) -> None:  #
     _stub(fake_home, "omp", _OMP_STUB)
     _run_install(fake_home)
     assert _copy(fake_home).is_dir()
+    (_copy(fake_home).parent / "marketplace.new").mkdir()  # an interrupted build's
     (fake_home / "omp.log").unlink()
     result = _run_install(fake_home, "--uninstall")
     assert _log(fake_home, "omp.log") == [
         f"plugin uninstall {PLUGIN}",
         f"plugin marketplace remove {MARKETPLACE}",
     ]
-    assert not _copy(fake_home).exists()
+    assert not _copy(fake_home).parent.exists()
     assert str(_copy(fake_home)) in result.stdout
 
 

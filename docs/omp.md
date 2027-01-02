@@ -85,9 +85,10 @@ guard fixed in the new release does not apply to that session.
 
 An install made before this used the versioned directory. The installer moves it by itself: it
 removes the marketplace from omp, adds the copy and upgrades the plugin. omp then deletes the
-versioned directory. A session that was open during that install started on it. Its next dispatch
-of an fr agent fails once with `Unknown agent "fr-spec-reviewer"` (or the agent it named). The
-installer prints how such a session recovers, on that install only:
+versioned directory. A session that was open during that install started on it. Every dispatch of
+an fr agent then fails there with `Unknown agent "fr-spec-reviewer"` (or the agent it named),
+until the session recovers. Repeating the dispatch alone does not help. The installer prints how
+such a session recovers, on that install only:
 
 - Type `/reload keep` in it. That restores everything: agents, skills, the extension and its
   rules.
@@ -97,8 +98,8 @@ installer prints how such a session recovers, on that install only:
   runs the old one, whose directory is gone, so its subagents start without fr's rules until the
   session is reloaded with `/reload keep`.
 
-When omp refuses part of the move, the installer warns by name and prints no steps. The next
-install finishes the move and prints them then.
+When a part of the move fails, the installer warns by name and prints no steps, because omp still
+has the versioned directory. The install that finishes the move prints them.
 
 A dispatch that lands while omp replaces the directory may still fail. Repeat it.
 

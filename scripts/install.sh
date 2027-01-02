@@ -465,11 +465,13 @@ if [[ "${1:-}" == "--uninstall" ]]; then
     omp plugin marketplace remove "$MARKETPLACE_NAME" </dev/null || true
     echo "  Removed $OMP_PLUGIN_ID and its marketplace from omp"
   fi
+  # The .new and .old directories are an interrupted build's (omp_build_copy).
+  rm -rf "$OMP_MARKETPLACE_DIR.new" "$OMP_MARKETPLACE_DIR.old"
   if [ -e "$OMP_MARKETPLACE_DIR" ]; then
     rm -rf "$OMP_MARKETPLACE_DIR"
-    rmdir "$(dirname "$OMP_MARKETPLACE_DIR")" 2>/dev/null || true
     echo "  Removed omp's copy of the plugin, $OMP_MARKETPLACE_DIR"
   fi
+  rmdir "$(dirname "$OMP_MARKETPLACE_DIR")" 2>/dev/null || true
   if [ -f "$OMP_HERDR_MARKER" ]; then
     if command -v herdr >/dev/null 2>&1; then
       herdr integration uninstall omp </dev/null || true
@@ -1276,6 +1278,13 @@ if command -v omp >/dev/null 2>&1; then
   omp_has_plugin() {
     omp plugin list --json </dev/null 2>/dev/null | grep -Eq -- "\"$OMP_PLUGIN_ID\""
   }
+  # The version of each entry omp has installed for our plugin, one per line; nothing when it has
+  # none or cannot say.
+  omp_installed_versions() {
+    omp plugin list --json </dev/null 2>/dev/null |
+      jq -r --arg id "$OMP_PLUGIN_ID" \
+        '.marketplace[]? | select(.id == $id) | .entries[]?.version // empty' 2>/dev/null || true
+  }
   # The directory omp lists our marketplace at (`  <name>  <source>`), or nothing.
   omp_marketplace_source() {
     local listed name source
@@ -1288,10 +1297,11 @@ if command -v omp >/dev/null 2>&1; then
     done <<<"$listed"
   }
   # Builds the copy from the marketplace clone, in a staging directory moved into place whole, so
-  # omp never reads a half-written copy and the copy holds no file the new source lacks. Only
-  # super-fr is in its catalog; super-fr-dispatch is Claude Code's.
+  # omp never reads a half-written copy and the copy holds no file the new source lacks. The
+  # install lock makes the two fixed names safe, and the next install or uninstall clears what an
+  # interrupted one left. Only super-fr is in the catalog; super-fr-dispatch is Claude Code's.
   omp_build_copy() {
-    local stage="$OMP_MARKETPLACE_DIR.new.$$" old="$OMP_MARKETPLACE_DIR.old.$$" plugin release
+    local stage="$OMP_MARKETPLACE_DIR.new" old="$OMP_MARKETPLACE_DIR.old" plugin release
     plugin="$stage/plugins/super-fr"
     release="$(jq -r '.version' "$MARKETPLACE_DIR/plugins/super-fr/.claude-plugin/plugin.json")" || return 1
     rm -rf "$stage" "$old"
@@ -1306,7 +1316,11 @@ if command -v omp >/dev/null 2>&1; then
       return 1
     }
     if [ -e "$OMP_MARKETPLACE_DIR" ]; then mv "$OMP_MARKETPLACE_DIR" "$old" || return 1; fi
-    mv "$stage" "$OMP_MARKETPLACE_DIR" || return 1
+    mv "$stage" "$OMP_MARKETPLACE_DIR" || {
+      if [ -e "$old" ]; then mv "$old" "$OMP_MARKETPLACE_DIR"; fi
+      rm -rf "$stage"
+      return 1
+    }
     rm -rf "$old"
     echo "  Built omp's copy of super-fr $release in $OMP_MARKETPLACE_DIR (version current)"
   }
@@ -1318,7 +1332,7 @@ if command -v omp >/dev/null 2>&1; then
     local source="$1"
     if [ -z "$source" ]; then
       omp plugin marketplace add "$OMP_MARKETPLACE_DIR" </dev/null || warn "  WARNING: omp could not add marketplace $OMP_MARKETPLACE_DIR"
-    elif [ "$source" = "$OMP_MARKETPLACE_DIR" ]; then
+    elif [ "$source" -ef "$OMP_MARKETPLACE_DIR" ]; then # one directory, however each is spelled
       omp plugin marketplace update "$MARKETPLACE_NAME" </dev/null || warn "  WARNING: omp could not update marketplace $MARKETPLACE_NAME"
     else
       echo "  Moving omp's $MARKETPLACE_NAME from $source to $OMP_MARKETPLACE_DIR"
@@ -1335,11 +1349,11 @@ if command -v omp >/dev/null 2>&1; then
     omp_has_plugin || warn "  WARNING: omp does not list plugin $OMP_PLUGIN_ID after the install/upgrade"
   }
   # What an omp session that was open during the move does (R3): the move deleted the directory
-  # it started with, so its next dispatch of an fr agent fails once with `Unknown agent`.
+  # it started with, so each dispatch of an fr agent fails with `Unknown agent` until it recovers.
   omp_recovery_message() {
     echo ""
     echo "  omp sessions that were open during this install started on the old plugin directory,"
-    echo "  which omp has removed: their next dispatch of an fr agent fails with Unknown agent. In each:"
+    echo "  which omp has removed: dispatches of fr's agents fail there with Unknown agent. In each:"
     echo "    1. type /reload keep: the session loads fr's extension, agents, skills and rules from"
     echo "       the new directory and keeps its conversation;"
     echo "    2. or, with no operator there, the agent reads skill://fr-goal and repeats the failed"
@@ -1348,20 +1362,14 @@ if command -v omp >/dev/null 2>&1; then
     echo "  Later upgrades keep the directory, so open sessions need neither."
   }
   if omp_build_copy; then
-    omp_source="$(omp_marketplace_source)" || omp_source=""
-    # The move: our marketplace registered at another directory, or at none while the plugin is
-    # still installed (a move whose add omp refused), so its directory is a versioned one.
-    omp_moving=0
-    if [ -n "$omp_source" ] && [ "$omp_source" != "$OMP_MARKETPLACE_DIR" ]; then
-      omp_moving=1
-    elif [ -z "$omp_source" ] && omp_has_plugin; then
-      omp_moving=1
-    fi
-    omp_register_copy "$omp_source"
-    # The message belongs to the move alone, once omp made it: a later install finds the copy
-    # registered, and a move omp refused left the old directory in place (the next install tries
-    # again).
-    if [ "$omp_moving" = 1 ] && [ "$(omp_marketplace_source)" = "$OMP_MARKETPLACE_DIR" ]; then
+    omp_before="$(omp_installed_versions)"
+    omp_register_copy "$(omp_marketplace_source)"
+    omp_after="$(omp_installed_versions)"
+    # The message belongs to the one install that replaces a versioned directory with `current`,
+    # which is when open sessions lose theirs. While any step of the move fails, omp still has the
+    # versioned directory; the install that finishes the move prints it.
+    if grep -qvx current <<<"${omp_before:-current}" && [ -n "$omp_after" ] &&
+      ! grep -qvx current <<<"$omp_after"; then
       omp_recovery_message
     fi
   else

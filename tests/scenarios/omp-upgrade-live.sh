@@ -9,7 +9,7 @@
 # scripts/install.sh runs from a copy of this checkout, whose release and agent and rule texts
 # change before each install. It checks:
 #   (d) sessions open on a versioned plugin directory when install.sh moves omp to the fixed path:
-#       the install prints the recovery steps; a dispatch of fr-spec-reviewer fails once with
+#       the install prints the recovery steps; a dispatch of fr-spec-reviewer fails with
 #       Unknown agent, then runs after the printed skill read, and in another session after the
 #       printed reload command, with the new agent text and fr's rules;
 #   (a) a session that started on the fixed path dispatches fr-spec-reviewer after the next
@@ -231,7 +231,7 @@ expect_grep "without fr's rules until" "$installed" "the install says what the s
 expect_grep '___current$' "$(plugin_dirs)" "the move leaves the fixed directory"
 refuse_grep "___$first\$" "$(plugin_dirs)" "the move removed the versioned directory"
 turn d1 d1b "task fr-spec-reviewer cd1b"
-expect_grep 'Unknown agent' "$(cat "$world/out/result-d1b-1")" "the open session's dispatch fails once"
+expect_grep 'Unknown agent' "$(cat "$world/out/result-d1b-1")" "the open session's dispatch fails"
 [ ! -e "$world/out/child-cd1b.txt" ] || fail "a child ran for the failed dispatch"
 turn d1 d1c "read skill://fr-goal ;; task fr-spec-reviewer cd1c"
 waitfor "$world/out/child-cd1c.txt" "the dispatch after the skill read"
