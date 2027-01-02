@@ -728,7 +728,52 @@ steps:
           findings: column-test-red-at-head,kanban-pill-overflow,queue-ci-words-closed-pr,flow-hint-runner-words,p2-r1,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r9,p2-r16,p2-r17,p2-r18,p2-r19,p2-r20,p2-r21,p2-r22,p2-r23,p2-r24,p2-r25,p2-r26,p2-r27,p2-r28,p2-r29,p2-r30,p2-r31
           fix_checks: 2:FixCheckP2b:cb297b07d3f9..5f115271c947;3:FixCheckP2c:5f115271c947..8a08ae7e4a0f;4:FixCheckP2d:8a08ae7e4a0f..d6fdfc02ff20
   journal-check:
-    state: pending
+    state: running
+    at: '2027-01-02T09:32:09+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2027-01-02T09:32:09+00:00'
+          ticket:
+            id: 25aeed80ed500a035f880ce25fbd49708e7c81bf01aeea8d7e1179c9b3a09ffc
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-wave-operations
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2027-01-batch-wave-operations--operations
+              journal:plan: journal:plan:2027-01-batch-wave-operations--operations
+            effect: command
+            inputs:
+              plan: 7765f8170497596f32e2b9f1c2427a4adae748d4821889ffeade6a8be4a8d9d4
+              journal:plan: 2ee1c66ad914ad3ea3da3185f6f4cb56f35045d21c905109e0d9360341f178bc
+            product_head: d6fdfc02ff20c605792fd4799ea6c7c05601d87c
+            code_tree: 5af716053e6afa5599aabc6f5b9f45acb2b2d378205e485a89358b34d3dad091
+            changes: []
+            predecessor: f4e0b42d37ad3bd77b64f6499bfe63343a29f74dbb37c7857f47999bea1d97b2
+            revision: cbe7d0a033e3ca914a58d3f8ee7eaf2408d7bdb2516be46c477d9c5b6338a7b1
+            transitions: []
   lens-review:
     state: pending
   deliver:
