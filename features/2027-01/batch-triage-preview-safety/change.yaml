@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: 'A copied triage state directory no longer syncs with the live state branch, publishes or acts: only a confirmed directory does. An existing custom --dir needs `fr triage state writer --dir <dir> --yes` once'
