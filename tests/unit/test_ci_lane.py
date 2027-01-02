@@ -309,6 +309,7 @@ JOBS = (
     "change-fragment",
     "docs-check",
     "site-build",
+    "store-timings",
 )
 SHARDS = ("plan", "collect", "test", "split-check", "coverage")
 
@@ -321,13 +322,17 @@ def _needs(default: str, **results: str) -> dict[str, dict[str, object]]:
     return out
 
 
+# `store-timings` runs in the landed lane and on a full push to main (2026-12-batch-ci-
+# reliability R2, R3); a pull request's full run has it skipped.
 def _full(**results: str) -> dict[str, dict[str, object]]:
-    return _needs("success", **{"defer": "skipped", "scoped_tests": "skipped", **results})
+    skipped = {"defer": "skipped", "scoped_tests": "skipped", "store_timings": "skipped"}
+    return _needs("success", **{**skipped, **results})
 
 
 def _light(**results: str) -> dict[str, dict[str, object]]:
     shards = {job.replace("-", "_"): "skipped" for job in SHARDS}
-    return _needs("success", **{"defer": "skipped", **shards, **results})
+    skipped = {"defer": "skipped", "store_timings": "skipped"}
+    return _needs("success", **{**skipped, **shards, **results})
 
 
 def test_the_verdict_fixtures_name_exactly_ci_oks_needs() -> None:
@@ -346,7 +351,8 @@ def test_the_light_lane_passes_with_defer_skipped() -> None:
 
 
 def _landed_needs(**results: str) -> dict[str, dict[str, object]]:
-    return _needs("skipped", **{"classify": "success", "validate_artifacts": "success", **results})
+    ran = {"classify": "success", "validate_artifacts": "success", "store_timings": "success"}
+    return _needs("skipped", **{**ran, **results})
 
 
 @pytest.mark.parametrize(
@@ -399,6 +405,47 @@ def test_light_skips_only_the_shard_jobs(job: str) -> None:
     ok, reason = ci_lane.verdict("light", needs)
     assert not ok
     assert job in reason
+
+
+def test_the_landed_lane_passes_with_its_timings_stored() -> None:
+    # 2026-12-batch-ci-reliability R2, R3: storing is the landing's own job, and its steps
+    # continue on error, so it ends a success; a lane it does not run has it skipped.
+    ok, reason = ci_lane.verdict("landed", _landed_needs())
+    assert ok, reason
+    assert _landed_needs()["store-timings"]["result"] == "success"
+    for lane, needs in (("full", _full()), ("light", _light())):
+        assert needs["store-timings"]["result"] == "skipped"
+        ok, reason = ci_lane.verdict(lane, needs)
+        assert ok, reason
+    ok, reason = ci_lane.verdict("full", _full(store_timings="success"))
+    assert ok, reason
+
+
+# R3: failing to store timings never turns a landing, or a full run on main, red. In the
+# two lanes that run `store-timings`, its failed or cancelled job passes, named in the
+# reason; every other job's still fails them (test_a_failed_or_cancelled_job_fails_every_lane).
+@pytest.mark.parametrize("bad", ["failure", "cancelled"])
+@pytest.mark.parametrize("lane", ["landed", "full"])
+def test_a_failed_store_of_the_timings_passes_and_is_named(lane: str, bad: str) -> None:
+    needs = {"full": _full, "landed": _landed_needs}[lane](store_timings=bad)
+    ok, reason = ci_lane.verdict(lane, needs)
+    assert ok, reason
+    assert f"store-timings={bad}" in reason
+    needs["lint" if lane == "full" else "validate-artifacts"]["result"] = bad
+    ok, reason = ci_lane.verdict(lane, needs)
+    assert not ok
+
+
+# The light and reused lanes never run it, so there a bad result of it still fails.
+@pytest.mark.parametrize("bad", ["failure", "cancelled"])
+@pytest.mark.parametrize("lane", ["light", "reused"])
+def test_a_lane_that_never_stores_stays_strict_on_store_timings(lane: str, bad: str) -> None:
+    needs = _light() if lane == "light" else _needs("skipped", classify="success")
+    assert ci_lane.verdict(lane, needs)[0]
+    needs["store-timings"]["result"] = bad
+    ok, reason = ci_lane.verdict(lane, needs)
+    assert not ok
+    assert "store-timings" in reason
 
 
 @pytest.mark.parametrize("job", ["validate-artifacts", "classify"])

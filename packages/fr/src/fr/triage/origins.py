@@ -28,7 +28,7 @@ import shlex
 import statistics
 import urllib.parse
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -56,6 +56,15 @@ from fr.triage.components import (
     stamp_text,
 )
 from fr.triage.errors import ForgeError, TriageError
+from fr.triage.filters import (
+    FILTER_CSS,
+    FILTER_SCRIPT,
+    Dimension,
+    filter_bar,
+    item_attrs,
+    noting,
+    place,
+)
 from fr.triage.fragments import Entry, Resolved, splice
 from fr.triage.intake import _admitted_otherwise, intake_trusted
 from fr.triage.logins import matches, record_is_bot, typed_login
@@ -70,7 +79,8 @@ from fr.triage.model import (
     issue_key,
     normalize_key,
 )
-from fr.triage.render import esc, issue_title, noun, plural, share
+from fr.triage.records import Records, esc, forge_records, issue_title, record
+from fr.triage.render import noun, plural, share
 from fr.triage.shell import Source as PageSource
 from fr.triage.shell import page_shell
 from fr.triage.timestamps import parse_aware, parse_day
@@ -705,11 +715,6 @@ CSS = (
 .lede { font-size: .9rem; }
 table { min-width: 760px; }
 td.wrap, th.wrap { overflow-wrap: break-word; min-width: 180px; }
-.bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.btn { font: inherit; font-size: .82rem; color: var(--muted); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
-.btn[aria-pressed="true"] { color: var(--surface); background: var(--accent);
-  border-color: var(--accent); }
 .cause { background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
   padding: 10px 14px; margin: 10px 0; }
 .cause h3 { margin: 0 0 4px; }
@@ -726,39 +731,32 @@ td.wrap, th.wrap { overflow-wrap: break-word; min-width: 180px; }
   overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line);
   border-radius: 6px; }
 """
+    + FILTER_CSS
 )
 
-# The state filter (R14): hides the rows of the other state in every group fold and rewrites
-# each fold's count to the rows shown. A constant: no page text reaches it.
-STATE_FILTER_SCRIPT = """
+# Origins' own listener (spec 2026-12-batch-triage-interactions R15): each group fold of "Every
+# issue" counts the rows the filter bar shows. A constant: no page text reaches it.
+GROUP_COUNT_SCRIPT = """
 (function () {
-  var bar = document.querySelector("[data-state-filter]");
-  if (!bar) { return; }
-  var buttons = Array.prototype.slice.call(bar.querySelectorAll("button[data-state]"));
-  function apply(want) {
-    buttons.forEach(function (b) {
-      b.setAttribute("aria-pressed", b.dataset.state === want ? "true" : "false");
-    });
+  document.addEventListener("fr:filtered", function () {
     Array.prototype.forEach.call(document.querySelectorAll("#issue-table details.fold"),
       function (fold) {
         var shown = 0;
-        Array.prototype.forEach.call(fold.querySelectorAll("tr[data-state]"), function (row) {
-          var show = want === "all" || row.dataset.state === want;
-          row.hidden = !show;
-          if (show) { shown += 1; }
+        Array.prototype.forEach.call(fold.querySelectorAll("tr[data-item]"), function (row) {
+          if (!row.hidden) { shown += 1; }
         });
-        var none = fold.querySelector("tr.none");
-        if (none) { none.hidden = shown > 0; }
         var count = fold.querySelector("summary .count");
         if (count) { count.textContent = String(shown); }
       });
-  }
-  buttons.forEach(function (b) {
-    b.addEventListener("click", function () { apply(b.dataset.state); });
   });
-  bar.hidden = false;
 })();
 """
+
+ORIGINS_DIMS = (
+    Dimension("state", "State", (("open", "open"), ("closed", "closed"))),
+    Dimension("category", "Category", tuple((c, c) for c in (*CATEGORIES, "unclassified"))),
+)
+"""The Origins page's filters (R15): an issue's state and its category."""
 
 _PR_REF = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)$")
 
@@ -863,14 +861,17 @@ def _time_to_fix(facts: OriginsFacts, origins: Origins) -> str:
 
 
 def _naming(facts: OriginsFacts, origins: Origins, category: str, linker: Linker) -> dict[str, str]:
-    """Per PR reference, a plain `details` of the *category* issues that name it, each linked."""
+    """Per PR reference, a plain `details` of the *category* issues that name it, each linked.
+    Its id, from the category and the reference, is the one the history entry keeps it open
+    by (spec 2026-12-batch-triage-interactions R9)."""
     named: dict[str, list[OriginIssue]] = {}
     for i in facts.issues:
         o = origins.issues.get(i.key)
         if o is not None and o.category == category and o.pr:
             named.setdefault(o.pr, []).append(i)
     return {
-        pr: f"<details><summary>{len(issues)}</summary><ul>"
+        pr: f'<details id="{esc(urllib.parse.quote(f"named-{category}-{pr}", safe="-_."))}">'
+        f"<summary>{len(issues)}</summary><ul>"
         + "".join(f"<li>{linker.key_link(i.key)} {issue_title(i.title)}</li>" for i in issues)
         + "</ul></details>"
         for pr, issues in named.items()
@@ -912,9 +913,12 @@ def _leaderboards(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
     )
 
 
-def _original_link(issue: OriginIssue, target: str, held: Mapping[str, OriginIssue]) -> str:
+def _original_link(
+    issue: OriginIssue, target: str, held: Mapping[str, OriginIssue], linker: Linker
+) -> str:
     """The duplicate's original: its table row when in the window, else (same repo) the
-    duplicate's own url with the number replaced, else the key as plain text."""
+    duplicate's own url with the number replaced, through the *linker*, else the key as
+    plain text."""
     if target in held:
         frag = urllib.parse.quote(f"origin-{target}", safe="-_.")
         return f'<a href="#{frag}">{esc(target)}</a>'
@@ -924,8 +928,7 @@ def _original_link(issue: OriginIssue, target: str, held: Mapping[str, OriginIss
         and name == issue.repo.split("/", 1)[1].lower()
         and issue.url.startswith("https://")
     ):
-        base = issue.url.rsplit("/", 1)[0]
-        return f'<a href="{esc(base)}/{number}">{esc(target)}</a>'
+        return linker.key_link(target, url=f"{issue.url.rsplit('/', 1)[0]}/{number}")
     return esc(target)
 
 
@@ -944,9 +947,8 @@ ISSUE_HEAD = (
     '<thead><tr><th>Issue</th><th class="wrap">Title</th><th>Category</th><th>Source</th>'
     '<th>Severity</th><th>Related PR</th><th>Ended</th><th class="wrap">Why</th></tr></thead>'
 )
-STATES = ("open", "closed", "all")
-# Shown by the state filter when it hides every row of a group; absent from the count.
-NONE_ROW = '<tr class="none" hidden><td colspan="8">No issue.</td></tr>'
+# Shown by the filter bar when it hides every row of a group; absent from the count.
+NONE_ROW = '<tr class="none" data-f-empty hidden><td colspan="8">No issue.</td></tr>'
 
 
 def _closing_link(pr: ClosingPr, linker: Linker) -> str:
@@ -957,29 +959,110 @@ def _closing_link(pr: ClosingPr, linker: Linker) -> str:
     return f'<a href="{esc(href)}" rel="noopener noreferrer">#{pr.number}</a>'
 
 
+def _closed_text(i: OriginIssue) -> str:
+    return (
+        f"closed {i.reason or DASH} in {_hours(i.hours_to_close)}"
+        if i.state == "closed"
+        else "open"
+    )
+
+
+def origin_record(
+    i: OriginIssue,
+    o: Origin | None,
+    held: Mapping[str, OriginIssue],
+    linker: Linker,
+    *,
+    collected_at: str,
+    classified_at: date | None,
+    issues_link: bool,
+) -> str:
+    """Issue *i* as Origins shows it in the inspector (spec 2026-12-batch-triage-interactions
+    R5): key, title, state, dates, labels and closing pull requests, read from the defect
+    facts of *collected_at*, and its classification *o* with source, severity, reason and
+    evidence, whose source `origins.yaml` dates *classified_at*. *issues_link* adds the link
+    to the same issue on Issues."""
+    rows = [("State", esc(_closed_text(i))), ("Filed", esc(i.created_at[:10]))]
+    if i.closed_at:
+        rows.append(("Closed", esc(i.closed_at[:10])))
+    if o is not None:
+        category: str = o.category
+        if o.duplicate_of:
+            category = f"{category} of {_original_link(i, o.duplicate_of, held, linker)}"
+        rows += [("Category", category), ("Found by", o.source), ("Severity", o.severity)]
+        if o.pr or o.introduced_in or o.fixed_by:
+            rows.append(("Related PR", _related_pr(o, linker)))
+    else:
+        rows.append(("Category", "unclassified"))
+    if i.closing_prs:
+        rows.append(("Closed by", ", ".join(_closing_link(p, linker) for p in i.closing_prs)))
+    sources = [("defect facts", collected_at)]
+    body = []
+    if i.labels:
+        body.append(f"<p>Labels: {', '.join(esc(label) for label in i.labels)}</p>")
+    if o is not None:
+        sources.append(("classification", str(classified_at or "")))
+        body.append(f'<p class="reason">{esc(o.reason)}</p>')
+        if o.evidence:
+            body.append(f'<p class="evidence"><small>{esc(o.evidence)}</small></p>')
+    return record(
+        i.key, i.title, i.url, rows=rows, parts=body, sources=sources, issues_link=issues_link
+    )
+
+
+def origin_records(
+    facts: OriginsFacts,
+    origins: Origins,
+    *,
+    forge: ForgeRead,
+    judgements: Judgements | None,
+    link_issues: bool,
+) -> tuple[Linker, Records]:
+    """The Linker and the records of the Origins page (R5): every issue of the defect facts,
+    from them, linked to Issues when *link_issues* (the page is there) and the *forge* facts
+    hold it; and every issue only the forge facts hold (Coverage's, not collected yet), as the
+    other pages show it, from the forge facts and the ranking."""
+    held = {i.key: i for i in facts.issues}
+    builders: dict[str, Callable[[bool], str]] = {}
+    if isinstance(forge, Facts):
+        _, others = forge_records(
+            forge, judgements or Judgements(schema=1), issues_link=link_issues
+        )
+        builders.update(others.builders)
+    known = frozenset(builders)
+    linker = Linker.from_origins(facts).inspecting([*builders, *held])
+
+    def build(i: OriginIssue) -> Callable[[bool], str]:
+        return lambda _in_row: origin_record(
+            i, origins.issues.get(i.key), held, linker, collected_at=facts.collected_at,
+            classified_at=origins.classified_at,
+            issues_link=link_issues and normalize_key(i.key) in known,
+        )  # fmt: skip
+
+    builders.update({normalize_key(i.key): build(i) for i in facts.issues})
+    return linker, Records(builders)
+
+
 def _issue_row(
     i: OriginIssue, o: Origin | None, held: Mapping[str, OriginIssue], linker: Linker
 ) -> str:
     cat = o.category if o else "unclassified"
     cat_cell: str = cat
     if o and o.duplicate_of:
-        cat_cell = f"{cat} of {_original_link(i, o.duplicate_of, held)}"
-    closed = (
-        f"closed {i.reason or DASH} in {_hours(i.hours_to_close)}"
-        if i.state == "closed"
-        else "open"
-    )
+        cat_cell = f"{cat} of {_original_link(i, o.duplicate_of, held, linker)}"
+    closed = _closed_text(i)
     by = ", ".join(_closing_link(p, linker) for p in i.closing_prs)
     detail = (
         f"{esc(o.reason)}" + (f"<br><small>{esc(o.evidence)}</small>" if o.evidence else "")
         if o
         else DASH
     )
+    item = item_attrs(i.key, f"{i.key} {i.title} {cat}", {"state": [i.state], "category": [cat]})
     return (
-        f'<tr data-category="{cat}" data-state="{i.state}" data-key="{esc(i.key)}" '
-        f'id="origin-{esc(i.key)}">'
-        f'<td><a href="{esc(i.url) if i.url.startswith("https://") else "#"}">'
-        f'{esc(i.key)}</a></td><td class="wrap">{issue_title(i.title)}</td><td>{cat_cell}</td>'
+        f'<tr data-key="{esc(i.key)}" '
+        f'id="origin-{esc(i.key)}" {item}>'
+        f"<td>{linker.key_link(i.key, url=i.url)}</td>"
+        f'<td class="wrap">{issue_title(i.title)}</td><td>{cat_cell}</td>'
         f"<td>{o.source if o else DASH}</td>"
         f'<td class="sev-{o.severity if o else "low"}">{o.severity if o else DASH}</td>'
         f"<td>{_related_pr(o, linker)}</td>"
@@ -988,8 +1071,9 @@ def _issue_row(
 
 
 def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
-    """ "Every issue" (R14): a plain section holding the state filter and one closed fold per
-    origin group, in `CATEGORIES` order and then unclassified, each with its count."""
+    """ "Every issue" (R14): a plain section holding one closed fold per origin group, in
+    `CATEGORIES` order and then unclassified, each with its count. The filter bar stands
+    before it (spec 2026-12-batch-triage-interactions R15)."""
     held = {i.key: i for i in facts.issues}
     groups: dict[str, list[str]] = {c: [] for c in (*CATEGORIES, "unclassified")}
     keys: dict[str, list[str]] = {c: [] for c in groups}
@@ -997,11 +1081,6 @@ def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
         o = origins.issues.get(i.key)
         groups[o.category if o else "unclassified"].append(_issue_row(i, o, held, linker))
         keys[o.category if o else "unclassified"].append(i.key)
-    buttons = "".join(
-        f'<button type="button" class="btn" data-state="{v}" '
-        f'aria-pressed="{"true" if v == "all" else "false"}">{v}</button>'
-        for v in STATES
-    )
     folds = "".join(
         fold(
             f"issue-group-{cat}",
@@ -1017,11 +1096,7 @@ def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
         )
         for cat, rows in groups.items()
     )
-    return (
-        '<section id="issue-table"><h2>Every issue</h2>'
-        f'<div class="bar" role="toolbar" aria-label="Show issues that are" '
-        f"data-state-filter hidden>{buttons}</div>{folds}</section>"
-    )
+    return f'<section id="issue-table"><h2>Every issue</h2>{folds}</section>'
 
 
 def _batch_ref(batch_id: str, titles: Mapping[str, str]) -> str:
@@ -1077,13 +1152,14 @@ COVERAGE_SHOWN = 10
 """Rows each Coverage list shows before its "Show all" (R5)."""
 
 
-def _coverage_row(key: str, url: str, title: str, created: str | None) -> str:
-    """One issue of a Coverage list: its key (linked when https), title and filing day."""
-    moment = parse_aware(created)
+def _coverage_row(i: OriginIssue | Issue, linker: Linker) -> str:
+    """One issue of a Coverage list: its key (opening it in the inspector), title and filing
+    day."""
+    moment = parse_aware(i.created_at)
     filed = moment.astimezone(UTC).date().isoformat() if moment else DASH
-    link = f'<a href="{esc(url)}">{esc(key)}</a>' if url.startswith("https://") else esc(key)
     return (
-        f'<li data-key="{esc(key)}">{link} <span class="title">{issue_title(title)}</span> '
+        f'<li data-key="{esc(i.key)}">{linker.key_link(i.key, url=i.url)} '
+        f'<span class="title">{issue_title(i.title)}</span> '
         f'<span class="quiet">filed {filed}</span></li>'
     )
 
@@ -1105,10 +1181,10 @@ def refresh_commands(scope_args: Sequence[str], since: str) -> tuple[str, str, s
     )
 
 
-def _not_collected(later: Later, since: str, scope_args: Sequence[str]) -> str:
+def _not_collected(later: Later, since: str, scope_args: Sequence[str], linker: Linker) -> str:
     """The issues not collected yet (R4): the list, or that there is none, or why it cannot be
     known with what the forge facts do hold."""
-    rows = [_coverage_row(i.key, i.url, i.title, i.created_at) for i in later.issues]
+    rows = [_coverage_row(i, linker) for i in later.issues]
     listed = show_all(rows, COVERAGE_SHOWN, "coverage-later-all") if rows else ""
     limits = "The forge facts hold open and judged issues only, so there can be more."
     if later.unknown is None:
@@ -1155,6 +1231,7 @@ def _coverage(
     unclassified: Sequence[OriginIssue],
     later: Later,
     scope_args: Sequence[str],
+    linker: Linker,
 ) -> str:
     """Coverage (R3-R6): classified, unclassified and not collected yet apart, the last two
     listed, and the commands that refresh the page."""
@@ -1167,7 +1244,7 @@ def _coverage(
         f'<span class="chip">not collected yet <b data-coverage="not-collected">{figure}</b>'
         "</span>"
     )
-    left = [_coverage_row(i.key, i.url, i.title, i.created_at) for i in unclassified]
+    left = [_coverage_row(i, linker) for i in unclassified]
     none_left = "every collected issue is classified" if total else "no issue was collected"
     listed = (
         show_all(left, COVERAGE_SHOWN, "coverage-unclassified-all")
@@ -1177,7 +1254,7 @@ def _coverage(
     return (
         '<section id="coverage"><h2>Coverage</h2>'
         f'<div class="chips" aria-label="Coverage">{chips}</div>'
-        f"<h3>Not collected yet</h3>{_not_collected(later, facts.since, scope_args)}"
+        f"<h3>Not collected yet</h3>{_not_collected(later, facts.since, scope_args, linker)}"
         f"<h3>Unclassified</h3>{listed}"
         f"<h3>To refresh</h3>{_refresh_steps(scope_args, facts.since)}</section>"
     )
@@ -1200,23 +1277,31 @@ def render_origins(
     authored fragments in the order *resolved* (the manifest) gives; with none, the default
     order and no fragments. *scope* is the scope's name (`Scope.name`), as every other page's
     facts record it; the origins facts record its target. *forge* is the scope's forge facts
-    or why there are none, which only Coverage and the source line read; *scope_args* are
-    the scope options the refresh commands carry."""
+    or why there are none: Coverage and the source line read them, and an issue only they
+    hold opens from them (`origin_records`); *scope_args* are the scope options the refresh
+    commands carry."""
     titles = {b.id: b.title for b in judgements.batches} if judgements else {}
     missing = check_origins(facts, origins)
     later = later_issues(facts, forge)
-    linker = Linker.from_origins(facts)
+    linker, records = origin_records(
+        facts, origins, forge=forge, judgements=judgements, link_issues="issues" in present
+    )
     resolved = resolved or Resolved(order=[Entry(g) for g in GENERATED])
-    generated = {
-        "coverage": lambda: _coverage(facts, missing.unclassified, later, scope_args),
-        "origin-counts": lambda: _counts(facts, origins),
-        "conclusion": lambda: _conclusion(facts, origins, titles),
-        "filings-per-day": lambda: _chart(facts),
-        "time-to-fix": lambda: _time_to_fix(facts, origins),
-        "leaderboards": lambda: _leaderboards(facts, origins, linker),
-        "issues": lambda: _issue_table(facts, origins, linker),
-    }
+    generated, acted = noting(
+        {
+            "coverage": lambda: _coverage(facts, missing.unclassified, later, scope_args, linker),
+            "origin-counts": lambda: _counts(facts, origins),
+            "conclusion": lambda: _conclusion(facts, origins, titles),
+            "filings-per-day": lambda: _chart(facts),
+            "time-to-fix": lambda: _time_to_fix(facts, origins),
+            "leaderboards": lambda: _leaderboards(facts, origins, linker),
+            "issues": lambda: _issue_table(facts, origins, linker),
+        },
+        ("issues",),
+    )
     body = splice(resolved, generated)
+    bar = filter_bar(ORIGINS_DIMS, body="".join(acted), noun="issues")
+    body = place(body, acted, bar)
     return page_shell(
         "origins",
         scope=scope,
@@ -1238,5 +1323,6 @@ def render_origins(
         ],
         notes=[*facts.warnings, *notes],
         css=CSS,
-        script=STATE_FILTER_SCRIPT,
+        script=(GROUP_COUNT_SCRIPT + FILTER_SCRIPT) if bar else "",
+        records=records,
     )

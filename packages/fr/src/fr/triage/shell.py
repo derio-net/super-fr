@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from functools import cache
 from importlib import resources
+from typing import TYPE_CHECKING
 
 from fr.triage.components import (
     PAGE_CSS,
@@ -36,8 +37,12 @@ from fr.triage.components import (
     page,
     when,
 )
+from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_CSS, INSPECT_SCRIPT
 from fr.triage.page_notes import Note, notes_html
 from fr.triage.timestamps import parse_aware
+
+if TYPE_CHECKING:
+    from fr.triage.records import Records
 
 FONT_FILES = (
     ("IBM Plex Sans", 400, "IBMPlexSans-Regular-Latin1.woff2"),
@@ -75,6 +80,8 @@ SHELL_CSS = (
 @media (max-width: 480px) { :root { --pad: 16px; } }
 * { box-sizing: border-box; }
 html { scroll-padding-top: calc(var(--bar) + var(--local) + 8px); }
+:is(.topbar, .fbar, nav.sticky), :is(.topbar, .fbar, nav.sticky) * {
+  scroll-margin-top: calc(-1 * (var(--bar) + var(--local) + 8px)); }
 html, body { margin: 0; overflow-x: clip; }
 body { background: var(--ground); color: var(--ink); font: 15px/1.5 var(--sans);
   font-feature-settings: "mark" 0; }
@@ -112,9 +119,9 @@ header.mast .sources { max-width: none; margin: 8px 0 0; color: var(--muted);
 .sources time { font-family: var(--mono); font-size: .92em; color: var(--ink); }
 header.mast .counts, .decide .counts { display: flex; flex-wrap: wrap; gap: 8px;
   margin-top: 12px; }
-header.mast .count, button.count, .need-group .count { background: var(--surface);
+header.mast .count, .need-group .count { background: var(--surface);
   border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .85rem; }
-header.mast .count b, button.count b { font-family: var(--mono); font-weight: 500; }
+header.mast .count b { font-family: var(--mono); font-weight: 500; }
 header.mast .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: .85rem; }
 header.mast .notes li { overflow-wrap: anywhere; }
 header.mast .notes > li + li { margin-top: 6px; }
@@ -136,13 +143,15 @@ details[open] > summary > .changed { display: none; }
 """
     + PAGE_CSS
     + SKEW_CSS
-    + "\n"
+    + INSPECT_CSS
 )
 """The CSS every page carries, byte for byte, after the font rules and before its own: the
 tokens, the base type, the top bar, the width (children up to `--max`; a `.wide` child's
 board edge to edge, the rest of it at the content width), the masthead, the footer, and the
-tab and fold styles. `--bar` is the top bar's height, `--local` a page's own sticky bar's (0
-without one); anchors land below both."""
+tab and fold styles, and the inspector's. `--bar` is the top bar's height, `--local` a page's
+own sticky bar's (0 without one); anchors land below both. What sticks there takes that padding
+back: the browser would else count a stuck bar's control as out of view when it takes the focus,
+and scroll the page."""
 
 # The age of each source date (R6), from the `datetime` of its `<time>`, refreshed every 30
 # seconds. A date (`YYYY-MM-DD`) counts UTC days; a time counts seconds, minutes, hours, days.
@@ -195,8 +204,10 @@ BAR_SCRIPT = """
 })();
 """
 
-SHELL_SCRIPT = PAGE_SCRIPT + AGE_SCRIPT + BAR_SCRIPT
-"""The closing script of every page, after the page's own: tabs and folds, ages, the bar."""
+SHELL_SCRIPT = PAGE_SCRIPT + AGE_SCRIPT + BAR_SCRIPT + INSPECT_SCRIPT
+"""The closing script of every page, after the page's own: tabs and folds, ages, the bar, and
+the inspector (spec 2026-12-batch-triage-interactions R1). `ADDRESS_SCRIPT` comes first,
+before the page's own script."""
 
 
 @dataclass(frozen=True)
@@ -253,6 +264,8 @@ def page_shell(
     script: str = "",
     footer: str = "",
     attrs: Mapping[str, str] | None = None,
+    records: Records | None = None,
+    record_keys: Sequence[str] | None = None,
 ) -> str:
     """The whole document of page *key* (R1): same inputs, same bytes.
 
@@ -261,7 +274,9 @@ def page_shell(
     figure; None is a dash, never 0), *notes* and *banner*. *command* is named in the footer,
     after *footer*. *body*, *banner*, *footer*, *css* and *script* are the caller's HTML, CSS
     and script and must be safe; every other text is escaped here. *attrs* are the page's own
-    `body` attributes, after `data-scope` and `data-page`."""
+    `body` attributes, after `data-scope` and `data-page`. After `main` come the *records* the
+    inspector shows (spec 2026-12-batch-triage-interactions R1, R5): one inert template for
+    each of *record_keys*, or, when None, for each key *body* marks, in order of first use."""
     entry = page(key)
     body_attrs = {"data-scope": scope, "data-page": key, **(attrs or {})}
     attr_html = "".join(f' {name}="{_esc(value)}"' for name, value in body_attrs.items())
@@ -278,6 +293,8 @@ def page_shell(
     )
     note_html = notes_html(notes)
     page_script = f"<script>{script}</script>\n" if script else ""
+    embedded = records.embed(body, record_keys) if records is not None else ""
+    templates = f"{embedded}\n" if embedded else ""
     return (
         "<!DOCTYPE html>\n"
         '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
@@ -290,5 +307,6 @@ def page_shell(
         f"{count_html}{note_html}{banner}</header>\n"
         f"{body}\n"
         f'<footer class="foot">{footer}<p>Rendered by <code>{_esc(command)}</code>.</p></footer>\n'
-        f"</main>\n{page_script}<script>{SHELL_SCRIPT}</script>\n</body>\n</html>\n"
+        f"</main>\n{templates}<script>{ADDRESS_SCRIPT}</script>\n{page_script}"
+        f"<script>{SHELL_SCRIPT}</script>\n</body>\n</html>\n"
     )

@@ -229,8 +229,12 @@ def test_the_new_issues_enter_no_other_section_or_count(tmp_path: Path) -> None:
     and without the forge facts."""
     without = _page(_state(tmp_path / "a"))
     with_ = _page(_state(tmp_path / "b", forge=_forge()))
-    tail = 'id="origin-counts"'
-    assert with_[with_.index(tail) :] == without[without.index(tail) :]
+    # After `main` come the records the inspector shows, the new issues' among them.
+    tail, end = 'id="origin-counts"', "</main>"
+    assert (
+        with_[with_.index(tail) : with_.index(end)]
+        == (without[without.index(tail) : without.index(end)])
+    )
     assert _counts(with_)[:2] == _counts(without)[:2]
 
 

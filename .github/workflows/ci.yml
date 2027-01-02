@@ -23,7 +23,7 @@ env:
   UV_PYTHON: "3.14"
 
 # Default token is read-only; a job's own permissions block replaces this (classify, defer,
-# scoped-tests, change-fragment, ci-ok). One job holds a write scope: defer (actions, to
+# store-timings, scoped-tests, change-fragment, ci-ok). One job holds a write scope: defer (actions, to
 # cancel its own run; it runs no checked-out code). ci-ok's lane notice is a workflow
 # command, which needs no token scope (run-state-ci-cost R17).
 permissions:
@@ -39,7 +39,8 @@ concurrency:
 jobs:
   # One lane per run (ci-economy R5, R15), chosen by scripts/ci_lane.py:
   # - landed: a push to main whose sha already passed this workflow on an fr-queue/**
-  #   push. Only validate-artifacts (main's strict check) and ci-ok run again.
+  #   push. Only validate-artifacts (main's strict check) and ci-ok run again, and
+  #   store-timings stores that queue run's timings in main's cache.
   # - light: a pull request that changes nothing installable, nothing under tests/ and
   #   nothing under .github/. scoped-tests runs instead of the shards.
   # - deferred (run-state-ci-cost R3, R4): a pull request from this repository that is a
@@ -162,11 +163,15 @@ jobs:
       - run: uv sync
       - run: uv run mypy packages/fr/src packages/fr-dispatch/src packages/fr-cncd/src packages/fr-herdr/src packages/fr-claude-cloud/src
 
-  # Shard weights (spec 2026-11-01-ci-speed §3.B). ONE durations file is chosen
-  # per run and uploaded, so a cache save landing mid-run cannot make two
-  # shards split differently: the newest `test-durations-*` cache entry (saved
-  # by `split-check` from main's own CI measurements), else the committed
-  # `.test_durations`.
+  # Shard weights (spec 2026-11-01-ci-speed §3.B, 2026-12-batch-ci-reliability R4). ONE
+  # durations file is chosen per run and uploaded, so a cache save landing mid-run cannot
+  # make two shards split differently, re-runs of their jobs included: the newest
+  # `suite-timings-v1-*` entry (sealed timings that `store-timings` stored on a landing
+  # or a full run on main), when it is valid, else the committed
+  # `.test_durations`. A notice and the job summary name the source, the measuring run,
+  # the commit and the age. The committed file's age is that of its last commit, so the
+  # checkout has the whole history. The older `test-durations-*` entries name no run,
+  # commit or time, and are not read. shard_timings.py is stdlib only: the runner's python3.
   plan:
     needs: classify
     if: needs.classify.outputs.lane == 'full'
@@ -174,19 +179,19 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cache/test-durations.json
-          key: test-durations-none
-          restore-keys: test-durations-
-      - name: Choose the durations file for this run
-        run: |
-          mkdir -p plan
-          if [ -f cache/test-durations.json ]; then
-            cp cache/test-durations.json plan/durations-plan.json
-          else
-            cp .test_durations plan/durations-plan.json
-          fi
+          path: timings/suite-timings.json
+          key: suite-timings-v1-none
+          restore-keys: suite-timings-v1-
+      - name: Choose the timing file for this run
+        run: >-
+          python3 scripts/shard_timings.py choose
+          --stored timings/suite-timings.json --committed .test_durations
+          -o plan/durations-plan.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: durations-plan
@@ -276,7 +281,10 @@ jobs:
       - if: failure()
         run: >-
           uv run --no-project python scripts/junit_annotations.py junit-shard.xml
-      - if: always()
+      # Only a shard that succeeded: one cut off by the time limit would upload its
+      # untouched copy of the plan as its measurements (2026-12-batch-ci-reliability R1).
+      # A shard that succeeded is not re-run, so each uploads once per run.
+      - if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: durations-shard-${{ matrix.shard }}
@@ -290,8 +298,11 @@ jobs:
           retention-days: 1
 
   # R5: the tests the shards ran are exactly the tests collected, none twice.
-  # On a push to main it also saves the shards' measured durations as the next
-  # run's plan.
+  # Once that passed, a push to main or fr-queue/** seals the shards' timings and
+  # uploads them as `suite-timings` (2026-12-batch-ci-reliability R1), which
+  # `store-timings` reads. Sealing and publishing continue on error, each under a
+  # one-minute limit (whole minutes are the shortest), so only the check fails this
+  # job and the two leave 3 of its 5 minutes to the rest (R3).
   split-check:
     needs: [classify, test, collect]
     if: needs.classify.outputs.lane == 'full'
@@ -313,18 +324,118 @@ jobs:
           uv run --no-project python scripts/split_check.py check
           --collected collected/collected.txt
           shards/durations-shard-*/shard-durations.json
-      - name: Merge the shards' measured durations
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Seal the shards' timings
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fr-queue/'))
+        continue-on-error: true
+        timeout-minutes: 1
         run: >-
-          uv run --no-project python scripts/split_check.py merge
-          -o cache/test-durations.json
+          python3 scripts/shard_timings.py seal -o sealed/suite-timings.json
           shards/durations-shard-*/shard-durations.json
-      - name: Save them as the next run's plan
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Publish them for the landing
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/fr-queue/'))
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suite-timings
+          path: sealed/suite-timings.json
+          retention-days: 7
+
+  # Main's store of the shard timings (2026-12-batch-ci-reliability R2, R3), the one job
+  # that saves them. A cache saved on fr-queue/** is visible to no later run, so main saves
+  # them, where pull-request and queue runs read them. In the landed lane it reads the run
+  # classify trusts: a successful push run of this workflow on fr-queue/**, for the exact
+  # commit that landed, which a fork cannot push; no test runs again. On a full push to main
+  # it reads this run's own, once split-check succeeded. `accept` checks the run and commit
+  # either way. A cancelled run does not start it. Read scopes only (`actions: read`
+  # downloads another run's artifact and lists the caches). Every step
+  # continues on error, under its own time limit. The pinned restore logs a cache fault (a
+  # 5xx, a failed download or extraction) and ends in success with no key, exactly as a
+  # miss does. So when it matched no key, main's caches under the prefix are listed, and
+  # `accept` stores only when that listing succeeded and lists none, or when a matched key
+  # left its file; a restore that failed outright starts no `accept`. Otherwise nothing is
+  # stored, with a warning. ci-ok's verdict passes a failed or cancelled store-timings in
+  # these two lanes and names it: storing never turns a run red.
+  store-timings:
+    needs: [classify, split-check]
+    if: "!cancelled() && (needs.classify.outputs.lane == 'landed' || (needs.classify.outputs.lane == 'full' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.split-check.result == 'success'))"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    env:
+      TIMINGS_RUN: ${{ needs.classify.outputs.lane == 'landed' && needs.classify.outputs.trusted_run || github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+      - name: Download the measuring run's sealed timings
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: suite-timings
+          path: incoming
+          run-id: ${{ env.TIMINGS_RUN }}
+          github-token: ${{ github.token }}
+      - name: Restore the stored timings
+        id: restore
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: timings/suite-timings.json
+          key: suite-timings-v1-none
+          restore-keys: suite-timings-v1-
+      # A failed call leaves no listing (gh prints the error body), and accept then stores
+      # nothing.
+      - name: List main's stored timings when the restore matched nothing
+        if: steps.restore.outputs.cache-matched-key == ''
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: >-
+          gh api "repos/$REPO/actions/caches?key=suite-timings-v1-&ref=refs/heads/main&per_page=1"
+          > cache-listing.json.tmp && mv cache-listing.json.tmp cache-listing.json
+      - name: Accept them if they are valid, the measuring run's and newer
+        id: accept
+        if: steps.restore.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          MATCHED_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+        run: >-
+          python3 scripts/shard_timings.py accept --incoming incoming/suite-timings.json
+          --stored timings/suite-timings.json --matched-key "$MATCHED_KEY"
+          --listing cache-listing.json --run "$TIMINGS_RUN" --sha "$GITHUB_SHA"
+          -o timings/suite-timings.json
+      - name: Store them for the next plans
+        if: steps.accept.outputs.key != ''
+        continue-on-error: true
+        timeout-minutes: 3
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: cache/test-durations.json
-          key: test-durations-${{ github.run_id }}
+          path: timings/suite-timings.json
+          key: ${{ steps.accept.outputs.key }}
+      # The pinned save logs its own failure and ends in success: only main's caches, listed
+      # after it, say whether the timings were stored (scripts/shard_timings.py `stored`).
+      - name: Say whether they were stored
+        if: steps.accept.outputs.key != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEY: ${{ steps.accept.outputs.key }}
+        run: >-
+          gh api "repos/$REPO/actions/caches?key=$KEY&ref=refs/heads/main&per_page=100"
+          > saved-listing.json.tmp && mv saved-listing.json.tmp saved-listing.json;
+          python3 scripts/shard_timings.py stored --key "$KEY" --listing saved-listing.json
 
   # Combines the shards' coverage data and holds the --cov-fail-under=75
   # gate that a single unsharded `test` job used to hold via addopts.
@@ -603,7 +714,8 @@ jobs:
   # never skipped: a skipped required check reads as passing (ci-economy R2). A
   # superseded run's ci-ok fails on a sha that is no pull request's head any more.
   # scripts/ci_lane.py verdict reads the lane (R17): a failed or cancelled job fails
-  # every lane; full needs the shards, light needs scoped-tests and may skip only the
+  # every lane, but store-timings in the landed and full lanes, which passes named
+  # (2026-12-batch-ci-reliability R3); full needs the shards, light needs scoped-tests and may skip only the
   # shard jobs, landed needs validate-artifacts and names the run it trusts, reused needs only classify and names the run it reuses (R23), and deferred
   # never passes (run-state-ci-cost R4, R14): it waits on defer, whose force-cancel should
   # end the run before this job starts.
@@ -616,7 +728,7 @@ jobs:
     if: always()
     needs: [classify, defer, lint, typecheck, plan, collect, test, split-check, coverage,
             scoped-tests, validate-artifacts, opencode-plugin-test, version-sync,
-            change-fragment, docs-check, site-build]
+            change-fragment, docs-check, site-build, store-timings]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

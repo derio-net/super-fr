@@ -1,0 +1,3 @@
+reviewed: 2026-12-31
+pages:
+  docs/reference/workflow-shapes.md: "omp_store.py changes only its docstring about which stored omp commands carry the pin; workflow shapes and the run cursor are unchanged."

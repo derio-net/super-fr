@@ -490,6 +490,27 @@ def test_an_owed_conflict_handback_is_retried_with_the_conflict_brief_onto_its_s
     assert len(messenger.messages) == 1
 
 
+def test_the_handback_owed_need_names_an_unread_test_policy_not_the_session() -> None:
+    """handback-test-policy l-errors-r4: a configuration fault holds it, and the session, idle
+    and healthy, is not what is in the way. Another repo's fault is not named."""
+    from fr.triage.board_reads import BoardReads
+
+    from tests.unit.triage_board_fixtures import REPO as BOARD_REPO
+
+    facts, jd = _busy_owing(31)
+
+    def text(unread: dict[str, str]) -> str:
+        reads = BoardReads(policy_unread=unread)
+        needs = needs_you(facts, jd, sessions={"c-red": "idle"}, reads=reads)
+        (need,) = [n for n in needs if n.kind == "handback-owed"]
+        return need.text
+
+    held = text({BOARD_REPO: "tests: 'nope'"})
+    assert held.endswith("; held, its repo's test policy cannot be read: tests: 'nope'")
+    assert "its session is" not in held
+    assert text({"example-org/other": "tests: 'nope'"}).endswith("its session is idle")
+
+
 def test_the_backlog_page_carries_the_session_status_into_the_need() -> None:
     from fr.triage.render import render_overview
 

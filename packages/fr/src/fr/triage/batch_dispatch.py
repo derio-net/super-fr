@@ -91,7 +91,7 @@ from fr.triage.prerequisites import (
     taken_hold,
 )
 from fr.triage.queue_handback import conflict_brief as conflict_brief  # wave-queue-gaps §A
-from fr.triage.queue_handback import renewal
+from fr.triage.queue_handback import red_brief as red_brief  # handback-test-policy
 from fr.triage.runner_ready import RunnerDispatchError, runner_ready
 from fr.triage.session_tabs import showing_after
 from fr.triage.wave_overlap import overlap_brief_lines
@@ -310,28 +310,6 @@ def _single_issue_number(batch: Batch) -> int | None:
         return None
     _, _, number = batch.ids[0].rpartition("#")
     return int(number) if number.isdigit() else None
-
-
-def red_brief(batch: Batch, *, pr_url: str, head: str, checks: Sequence[str]) -> str:
-    """The red hand-back brief (merge-train-safety §C, R10): the PR, the failing sha and
-    the failing checks, what to do about it and what to leave alone."""
-    named = ", ".join(checks) or "its checks"
-    return (
-        "\n".join(
-            [
-                f"Red CI on batch {batch.id}: {pr_url} is red at {head}; failing: {named}.",
-                *title_block(batch),
-                "Fix it on the PR's own branch: commit the fix and push. Do not force-push "
-                "and do not rebase: the PR's history stays as it is.",
-                "Leave the PR's draft or ready state and its labels alone.",
-                *renewal(batch),
-                MANAGED_SENTENCE,
-                MERGE_TARGET_SENTENCE,
-                NO_APPROVAL_LINE,
-            ]
-        )
-        + "\n"
-    )
 
 
 def archive_conflict_brief(batch: Batch, *, pr: int, head: str, branch: str, base: str) -> str:

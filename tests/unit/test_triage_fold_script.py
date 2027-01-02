@@ -7,6 +7,7 @@ import json
 
 import pytest
 from fr.triage.components import FOLD_SCRIPT, fold, rev
+from fr.triage.inspector import ADDRESS_SCRIPT
 
 from tests.unit.node_dom import DOM, needs_node, run_node
 
@@ -20,7 +21,8 @@ def test_fold_items_write_a_rev_equal_for_the_same_set_in_any_order() -> None:
     assert "data-rev" not in fold("s", "S", 2, "")
 
 
-# Folds, a storage, and `load`: a page of *kids* opened once with `FOLD_SCRIPT`.
+# Folds, a storage, and `load`: a page of *kids* opened once with `FOLD_SCRIPT`, after the
+# address script, which announces the anchors it reveals.
 HARNESS = """
 const SCRIPT = %s;
 function details(id, attrs, kids) {
@@ -48,7 +50,7 @@ function load(kids, storage, opts) {
 
 
 def _node(scenario: str) -> None:
-    run_node(DOM + HARNESS % json.dumps(FOLD_SCRIPT) + scenario)
+    run_node(DOM + HARNESS % json.dumps(ADDRESS_SCRIPT + FOLD_SCRIPT) + scenario)
 
 
 @needs_node
@@ -259,34 +261,41 @@ assert.ok(!p.marked("parked"), "seen before it was closed");
 
 
 BOARD_HARNESS = """
-const vm = require("vm");
-const scrolls = [], loaded = [];
-const store = { "fr-board:/b.html": JSON.stringify({ open: [], y: 600 }) };
-const document = {
-  body: { dataset: { scope: "s", refresh: "0" } },
-  querySelectorAll: () => [], getElementById: () => null,
-  addEventListener: (t, f) => { if (t === "DOMContentLoaded") { loaded.push(f); } },
-};
-const window = { scrollY: 0, scrollTo: (x, y) => scrolls.push(y), addEventListener: () => {} };
-vm.runInNewContext(%s, {
-  document: document, window: window, JSON: JSON, Array: Array, Number: Number,
-  parseInt: parseInt, setTimeout: () => 0,
-  location: { pathname: "/b.html", hash: %s, reload: () => {} },
-  localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: () => {} },
-});
-const before = scrolls.slice();
-loaded.forEach((f) => f());
-console.log(JSON.stringify([before, scrolls]));
+const store = { "fr-board:/page.html": JSON.stringify({ open: [], y: 600 }) };
+const storage = { getItem: (k) => (k in store ? store[k] : null), setItem: () => {} };
+const body = new El("body", { "data-scope": "s", "data-refresh": "0" });
+const p = openPage(body, %s, { hash: %s, navigation: %s, state: %s, storage: storage,
+  loaded: false });
+const before = p.window.scrollY;
+p.ready();
+console.log(JSON.stringify([before, p.window.scrollY]));
 """
 
 
 @needs_node
-@pytest.mark.parametrize(("hash_", "after"), [("''", [600]), ("'#wave-time-2'", [])])
+@pytest.mark.parametrize(
+    ("hash_", "navigation", "after"),
+    [
+        ("", "navigate", 600),
+        ("#wave-time-2", "navigate", 0),
+        ("#inspect=widgets%233", "navigate", 0),
+        ("#wave-time-2&inspect=widgets%233", "reload", 650),
+        ("#wave-time-2", "back_forward", 650),
+    ],
+)
 def test_batches_restores_its_scroll_once_the_shell_has_reopened_the_blocks(
-    hash_: str, after: list[int]
+    hash_: str, navigation: str, after: int
 ) -> None:
     """Review p1-r4: the shell's script reopens remembered blocks after the page's own runs,
-    so the saved position is applied on DOMContentLoaded, and not over a hash link."""
+    so the saved position is applied on DOMContentLoaded. On a visit an anchor or an
+    inspected issue wins over it; a return to the page (a reload, a step back) restores the
+    position its history entry kept (spec 2026-12-batch-triage-interactions R9)."""
     from fr.triage.kanban_render import SCRIPT
 
-    assert json.loads(run_node(BOARD_HARNESS % (json.dumps(SCRIPT), hash_))) == [[], after]
+    program = BOARD_HARNESS % (
+        json.dumps(ADDRESS_SCRIPT + SCRIPT),
+        json.dumps(hash_),
+        json.dumps(navigation),
+        json.dumps(None if navigation == "navigate" else {"fr": 1, "y": 650}),
+    )
+    assert json.loads(run_node(DOM + program)) == [0, after]

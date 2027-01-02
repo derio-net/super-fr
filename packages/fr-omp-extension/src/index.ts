@@ -45,6 +45,7 @@ import type { ExtensionAPI, OmpContext, ToolCallAnswer } from "./omp";
 import { writeTargets } from "./paths";
 import { isOmpOwnCommand } from "./own-commands";
 import { astEditScope, changesDir, Shells } from "./scope";
+import { ShellPrefix } from "./shell-prefix";
 import { bareAgent, dispatchModelRunner, spawnModelFor, type DispatchModel } from "./spawn-model";
 
 export const HARNESS = "omp";
@@ -325,6 +326,12 @@ export function createExtension(options: ExtensionOptions = {}) {
 
   return function frOmp(pi: ExtensionAPI): void {
     const identity = createIdentityOnce(options.identify ?? frIdentify());
+    try {
+      void identity(); // asked at load, so session_start waits for less of it
+    } catch {
+      // asked again by session_start
+    }
+    const shellPrefix = new ShellPrefix(() => pi.pi?.settings?.getShellConfig?.());
     const served = new Set<string>(); // the nag, once per session
     const actedOn = new Map<string, string>(); // the idle guard, once per run position
     let rules: Rule[] | undefined; // loaded once complete; a failed load is retried
@@ -410,6 +417,12 @@ export function createExtension(options: ExtensionOptions = {}) {
     // super-fr-parity: fr-session-bind.sh
     pi.on("session_start", async (_event: unknown, ctx: OmpContext) => {
       try {
+        // First: omp rebuilds its shell config once these handlers have ended.
+        shellPrefix.install(pinPrefix(await bounded(identity(), budgetMs, undefined), HARNESS));
+      } catch {
+        // each command carries the pin itself
+      }
+      try {
         const sid = note(ctx);
         if (isSub(ctx) || !sid) return undefined; // a subagent never rebinds its parent
         const cwd = cwdOr(ctx);
@@ -442,7 +455,8 @@ export function createExtension(options: ExtensionOptions = {}) {
         const input = (event.input && typeof event.input === "object" ? event.input : {}) as Record<string, unknown>;
         const command = typeof input.command === "string" ? input.command : "";
         const cwd = cwdOr(ctx); // the model's bash runs in the session's directory (l-security-r1)
-        // omp stores and reports the pinned command (omp-h4): judged without its prefix.
+        // omp stores and reports the command as it was sent to it (omp-h4): judged without the
+        // pin, which it may carry.
         const args = bindArgs(command, cwd, sid, HARNESS, process.env.HOME ?? "", { pinPrefixed: true });
         if (args) {
           void bind(args, cwd).catch(() => {});
@@ -516,14 +530,19 @@ export function createExtension(options: ExtensionOptions = {}) {
           // Judged on the command as written; a subagent works on its main session's run.
           const approvalRefusal = await decideApproval(command, here, async () => (sid ? [sid, ...(await ancestry(sid)).ancestors] : []));
           if (approvalRefusal) return block(approvalRefusal);
+          // The command as the model meant it: a copied pin is taken off.
+          const written = stripPinPrefix(command);
+          const asWritten = written === command ? undefined : { input: { ...input, command: written } };
           // omp's own resolve / reject / propose reach it exactly as written (#2041): a pinned
           // line never finalizes a pending preview, and these commands start no `fr`.
-          const written = stripPinPrefix(command);
-          if (isOmpOwnCommand(written)) return written === command ? undefined : { input: { ...input, command: written } };
-          // super-fr-parity: fr-binary-pin.sh
-          const pinned = await bounded(identity(), left(), undefined);
+          if (isOmpOwnCommand(written)) return asWritten;
           if (typeof event.toolCallId === "string") shells.remember(event.toolCallId, { cwd: here, changesDir: changesDir(command) });
-          return { input: { ...input, command: pinPrefix(pinned, HARNESS) + stripPinPrefix(command) } };
+          // super-fr-parity: fr-binary-pin.sh
+          // omp adds the pin when it runs the command, but not to a `pty: true` call in its terminal:
+          // that one only gets a copy of the kept shell's environment, which can fail (measured).
+          if (input.pty !== true && shellPrefix.holds()) return asWritten;
+          const pinned = await bounded(identity(), left(), undefined);
+          return { input: { ...input, command: pinPrefix(pinned, HARNESS) + written } };
         }
 
         // A call nested in bash means its parent shell's directory (p3-r2).
@@ -545,7 +564,9 @@ export function createExtension(options: ExtensionOptions = {}) {
         const here = shellCwd(cwd, event?.cwd);
         const command = typeof event?.command === "string" ? event.command : "";
         const refusal = decide(command, here, gate.id, SHELL_OPTIONS);
-        return refusal ? refusedRun(refusal) : undefined;
+        if (refusal) return refusedRun(refusal);
+        shellPrefix.beforeUserCommand(command);
+        return undefined;
       } catch (error) {
         return refusedRun(`fr-isolation: the shell gate failed, so the command is refused: ${String(error)}`);
       }

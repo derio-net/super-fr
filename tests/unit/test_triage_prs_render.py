@@ -104,14 +104,14 @@ def test_badges_cover_fail_pending_pass_and_unknown_merge_verbatim() -> None:
     assert "collected 2026-09-22T12:00:00+00:00" in section
 
 
-def test_red_ci_and_conflict_chips_match_row_attributes() -> None:
+def test_red_ci_and_conflict_views_match_row_attributes() -> None:
     prs = [_pr(1, checks={"pass": 0, "fail": 1, "pending": 0}, merge_state="CLEAN")]
     page = render_issues(_facts(prs), _judgements())
 
-    assert 'data-filter="redci"' in page
-    assert 'data-filter="conflicts"' in page
-    assert 'data-redci="1"' in page
-    assert 'data-conflicts="0"' in page
+    assert '<li data-view data-f-ci="fail">Red CI</li>' in page
+    assert '<li data-view data-f-conflicts="yes">Conflicts</li>' in page
+    assert 'data-f-ci="fail"' in _prs_section(page)
+    assert 'data-f-conflicts="no"' in _prs_section(page)
 
 
 def test_pr_rows_escape_hostile_text_and_stay_off_script() -> None:
@@ -148,5 +148,7 @@ def test_blocked_is_not_a_conflict_on_the_triage_page() -> None:
     ]
     section = _prs_section(render_issues(_facts(prs), _judgements()))
 
-    rows = dict(re.findall(r'data-key="super-fr#(\d)".*?data-conflicts="(\d)"', section, re.S))
-    assert rows == {"1": "0", "2": "1", "3": "1"}
+    rows = dict(
+        re.findall(r'data-key="super-fr#(\d)".*?data-f-conflicts="([a-z]+)"', section, re.S)
+    )
+    assert rows == {"1": "no", "2": "yes", "3": "yes"}

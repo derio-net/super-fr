@@ -9,14 +9,22 @@ release --retry` lifts (gates-and-queue R53).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from fr.triage.batch import save_queues
 from fr.triage.batch_dispatch import ForgeReadError
 from fr.triage.errors import TriageError
-from fr.triage.model import QueueHaltEvent, QueueRecord, QueueReleaseBlockedEvent, load_judgements
+from fr.triage.model import (
+    QueueEntryRef,
+    QueueHaltEvent,
+    QueueRecord,
+    QueueReleaseBlockedEvent,
+    load_judgements,
+)
 from fr.triage.queue_exec import QueueWriter
+from fr.triage.queue_timeout import Hold
 from fr.triage.wave_queue import halted_queue, latest_record, replay
 
 
@@ -64,6 +72,46 @@ def halted(
         for r, q in current.items()
         if q is not None and (halt := halted_queue(q)) is not None
     }
+
+
+def timeout_holds(
+    records: list[QueueRecord],
+    scope: str,
+    head_of: Callable[[str, QueueEntryRef], tuple[str, str] | None],
+    repo: str | None = None,
+) -> dict[str, list[str]]:
+    """Each repo whose current record of *scope* sets something aside on an infrastructure
+    hold that stands (spec 2026-12-batch-ci-reliability R15, p3-r6), with a line per hold: what
+    `fr triage queue retry` lifts beside a halt. An entry's hold stands while *head_of*
+    (repo, entry) gives its PR as open, at the head the hold names or at one it cannot read
+    (""), or does not give the PR at all (None); a closed or merged PR's stands no more. A
+    release's stands on the `main` the queue stands on."""
+    from fr.triage.queue_timeout import hold_state
+
+    out: dict[str, list[str]] = {}
+    for name in queue_repos(records, scope, repo):
+        record = latest_record(records, scope, name)
+        if record is None:
+            continue
+        rep, retry = replay(record), f"fr triage queue retry {name}"
+        lines = [
+            f"on {key}: {hold_state(h, retry)}" for key, h in sorted(rep.timeouts.held.items())
+            if h.event.entry is not None and _stands(head_of(name, h.event.entry), h)
+        ]  # fmt: skip
+        lines += [f"on release {version} at {base[:12]}: {hold_state(h, retry)}"
+                  for (version, base), h in sorted(rep.timeouts.held_releases.items())
+                  if base == rep.base]  # fmt: skip
+        if lines:
+            out[name] = lines
+    return out
+
+
+def _stands(pr: tuple[str, str] | None, hold: Hold) -> bool:
+    """Whether a PR hold stands, by its PR's (state, head) as the facts give it."""
+    if pr is None:
+        return True  # the facts do not include it: its head is unread
+    state, head = pr
+    return state == "OPEN" and head in ("", hold.event.head)
 
 
 def queue_repos(records: list[QueueRecord], scope: str, repo: str | None = None) -> list[str]:

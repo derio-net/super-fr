@@ -11,7 +11,14 @@ import pytest
 pytestmark = pytest.mark.own_artifacts
 
 ROOT = Path(__file__).resolve().parents[2]
-KNOWN_NON_SCRIPTS = {"_fr_branch_says.py", "_opencode_shell.ts", "_sessions.py"}
+KNOWN_NON_SCRIPTS = {
+    "_ci_step.py",
+    "_fr_branch_says.py",
+    "_omp_acp_walk.py",
+    "_opencode_shell.ts",
+    "_queue_timeouts.py",
+    "_sessions.py",
+}
 
 
 def _tracked(prefix: str) -> list[str]:

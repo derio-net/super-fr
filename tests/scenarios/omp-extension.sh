@@ -9,8 +9,9 @@
 #   * driven with the captured events (tests/fixtures/omp/) through the extension's fake host
 #     (packages/fr-omp-extension/test/drive.ts), the INSTALLED bundle blocks a base-clone write
 #     and a base-clone shell write while the pipeline is armed, allows both in a workspace,
-#     pins an allowed bash command with FR_HARNESS_FR and FR_HARNESS=omp, and blocks an idle
-#     main session's stop
+#     leaves an allowed bash command unchanged once session_start put the pin into omp's
+#     PI_SHELL_PREFIX (super-fr#2390), pins it with the FR_HARNESS_FR and FR_HARNESS=omp
+#     prefix when no session_start did, and blocks an idle main session's stop
 #
 # Needs `omp` and `bun` on PATH. Without either it prints why and exits 3 (not run), which
 # tests/integration/test_scenarios.py reports as a skip, never a pass.
@@ -30,7 +31,7 @@ committed="$repo/plugins/super-fr/hooks/pre/fr-omp.js"
 world="$(mktemp -d)"
 trap 'rm -rf "$world"' EXIT
 real_home="$HOME"
-export HOME="$world/home" FR_SENTINEL_DIR="$world/sentinels"
+export HOME="$world/home" FR_SENTINEL_DIR="$world/sentinels" FR_SESSIONS_DIR="$world/sessions"
 mkdir -p "$HOME" "$world/bin"
 # bun keeps its install cache under HOME; the drive installs nothing, so point it at the
 # operator's cache read-only rather than downloading into the throwaway HOME.
@@ -75,8 +76,10 @@ printf '{"repo_root": "%s", "skill": "fr-goal", "started_at": "2026-12-15T00:00:
 export FR_CD_ALLOW_PREFIXES="$HOME/.cache/fr/worktrees"
 
 fixtures="$repo/tests/fixtures/omp"
-drive() { # <event> <fixture> <cwd>
-  (cd "$repo" && bun run packages/fr-omp-extension/test/drive.ts "$installed" "$1" "$2" "$3" s1 main 2>&1)
+drive() { # [--session-start] <event> <fixture> <cwd>
+  local start=""
+  if [ "$1" = --session-start ]; then start="$1"; shift; fi
+  (cd "$repo" && bun run packages/fr-omp-extension/test/drive.ts ${start:+"$start"} "$installed" "$1" "$2" "$3" s1 main 2>&1)
 }
 bashwrite="$world/bash-write.json"
 printf '{"toolName": "bash", "toolCallId": "t", "input": {"command": "echo hi > out.txt"}}' >"$bashwrite"
@@ -90,10 +93,17 @@ expect_grep '^null$' "$out" "a workspace write is allowed"
 out="$(drive tool_call "$bashwrite" "$base")"
 expect_grep '"block":true' "$out" "a base-clone shell write is blocked while armed"
 expect_grep 'fr pipeline active' "$out" "with the shell gate's reason"
+out="$(drive --session-start tool_call "$bashwrite" "$ws")"
+expect_grep '^null$' "$out" "after session_start a workspace shell call runs as written, pinned by omp's prefix"
 out="$(drive tool_call "$bashwrite" "$ws")"
 expect_grep "\"command\":\"export FR_HARNESS_FR='9.9.9 /opt/fr pkg' FR_HARNESS=omp; echo hi > out.txt\"" "$out" \
-  "a workspace shell call runs, pinned"
+  "without a session_start it runs with the pin prefix"
 
+# The idle guard asks only about the workspace a session is bound to (super-fr#2041): bind s1
+# in the session index, in the shape fr writes it.
+mkdir -p "$FR_SESSIONS_DIR"
+printf '{"session_id": "s1", "harness": "omp", "repo_root": "%s", "branch": "feat", "worktree": "%s", "profile": "host"}' \
+  "$base" "$ws" >"$FR_SESSIONS_DIR/s1.json"
 out="$(drive session_stop "$fixtures/events/session_stop-main.json" "$base")"
 expect_grep '"decision":"block"' "$out" "an idle main session's stop is blocked"
 expect_grep 'fr run advance r1' "$out" "naming the next command"

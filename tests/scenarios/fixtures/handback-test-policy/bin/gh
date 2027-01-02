@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""A fake `gh` for tests/scenarios/handback-test-policy.sh.
+
+The forge of merge-train-label-gate (its world in $FAKE_FORGE: issue 1074 and the batch's PR
+1080, whose head is the bare remote's branch, its `red` heads and its `conflicting` PR), with
+one route of queue-delivery-evidence's forge: `rules/branches/fr-config`, the captured rules fr
+reads as protected, so the `tests` and `fast_tier` keys of `.fr/ci.yaml` on fr-config count.
+Commit checks stay the base forge's: queue-delivery-evidence's answers every commit as green,
+and the `red` list would never be read. Anything neither serves fails loudly.
+"""
+
+import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+from types import ModuleType
+
+FIXTURES = Path(__file__).resolve().parent.parent.parent
+FR_CONFIG_RULES = "repos/derio-net/super-fr/rules/branches/fr-config"
+
+
+def fake(name: str, fixture: str) -> ModuleType:
+    loader = SourceFileLoader(name, str(FIXTURES / fixture / "bin" / "gh"))
+    module = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+    base = fake("merge_train_gh", "merge-train-label-gate")
+    evidence = fake("queue_evidence_gh", "queue-delivery-evidence")
+    theirs = base.answer
+
+    def answer(world: dict, method: str, route: str, fields: dict) -> object:
+        if method == "GET" and route == FR_CONFIG_RULES:
+            return evidence.own(world, route)
+        return theirs(world, method, route, fields)
+
+    base.answer = answer
+    sys.exit(base.main(sys.argv[1:]))

@@ -343,3 +343,117 @@ def test_settings_check_names_an_environment_over_the_write_limit(tmp_path: Path
     land_on_main(root, f"schema: 4\nenvironments:\n  {long}: {{holds_final: true}}\n")
     problems = [p for p in check_settings(root) if p.id == "environment-name-too-long"]
     assert len(problems) == 1 and long in problems[0].message
+
+
+def test_the_file_at_one_commit_is_read_from_git_once(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A commit's file never changes: every fr process loads the settings several times, and
+    git is asked for the same blob once (#2354). A new commit on the default ref is read."""
+    import fr.settings.load as load
+
+    _land_on_main(repo, "artifacts:\n  gates: off\n")
+    asked: list[tuple[str, ...]] = []
+    real = load.git_answer
+
+    def counting(root: Path, *args: str, **kwargs: object) -> object:
+        asked.append(args)
+        return real(root, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(load, "git_answer", counting)
+    reads = [load_settings(repo) for _ in range(3)]
+    assert reads[0] == reads[1] == reads[2]
+    assert reads[0].settings.artifacts.gates == "off"
+    shown = [a for a in asked if a[0] in ("ls-tree", "show")]
+    assert len(shown) == 2, shown  # one ls-tree and one show, for the first load alone
+    _land_on_main(repo, "artifacts:\n  gates: on\n")
+    assert load_settings(repo).settings.artifacts.gates == "on"
+
+
+def _shown_alike(first: Path, then: Path) -> None:
+    """`_show` from *first* then *then* answers what git answers from each (l-tests-r7)."""
+    import fr.settings.load as load
+
+    sha = _git(then, "rev-parse", "HEAD").strip()
+    load._SHOWN.clear()
+    expected = {d: load._show_from_git(d, sha, ".fr/settings.yaml") for d in (first, then)}
+    load._SHOWN.clear()
+    assert {d: load._show(d, sha) for d in (first, then)} == expected
+
+
+@pytest.mark.parametrize("order", ["subdirectory first", "top first"])
+def test_the_file_read_once_is_the_one_each_directory_reads(repo: Path, order: str) -> None:
+    """`git ls-tree` answers relative to where it runs: a load from a subdirectory never makes
+    the top-level load read another answer, nor the other way round."""
+    _land_on_main(repo, "artifacts:\n  gates: off\n")
+    sub = repo / "sub"
+    sub.mkdir()
+    (sub / "f").write_text("x\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "sub")
+    pair = (sub, repo) if order == "subdirectory first" else (repo, sub)
+    _shown_alike(*pair)
+
+
+def test_one_commit_in_two_repositories_is_read_in_each(tmp_path: Path) -> None:
+    """The same commit id in a clone that holds it and in one that does not: the second is
+    asked of git, which refuses there, and never answered from the first."""
+    import fr.settings.load as load
+
+    (tmp_path / "one").mkdir()
+    (tmp_path / "two").mkdir()
+    one = make_repo(tmp_path / "one")
+    _land_on_main(one, "artifacts:\n  gates: off\n")
+    sha = _git(one, "rev-parse", "HEAD").strip()
+    two = make_repo(tmp_path / "two")
+    load._SHOWN.clear()
+    assert load._show(one, sha) == "artifacts:\n  gates: off\n"
+    with pytest.raises(SettingsError):
+        load._show(two, sha)
+
+
+def test_head_is_asked_of_git_each_time(repo: Path) -> None:
+    import fr.settings.load as load
+
+    _land_on_main(repo, "artifacts:\n  gates: off\n")
+    assert load._show(repo, "HEAD") == "artifacts:\n  gates: off\n"
+    _land_on_main(repo, "artifacts:\n  gates: on\n")
+    assert load._show(repo, "HEAD") == "artifacts:\n  gates: on\n"
+
+
+def test_read_once_reads_each_root_once_and_never_keeps_a_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`read_once` (l-tests-r6): two roots are two reads, a caller's edit of what it was given
+    reaches no later read, and a refusal is asked again."""
+    import fr.settings.load as load
+
+    (tmp_path / "one").mkdir()
+    (tmp_path / "two").mkdir()
+    one, two = make_repo(tmp_path / "one"), make_repo(tmp_path / "two")
+    _land_on_main(one, "artifacts:\n  gates: off\n")
+    reads: list[Path] = []
+    real = load._load
+    broken = {two}
+
+    def counted(root: Path) -> object:
+        reads.append(root)
+        if root in broken:
+            broken.discard(root)
+            raise SettingsError("two cannot be read yet")
+        return real(root)
+
+    monkeypatch.setattr(load, "_load", counted)
+    with load.read_once():
+        first = load_settings(one)
+        first.sources["artifacts.gates"] = "edited"
+        again = load_settings(one)
+        again.sources["artifacts.gates"] = "edited"
+        assert load_settings(one).sources["artifacts.gates"] == "repo"
+        with pytest.raises(SettingsError):
+            load_settings(two)
+        assert load_settings(two).settings.artifacts.gates == "on"
+        assert load_settings(two).settings.artifacts.gates == "on"
+    assert reads == [one, two, two]  # one read of one for three loads
+    load_settings(one)
+    assert reads == [one, two, two, one]  # nothing outlives the block

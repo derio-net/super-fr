@@ -398,6 +398,7 @@ class SnapshotMixin(DriverState):
             scope_args=tuple(self.scope_args),
             warned=frozenset(self.warned),
             refused_builds=dict(self._told.refused_builds),
+            policy_unread=dict(self._told.policy_unread),
             enforcement_since=dict(self._told.enforcement_since),
             close_sessions=closing_sessions,
             sessions=sessions,

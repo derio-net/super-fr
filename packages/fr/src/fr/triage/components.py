@@ -9,7 +9,7 @@
   (`[data-tabs]`: a `tablist` of buttons with roving `tabindex`, one `tabpanel` each). No
   generated section uses tabs. The markup is complete with scripts off: no panel carries
   `hidden` and the tab row is itself `hidden`, so every pane shows; the script hides all but
-  the selected one, reveals the row, and selects the tab of a panel a URL hash names.
+  the selected one, reveals the row, and selects the tab of a panel an anchor names.
 
 Untrusted text never reaches a script: every one is a constant.
 """
@@ -21,7 +21,7 @@ import html
 import re
 import urllib.parse
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -303,28 +303,17 @@ TABS_SCRIPT = """
     list.hidden = false;
     select(start < 0 ? 0 : start, false);
   });
-  // A URL hash that names a tab panel, or an element inside one, selects that panel's tab
-  // (an outer group first, so a nested one is reached), on load and on every hash change.
-  function fromHash() {
-    var id = "";
-    try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
-    var target = id ? document.getElementById(id) : null;
+  // An anchor the address announces (`fr:anchor`) that names a tab panel, or an element
+  // inside one, selects that panel's tab (an outer group first, so a nested one is reached).
+  document.addEventListener("fr:anchor", function (e) {
+    var target = document.getElementById(e.detail.id);
     if (!target) { return; }
     groups.forEach(function (g) {
       g.panels.forEach(function (p, i) {
         if (p && (p === target || p.contains(target))) { g.select(i, false); }
       });
     });
-  }
-  document.addEventListener("click", function (e) {
-    var a = e.target.closest ? e.target.closest("a[href]") : null;
-    // A new hash fires `hashchange`; only a link to the hash already shown fires nothing.
-    if (a && a.hash && a.hash === location.hash && a.pathname === location.pathname) {
-      fromHash();
-    }
   });
-  window.addEventListener("hashchange", fromHash);
-  fromHash();
 })();
 """
 
@@ -334,9 +323,10 @@ TABS_SCRIPT = """
 # activates its summary, and `seen`, the `data-rev` last shown while it and every `details`
 # around it were open (or the one present on the first visit). On load: the stored `open` is
 # applied, then a closed section whose `data-rev` differs from `seen` is marked `changed`,
-# then the element the URL hash names is revealed: every `details` around it opens and it is
-# scrolled to, on load and on every hash change, without touching storage. Every storage
-# access is guarded. A constant: no page text reaches it.
+# then the element an anchor the address announces (`fr:anchor`, spec
+# 2026-12-batch-triage-interactions R8, R19) names is revealed: every `details` around it
+# opens and it is scrolled to, without touching storage. Every storage access is guarded. A
+# constant: no page text reaches it.
 FOLD_SCRIPT = """
 (function () {
   var body = document.body;
@@ -414,29 +404,19 @@ FOLD_SCRIPT = """
     write(d.id, entry);
     seeInside(d);
   });
-  function reveal() {
-    var id = "";
-    try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
-    var target = id ? document.getElementById(id) : null;
+  document.addEventListener("fr:anchor", function (e) {
+    var target = document.getElementById(e.detail.id);
     if (!target) { return; }
     for (var n = target; n; n = n.parentElement) {
       if (n.tagName === "DETAILS") { n.open = true; }
     }
     target.scrollIntoView();
-  }
-  document.addEventListener("click", function (e) {
-    var a = e.target.closest ? e.target.closest("a[href]") : null;
-    if (a && a.hash && a.hash === location.hash && a.pathname === location.pathname) {
-      reveal();
-    }
   });
-  window.addEventListener("hashchange", reveal);
-  reveal();
 })();
 """
 
 PAGE_SCRIPT = TABS_SCRIPT + FOLD_SCRIPT
-"""What the shell's closing script starts with (R17): tabs, then folds, so a hash link selects
+"""What the shell's closing script starts with (R17): tabs, then folds, so an anchor selects
 its tab before the fold script opens what is around it and scrolls."""
 
 
@@ -468,9 +448,16 @@ button.coltoggle::before { content: "\\25BE\\00a0"; color: var(--muted); }
 }
 @media (max-width: 1100px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .board { grid-template-columns: minmax(0, 1fr); } }
+/* Beside the docked inspector the board has less room than the window: its columns wrap in
+   rows of equal width, as on a narrower window (spec 2026-12-batch-triage-interactions R1). */
+body.inspecting .board { display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+body.inspecting .col.collapsed { padding: 10px; }
+body.inspecting .col.collapsed h2 { writing-mode: horizontal-tb; transform: none; margin: 0; }
 """
 """The board's columns, shared by the Batches board and the History replay (gh#1842): every
-column takes an equal share of the page's width, so a board never scrolls sideways."""
+column takes an equal share of the page's width, so a board never scrolls sideways, also
+beside the inspector."""
 
 COLUMN_SCRIPT = """
 var frColumns = (function () {
@@ -615,19 +602,13 @@ def nav_html(current: str, present: Sequence[str]) -> str:
     return f'<nav class="pages" aria-label="Triage pages">{links}</nav>'
 
 
-def strip_nav(page: str) -> str:
-    """*page* without its nav block: the copy `--publish` hands over, whose siblings are
-    not published (R10)."""
-    return NAV_BLOCK.sub("", page)
-
-
 def refresh_navs(state_dir: Path, current: str, warn: Callable[[str], None] | None = None) -> None:
     """After *current* is written, bring the nav of every other present page into
     agreement (R11): replace its nav block in place, atomically, skipping a page that is
     already current. A page with no nav block is left byte-identical and named to *warn*.
     Nothing around the block is touched, so a page an older fr wrote is refreshed too.
 
-    Every block of a page is replaced, the same as `strip_nav` removes every block. A page
+    Every block of a page is replaced, the same as `published_copy` removes every block. A page
     is written only if it still holds what was read: the file is read again just before the
     write and a change in between skips it silently (the other writer's own render
     refreshes the navs). A page that cannot be read or written is warned about, never
@@ -806,6 +787,23 @@ class Linker:
     keys: Mapping[str, str] = field(default_factory=dict)
     """Each issue or PR the inputs hold by its judgement key (`<repo-name>#<n>`, normalised)
     to its own url: what `key_link` renders a key in a list from."""
+    inspect: frozenset[str] = frozenset()
+    """The issue keys the page can show in its inspector (spec
+    2026-12-batch-triage-interactions R2): a link to one carries `data-inspect="<key>"`.
+    Issues only, never a pull request."""
+
+    def inspecting(self, keys: Iterable[str]) -> Linker:
+        """This Linker, marking the issues of *keys* (judgement keys) inspectable."""
+        from fr.triage.model import normalize_key
+
+        return replace(self, inspect=frozenset(normalize_key(k) for k in keys))
+
+    def _mark(self, key: str, href: str) -> str:
+        """The marker of a link to *href* for *key*: only an inspectable issue's, never a
+        link to a pull request."""
+        if key not in self.inspect or "/pull/" in href:
+            return ""
+        return f' data-inspect="{_esc(key)}"'
 
     @classmethod
     def _of(cls, items: Iterable[tuple[str, int, str]], single: str | None) -> Linker:
@@ -853,15 +851,19 @@ class Linker:
         single = facts.scope.lower() if "/" in facts.scope and "," not in facts.scope else None
         return cls._of(held(), single)
 
-    def key_link(self, key: str) -> str:
+    def key_link(self, key: str, text: str | None = None, url: str | None = None) -> str:
         """Judgement key *key* for a list: a link to the item's own url when the inputs hold
-        it (an https url only), else the escaped key as text."""
+        it, else to *url*, both https only, marked when the page can inspect it; else *text*
+        alone. *text* is the link's HTML (the escaped key by default) and must be safe."""
         from fr.triage.model import normalize_key
 
-        url = self.keys.get(normalize_key(key))
-        if url is None:
-            return _esc(key)
-        return f'<a href="{_esc(url)}" rel="noopener noreferrer">{_esc(key)}</a>'
+        norm = normalize_key(key)
+        shown = _esc(key) if text is None else text
+        href = self.keys.get(norm) or url
+        if href is None or not href.startswith("https://"):
+            return shown
+        mark = self._mark(norm, href)
+        return f'<a href="{_esc(href)}" rel="noopener noreferrer"{mark}>{shown}</a>'
 
     def key_links(self, keys: Sequence[str]) -> str:
         """`key_link` of each of *keys*, comma-separated."""
@@ -880,15 +882,30 @@ class Linker:
             return f"{base}/issues/{number}"
         return None
 
-    def prose(self, escaped: str) -> str:
+    def prose(self, escaped: str, before: str = "") -> str:
         """*escaped* (text already HTML-escaped, outside any code span) with each reference
-        that has a link turned into one; every other character is returned as it was."""
+        that has a link turned into one; every other character is returned as it was.
+        *before* is the escaped text that reads just before *escaped* where it was cut from
+        (a code or bold span's content), so a reference glued to it is judged as in the
+        whole text: `other-org/widgets`#5 is no bare `#5` (review p3-r1)."""
 
         def link(m: re.Match[str]) -> str:
+            from fr.triage.model import issue_key
+
             repo = m.group(1) or self.single
-            href = None if repo is None else self.href(repo, int(m.group(2)))
+            if repo is None:
+                return m.group(0)
+            href = self.href(repo, int(m.group(2)))
             if href is None:
                 return m.group(0)
-            return f'<a href="{_esc(href)}" rel="noopener noreferrer">{m.group(0)}</a>'
+            mark = self._mark(issue_key(repo, int(m.group(2))), href)
+            return f'<a href="{_esc(href)}" rel="noopener noreferrer"{mark}>{m.group(0)}</a>'
 
-        return _REF.sub(link, escaped)
+        # A search from `len(before)` still lets the lookbehind read *before*.
+        text = before + escaped
+        out, last = [], len(before)
+        for m in _REF.finditer(text, last):
+            out += [text[last : m.start()], link(m)]
+            last = m.end()
+        out.append(text[last:])
+        return "".join(out)

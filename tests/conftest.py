@@ -1,5 +1,6 @@
 """Shared pytest fixtures."""
 
+import importlib
 import json
 import os
 import subprocess
@@ -442,9 +443,6 @@ def _no_live_board_reads(monkeypatch: pytest.MonkeyPatch) -> None:
     """The board's live answers (spec 2026-12-batch-triage-board-fixes R4) read the forge and
     the clone the test runs in: a test reads neither unless it installs `read_board` again.
     Here every first label counts and nothing else is known, as the facts alone say."""
-    # The whole command tree first: a sibling module imported before it would register its
-    # commands ahead of the others, and the generated cli.md would list them in that order.
-    import fr.commands.triage  # noqa: F401
     from fr.commands import triage_kanban_cmd
     from fr.triage.approval import First
     from fr.triage.batch import pr_open_queue
@@ -468,9 +466,6 @@ def _no_live_rate_limit_read(monkeypatch: pytest.MonkeyPatch) -> None:
     imports the module itself): a test that never imported the drive before would
     otherwise make a real `gh api rate_limit`. Tests of pacing install their own forge
     on `_pace_forge`."""
-    # Every triage command registered, so a test that invokes `triage_cmd.triage_app`
-    # finds the commands its sibling modules add, whichever modules it imported itself.
-    import fr.commands.triage  # noqa: F401
 
     class _Ample:
         # Inlined, not imported from `tests.unit.triage_fixtures`: the suite-isolation tests
@@ -706,6 +701,14 @@ def _wide_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
 # test_suite_isolation_inherited_columns.
 for _inherited in ("COLUMNS", "LINES", "NO_COLOR", "FORCE_COLOR"):
     os.environ.pop(_inherited, None)
+
+# The command groups that sibling modules extend, registered in the order `fr` registers them.
+# `fr.cli` imports a group only when it is read (#2354), so a test module that imports one
+# sibling first would otherwise reorder that group for every later test of the process (the
+# generated cli.md lists them in that order), or invoke one without its siblings' commands.
+# Only here, once the terminal is unpinned: these modules build their consoles at import.
+for _group in ("fr.commands.dod_cmd", "fr.commands.run_ready_cmd", "fr.commands.triage"):
+    importlib.import_module(_group)
 
 
 def subprocess_timeout(seconds: int, env: Mapping[str, str] = os.environ) -> int:

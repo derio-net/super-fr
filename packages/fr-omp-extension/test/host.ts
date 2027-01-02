@@ -13,6 +13,11 @@ export const FIXTURES = resolve(import.meta.dir, "..", "..", "..", "tests", "fix
 
 type Handler = (event: unknown, ctx: OmpContext) => unknown;
 
+/** omp's shell config, `api.pi.settings.getShellConfig()`: a cached object that omp 19.9.1 builds
+ * from process.env and builds again once the main session's session_start handlers have ended.
+ * `absent`, `throws` and `ignores` (a config without the prefix) stand for hosts that differ. */
+export type ShellSlice = "omp" | "absent" | "throws" | "ignores";
+
 export type FakeHost = {
   api: ExtensionAPI;
   events: () => string[];
@@ -23,8 +28,13 @@ export type FakeHost = {
   answer: (event: string, payload: unknown, ctx: OmpContext) => Promise<unknown>;
 };
 
-export function fakeHost(): FakeHost {
+export function fakeHost(shell: ShellSlice = "omp"): FakeHost {
   const handlers = new Map<string, Handler[]>();
+  const build = () => ({
+    shell: "/bin/zsh",
+    prefix: shell === "ignores" ? undefined : process.env.PI_SHELL_PREFIX || process.env.CLAUDE_CODE_SHELL_PREFIX || undefined,
+  });
+  let config = build();
   const api: ExtensionAPI = {
     on(event: string, handler: Handler) {
       const list = handlers.get(event) ?? [];
@@ -32,12 +42,23 @@ export function fakeHost(): FakeHost {
       handlers.set(event, list);
     },
   };
+  if (shell !== "absent") {
+    api.pi = {
+      settings: {
+        getShellConfig: () => {
+          if (shell === "throws") throw new Error("no shell config");
+          return config;
+        },
+      },
+    };
+  }
   const dispatch = async (event: string, payload: unknown, ctx: OmpContext) => {
     const out: unknown[] = [];
     for (const handler of handlers.get(event) ?? []) {
       const answer = await handler(payload, ctx);
       if (answer !== undefined) out.push(answer);
     }
+    if (event === "session_start" && ctx.agent?.kind !== "sub") config = build();
     return out;
   };
   return {

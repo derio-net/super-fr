@@ -547,10 +547,17 @@ def fact_cursor_details(queue: Iterable[QueueEntry]) -> dict[str, str]:
 
 
 def _ejected(key: str, qs: QueueSnapshot | None) -> str | None:
-    """Why *key* left the queue at its live head (it waits for the head to move), else None."""
+    """Why *key* left the queue at its live head (it waits for the head to move), or is set
+    aside there on an infrastructure hold (spec 2026-12-batch-ci-reliability R13), else None."""
+    from fr.triage.queue_timeout import hold_reason
+    from fr.triage.wave_queue import current_record, replay
+
     pr = qs.live.get(key) if qs is not None else None
     if qs is None or pr is None:
         return None
+    record = current_record(qs)
+    if record is not None and (held := hold_reason(replay(record), key, pr.head)) is not None:
+        return held
     events = [e for rec in qs.records for e in rec.events if isinstance(e, QueueEjectEvent)]
     last = next((e for e in reversed(events) if entry_key(e.entry) == key), None)
     if last is None or last.head != pr.head:

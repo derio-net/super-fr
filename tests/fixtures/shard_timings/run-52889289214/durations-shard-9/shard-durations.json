@@ -1,0 +1,5 @@
+{
+    "tests/integration/test_scenarios.py::test_fr_branch_clean_layout": 139.52409844000005,
+    "tests/integration/test_bridge_no_issue_create.py::test_operator_apply_default_still_creates_issues": 0.03597832900000242,
+    "tests/integration/test_bridge_no_issue_create.py::test_tick_mixed_state_syncs_labels_and_state_but_skips_create": 0.037244638000018426
+}

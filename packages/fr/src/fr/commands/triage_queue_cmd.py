@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -53,6 +54,7 @@ from fr.triage.model import (
     Facts,
     Judgements,
     QueueAddEvent,
+    QueueEntryRef,
     QueueRemoveEvent,
     Scope,
 )
@@ -113,6 +115,20 @@ def _batch_of(repo: str, number: int, facts: Facts, judgements: Judgements) -> s
             if p.number == number:
                 return batch.id
     return None
+
+
+def _entry_head(
+    facts: Facts, judgements: Judgements, repo: str, ref: QueueEntryRef
+) -> tuple[str, str] | None:
+    """Queue entry *ref*'s PR as the collected facts give it, its state and head ("" when its
+    head is unread), None when they do not give it (spec 2026-12-batch-ci-reliability, p3-r6):
+    a batch's PR, else the PR by number."""
+    if ref.batch is not None:
+        batch = next((b for b in judgements.batches if b.id == ref.batch), None)
+        pr = batch_pr(batch, facts) if batch is not None else None
+    else:
+        pr = next((p for p in facts.collected_prs(repo) if p.number == ref.pr), None)
+    return (str(pr.state), pr.head_oid) if pr is not None else None
 
 
 def _refuse(repo: str, number: int, why: str) -> NoReturn:
@@ -367,6 +383,7 @@ def queue_list_command(
         base = f"on {view.base[:12]}" if view.base else "on an unread base"
         halted = f" · halted ({view.halted})" if view.halted else ""
         halted += f" · held ({view.hold})" if view.hold else ""
+        halted += f" · {view.release_hold}" if view.release_hold else ""
         console.print(f"queue {view.repo}: {base}{halted}", markup=False)
         for key, state in view.entries:
             console.print(f"  {key}  {state}", markup=False)
@@ -410,7 +427,10 @@ def queue_remove_command(
 def queue_retry_command(
     queue_repo: Annotated[
         str | None,
-        typer.Argument(help="OWNER/REPO whose halted merge queue to retry (default: every one)."),
+        typer.Argument(
+            help="OWNER/REPO whose halted merge queue or infrastructure holds to retry "
+            "(default: every one)."
+        ),
     ] = None,
     yes: Annotated[bool, typer.Option("--yes", help="Act; without it, print the plan.")] = False,
     repo: RepoOpt = None,
@@ -418,30 +438,50 @@ def queue_retry_command(
     dir_override: DirOpt = None,
     workspace: WorkspaceOpt = None,
 ) -> None:
-    """Let a halted merge queue try again.
+    """Let a halted merge queue try again, and lift its infrastructure holds.
 
     Writes a `queue_retry` event (wave-merge-queue R28), so the next pass rebuilds every
-    combination and lands again. A refusal that persists halts the queue anew."""
+    combination and lands again. A refusal that persists halts the queue anew. The same event
+    lifts every infrastructure hold of the queue, a release's too, and gives each held PR a
+    fresh set of timeout retries: it joins a new candidate, which needs its own green CI (spec
+    2026-12-batch-ci-reliability R15)."""
     from fr.triage.model import QueueRetryEvent
-    from fr.triage.queue_record import halted, queue_writer
+    from fr.triage.queue_record import halted, queue_writer, timeout_holds
 
     scope = _scope(repo, org)
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     sid = scope_id(scope)
-    stopped = halted(list(judgements.queues), sid, queue_repo)
+    halts = halted(list(judgements.queues), sid, queue_repo)
+    holds = timeout_holds(list(judgements.queues), sid, partial(_entry_head, facts, judgements),
+                          queue_repo)  # fmt: skip
+    stopped = sorted(halts.keys() | holds.keys())
     if not stopped:
         where = f" for {queue_repo}" if queue_repo else ""
-        fail(f"no halted merge queue in scope {sid}{where}; nothing to retry", code=1)
+        fail(f"no halted merge queue and no infrastructure hold in scope {sid}{where}; "
+             "nothing to retry", code=1)  # fmt: skip
     for name, why in facts.release_refusals().items():
         if name in stopped:
             console.print(f"{name}: {why}; not retried", markup=False)
-            del stopped[name]
+            stopped.remove(name)
     if not stopped:
         fail("no eligible merge queue; nothing written", code=2)
-    for name, halt in stopped.items():
-        console.print(
-            f"retry {name}'s merge queue ({halt.state}: {halt.detail}): append a queue_retry "
-            "event; the next pass rebuilds and lands again",
+    for name in stopped:
+        if (halt := halts.get(name)) is not None:
+            console.print(
+                f"retry {name}'s merge queue ({halt.state}: {halt.detail}): append a "
+                "queue_retry event; the next pass rebuilds and lands again",
+                markup=False,
+            )
+        for line in holds.get(name, ()):
+            console.print(f"lift {name}'s infrastructure hold {line}", markup=False)
+        if name not in halts:
+            console.print(
+                f"retry {name}'s merge queue: append a queue_retry event; each held PR joins "
+                "a new candidate with fresh retries",
+                markup=False,
+            )
+        console.print(  # p3-r6: the event lifts more than what is listed
+            f"every timeout count of {name}'s queue starts again, not only the held ones'",
             markup=False,
         )
     if not yes:
@@ -454,7 +494,7 @@ def queue_retry_command(
             )
         except TriageError as exc:
             fail(f"cannot retry {name}'s merge queue: {exc}", code=2)
-    console.print(f"retried {len(stopped)} halted queue(s)", markup=False)
+    console.print(f"retried {len(stopped)} queue(s)", markup=False)
 
 
 _VERSION = re.compile(r"^\d+\.\d+\.\d+(-rc\.[1-9]\d*)?$")

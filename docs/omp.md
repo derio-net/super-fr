@@ -127,23 +127,43 @@ most are these.
   facts come from the bash tool in the omp 19.6.1 binary, not from a live session.
 - **Gate failure.** If the shell gate fails while it judges a command, the extension refuses the
   command. On OpenCode the command runs, as it does with the bash hook.
-- **Pin.** The extension adds a prefix to each model-issued `bash` command. The prefix makes the
-  command run the same `fr` as the harness. omp gives the extension no way to change your own shell command.
-  The same is true of the child processes of an MCP server. So those two are not pinned.
-- **omp's own commands.** The extension does not pin a command that is only `resolve`, `reject`
-  or `propose`. These commands belong to omp and start no `fr`. After a staged preview, omp
-  accepts only `resolve` or `reject`, with nothing before it. A pinned command does not match,
-  so the session cannot go on.
-- **What stays unpinned.** The command must be one of those names, then plain words or simply
-  quoted words. It must not hold `$`, a backtick, a backslash, `;` or any other shell operator. Any
-  other command keeps its pin.
-- **A pin from the model.** The session stores each command with its pin. So the model sees the
-  pin on its earlier calls, and can copy it. While a preview is pending, omp refuses a `resolve`
-  or `reject` with a pin in front of it. It does this before the extension sees the call, so the
-  extension cannot remove the pin. The preview stays pending, and the session can go on. Send
+- **Pin.** The pin stops a shell command from running another `fr` than the harness does. An `fr`
+  that `PATH` reaches refuses with exit 2 when it is not the pinned one. An `fr` from a venv only
+  warns, and `FR_SKIP_IDENTITY=1` skips the check. At session start the extension asks
+  `fr --identity` and waits for the answer, for at most 10 seconds. It then puts the pin into
+  `PI_SHELL_PREFIX`. omp adds that prefix to each command when it runs it, after approval. So the
+  approval card shows the command as the model wrote it, and your `bash.patterns` rules judge that
+  text. Each run sets the pin again, also after a command that removed it. A script, a nested shell
+  or a git hook that the command starts inherits it. A `PI_SHELL_PREFIX` or
+  `CLAUDE_CODE_SHELL_PREFIX` of your own keeps working. It runs after the pin.
+- **When the pin still shows.** The extension reads omp's shell config before each `bash` call of the
+  model. When the config does not hold the pin, the extension writes it into the command, as earlier
+  versions did: `export FR_HARNESS_FR='…' FR_HARNESS=omp; `. This happens on an omp that does not use
+  the prefix, and before session start has ended. It also happens for a call with `pty: true`,
+  because omp runs that one without its prefix. After a command ran, the trace in omp's terminal view
+  shows the export in every case.
+- **Your own `!` commands.** They carry the pin too, while omp's config holds it. A lone `!cd <dir>`
+  runs without it, because with a login shell such as zsh, omp moves the session only for a `cd` with
+  no prefix.
+- **omp's own commands.** The extension never writes the pin into a command that is only `resolve`,
+  `reject` or `propose`. After a staged preview, omp accepts only `resolve` or `reject`, with
+  nothing before it. The command must be one of those names, then plain words or simply quoted
+  words. It must not hold `$`, a backtick, a backslash, `;` or any other shell operator.
+- **What stays unpinned.** When `fr --identity` gives no answer (`fr` is missing, old or hangs), the
+  prefix is `export FR_HARNESS=omp;` alone. Then no `fr` is refused in that session. On an omp whose
+  config does not hold the pin, your `!` commands and the `sh()` commands of an `eval` cell are not
+  pinned, because the extension cannot change them. The process of an `eval` cell never carries the
+  pin. Its `sh()` commands do otherwise, because omp runs them like `bash` commands. The child
+  processes of an MCP server carry none.
+- **A pin from the model.** A session stores the pin in a command that the extension wrote it into,
+  and an older super-fr wrote it into each one. So
+  the model can see the pin on its earlier calls, and copy it. The extension takes a copied pin off.
+  While a preview is pending, omp refuses a `resolve` or `reject` with a pin in front of it. It does
+  this before the extension sees the call, so the extension cannot remove the pin. The preview stays
+  pending, and the session can go on. Send
   `resolve …` or `reject …` again, with nothing in front of it.
-- **Pipeline sentinel.** The extension arms it when a skill load starts, not when it ends. No
-  live omp pipeline has shown it yet.
+- **Pipeline sentinel.** The extension arms it when a skill load starts, not when it ends. A
+  real omp 19.9.1 with a mock model has shown the arming. No full pipeline has.
 - **Operator gate.** omp's `ask` tool works only in an interactive session. Ask the questions
   with it. An `ask` that has an answer and no error, after the gate opened, counts as an answered
   round. Then fr reads each question with its answer. The text of a question comes from its

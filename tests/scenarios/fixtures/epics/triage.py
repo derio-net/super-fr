@@ -222,7 +222,7 @@ def main(root):
             assert name in text, text
         issues, overview, batches = render(state)
         parent_row = re.search(r'<details class="row"[^>]*data-key="payments#1189"[^>]*>', issues)
-        assert parent_row and 'data-stage="backlog"' in parent_row[0]
+        assert parent_row and 'data-f-stage="backlog"' in parent_row[0]
         native_group = issues.split('data-feature="Payment children"', 1)[1].split("</tr>", 1)[0]
         assert "payments#1193" in native_group and "3 open" in native_group
         assert (
