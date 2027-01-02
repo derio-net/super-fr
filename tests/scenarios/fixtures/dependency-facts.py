@@ -47,8 +47,18 @@ facts = Facts(
     collected_at="2027-01-01T10:00:00Z",
     repos=[REPO],
     issues=[
-        issue(10), issue(11), issue(12), issue(20), issue(21, "closed"), issue(22),
-        issue(31), issue(32), issue(40), issue(51), issue(52), issue(60),
+        issue(10),
+        issue(11),
+        issue(12),
+        issue(20),
+        issue(21, "closed"),
+        issue(22),
+        issue(31),
+        issue(32),
+        issue(40),
+        issue(51),
+        issue(52),
+        issue(60),
     ],  # fmt: skip
     epics={
         f"{REPO}#10": EpicIndex(
