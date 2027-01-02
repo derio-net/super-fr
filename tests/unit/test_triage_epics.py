@@ -37,6 +37,7 @@ from fr.triage.model import (
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable, guard_state, state_keys
 from fr.triage.render import epic_order_warning, render_issues, render_overview
 from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_links import dependencies
 from fr.triage.roadmap_render import render_roadmap
 from fr.triage.views import drive_snapshot, next_up
 from pydantic import ValidationError
@@ -831,7 +832,8 @@ def _counts(facts: Facts, judgements: Judgements) -> dict[str, str]:
         judgements,
         found := initiatives(facts, judgements, charts),
         charts,
-        lifecycles=workstreams(found, facts, charts),
+        lifecycles=(lc := workstreams(found, facts, charts)),
+        links=dependencies(found, facts, charts, lc),
     )
     return {
         html.unescape(title): card

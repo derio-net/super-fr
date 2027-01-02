@@ -78,6 +78,8 @@ class End:
     label: str
     """What it is called where the link is declared: `<chart>#S<n>`, an issue, a chart."""
     issue: QualifiedIssue | None = None
+    ref: str | None = None
+    """Its issue's judgement key (`EpicRelationships.key`)."""
     owner: str | None = None
     """The anchor of the initiative it belongs to; `None`: it belongs to none."""
     stream: Workstream | None = None
@@ -300,7 +302,8 @@ class _Builder:
         held = self.holders.get(key, [])
         owner = owner or (held[0] if held else None)
         cards = tuple(dict.fromkeys([*([owner] if owner else []), *held]))
-        found = End(key, label, issue, owner, self.streams.get(key), cards)
+        ref = self.rel.key(issue) if issue is not None else None
+        found = End(key, label, issue, ref, owner, self.streams.get(key), cards)
         self.ends.setdefault(key, found)
         return found
 
@@ -327,8 +330,19 @@ class _Builder:
         )
         self.deps.append(
             Dep(
-                unique_id(f"link-{_slug(base)}", self.used), base, group_, state, cause,
-                dependent, prerequisite, declared, where, at, reason, decision, owes,
+                unique_id(f"link-{_slug(base)}", self.used),
+                base,
+                group_,
+                state,
+                cause,
+                dependent,
+                prerequisite,
+                declared,
+                where,
+                at,
+                reason,
+                decision,
+                owes,
             )  # fmt: skip
         )
 
@@ -339,7 +353,9 @@ class _Builder:
             return self.end(f"?{place}", end.raw)
         if end.epic is None:  # a related issue
             issue = issue_ref(end.issue or "", repo)
-            return self.end(str(issue) if issue else f"?{place}", end.issue or "", issue)
+            if issue is None:
+                return self.end(f"?{place}", end.issue or "")
+            return self.end(str(issue), self.rel.key(issue), issue)
         slug, sid = end.epic, end.child
         owner = self.by_chart.get((repo, slug))
         if sid is None:
@@ -424,9 +440,9 @@ class _Builder:
 
         for row in index.sub_features:
             for need in row.needs:
-                target = rows[need]  # the index is validated: each need is a row of it
+                needed = rows[need].issue  # the index is validated: each need is a row of it
                 self.add(
-                    f"{name} {row.id}>{need}", "waits", judged(need, target.issue, need),
+                    f"{name} {row.id}>{need}", "waits", judged(need, needed, need),
                     sub(row.id), sub(need), declared="index-needs", where=where,
                 )  # fmt: skip
         for n, link in enumerate(index.links):
@@ -437,6 +453,7 @@ class _Builder:
             )  # fmt: skip
             target = self.index_target(repo, link, place)
             kind: Group
+            state: tuple[str | None, str]
             if link.kind in ("part-of", "related"):
                 kind, state = ("overview" if link.kind == "part-of" else "related"), (None, "")
             elif not link.binding:

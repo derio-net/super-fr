@@ -20,6 +20,7 @@ from fr.triage.lifecycle import workstreams
 from fr.triage.model import Facts, Judgements
 from fr.triage.render import render_issues, render_overview, wave_table
 from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_links import dependencies
 from fr.triage.roadmap_render import render_roadmap
 from fr.triage.snapshot import diff_snapshots, take_snapshot
 from fr.triage.views import (
@@ -516,7 +517,12 @@ def test_the_closing_order_counts_kinds_and_draws_waves_features_and_parked() ->
     # the ranked features are on Roadmap, the parked list its own fold on the Issues page
     f, jd = busy()
     roadmap = render_roadmap(
-        f, jd, found := initiatives(f, jd, {}), {}, lifecycles=workstreams(found, f, {})
+        f,
+        jd,
+        found := initiatives(f, jd, {}),
+        {},
+        lifecycles=(lc := workstreams(found, f, {})),
+        links=dependencies(found, f, {}, lc),
     )
     ranked = roadmap.split('<details id="ranked"', 1)[1].split('<details id="unranked"', 1)[0]
     assert ranked.index("First feature") < ranked.index("Second feature")

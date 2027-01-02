@@ -4,7 +4,12 @@ facts, and the walk of downstream impact (R12)."""
 
 from __future__ import annotations
 
+import json
+import re
+from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -12,7 +17,7 @@ from fr.epic.links import UNREAD_SPECS, Charts, charts_from, held
 from fr.epic.speclink import SpecLink, UnreadSpec
 from fr.triage.charts import NO_CLONE, RepoCharts
 from fr.triage.epics import EpicRelationships, FactStates
-from fr.triage.lifecycle import workstreams
+from fr.triage.lifecycle import Lifecycle, workstreams
 from fr.triage.model import (
     Batch,
     EpicIndex,
@@ -33,13 +38,18 @@ from fr.triage.roadmap_links import (
     Links,
     dependencies,
 )
+from fr.triage.roadmap_render import render_roadmap
 
 from tests.unit.epic_helpers import EPIC, charted
+from tests.unit.node_dom import needs_node
+from tests.unit.test_triage_roadmap_render import _card, _main, _text
+from tests.unit.test_triage_roadmap_sections import _run
 
 REPO = "team/product"
 OTHER = "team/tools"
 AT = "2027-01-01T10:00:00+00:00"
 BRANCH = "2026-12-30T09:00:00+00:00"
+NOW = datetime(2027, 1, 2, 9, 30, tzinfo=UTC)
 
 
 def chart(
@@ -57,7 +67,9 @@ def chart(
     return charted(text, rows) if rows else text
 
 
-def _issue(n: int, state: str = "open", repo: str = REPO, prs: tuple[PullRequest, ...] = ()) -> Issue:
+def _issue(
+    n: int, state: str = "open", repo: str = REPO, prs: tuple[PullRequest, ...] = ()
+) -> Issue:
     return Issue(
         repo=repo, number=n, title=f"Work {n}", state=state, prs=list(prs),
         url=f"https://github.com/{repo}/issues/{n}",
@@ -90,6 +102,14 @@ class Scope:
     found: list[Initiative]
     links: Links
     charts: dict[str, RepoCharts]
+    judged: Judgements
+    lifecycles: Mapping[str, Lifecycle]
+
+    def page(self) -> str:
+        return render_roadmap(
+            self.facts, self.judged, self.found, self.charts, lifecycles=self.lifecycles,
+            links=self.links, rendered_at=NOW,
+        )  # fmt: skip
 
     def dep(self, link: str) -> Dep:
         found = [d for d in self.links.deps if d.link == link]
@@ -127,9 +147,8 @@ def scope(
          "batches": [b.model_dump(mode="json") for b in batches]}
     )  # fmt: skip
     found = initiatives(facts, judged, charts)
-    return Scope(
-        facts, found, dependencies(found, facts, charts, workstreams(found, facts, charts)), charts
-    )
+    lcs = workstreams(found, facts, charts)
+    return Scope(facts, found, dependencies(found, facts, charts, lcs), charts, judged, lcs)
 
 
 TRIAGE = """\
@@ -237,7 +256,9 @@ def test_a_suggestion_stands_apart_on_both_cards_and_never_waits() -> None:
     assert got.card("observe").suggested == (("", dep),)
     assert dep not in [d for _, d in got.card("triage").waits_on]
     assert dep not in got.card("observe").waiting
-    assert "suggested" in got.card("triage").values() and "suggested" in got.card("observe").values()
+    assert (
+        "suggested" in got.card("triage").values() and "suggested" in got.card("observe").values()
+    )
 
 
 def test_a_closed_chart_keeps_its_links_both_ways() -> None:
@@ -257,7 +278,7 @@ def test_the_overview_and_related_work_stand_apart_and_no_wave_batch_or_overview
     triage = got.card("triage")
     [overview] = triage.overview
     assert overview.prerequisite.owner == "initiative-product-ops" and overview.state is None
-    assert [d.prerequisite.label for d in triage.related] == ["#1730"]
+    assert [d.prerequisite.label for d in triage.related] == ["product#1730"]
     assert [d.link for d in got.card("observe").overview] == ["observe#L1"]
     assert got.card("ops").waits_on == () and got.card("ops").waiting == ()
     between = {
@@ -302,18 +323,28 @@ def test_the_state_agrees_with_fr_epic_check(closed: tuple[int, ...]) -> None:
 # ------------------------------------------------------------ over indexes (R11, R13)
 
 
-def _index(slug: str, rows: list[tuple[str, int | None, list[str]]], links: list[dict]) -> EpicIndex:  # type: ignore[type-arg]
+def _index(
+    slug: str, rows: list[tuple[str, int | None, list[str]]], links: list[dict]
+) -> EpicIndex:  # type: ignore[type-arg]
     return EpicIndex(
         slug=slug,
         sub_features=[
-            EpicSubFeature(id=sid, issue=f"#{n}" if n else None, needs=needs) for sid, n, needs in rows
+            EpicSubFeature(id=sid, issue=f"#{n}" if n else None, needs=needs)
+            for sid, n, needs in rows
         ],
         links=[EpicLink.model_validate(link) for link in links],
     )  # fmt: skip
 
 
-def _link(lid: str, kind: str, source: str | None, binding: bool, epic: str | None = None,
-          child: str | None = None, issue: str | None = None) -> dict:  # type: ignore[type-arg]
+def _link(
+    lid: str,
+    kind: str,
+    source: str | None,
+    binding: bool,
+    epic: str | None = None,
+    child: str | None = None,
+    issue: str | None = None,
+) -> dict:  # type: ignore[type-arg]
     return {"id": lid, "kind": kind, "from": source, "binding": binding, "epic": epic,
             "child": child, "issue": issue}  # fmt: skip
 
@@ -433,7 +464,9 @@ def test_impact_counts_direct_and_indirect_dependents_once_and_names_their_initi
     assert sorted(_names(impact.waiting)) == [("15", False), ("2", True), ("3", False), ("4", True)]
     assert impact.direct == 2
     assert impact.initiatives == (
-        "initiative-product-b", "initiative-product-c", "initiative-product-i"
+        "initiative-product-b",
+        "initiative-product-c",
+        "initiative-product-i",
     )
     assert _names(impact.unknown) == [("10", True)], "only through a link of unknown state"
     assert sorted(_names(got.card("b").impact.waiting)) == [("3", True)]
@@ -480,3 +513,160 @@ def test_a_long_chain_of_charts_builds_with_no_recursion() -> None:
     assert len(got.links.cards["initiative-product-c0"].impact.waiting) == n - 1
     walks = got.links.graph.steps
     assert walks <= 2 * n * n, "one walk per card, each linear in the links"
+
+
+# ------------------------------------------------------------ on the page (R9-R16)
+
+MORE = """\
+| L5 | needs | S1 | epic:observe#S1 | Shares a probe. | D2 |
+| L6 | needs | S2 | epic:gone#S1 | Waits on a chart nobody wrote. | D1 |
+"""
+
+
+def _cards() -> Scope:
+    """triage waits on observe#S2 (blocking), observe#S1 (satisfied), a chart that is not there
+    (unknown) and its own S1 (blocking), and suggests observe#S1."""
+    texts = fleet(triage=chart(TRIAGE + MORE, s1="#11", s2="#12"))
+    return scope(texts, {**OPEN, 21: "closed"})
+
+
+def _ids(page: str) -> list[str]:
+    return re.findall(r'\sid="([^"]+)"', page)
+
+
+def test_a_card_lists_blocking_and_unknown_first_and_satisfied_ones_behind_a_control() -> None:
+    got = _cards()
+    card = _card(got.page(), "initiative-product-triage")
+    waits = card.split("<h5>Waits on</h5>", 1)[1].split("<h5>", 1)[0]
+    shown, _, folded = waits.partition('<details id="initiative-product-triage-satisfied"')
+    order = [got.dep(f"triage#{x}").id for x in ("L2", "S2>S1", "L6")]
+    assert [i for i in re.findall(r'<li id="([^"]+)"', shown)] == order
+    assert re.findall(r'<li id="([^"]+)"', folded) == [got.dep("triage#L5").id]
+    assert 'class="show-all" data-remember><summary>Satisfied prerequisites: 1' in folded
+    text = _text(waits)
+    assert "blocking" in text and "unknown" in text and "satisfied" in text
+    assert "rests on: there is no chart gone" in text
+    assert "why: Reads its observation contract. · confirmed by decision D1: One." in text
+    assert "declared in the chart's Needs column" in text
+    assert "read from chart triage, branch" in text
+    assert 'href="#initiative-product-observe"' in waits, "the other card, by its anchor"
+    assert "no initiative" in _text(waits), "the chart that is not there belongs to none"
+
+
+def test_suggestions_waiting_overview_and_related_stand_under_their_own_names() -> None:
+    got = _cards()
+    page = got.page()
+    triage = _text(_card(page, "initiative-product-triage"))
+    assert "Suggested Suggestions: they never block, and nothing waits on them." in triage
+    assert "may need" in triage and "a suggestion: no decision confirms it" in triage
+    assert "Overview" in triage and "is part of" in triage
+    assert "Related" in triage and "is related to product#1730" in triage
+    observe = _card(page, "initiative-product-observe")
+    said = _text(observe.split("<h5>Waiting on this</h5>", 1)[1])
+    assert said.startswith("1 unfinished workstream waits on its work, 1 directly, of Demo epic")
+    assert f'href="#{got.dep("triage#L2").id}">its evidence</a>' in observe
+    assert "Satisfied prerequisites: 1" in _text(observe), "its own S2 needs its delivered S1"
+
+
+def test_a_card_with_no_link_says_nothing_waits_and_it_waits_on_nothing_recorded() -> None:
+    card = _text(_card(_cards().page(), "initiative-product-ops"))
+    assert "Nothing waits on it, and it waits on nothing that is recorded." in card
+
+
+def test_a_card_whose_links_come_from_its_index_says_links_may_be_missing() -> None:
+    card = _text(_card(scope(None, INDEX_ISSUES, epics=EPICS).page(), "initiative-product-triage"))
+    assert "Its links are read from the published index on product#10, as its chart was not " \
+        "read: links from charts that are not published may be missing." in card  # fmt: skip
+    assert "a prerequisite in the published index on product#10, which gives no reason" in card
+    unread = _text(_card(scope(None, {10: "open"}, features=({"epic": "product#10"},)).page(),
+                         "initiative-product-10"))  # fmt: skip
+    assert f"Its links were not read: the charts of {REPO} were not read" in unread
+    assert "waits on nothing that is recorded" not in unread
+
+
+def test_the_dependency_filter_values_are_on_the_card_and_its_lifecycle_row() -> None:
+    page = _cards().page()
+    card = re.search(r'<article class="init" id="initiative-product-triage" ([^>]*)>', page)
+    row = re.search(r'<div class="lc-row" id="lc-initiative-product-triage" ([^>]*)>', page)
+    assert card and row and card[1] == row[1]
+    assert 'data-f-dependency="waiting unknown-prerequisite suggested"' in card[1]
+    observe = re.search(r'<article class="init" id="initiative-product-observe" ([^>]*)>', page)
+    assert observe and 'data-f-dependency="waited-on suggested"' in observe[1]
+    assert '<li data-dim="dependency" data-name="Dependency">' in page
+
+
+def test_each_link_row_has_an_id_unique_on_the_page_also_when_a_chart_repeats_one() -> None:
+    twice = "| L2 | needs | S1 | epic:observe#S1 | Again, under the same id. | D2 |\n"
+    texts = fleet(triage=chart(TRIAGE + twice, s1="#11", s2="#12"))
+    got = scope(texts, OPEN, features=({"title": "Shares", "ids": ["product#12"]},))
+    page = got.page()
+    ids = _ids(page)
+    assert [i for i, n in Counter(ids).items() if n > 1] == []
+    rows = {d.id for d in got.links.deps if d.link == "triage#L2"}
+    assert len(rows) == 2
+    shared = [(i, d) for i, d in got.links.cards["initiative-shares"].waits_on]
+    shared = [(i, d) for i, d in shared if d.link == "triage#L2"]
+    assert len(shared) == 1, "a group holding the dependent lists what it waits on"
+    assert shared[0][0] not in rows and f'<li id="{shared[0][0]}">' in page, "with its own id"
+
+
+HOSTILE = "<script>alert(1)</script>"
+
+
+def test_hostile_reasons_decisions_and_titles_stay_text_and_two_renders_are_equal() -> None:
+    rows = TRIAGE.replace("Reads its observation contract.", HOSTILE)
+    text = chart(rows, s1="#11", s2="#12").replace("| D1 | One. |", f"| D1 | {HOSTILE} |")
+    got = scope(fleet(triage=text.replace("# Demo epic", f"# {HOSTILE}")), OPEN)
+    page = got.page()
+    assert "<script>alert" not in _main(page)
+    assert "why: &lt;script&gt;alert(1)&lt;/script&gt;" in _main(page)
+    assert "decision D1: &lt;script&gt;" in _main(page)
+    assert page == got.page()
+    again = scope(fleet(triage=text.replace("# Demo epic", f"# {HOSTILE}")), OPEN)
+    assert again.page() == page
+
+
+def _closed_observe() -> tuple[Scope, str]:
+    """triage (open) waits on observe (completed: its chart closed, its issues closed)."""
+    got = scope(fleet(), {11: "open", 12: "open", 21: "closed", 22: "closed"},
+                closed=frozenset({"observe"}))  # fmt: skip
+    assert next(i for i in got.found if i.anchor == "initiative-product-observe").progress == (
+        "completed"
+    )
+    return got, got.page()
+
+
+@needs_node
+def test_an_address_naming_a_folded_row_opens_what_folds_it() -> None:
+    got, page = _closed_observe()
+    row = got.dep("triage#L2").id
+    _run(
+        f"""
+const p = with_(load({json.dumps("#" + row)}));
+const row = p.body.querySelector({json.dumps("li#" + row)});
+assert.ok(row, "the row is on the page");
+for (let n = row; n; n = n.parentElement) {{
+  if (n.tagName === "DETAILS") {{ assert.ok(n.open, "what folds it opens: " + n.id); }}
+}}
+""",
+        page,
+    )
+
+
+@needs_node
+def test_a_link_to_another_card_switches_the_view_and_opens_what_hides_it() -> None:
+    _, page = _closed_observe()
+    _run(
+        """
+const p = with_(load("#lifecycle"));
+assert.ok(!p.panel("lifecycle").hidden, "Lifecycle is shown");
+const card = p.card("initiative-product-triage");
+const link = card.querySelector('a[href="#initiative-product-observe"]');
+assert.ok(link, "the triage card links to observe's card");
+p.go(link.getAttribute("href"));
+p.settle();
+assert.ok(!p.panel("priority").hidden, "the card's view is shown");
+assert.ok(p.body.querySelector("details#completed").open, "its closed section opens");
+""",
+        page,
+    )

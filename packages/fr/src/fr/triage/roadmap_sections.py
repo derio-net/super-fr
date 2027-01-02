@@ -1,6 +1,8 @@
 """The stages on Roadmap (spec 2027-01-batch-roadmap-lifecycle R4-R8, R15, R16): a card's main
 stage and breakdown, its workstreams under their stages, and the Lifecycle view, which lists each
-initiative once under its main stage beside the Priority view of the same cards.
+initiative once under its main stage beside the Priority view of the same cards. And a card's
+links (R9-R14): what it waits on, its suggestions, what waits on it and how much, its overview
+and its related work, each link with its state and evidence (`fr.triage.roadmap_links`).
 
 Every text is escaped here, chart text included; the caller's pieces (a workstream's issue link,
 a row's item attributes, its head) are markup it made safe. Same inputs, same bytes.
@@ -13,6 +15,8 @@ from collections.abc import Callable, Sequence
 from fr.triage.components import fold, plural
 from fr.triage.lifecycle import MERGED, STAGE, STAGES, Lifecycle, StageId, Workstream
 from fr.triage.records import esc
+from fr.triage.roadmap_links import INDEX_ONLY, Card, Dep, End, Reached
+from fr.triage.shell import Source, source_html
 
 SECTIONS_CSS = """
 .pill.stage-exploring, .pill.stage-planned { background: transparent; color: var(--ink);
@@ -29,6 +33,16 @@ details.ws .ws-group ul { list-style: none; padding-left: 0; margin: 0 0 4px; ma
 .stage-head .count, .ws-group .count { font: 500 .8rem var(--mono); color: var(--muted);
   margin-left: 6px; }
 .lc-tools { margin: 8px 0; }
+.deps h5 { margin: 8px 0 2px; font-size: .85rem; }
+.deps ul { list-style: none; padding-left: 0; margin: 0 0 4px; max-width: none; }
+.deps li { overflow-wrap: anywhere; padding: 2px 0; }
+.deps li:target { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deps .ev { display: block; color: var(--muted); font-size: .85rem; }
+.pill.link-blocking { background: var(--sev-1); }
+.pill.link-unknown { background: var(--sev-2); }
+.pill.link-satisfied { background: var(--accent); }
+.pill.link-proposed { background: transparent; color: var(--ink);
+  border: 1px dashed var(--muted); }
 """
 """The stages' pills and what only the workstreams and the Lifecycle view have; a row shares
 a card's box, head and breakdown styles (`roadmap_render.CSS`), and a workstreams control is
@@ -144,6 +158,149 @@ def workstream_list(lc: Lifecycle, id_: str, link: Callable[[Workstream], str]) 
         f'<details id="{esc(id_)}" class="ws show-all" data-remember><summary>Workstreams: '
         f"{len(lc.workstreams)}</summary>{''.join(groups)}</details>"
     )
+
+
+LINK_STATES = {
+    "blocking": "blocking", "unknown": "unknown", "satisfied": "satisfied", "proposed": "suggested",
+}  # fmt: skip
+"""How a link's state reads (R9, R10): `fr.epic.links` calls a suggestion `proposed`."""
+
+VERBS = {
+    "waits": "needs", "suggested": "may need", "overview": "is part of",
+    "related": "is related to",
+}  # fmt: skip
+
+
+def _evidence(dep: Dep) -> str:
+    """R11: its reason and the decision that confirmed it, or that it is a suggestion, or that
+    a Needs column declares it, or what a published index says; where it was read; what its
+    state rests on; and, satisfied, what its work still owes."""
+    said: list[str] = []
+    if dep.declared == "needs":
+        said.append("declared in the chart's Needs column")
+    elif dep.declared == "index-needs":
+        said.append(f"declared in the Needs of {esc(dep.where)}, which gives no reason")
+    elif dep.declared == "index":
+        what = {"waits": "a prerequisite", "suggested": "a suggestion"}.get(dep.group, dep.group)
+        said.append(f"{what} in {esc(dep.where)}, which gives no reason")
+    else:
+        if dep.reason:
+            said.append(f"why: {esc(dep.reason)}")
+        if dep.decision is not None:
+            text = f": {esc(dep.decision[1])}" if dep.decision[1] else ", which the chart lacks"
+            said.append(f"confirmed by decision {esc(dep.decision[0])}{text}")
+        elif dep.group == "suggested":
+            said.append("a suggestion: no decision confirms it")
+    if dep.declared in ("row", "needs"):
+        said.append(source_html(Source(f"read from {dep.where}, branch", dep.at)))
+    if dep.state in ("satisfied", "blocking", "unknown"):
+        said.append(f"rests on: {esc(dep.cause)}")
+    if dep.owes:
+        said.append(f"its work still owes verification: {esc(dep.owes)}")
+    return " · ".join(said)
+
+
+def link_row(dep: Dep, row_id: str, end: Callable[[End], str], *, evidence: bool = True) -> str:
+    """One link: its state, both ends (*end*) and, with *evidence*, its evidence (R9-R11); a
+    row on another card than its dependent's links to the row that has it."""
+    pill = ""
+    if dep.state is not None:
+        pill = f'<span class="pill link-{esc(dep.state)}">{LINK_STATES[dep.state]}</span> '
+    head = f"{pill}{end(dep.dependent)} {VERBS[dep.group]} {end(dep.prerequisite)}"
+    ident = f' id="{esc(row_id)}"' if row_id else ""
+    if evidence:
+        return f'<li{ident}>{head}<span class="ev">{_evidence(dep)}</span></li>'
+    return f'<li{ident}>{head} · <a href="#{esc(dep.id)}">its evidence</a></li>'
+
+
+def _state_list(rows: Sequence[str], done: Sequence[str], id_: str, what: str) -> str:
+    """Blocking and unknown rows first, the satisfied ones behind a control of their own (R9)."""
+    out = f"<ul>{''.join(rows)}</ul>" if rows else ""
+    if done:
+        out += (
+            f'<details id="{esc(id_)}" class="show-all" data-remember><summary>Satisfied '
+            f"{esc(what)}: {len(done)}</summary><ul>{''.join(done)}</ul></details>"
+        )
+    return out
+
+
+def _impact(card: Card, anchor: str, end: Callable[[End], str], named: Callable[[str], str]) -> str:
+    """R12: how many unfinished workstreams wait on its unfinished work, how many directly, the
+    initiatives they belong to, what waits only through a link of unknown state, and each of
+    them on request."""
+    impact = card.impact
+    n, m = len(impact.waiting), len(impact.unknown)
+    if n:
+        text = (
+            f"{plural(n, 'unfinished workstream')} {'waits' if n == 1 else 'wait'} on its work, "
+            f"{impact.direct} directly"
+        )
+        if impact.initiatives:
+            text = f"{esc(text)}, of {', '.join(named(a) for a in impact.initiatives)}"
+    else:
+        text = esc("No unfinished workstream waits on its work")
+    if m:
+        text += esc(f"; {m} more may, through a link of unknown state")
+    out = f'<p class="impact">{text}.</p>'
+    if n or m:
+
+        def item(r: Reached) -> str:
+            return f"<li>{end(r.end)} · {'directly' if r.direct else 'through others'}</li>"
+
+        items = "".join(map(item, impact.waiting))
+        if m:
+            items += (
+                "<li>Through a link of unknown state:<ul>"
+                + "".join(map(item, impact.unknown))
+                + "</ul></li>"
+            )
+        out += (
+            f'<details id="{esc(anchor)}-waiting" class="show-all" data-remember><summary>'
+            f"Workstreams waiting: {n + m}</summary><ul>{items}</ul></details>"
+        )
+    return out
+
+
+def dependencies(
+    card: Card, anchor: str, end: Callable[[End], str], named: Callable[[str], str]
+) -> str:
+    """A card's links (R9-R14): what its workstreams wait on, blocking and unknown first and
+    the satisfied ones behind a control; its suggestions apart; what waits on its work and how
+    much; its overview and related work under their own names. *end* shows an end of a link,
+    *named* links to a card by its anchor."""
+    out = ['<div class="deps">']
+    if card.index is not None:
+        out.append(
+            f'<p class="quiet">Its links are read from the published index on '
+            f"{esc(card.index)}, as its chart was not read: {esc(INDEX_ONLY)}.</p>"
+        )
+    out += [f'<p class="unknown">Its links were not read: {esc(why)}.</p>' for why in card.unread]
+    if not (card.waits_on or card.suggested or card.waiting or card.overview or card.related):
+        if not card.unread:
+            out.append("<p>Nothing waits on it, and it waits on nothing that is recorded.</p>")
+        return "".join(out) + "</div>"
+    rows = [link_row(d, i, end) for i, d in card.waits_on if d.state != "satisfied"]
+    done = [link_row(d, i, end) for i, d in card.waits_on if d.state == "satisfied"]
+    out.append("<h5>Waits on</h5>")
+    out.append(
+        _state_list(rows, done, f"{anchor}-satisfied", "prerequisites")
+        or "<p>It waits on nothing that is recorded.</p>"
+    )
+    if card.suggested:
+        out.append(
+            '<h5>Suggested</h5><p class="quiet">Suggestions: they never block, and nothing '
+            "waits on them.</p>"
+            f"<ul>{''.join(link_row(d, i, end) for i, d in card.suggested)}</ul>"
+        )
+    out.append("<h5>Waiting on this</h5>" + _impact(card, anchor, end, named))
+    rows = [link_row(d, "", end, evidence=False) for d in card.waiting if d.state != "satisfied"]
+    done = [link_row(d, "", end, evidence=False) for d in card.waiting if d.state == "satisfied"]
+    out.append(_state_list(rows, done, f"{anchor}-waiting-satisfied", "links"))
+    for title, deps in (("Overview", card.overview), ("Related", card.related)):
+        if deps:
+            out.append(f"<h5>{title}</h5><ul>{''.join(link_row(d, '', end) for d in deps)}</ul>")
+    out.append("</div>")
+    return "".join(out)
 
 
 Row = tuple[str, StageId, str]

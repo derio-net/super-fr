@@ -563,9 +563,7 @@ def _groups(charts: Charts, slug: str) -> dict[str, list[int]]:
     return groups
 
 
-def view(
-    charts: Charts, slug: str | None, issues: IssueStates, *, closed: bool = False
-) -> View:
+def view(charts: Charts, slug: str | None, issues: IssueStates, *, closed: bool = False) -> View:
     """One chart's links by group, or (*slug* `None`) every link from a live chart, and with
     *closed* from a closed one too. Each issue is read once, and only for a binding
     prerequisite. Links are kept by position: two rows may share an id in a chart the validator

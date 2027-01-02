@@ -5,6 +5,7 @@ by rank, then the unranked ones, then the completed ones in a section that start
 A card shows first what a reader scans for (rank, title, progress, main stage, parking and
 counts), then the reason for the rank and how to start, the assessment and the evidence on
 lines of their own, what is unknown and why, the issues it shares, the epic it is part of, its
+links (spec 2027-01-batch-roadmap-lifecycle R9-R14, `fr.triage.roadmap_links`), its
 workstreams by stage and its issues: the open ones first, the closed ones behind a control.
 The cards are the Priority view; the Lifecycle view lists the same initiatives under their main
 stages (spec 2027-01-batch-roadmap-lifecycle R5, `fr.triage.roadmap_sections`), and the filter
@@ -38,12 +39,14 @@ from fr.triage.model import Facts, Feature, Judgements
 from fr.triage.page_notes import Note, sentence, warning_lines
 from fr.triage.records import esc, forge_records, inline, issue_title
 from fr.triage.roadmap import Initiative, Member
+from fr.triage.roadmap_links import FILTER, End, Links
 from fr.triage.roadmap_sections import (
     EXPAND_SCRIPT,
     NONE_SHOWN,
     SECTIONS_CSS,
     Row,
     breakdown,
+    dependencies,
     lifecycle_row,
     lifecycle_view,
     stage_pill,
@@ -62,12 +65,14 @@ PROGRESS = (
 DIMS = (
     Dimension("progress", "Progress", PROGRESS),
     Dimension("stage", "Stage", tuple((s.id, s.name) for s in STAGES)),
+    Dimension("dependency", "Dependency", FILTER),
     Dimension("ranking", "Ranking", (("ranked", "ranked"), ("unranked", "unranked"))),
     Dimension("parking", "Parking", (("parked", "parked"), ("not-parked", "not parked"))),
     Dimension("source", "Source", (("epic", "epic"), ("chart", "chart"), ("group", "group"))),
 )
 """Roadmap's filters (R15). An initiative that is both an epic and a chart carries both; its
-stage is its main stage (spec 2027-01-batch-roadmap-lifecycle R15)."""
+stage is its main stage, and its dependency each value of `roadmap_links.FILTER` it has (spec
+2027-01-batch-roadmap-lifecycle R15)."""
 
 VIEWS = (
     View("Parked", (("parking", ("parked",)),)),
@@ -160,11 +165,13 @@ class _Card:
         judgements: Judgements,
         found: Sequence[Initiative],
         lifecycles: Mapping[str, Lifecycle],
+        links: Links,
         linker: Linker,
     ) -> None:
         self.facts = facts
         self.judgements = judgements
         self.lifecycles = lifecycles
+        self.links = links
         self.linker = linker
         self.titles = {QualifiedIssue(i.repo, i.number): i.title for i in facts.issues}
         self.by_anchor = {i.anchor: i for i in found}
@@ -201,6 +208,25 @@ class _Card:
             out += f" · {self.card_link(card)}"
         return out
 
+    def end(self, end: End, here: str) -> str:
+        """One end of a link (R9): what its chart or index calls it, its issue, its stage and
+        parking, and the card of the initiative it belongs to when that is not *here*."""
+        name = f"<code>{esc(end.label)}</code>"
+        if end.issue is not None and end.ref is not None:
+            link = self.issue_link(end.issue, end.ref)
+            name = link if end.label == end.ref else f"{name} {link}"
+        stream = end.stream
+        if stream is not None:
+            name += f" {stage_pill(stream.stage)}"
+            if stream.parked:
+                name += ' <span class="tag">parked</span>'
+        owner = self.by_anchor.get(end.owner) if end.owner is not None else None
+        if owner is None and end.issue is None:
+            name += ' <span class="tag">no initiative</span>'
+        elif owner is not None and owner.anchor != here:
+            name += f" · {self.card_link(owner)}"
+        return name
+
     def attrs(self, ini: Initiative) -> str:
         """The item attributes its card and its Lifecycle row both carry (R6, R15)."""
         search = [ini.title, *(f"{e.title} {e.why} {e.start}" for e in ini.entries)]
@@ -214,8 +240,9 @@ class _Card:
             ini.anchor, " ".join(search),
             {"progress": [ini.progress], "stage": [self.lifecycles[ini.anchor].stage],
              "ranking": ["ranked" if ini.entries else "unranked"],
+             "dependency": self.links.cards[ini.anchor].values(),
              "parking": ["parked" if ini.parking else "not-parked"],
-             "source": [s for s, _ in DIMS[4].values if s in ini.sources]},
+             "source": [s for s, _ in DIMS[5].values if s in ini.sources]},
         )  # fmt: skip
 
     def __call__(self, ini: Initiative) -> str:
@@ -227,6 +254,10 @@ class _Card:
         ]  # fmt: skip
         facts = [
             self.evidence(ini), self.related(ini),
+            dependencies(
+                self.links.cards[ini.anchor], ini.anchor,
+                lambda e: self.end(e, ini.anchor), lambda a: self.card_link(self.by_anchor[a]),
+            ),
             workstream_list(lc, f"{ini.anchor}-ws", self.workstream), self.issues(ini),
         ]  # fmt: skip
         parts = [
@@ -517,17 +548,19 @@ def render_roadmap(
     charts: Mapping[str, RepoCharts],
     *,
     lifecycles: Mapping[str, Lifecycle],
+    links: Links,
     present: Sequence[str] = ("roadmap",),
     notes: Sequence[Note | str] = (),
     rendered_at: datetime | None = None,
 ) -> str:
     """The page over the initiatives *found* (`roadmap.initiatives` over the same *facts*,
-    *judgements* and *charts*) and their *lifecycles* (`lifecycle.workstreams` over them): the
-    Priority view, the default, and the Lifecycle view, one tab set the filter bar acts on. Same
+    *judgements* and *charts*), their *lifecycles* (`lifecycle.workstreams` over them) and their
+    *links* (`roadmap_links.dependencies` over those): the Priority view, the default, and the
+    Lifecycle view, one tab set the filter bar acts on. Same
     inputs, same bytes. *notes* are the caller's page notes, after the facts' own warnings and
     the charts that were not read; a skipped repo is in the banner, as on Overview and Issues."""
     linker, records = forge_records(facts, judgements, issues_link="issues" in present)
-    card = _Card(facts, judgements, found, lifecycles, linker)
+    card = _Card(facts, judgements, found, lifecycles, links, linker)
     ranked = [i for i in found if i.entries and i.progress != "completed"]
     unranked = [i for i in found if not i.entries and i.progress != "completed"]
     completed = [i for i in found if i.progress == "completed"]

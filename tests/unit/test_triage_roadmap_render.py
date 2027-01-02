@@ -17,6 +17,7 @@ from fr.triage.model import Facts, Judgements, NativeParent, Skipped, Truncation
 from fr.triage.records import marked
 from fr.triage.render import render_issues, render_overview
 from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_links import dependencies
 from fr.triage.roadmap_render import render_roadmap
 from fr.triage.shell import AGE_SCRIPT
 
@@ -61,8 +62,8 @@ def _page(
     charts = {} if charts is None else charts
     found = initiatives(facts, judged, charts)
     return render_roadmap(
-        facts, judged, found, charts, lifecycles=workstreams(found, facts, charts),
-        present=present, rendered_at=NOW,
+        facts, judged, found, charts, lifecycles=(lc := workstreams(found, facts, charts)),
+        links=dependencies(found, facts, charts, lc), present=present, rendered_at=NOW,
     )  # fmt: skip
 
 

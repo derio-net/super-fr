@@ -1552,6 +1552,7 @@ def write_overview(
     from fr.triage.activity import wait_rows
     from fr.triage.lifecycle import workstreams
     from fr.triage.roadmap import initiatives
+    from fr.triage.roadmap_links import dependencies
     from fr.triage.roadmap_render import render_roadmap
     from fr.triage.session_watch import page_record
 
@@ -1603,9 +1604,10 @@ def write_overview(
         driver=view_inputs(target), sessions=sessions, final_envs=final_envs,
         gated=gated, reads=reads, waits=wait_rows(record, now), limits=limits, roadmap=found,
     )  # fmt: skip
+    lifecycles = workstreams(found, facts, read)
     roadmap = render_roadmap(
-        facts, judgements, found, read, lifecycles=workstreams(found, facts, read),
-        present=present, rendered_at=now,
+        facts, judgements, found, read, lifecycles=lifecycles,
+        links=dependencies(found, facts, read, lifecycles), present=present, rendered_at=now,
     )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,

@@ -35,6 +35,7 @@ from fr.triage.origins import ForgeGap, Origins, OriginsFacts, render_origins
 from fr.triage.records import inline
 from fr.triage.render import render_issues, render_overview
 from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_links import dependencies
 from fr.triage.roadmap_render import render_roadmap
 
 from tests.unit.node_dom import DOM, needs_node, run_node
@@ -458,7 +459,8 @@ def test_the_lists_that_name_issues_link_them() -> None:
         jd,
         found := initiatives(f, jd, {}),
         {},
-        lifecycles=workstreams(found, f, {}),
+        lifecycles=(lc := workstreams(found, f, {})),
+        links=dependencies(found, f, {}, lc),
         rendered_at=AT,
     )
     feature = re.search(r'<article [^>]*id="initiative-first-feature".*?</article>', roadmap, re.S)

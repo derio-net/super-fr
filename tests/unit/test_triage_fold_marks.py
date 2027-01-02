@@ -24,6 +24,7 @@ from fr.triage.origins import (
 )
 from fr.triage.render import _needs_section, render_issues, render_overview
 from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_links import dependencies
 from fr.triage.roadmap_render import render_roadmap
 from fr.triage.snapshot import SnapshotDiff, Transition
 from fr.triage.views import Need
@@ -90,7 +91,12 @@ def _roadmap(*, feature: str = "a feature", rank: int = 1, text: str = "alpha") 
         features=[{"rank": rank, "title": feature, "ids": ["widgets#6"], "why": text}],
     )
     return render_roadmap(
-        f, jd, found := initiatives(f, jd, {}), {}, lifecycles=workstreams(found, f, {})
+        f,
+        jd,
+        found := initiatives(f, jd, {}),
+        {},
+        lifecycles=(lc := workstreams(found, f, {})),
+        links=dependencies(found, f, {}, lc),
     )
 
 

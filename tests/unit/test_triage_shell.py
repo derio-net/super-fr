@@ -152,6 +152,7 @@ def six(
     from fr.triage.records import forge_records
     from fr.triage.render import render_issues, render_overview
     from fr.triage.roadmap import initiatives
+    from fr.triage.roadmap_links import dependencies
     from fr.triage.roadmap_render import render_roadmap
 
     from tests.unit.test_triage_architecture import _subsystems
@@ -166,7 +167,8 @@ def six(
     return {
         "overview": render_overview(f, jd, present=present, rendered_at=at),
         "roadmap": render_roadmap(
-            f, jd, found := initiatives(f, jd, {}), {}, lifecycles=workstreams(found, f, {}),
+            f, jd, found := initiatives(f, jd, {}), {},
+            lifecycles=(lc := workstreams(found, f, {})), links=dependencies(found, f, {}, lc),
             present=present, rendered_at=at,
         ),
         "issues": render_issues(f, jd, present=present, rendered_at=at),

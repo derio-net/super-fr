@@ -298,6 +298,7 @@ def _render(facts: Facts, read: dict[str, charts.RepoCharts]) -> str:
     from fr.triage.lifecycle import workstreams
     from fr.triage.model import Judgements
     from fr.triage.roadmap import initiatives
+    from fr.triage.roadmap_links import dependencies
     from fr.triage.roadmap_render import render_roadmap
 
     judged = Judgements.model_validate({"schema": 23})
@@ -307,7 +308,8 @@ def _render(facts: Facts, read: dict[str, charts.RepoCharts]) -> str:
             judged,
             found := initiatives(facts, judged, read),
             read,
-            lifecycles=workstreams(found, facts, read),
+            lifecycles=(lc := workstreams(found, facts, read)),
+            links=dependencies(found, facts, read, lc),
         )
         .encode()
         .decode()
