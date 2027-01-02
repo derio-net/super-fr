@@ -414,7 +414,7 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17
           fix_checks: 1:Phase1FixCheck:6f2629d4622c..ad7ec1dc9623;2:Phase1FixCheck2:ad7ec1dc9623..c0f080ad0ff3
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-01T23:25:10+00:00'
           ticket:
@@ -463,12 +463,20 @@ steps:
             - predecessor: 21d64a73aa3e0b1694e6edc48071aef9ba77807d1a9cdfd46ddff51d18fbc13b
               event: claim
               results: {}
+            receipt: 09aa040149ecacdf77476fbdc6f4d48f87d925ccb54a809a23778713b930f541
+            results:
+              plan: 7ff3d4d83d92a938431e312b660306fdde70151117cd7fd038e2b291bb80c808
           agent: Phase2Executor
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
+          returned: '2027-01-02T00:51:00+00:00'
+          outcome: done
+        evidence:
+          visual: triage-roadmap-one-card:12:29f8301f2462,triage-roadmap-rank:6:30938367f8be,triage-roadmap-assessment-age:4:a50613aaf04c,triage-roadmap-parked:5:54518c1fd4c7,triage-roadmap-completed-unknown:9:9c01614bf074,triage-roadmap-filter-links:12:d799137092c7
   journal-check:
     state: pending
   lens-review:

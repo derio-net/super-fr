@@ -367,3 +367,59 @@ Fixed in 6f72aaaf77 with the failing input as a test; the fix check confirmed it
 ### p1-r17-resolved · finding [fixed] · resolves p1-r17: An open issue listed only in an epic's index is now in Members.keys, so check counts it as placed, while actionable and counts read only native children: Next up omits it and the Issues table says 0 open (phase 1)
 
 Fixed in c0f080ad0f with the failing input as a test; the fix check confirmed it. Membership stays the native children; Roadmap keeps its own union.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-t3-green-early created=2027-01-02T00:50:26+00:00 phase=2 -->
+### p2-t3-green-early · discovery · Task 3's tests were green when written; the filter code came with the page in Task 1 (phase 2)
+
+`roadmap_render` was written with its `DIMS`, `VIEWS` and the `fr:filtered` listener for the rank
+groups in P2.T1.S2, so the Task 3 tests passed at once. Each was shown to catch its defect by a
+planted one: a joined card carrying one source value, and a listener that never hides a rank.
+
+<!-- fr:journal kind=decision scope=plan id=p2-next-up-startable created=2027-01-02T00:50:26+00:00 phase=2 -->
+### p2-next-up-startable · decision · Next up sizes a ranked initiative by the issues it can start, not every member (phase 2)
+
+`next_up` takes tier, size and severity from the open members the facts hold that nothing sets
+apart, as `test_next_up_takes_tier_and_severity_from_the_native_children_only` requires, now that
+an initiative's members include the issues its index lists. `Members.actionable`, `.counts`,
+`.awaiting_design` and `charted` lost their last caller and were deleted.
+
+<!-- fr:journal kind=decision scope=plan id=p2-card-layout created=2027-01-02T00:50:26+00:00 phase=2 -->
+### p2-card-layout · decision · What the browser showed, and what changed for it (phase 2)
+
+On the live scope (75 cards) a one-column card was tall and put its pill and counts at the far
+right: a card now reads in two columns at 900px and wider (reasons left, evidence right), its
+head running rank, title, progress, parking and counts in one line. The counts no longer repeat
+"awaiting design", which the pill says; a section whose cards the filters all hide says so
+(`data-f-empty`); a card whose epic issue is judged parked (tracking only) says that this never
+parks it, since R10's rule was otherwise invisible; a card's notes read as sentences; a followed
+card is outlined (`:target`). Each but the outline has a unit test that failed before it.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-live-counts created=2027-01-02T00:50:26+00:00 phase=2 -->
+### p2-live-counts · discovery · On a copy of the live scope the page and an independent count agree (phase 2)
+
+/tmp/rm-shots-p2/count.py counts from facts.json, judgements.yaml and origin/fr's charts without
+fr's roadmap code: 75 initiatives, 37 ranked, 6 unranked, 32 completed, ties at ranks 1 (2),
+2 (3), 3 (2) and 4 (2); the page says the same. Sizes from the same state, merge-base render to
+this branch: overview.html 2,062,674 to 2,061,170 bytes, issues.html 2,285,283 to 2,205,982,
+roadmap.html new at 975,276 (the other pages change by their nav link only). The live repo is
+public (facts `visibility`), so the kept shots hold nothing to redact; the rest are the fixture.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-docs created=2027-01-02T00:50:26+00:00 phase=2 -->
+### p2-docs · discovery · Every page the docs check named was edited, so no stamp file was needed (phase 2)
+
+The skill (120 lines) and both mirrors, docs/explainers/fr-triage.md (a Roadmap section),
+docs/epics.md (ranking a chart, assessed_at, parked), AGENTS.md, docs/explainers/fr-wave-driver.md
+(the driver writes Roadmap) and docs/reference/cli.md (regenerated from `fr triage overview`'s
+help) describe the change; `fr docs check --base origin/main` is clean. The last commit that
+changes a page's markup is e544e8452b; later commits touch docs, a help text and a test only,
+and the shots were taken after it.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2027-01-02T00:50:26+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+the filter bar's dimensions, views and rank-heading listener landed with the page in T1; T3 added only tests, so there was no code of its own to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2027-01-02T00:50:26+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+T4 is the scenario and the browser evidence; its product fixes (two-column cards, the none-shown line, the epic-parked line, sentence notes) each went in with a test, and nothing was left to clean
