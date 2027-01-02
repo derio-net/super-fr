@@ -1278,8 +1278,14 @@ if command -v omp >/dev/null 2>&1; then
   }
   # The directory omp lists our marketplace at (`  <name>  <source>`), or nothing.
   omp_marketplace_source() {
-    omp plugin marketplace list </dev/null 2>/dev/null |
-      awk -v name="$MARKETPLACE_NAME" '$1 == name && !seen { seen = 1; sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+/, ""); print }'
+    local listed name source
+    listed="$(omp plugin marketplace list </dev/null 2>/dev/null)" || listed=""
+    while read -r name source; do
+      if [ "$name" = "$MARKETPLACE_NAME" ]; then
+        printf '%s\n' "$source"
+        return 0
+      fi
+    done <<<"$listed"
   }
   # Builds the copy from the marketplace clone, in a staging directory moved into place whole, so
   # omp never reads a half-written copy and the copy holds no file the new source lacks. Only
