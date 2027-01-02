@@ -14,6 +14,8 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2420": {tier: 4, theme: "triage-experience", cx: "L", severity: "high", kind: "feature", detail: "S13: bring Overview, Roadmap, Issues and Operations in line with the recovered mockups, keeping every later operator decision.", note: "Last in wave 40. Build from epics/triage-experience/mockups/ on the fr branch. History builds from its own mockups.", distinct_from: ["super-fr#2309", "super-fr#2419"]}
+  "super-fr#2419": {tier: 3, theme: "epic-integrity", cx: "M", severity: "med", kind: "defect", verified: true, detail: "Twelve triage children were designed without the agreed mockups, because wayfinding, the chart and the issues kept only text.", note: "Until this lands, save accepted drawings beside the epic by hand and link them from each child."}
   "super-fr#2418": {tier: 3, theme: "installation", cx: "M", severity: "high", kind: "defect", verified: true, detail: "An omp upgrade removed the pinned plugin directory. The running session could not dispatch its reviewer until the old files were restored.", note: "Continue the existing 2027-01-omp-plugin-recovery run only. Wave adoption cannot rename its branch under quiet (#2079). Do not duplicate the run or queue the issue."}
   "super-fr#2416": {tier: 3, theme: "test-policy", cx: "S", severity: "med", kind: "defect", detail: "A continued fast-tier command loses its line break. Trace policy parsing through to the brief; tests_brief now passes the policy value through."}
   "super-fr#2415": {tier: 2, theme: "host-capacity", cx: "M", severity: "high", kind: "defect", verified: true, detail: "The macOS hold reader matches text in the combined argument and environment column. A false match can keep a reservation alive.", note: "Check both reservation liveness and attribution, not just the warning."}
@@ -65483,6 +65485,12 @@ features:
   ids: ["super-fr#2336", "super-fr#2335", "super-fr#2418"]
   why: "Fresh Cloud workers need the skills they are told to use. Running omp sessions need their agents after upgrades."
   start: "Keep #2418 on its existing run. Resolve #2335 independently of packaging design. Coordinate version policy with #2154."
+- rank: 3
+  title: "Agreed designs reach the sessions that build them"
+  assessed_at: 2027-01-02
+  ids: ["super-fr#2419"]
+  why: "Work that follows a lost design has to be redone to look as agreed."
+  start: "Store images with an epic and link the final ones from each child and brief."
 - rank: 3
   title: "Independent reviews across model families"
   assessed_at: 2027-01-02
