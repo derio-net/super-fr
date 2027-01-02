@@ -18,9 +18,18 @@ rows:
     - spec:2027-01-batch-roadmap-priority#R4
     - spec:2027-01-batch-roadmap-priority#R5
     - spec:2027-01-batch-roadmap-priority#R14
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_an_initiative_ranked_twice_shows_every_entry_and_says_so
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_shared_issues_and_part_of_link_to_the_other_card
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_an_empty_roadmap_says_so_and_how_an_initiative_is_made
+      - super-fr:tests/unit/test_triage_roadmap_pages.py#test_a_chart_nobody_ranked_or_published_is_named_on_roadmap_only
+      - super-fr:tests/unit/test_triage_roadmap_pages.py#test_overview_writes_roadmap_and_every_page_links_it_second
+      - super-fr:tests/unit/test_triage_roadmap.py#test_every_pair_of_sources_is_one_initiative
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_roadmap
+    status: ci
+    notes: unit tests and the triage-roadmap scenario over the installed build
     verify: candidate
     visual:
       states:
