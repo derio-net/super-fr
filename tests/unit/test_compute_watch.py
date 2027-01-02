@@ -25,7 +25,7 @@ from fr.capacity.alive import lock_state
 from fr.capacity.ledger import ledger_dir
 from fr.capacity.model import Unread
 from fr.capacity.use import Proc, Use
-from fr.capacity.watch import Watch, start
+from fr.capacity.watch import EndOf, Watch, start
 
 from tests.unit.compute_helpers import no_helper_left
 
@@ -49,7 +49,6 @@ class Fake:
         self.spent = 0.0
         self.taken: list[float] = []
         self.said: list[str] = []
-        self.let_go_at: float | None = None
         self.records: list[tuple[Use, float]] = []
         self.holds: Callable[[], object] = lambda: ()
 
@@ -69,9 +68,6 @@ class Fake:
     def sleep(self, seconds: float) -> None:
         self.now += seconds
 
-    def let_go(self) -> None:
-        self.let_go_at = self.now
-
     def watch(self, window: int = 60) -> Watch:
         return Watch(
             hold=ID,
@@ -88,7 +84,6 @@ class Fake:
             clock=lambda: self.now,
             wall=lambda: 1000 + self.now,
             say=self.said.append,
-            let_go=self.let_go,
             record=lambda use, interval: self.records.append((use, interval)),
         )
 
@@ -127,7 +122,7 @@ def test_readings_every_10_seconds_a_line_when_over_and_one_when_back() -> None:
     gaps = [b - a for a, b in zip(fake.taken, fake.taken[1:], strict=False) if b < 190]
     assert gaps and min(gaps) == pytest.approx(10.0)
     assert len(fake.said) == 1 and "uses 3.0 CPUs of 1 granted" in fake.said[0]
-    assert fake.let_go_at == 200.0
+    assert 200.0 in fake.taken  # a reading at once when it ended
     assert any(use.state == "over" for use, _ in fake.records)
 
 
@@ -137,7 +132,7 @@ def test_no_line_after_the_command_ended_and_it_ends_when_nothing_is_left() -> N
     fake.read = busy  # type: ignore[method-assign]
     fake.ends = 30.0  # before the window is full
     assert fake.watch().run() == "nothing left"
-    assert fake.said == [] and fake.let_go_at == 30.0
+    assert fake.said == []
     assert fake.taken[-2] == pytest.approx(30.0)  # a reading at once when it ends
     assert fake.taken[-1] - fake.taken[-2] == pytest.approx(20 * fake.cost)
 
@@ -384,18 +379,24 @@ def test_a_helper_not_ready_in_time_is_gone_on_without(
 
 
 def _helper_main(tmp_path: Path, pid: int, close_read: bool) -> tuple[bytes, Path]:
-    """The real helper for *pid*, over a pipe; what it wrote, and its lock file."""
+    """The real helper for *pid*, over a pipe, its stderr the file `said`; what it wrote to the
+    pipe, and its lock file."""
     read, write = os.pipe()
     root = tmp_path / "host"
     (root / "compute").mkdir(parents=True, mode=0o700)
     if close_read:
         os.close(read)
-    argv = [ID, str(root), str(pid), "1", "x", "5", "60", str(write)]
+    said = os.open(tmp_path / "said", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    argv = [ID, str(root), str(pid), "1", "x", "5", "60", str(write), str(said)]
     env = {k: v for k, v in os.environ.items() if not k.startswith("FR_COMPUTE_")}
     child = subprocess.Popen(
-        [PY, "-P", "-m", "fr.capacity.watch", *argv], pass_fds=(write,), env=env
+        [PY, "-P", "-m", "fr.capacity.watch", *argv],
+        pass_fds=(write, said),
+        env=env,
+        stderr=said,
     )
     os.close(write)
+    os.close(said)
     child.wait(30)
     got = b"unanswered"
     if not close_read:
@@ -411,6 +412,78 @@ def test_a_helper_that_cannot_register_ends_and_says_nothing_ready(tmp_path: Pat
     got, lock = _helper_main(tmp_path, gone.pid, close_read=False)
     assert got == b""  # the pipe closed without the byte
     assert not lock.exists() or lock_state(lock) == "free"
+    assert (tmp_path / "said").read_text() == ""  # no traceback on the command's stderr
+
+
+def test_nothing_the_helper_python_prints_reaches_the_commands_stderr(tmp_path: Path) -> None:
+    fake = _fake_python(tmp_path, "echo 'Traceback (most recent call last):' >&2\nexit 1")
+    code = (
+        "import sys\nfrom pathlib import Path\nfrom fr.capacity import watch\n"
+        f"sys.executable = {str(fake)!r}\n"
+        f"print(watch.start(Path({str(tmp_path)!r}), {ID!r}, 1, 'x', 5, 60))\n"
+    )
+    done = subprocess.run([PY, "-c", code], capture_output=True, text=True, timeout=30)
+    assert done.stdout.strip() == "False" and done.stderr == ""
+
+
+def test_the_end_is_seen_without_os_pidfd_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    if not sys.platform.startswith("linux"):
+        pytest.skip("pidfd is Linux's")
+    monkeypatch.delattr(os, "pidfd_open", raising=False)  # as on uv's own Python builds
+    sleeper = subprocess.Popen(["sleep", "30"])
+    try:
+        end = EndOf(sleeper.pid)
+        assert end.wait(0) is False
+        sleeper.kill()
+        assert end.wait(10) is True
+        sleeper.wait()
+    finally:
+        sleeper.kill()
+        sleeper.wait()
+
+
+def test_a_gone_process_cannot_be_registered() -> None:
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    with pytest.raises(OSError):
+        EndOf(gone.pid)
+
+
+_SLOW_FIRST_READING = """
+import time
+import fr.capacity.cpu_time as cpu_time
+
+real, calls = cpu_time.read_tree, []
+
+
+def slow(*args, **kwargs):
+    calls.append(1)
+    if len(calls) == 1:
+        time.sleep(6)
+    return real(*args, **kwargs)
+
+
+cpu_time.read_tree = slow
+"""
+
+
+def test_a_slow_reading_does_not_hold_a_piped_command(env: dict[str, str], tmp_path: Path) -> None:
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "sitecustomize.py").write_text(_SLOW_FIRST_READING)
+    paths = [str(site), *filter(None, [env.get("PYTHONPATH")])]
+    started = time.monotonic()
+    done = subprocess.run(
+        ["/bin/sh", "-c", '"$@" 2>&1 | cat', "sh", *_fr("--", "true")],
+        env={**env, "PYTHONPATH": os.pathsep.join(paths)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    took = time.monotonic() - started
+    assert done.returncode == 0, done.stdout
+    assert "granted 1 of 9" in done.stdout
+    assert took < 5, f"the pipe was held {took:.1f} s, past a reading of 6 s"
 
 
 def test_a_helper_that_finds_the_pipe_closed_ends_at_once(tmp_path: Path) -> None:
@@ -429,14 +502,17 @@ def test_a_helper_that_finds_the_pipe_closed_ends_at_once(tmp_path: Path) -> Non
 # -- stderr -------------------------------------------------------------------------------------
 
 _SAY = """
-import fcntl, os, sys, time
-from fr.capacity.watch import EndOf, say
+import fcntl, os, sys, threading, time
+from fr.capacity.watch import say
 before = fcntl.fcntl(2, fcntl.F_GETFL)
 file = sys.argv[1] == "file"
+ended = threading.Event()
+if sys.argv[1] == "ended":
+    ended.set()
 if file:
     os.write(2, b"abc")
 started = time.monotonic()
-say("fr hosts run: a line\\n", EndOf(os.getppid()))
+say("fr hosts run: a line\\n", 2, ended)
 took = time.monotonic() - started
 if file:
     os.write(2, b"def")
@@ -489,3 +565,13 @@ def test_a_file_gets_the_line_at_its_end(tmp_path: Path) -> None:
     finally:
         os.close(fd)
     assert path.read_text() == "abcfr hosts run: a line\ndef"
+
+
+def test_no_line_is_written_after_the_end(tmp_path: Path) -> None:
+    path = tmp_path / "err"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        _say(fd, "ended")
+    finally:
+        os.close(fd)
+    assert path.read_text() == ""

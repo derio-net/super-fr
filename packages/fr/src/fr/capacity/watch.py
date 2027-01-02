@@ -4,8 +4,9 @@
 `start` runs in fr just before it becomes the command. It starts a fresh Python with this
 module, whose first process forks and ends at once, and which fr collects, so the command never
 has a child it did not start. The helper then registers for the end of fr's pid (`pidfd_open` on
-Linux, `kqueue` on macOS), takes its own lock, and only then writes one byte to a pipe: fr is
-still that pid while it waits, so the helper never watches a stranger. fr waits at most 5 s.
+Linux, by the system call itself where Python lacks it; `kqueue` on macOS), takes its own lock,
+and only then writes one byte to a pipe: fr is still that pid while it waits, so the helper
+never watches a stranger. fr waits at most 5 s.
 
     fr hosts run                         helper
       start ---------------------------> fork, the parent ends; register for the end of <pid>
@@ -14,10 +15,13 @@ still that pid while it waits, so the helper never watches a stranger. fr waits 
                                           one line on stderr when use goes over, one when back
       ends ---------------------------->  let go of stderr; end when nothing of the hold is left
 
-The helper holds nothing of fr's but stderr: not the reservation's lock, not its id. It never
-changes the flags of stderr, writes at most 512 bytes in one write when `poll` says there is
-room, under a timer, and drops a line it cannot write within a second. It reads `compute.json`
-without the ledger's lock and frees nothing.
+The helper holds nothing of fr's but a copy of its stderr: not the reservation's lock, not its
+id. Its own stderr is `/dev/null`, so nothing Python prints reaches the command's, and nothing it
+starts inherits that copy. It never changes the flags of stderr, writes at most 512 bytes in one
+write when `poll` says there is room, under a timer, and drops a line it cannot write within a
+second. A second thread only waits for the end of the pid and then points the copy at
+`/dev/null`, whatever the readings do; a write under way then ends by its timer. It reads
+`compute.json` without the ledger's lock and frees nothing.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ import select
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -65,23 +70,33 @@ def measured(root: Path, chain: Sequence[str]) -> bool:
 def start(root: Path, hold: str, granted: int, name: str, most: int, window: int) -> bool:
     """Start the helper of *hold* for this process, which is about to become its command, and
     wait for it to be ready, at most 5 s; whether it is. *root* is the ledger's directory."""
-    read, write = os.pipe()
     env = {k: v for k, v in os.environ.items() if not k.startswith("FR_COMPUTE_")}
     shown = safe_name(name).replace("=", "?")
-    argv = [str(a) for a in (hold, root, os.getpid(), granted, shown, most, window, write)]
     deadline = time.monotonic() + READY_WAIT
     try:
+        read, write = os.pipe()
+    except OSError:
+        return False
+    try:
+        try:
+            err = os.dup(2)
+        except OSError:
+            os.close(write)
+            return False
+        argv = [str(a) for a in (hold, root, os.getpid(), granted, shown, most, window)]
         try:
             child = subprocess.Popen(
-                [sys.executable, "-P", "-m", "fr.capacity.watch", *argv],
+                [sys.executable, "-P", "-m", "fr.capacity.watch", *argv, str(write), str(err)],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
-                pass_fds=(write,),
+                stderr=subprocess.DEVNULL,
+                pass_fds=(write, err),
                 start_new_session=True,
                 env=env,
             )
         finally:
             os.close(write)
+            os.close(err)
         try:
             child.wait(READY_WAIT)  # it forks and ends at once
         except subprocess.TimeoutExpired:
@@ -99,14 +114,37 @@ def start(root: Path, hold: str, granted: int, name: str, most: int, window: int
 # -- the helper ---------------------------------------------------------------------------------
 
 
+PIDFD_OPEN = 434
+"""The number of `pidfd_open` on every architecture Linux runs on."""
+
+
+def _pidfd_open(pid: int) -> int:
+    """`os.pidfd_open`, or the system call itself where Python was built without it (uv's own
+    Python builds), close-on-exec as the kernel makes it. `OSError` when it fails."""
+    if hasattr(os, "pidfd_open"):
+        return int(os.pidfd_open(pid))
+    try:
+        import ctypes
+
+        libc = ctypes.CDLL(None, use_errno=True)
+        fd = int(libc.syscall(PIDFD_OPEN, ctypes.c_int(pid), ctypes.c_uint(0)))
+    except (ImportError, AttributeError) as exc:
+        raise OSError(f"pidfd_open cannot be called: {exc}") from exc
+    if fd < 0:
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number))
+    os.set_inheritable(fd, False)
+    return fd
+
+
 class EndOf:
     """The end of process *pid*, seen also before its parent collects it. `OSError` when it
-    cannot be registered, or the process is gone already."""
+    cannot be registered, or the process is gone already. One thread waits on it."""
 
     def __init__(self, pid: int) -> None:
         self._ended = False
         if sys.platform.startswith("linux"):
-            self._fd = os.pidfd_open(pid)
+            self._fd = _pidfd_open(pid)
             self._kq: select.kqueue | None = None
         else:
             self._kq = select.kqueue()
@@ -119,8 +157,9 @@ class EndOf:
             )
             self._kq.control([event], 0, 0)
 
-    def wait(self, timeout: float) -> bool:
-        """Whether the process ended, waiting for it at most *timeout* seconds."""
+    def wait(self, timeout: float | None) -> bool:
+        """Whether the process ended, waiting for it at most *timeout* seconds (None: until it
+        does)."""
         if not self._ended:
             if self._kq is not None:
                 self._ended = bool(self._kq.control(None, 1, timeout))
@@ -137,22 +176,24 @@ def _blocked(_number: int, _frame: object) -> None:
     raise _Blocked
 
 
-def say(line: str, end: EndOf) -> None:
-    """Write *line* to stderr in one write while the command runs, when `poll` says there is
-    room and the write ends, all within a second; else drop it."""
+def say(line: str, out: int, ended: threading.Event) -> None:
+    """Write *line* to the command's stderr *out* in one write while the command runs, when
+    `poll` says there is room and the write ends, all within a second; else drop it."""
+    if ended.is_set():
+        return
     data = line.encode()
     deadline = time.monotonic() + WRITE_WAIT
     poll = select.poll()
-    poll.register(2, select.POLLOUT)
+    poll.register(out, select.POLLOUT)
     events = poll.poll(WRITE_WAIT * 1000)
     broken = select.POLLERR | select.POLLHUP | select.POLLNVAL
     left = deadline - time.monotonic()
-    if not events or events[0][1] & broken or end.wait(0) or left <= 0:
+    if not events or events[0][1] & broken or ended.is_set() or left <= 0:
         return
     before = signal.signal(signal.SIGALRM, _blocked)
     signal.setitimer(signal.ITIMER_REAL, left)
     try:
-        os.write(2, data)
+        os.write(out, data)  # after the end *out* is /dev/null, so this never reaches the pipe
     except OSError, _Blocked:
         pass
     finally:
@@ -180,7 +221,6 @@ class Watch:
     clock: Callable[[], float]
     wall: Callable[[], float]
     say: Callable[[str], None]
-    let_go: Callable[[], None]
     record: Callable[[Use, float], None]
     """Writes the use, with the interval of the readings."""
 
@@ -198,7 +238,6 @@ class Watch:
                 self.sleep(pause)
             elif self.wait(pause):  # a reading at once when the command ends
                 ended = True
-                self.let_go()
             started = self.clock()
             reading = self.read()
             cost = self.clock() - started
@@ -247,7 +286,9 @@ def _holds(root: Path, hold: str) -> Holds:
 
 
 def _helper(argv: Sequence[str]) -> None:
-    hold, root_text, pid, granted, name, most, window, ready = argv
+    hold, root_text, pid, granted, name, most, window, ready, err = argv
+    out = int(err)
+    os.set_inheritable(out, False)  # nothing the helper starts holds the command's stderr
     root = Path(root_text)
     locks = root / LOCKS
     quiet = os.open(os.devnull, os.O_WRONLY)
@@ -255,6 +296,16 @@ def _helper(argv: Sequence[str]) -> None:
     lock = hold_use_lock(locks, hold)
     if lock is None:
         return
+    ended = threading.Event()
+
+    def let_go() -> None:
+        # the write's timer must interrupt the main thread, so this one never takes it
+        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
+        end.wait(None)
+        os.dup2(quiet, out, inheritable=False)
+        ended.set()
+
+    threading.Thread(target=let_go, daemon=True).start()
     try:
         os.write(int(ready), READY)
     except OSError:  # fr did not wait for it
@@ -262,9 +313,6 @@ def _helper(argv: Sequence[str]) -> None:
             use_lock(locks, hold).unlink()
         return
     os.close(int(ready))
-
-    def let_go() -> None:
-        os.dup2(quiet, 2)
 
     def record(use: Use, interval: float) -> None:
         with contextlib.suppress(OSError):
@@ -280,12 +328,11 @@ def _helper(argv: Sequence[str]) -> None:
         own=os.getpid(),
         read=read_tree,
         holds=_holds(root, hold),
-        wait=end.wait,
+        wait=ended.wait,
         sleep=time.sleep,
         clock=time.monotonic,
         wall=time.time,
-        say=lambda line: say(line, end),
-        let_go=let_go,
+        say=lambda line: say(line, out, ended),
         record=record,
     )
     if watch.run() == "gone":
