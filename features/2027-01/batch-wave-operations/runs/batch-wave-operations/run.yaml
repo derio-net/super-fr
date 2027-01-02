@@ -882,7 +882,7 @@ steps:
           fix_checks: 1:LensFixCheck:d6fdfc02ff20..0ee34a46c639;2:LensFixCheck2:0ee34a46c639..9c8b757913ce
   deliver:
     state: running
-    at: '2027-01-02T16:04:09+00:00'
+    at: '2027-01-02T18:03:59+00:00'
     units:
       step/deliver:
         attempts:
@@ -935,6 +935,60 @@ steps:
             changes: []
             predecessor: d365caa3a0e301411ecd051a9f133bcf05d60464e4d9a023d50eb0dfb42c008d
             revision: e625898a4a934eb831b3902b2f053621b67e4d38296d4d27234cb347bab40c8a
+            transitions: []
+          harness: omp
+          session: 81b76862-3534-4fc4-bf3e-d16dcf834401
+          returned: '2027-01-02T18:03:59+00:00'
+          outcome: abandoned
+        - dispatched: '2027-01-02T18:03:59+00:00'
+          ticket:
+            id: d1e7fbbaecfe914cc297e14bcec8209fcba85b4359a23fab7eb0d04bf921946e
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-wave-operations
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-wave-operations
+              plan: plan:2027-01-batch-wave-operations--operations
+            effect: agent
+            inputs:
+              spec: 6475ca6ce9f9b2a31cfb42437170a0d99e8007cb886374aff8321483b7b63fb2
+              plan: 7765f8170497596f32e2b9f1c2427a4adae748d4821889ffeade6a8be4a8d9d4
+            product_head: b62d106057dfb80b755358ead4b499eac23907c2
+            code_tree: 3609a1df536a965631042675830c6d177915d6f7d8ab2c85f8c7c1f1126c90b3
+            changes: []
+            predecessor: 60f3d82b89716755ad46b53cce9ca779cf884f28192149f4f69df7f7ad45e4ef
+            revision: f83632d170446d35e3fec7b28363d642a4b788a9e1ec9ec0c3d0bd092cb13cb1
             transitions: []
           harness: omp
           session: 81b76862-3534-4fc4-bf3e-d16dcf834401
