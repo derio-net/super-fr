@@ -45,6 +45,12 @@ from fr.triage.model import PLANLESS_HELD, Batch, Facts, PullRequest
 Lane = Literal["needs-developer", "needs-reviewer", "needs-tester", "needs-devops"]
 
 
+def lane_of_gate(gate: str) -> Lane:
+    """The lane whose person passes *gate*: the tester's own, and DevOps for either ops gate
+    (spec 2027-01-batch-wave-operations R13)."""
+    return "needs-tester" if gate == "tester" else "needs-devops"
+
+
 @dataclass(frozen=True)
 class LaneVerdict:
     lane: Lane
@@ -190,7 +196,7 @@ def gated_pr_lane(pr: PullRequest, *, in_batch: bool = False) -> LaneVerdict | N
         f"`{pass_command(str(g), pr.number, resolve_run=in_batch)}`)"
         for g in gates
     )
-    lane: Lane = "needs-tester" if gates[0].gate == "tester" else "needs-devops"
+    lane = lane_of_gate(gates[0].gate)
     return LaneVerdict(lane, f"merged, held by {owed}{malformed_note(pr)}{also}")
 
 

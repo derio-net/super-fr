@@ -171,6 +171,18 @@ _QUEUE_LINE = re.compile(r"queue (\S+/\S+): on .*")
 SHOWN = 400
 """The newest lines the Operations page folds and shows."""
 
+TERMINAL_LINES = "its last lines:"
+"""What a runner's error says right before it quotes a terminal's screen (herdr-core's
+`hc_session`, whose errors a test reads through this)."""
+TERMINAL_WITHHELD = f"its last lines are in {LOG_FILE} on this host"
+
+
+def without_terminal(entry: str) -> str:
+    """*entry* up to where it quotes a session's terminal, then where those lines are: no page
+    shows them (spec 2027-01-batch-wave-operations R19, over R15's whole lines)."""
+    said, quoted, _ = entry.partition(TERMINAL_LINES)
+    return said + TERMINAL_WITHHELD if quoted else entry
+
 
 @dataclass(frozen=True)
 class Digested:
@@ -216,7 +228,8 @@ def digest(entries: Sequence[str]) -> list[Digested]:
     """*entries* (oldest first, as `DriveLog.tail` gives them) newest first, the lines of each
     routine kind (`ROUTINE`, a repeated queue line) folded into one at the place of its newest,
     with their number and the time of the first and the last, also when other lines are
-    between. Every other line is whole, however many there are (R15)."""
+    between. Every other line is whole, however many there are (R15), but for a terminal's own
+    text (`without_terminal`, R19)."""
     names = _routine(entries)
     folds: dict[str, list[str]] = {}
     for entry, name in zip(entries, names, strict=True):
@@ -225,7 +238,7 @@ def digest(entries: Sequence[str]) -> list[Digested]:
     out: list[Digested] = []
     for entry, name in zip(reversed(entries), reversed(names), strict=True):
         if name is None:
-            out.append(Digested(entry))
+            out.append(Digested(without_terminal(entry)))
         elif name in folds:
             times = folds.pop(name)
             out.append(Digested(name, len(times), times[0], times[-1]))

@@ -24,8 +24,8 @@ from fr.triage.operations import (
     Owner,
     Since,
     build_flow,
+    copy_hint,
     gate_holds,
-    owner_of,
     row_of,
     stage_of,
 )
@@ -76,12 +76,11 @@ GREEN = {"pass": 3, "fail": 0, "pending": 0}
 
 def _pr_card(checks: dict[str, int] | None = GREEN, **changes: Any) -> Card:
     """A dispatched batch whose PR is open with *checks* at its head (None: not read),
-    delivered, in no lane and not awaited, then *changes*."""
+    delivered and in no lane, then *changes*."""
     base = _base(checks=checks if checks is not None else GREEN)
     assert base.pr is not None
     plain = {
-        "delivered": True, "lane": None, "awaiting": False, "wait": None, "readiness": None,
-        "needs_you": False,
+        "delivered": True, "lane": None, "wait": None, "readiness": None, "needs_you": False,
     }  # fmt: skip
     return replace(base, pr=replace(base.pr, checks=checks), **{**plain, **changes})
 
@@ -226,6 +225,9 @@ def test_failing_checks_mark_pr_ci_failed_whatever_the_stage() -> None:
 def test_an_ejected_entry_marks_queue_failed_and_a_prs_own_red_head_does_not() -> None:
     ejected = QueueEntry("red at abc: lint", ejected=True)
     own = QueueEntry("red at abc: lint", ejected=False)
+    running = _pr_card({"pass": 1, "fail": 0, "pending": 2}, queue=ejected)
+    earlier = stage_of(running, None)
+    assert earlier.name == "PR CI" and earlier.marks[4] == "failed", "whatever the stage (R8)"
     assert stage_of(_pr_card(readiness=_approved(), queue=ejected), None).marks[4] == "failed"
     assert stage_of(_pr_card(readiness=_approved(), queue=own), None).marks[4] != "failed"
 
@@ -241,7 +243,12 @@ def test_a_repo_with_no_ci_passes_pr_ci_once_the_run_delivered() -> None:
 
 
 def _owner(card: Card, entry: act.Entry | None = None, kept: Kept | None = None) -> Owner:
-    return owner_of(card, entry, kept, NOW)
+    """The party the row of *card* names, from its activity *entry* and its dwell ledger's
+    *kept*."""
+    bid = card.batch.id
+    record = act.Record(batches={bid: entry}) if entry is not None else None
+    ledger = Ledger(batches={bid: kept}) if kept is not None else None
+    return row_of(card, record, ledger, NOW).owner
 
 
 def test_an_open_wait_is_you_since_its_start_before_any_other_row() -> None:
@@ -256,11 +263,13 @@ def test_a_post_merge_gate_is_you_with_its_role_since_the_merge() -> None:
     gates = Gates(LaneVerdict("needs-tester", "merged, held"), ("tester",), ())
     owner = _owner(replace(base, stage="merged", gates=gates))
     assert owner.words == "you · tester"
-    assert owner.since == Since(datetime(2026, 10, 2, 9, 0, tzinfo=UTC))
+    assert owner.since == Since(datetime(2026, 10, 2, 9, 0, tzinfo=UTC), source="merge")
     devops = Gates(LaneVerdict("needs-devops", "merged, held"), ("ops-post@prod",), ())
     assert base.pr is not None
     unmerged = replace(base, stage="merged", gates=devops, pr=replace(base.pr, merged_at=None))
-    assert _owner(unmerged) == Owner("you", "devops", since=Since(), action="merged, held")
+    assert _owner(unmerged) == Owner(
+        "you", "devops", since=Since(source="merge"), action="merged, held"
+    )
 
 
 def test_ci_then_the_reviewer_while_checks_run_and_it_does_not_count_as_yours() -> None:
@@ -273,20 +282,20 @@ def test_ci_then_the_reviewer_while_checks_run_and_it_does_not_count_as_yours() 
     assert stopped.words == "you · reviewer", "a merge stop is the reviewer's at once"
 
 
-def test_the_reviewer_lane_is_you_since_the_approval_fact_and_awaiting_alone_is_not() -> None:
+def test_the_reviewer_lane_is_you_since_the_approval_fact() -> None:
     lane = _pr_card(lane=LaneVerdict("needs-reviewer", "r"))
     owner = _owner(lane, _entry(awaiting_approval=True))
     assert owner.words == "you · reviewer" and owner.since == Since(_at(-15), False, None)
-    alone = _pr_card(awaiting=True, delivered=False, status="absent")
+    alone = _pr_card(delivered=False, status="absent")
     assert _owner(alone).words == "the driver", "p2-r26: no lane, no reviewer"
     assert _owner(lane).since == Since()
 
 
 def test_a_gate_before_the_merge_is_devops_even_while_the_pr_awaits_its_approval() -> None:
-    """The board's `awaiting` is the reviewer's only when the board itself says so: a PR in the
-    DevOps lane waits for DevOps first (its wait names devops), approved or not."""
+    """A PR in the DevOps lane waits for DevOps first (its wait names devops), approved or
+    not."""
     card = _pr_card(
-        lane=LaneVerdict("needs-devops", "awaiting DevOps"), awaiting=True, needs_you=True,
+        lane=LaneVerdict("needs-devops", "awaiting DevOps"), needs_you=True,
         wait=Wait("you", "devops"),
     )  # fmt: skip
     assert _owner(card, kept=_kept()).words == "you · devops"
@@ -297,7 +306,7 @@ def test_the_other_lanes_are_you_since_the_column(lane: str) -> None:
     card = _pr_card(lane=LaneVerdict(lane, "r"))  # type: ignore[arg-type]
     owner = _owner(card, kept=_kept(column_first_seen=True))
     assert owner.words == f"you · {lane.removeprefix('needs-')}"
-    assert owner.since == Since(_at(-60), True)
+    assert owner.since == Since(_at(-60), True, source="ledger")
     assert _owner(card).since == Since()
 
 
@@ -327,7 +336,7 @@ def test_other_batches_names_every_unfinished_dependency_since_the_wait() -> Non
     )  # fmt: skip
     owner = _owner(card, kept=_kept())
     assert owner.words == "other batches: x, z" and owner.names == ("x", "z")
-    assert owner.since == Since(_at(-30), True)
+    assert owner.since == Since(_at(-30), True, source="ledger")
     assert _owner(card).since == Since()
 
 
@@ -405,42 +414,42 @@ def test_each_row_of_the_party_table_gives_the_next_action_with_its_party() -> N
     gate = "merged, held by gate:tester: `fr gate pass --pr 7 --gate tester`"
     reviewer = LaneVerdict("needs-reviewer", "PR #7 is delivered: approve it")
     deps = (Dep("x", "pending"), Dep("y", "satisfied"), Dep("z", "pending"))  # type: ignore[arg-type]
-    cases: list[tuple[Card, act.Entry | None, str, str]] = [
-        (_card(stage="cancelled"), None, "no one", "none: it was cancelled"),
-        (_card(wait=Wait("agent")), _entry(status="blocked", wait=True), "you",
+    cases: dict[str, tuple[Card, act.Entry | None, str, str]] = {
+        "done": (_card(stage="cancelled"), None, "no one", "none: it was cancelled"),
+        "asked": (_card(wait=Wait("agent")), _entry(status="blocked", wait=True), "you",
          "answer it in its session"),
-        (replace(merged, gates=Gates(LaneVerdict("needs-tester", gate), ("tester",), ())), None,
-         "you · tester", gate),
-        (_pr_card({"pass": 1, "fail": 0, "pending": 3}, lane=reviewer), None,
+        "gate": (replace(merged, gates=Gates(LaneVerdict("needs-tester", gate), ("tester",), ())),
+                 None, "you · tester", gate),
+        "ci, then review": (_pr_card({"pass": 1, "fail": 0, "pending": 3}, lane=reviewer), None,
          "CI, then you · reviewer", "nothing for you to do yet: CI runs, then you review it"),
-        (_pr_card(lane=reviewer, readiness=_verdict("operator", "review the PR")), None,
+        "review": (_pr_card(lane=reviewer, readiness=_verdict("operator", "review the PR")), None,
          "you · reviewer", "PR #7 is delivered: approve it"),
-        (_pr_card(lane=LaneVerdict("needs-developer", "the plan is refused: fix it")), None,
+        "lane": (_pr_card(lane=LaneVerdict("needs-developer", "the plan is refused: fix it")), None,
          "you · developer", "the plan is refused: fix it"),
-        (_card(wait=Wait("you"), own_need="idle, no PR as of now"),
+        "need": (_card(wait=Wait("you"), own_need="idle, no PR as of now"),
          None, "you", "idle, no PR as of now"),
-        (_pr_card(readiness=_verdict("operator", "merge it by hand")), None, "you",
+        "your move": (_pr_card(readiness=_verdict("operator", "merge it by hand")), None, "you",
          "merge it by hand"),
-        (_card(wait=Wait("dependency"), after=deps, dispatched=False, hint_kind="waits",
+        "after": (_card(wait=Wait("dependency"), after=deps, dispatched=False, hint_kind="waits",
                hint="waits for x (its gate is open), z"), None, "other batches: x, z",
          "waits for x (its gate is open), z"),
-        (_card(wait=Wait("agent"), status="working"), None, "the agent",
+        "works": (_card(wait=Wait("agent"), status="working"), None, "the agent",
          "nothing for you to do: the agent works on it"),
-        (_pr_card({"pass": 1, "fail": 0, "pending": 1}, wait=Wait("ci")), None, "CI",
+        "ci": (_pr_card({"pass": 1, "fail": 0, "pending": 1}, wait=Wait("ci")), None, "CI",
          "nothing for you to do: CI runs"),
-        (_pr_card(queue=QueueEntry("ready"), readiness=_approved()), None, "the merge queue",
-         "nothing for you to do: the merge queue merges it"),
-        (_card(status="unknown", wait=Wait("queue")), None, "not known",
+        "queue": (_pr_card(queue=QueueEntry("ready"), readiness=_approved()), None,
+                  "the merge queue", "nothing for you to do: the merge queue merges it"),
+        "unread": (_card(status="unknown", wait=Wait("queue")), None, "not known",
          "not known: its session could not be read"),
-        (_card(status="absent", driven=False), None, "you",
+        "not driven": (_card(status="absent", driven=False), None, "you",
          "not driven: give it a wave, or drive it by name"),
-        (_card(status="absent", wait=Wait("queue")), None, "the driver",
+        "driver": (_card(status="absent", wait=Wait("queue")), None, "the driver",
          "nothing for you to do: the driver acts next"),
-    ]  # fmt: skip
-    assert len(cases) == len(PARTIES)
-    for card, entry, words, action in cases:
+    }  # fmt: skip
+    assert set(cases) == {row.name for row in PARTIES}
+    for name, (card, entry, words, action) in cases.items():
         owner = _owner(card, entry)
-        assert (owner.words, owner.action) == (words, action), words
+        assert (owner.words, owner.action) == (words, action), name
     background = _owner(_card(wait=Wait("background"), status="idle", background=True))
     assert background.action == "nothing for you to do: background work runs"
     for hint in (
@@ -450,8 +459,6 @@ def test_each_row_of_the_party_table_gives_the_next_action_with_its_party() -> N
     ):
         marked = _card(wait=Wait("you"), own_need=hint)
         assert _owner(marked).action == hint, "p2-r18: its hint"
-    dead = _card(wait=Wait("you"), hint="", dispatched=False, after=(Dep("x", "unsatisfiable"),))
-    assert _owner(dead).action == "x cannot land: re-plan or cancel this batch"
     need = Need("red-pr", "b", "PR #7 is red and no session can take it", None)
     status = _pr_card(hint="needs you, it reads, but is a status", needs=(need,))
     assert _owner(status).action == need.text, "a hint asks by its kind, never by its words"
@@ -524,6 +531,7 @@ AXES: dict[str, tuple[str, ...]] = {
     "stop": ("no", "yes"),
     "handback": ("none", "red taken", "red taken long ago", "red, no taker", "conflict taken",
                  "conflict fresh", "conflict held", "owed long ago"),
+    "move": ("no", "yes"),
     "merge": ("clean", "conflicting"),
     "intake": ("admitted", "refused"),
     "foreign": ("no", "yes"),
@@ -584,6 +592,8 @@ FINDINGS: dict[str, dict[str, str]] = {
     "p2-r28 at a step, idle": {"cursor": "at a step", "queue": "halted", "session": "idle"},
     "p2-r28 handed back": {"approval": "recorded", "entry": "ejected red", "session": "idle",
                            "handback": "red taken"},
+    "l-simplicity-r1": {"approval": "recorded", "entry": "ejected red", "session": "idle",
+                        "handback": "red taken", "move": "yes"},
     "p2-r28 close-out idle": {"pr": "merged", "closeout": "started", "session": "idle"},
     "p2-r28 close-out unread": {"pr": "merged", "closeout": "started", "session": "unknown"},
     "p2-r29 cursor": {"cursor": "none", "session": "blocked"},
@@ -728,6 +738,14 @@ def _events(w: dict[str, str], closing: str) -> list[dict[str, Any]]:
         if closing == "archive held":
             events.append({"kind": "archive_conflict", "at": _iso(-10), "pr": 8, "head": "sha-8",
                            "delivered": "held"})  # fmt: skip
+    if w["move"] == "yes":  # onto another runner: the dispatch goes on (`continues_move`)
+        named = {"handle": "h", "branch": "feat/batch-b", "at": _iso(-3.5)}
+        events.append({
+            **named, "kind": "replacement", "attempt": "a1", "result": "success",
+            "reason": "the runner is retired", "old": {"runner": "fake"},
+            "new": {"runner": "fake-2"}, "pane": "h", "name": "b", "target_pane": "h2",
+        })  # fmt: skip
+        events.append({**named, "kind": "dispatch", "runner": "fake-2", "handle": "h2"})
     if w["state"] == "cancelled":
         events.append({"kind": "cancel", "at": _iso(-3), "reason": "superseded"})
     return sorted(events, key=lambda e: datetime.fromisoformat(e["at"]))
@@ -917,7 +935,7 @@ def _move_of(w: dict[str, str], card: Card) -> Mover:
     return "driver"
 
 
-Said = tuple[int, str, str]
+Said = tuple[str, str, str]
 NOTHING = "nothing for you to do"
 
 
@@ -936,8 +954,6 @@ def _own_reason(m: _Made, front: str) -> str:
         if w["state"] == "obsolete":
             return "obsolete: every member closed, retire it with batch cancel"
         unheld = w["dependency"] == "no clone" and w["state"] == "proposed"
-        if w["dependency"] == "dead":
-            return "dep cannot land: re-plan or cancel this batch"
         return "held: prerequisite dep is not proven (fetch-failed)" if unheld else ""
     if landed and w["closeout"] in ("archive stopped", "archive held"):
         return "needs you: "
@@ -969,31 +985,31 @@ def _expected(m: _Made, *, copy: bool = False) -> Said:
     ended = w["state"] == "cancelled" or (dispatched and w["pr"] == "closed")
     gated = merged and w["gate"] in ("tester", "ops-post", "uncounted", "malformed")
     if (ended or (merged and w["closeout"] == "archived")) and not gated:
-        return 1, "no one", "none: it was cancelled" if ended else "none: it is finished"
+        return "done", "no one", "none: it was cancelled" if ended else "none: it is finished"
     waits = m.entry is not None and not copy and bool(act.open_waits(m.entry))
     if waits or (dispatched and "blocked" in (batch_status, closeout_status)):
-        return 2, "you", "answer it in its session"
+        return "asked", "you", "answer it in its session"
     if gated:
         assert card.gates is not None
         who = "devops" if w["gate"] == "ops-post" else "tester"
-        return 3, f"you · {who}", card.gates.lane.reason
+        return "gate", f"you · {who}", card.gates.lane.reason
     needs = [n for n in m.needs if n.kind not in ("needs-reviewer", "operator-wait")]
     lane = card.lane
     if lane is not None and lane.lane == "needs-reviewer":
         if done and w["stop"] == "no" and not needs and (pending or w["checks"] == "none"):
-            return (4, "CI, then you · reviewer",
+            return ("ci, then review", "CI, then you · reviewer",
                     f"{NOTHING} yet: CI runs, then you review it")  # fmt: skip
         if w["stop"] == "yes" or (done and green):
-            return 5, "you · reviewer", lane.reason
+            return "review", "you · reviewer", lane.reason
     elif lane is not None:
-        return 6, f"you · {lane.lane.removeprefix('needs-')}", lane.reason
+        return "lane", f"you · {lane.lane.removeprefix('needs-')}", lane.reason
     own = _own_reason(m, "unknown" if copy else front)
     if own or needs:
-        return 7, "you", f"{own}…" if own else needs[0].text
+        return "need", "you", f"{own}…" if own else needs[0].text
     if not dispatched and w["dependency"] in ("pending", "gated", "stopped"):
         stopped = w["dependency"] == "stopped"
         waits_for = "waits on dep (merge stopped)" if stopped else "waits for dep …"
-        return 8, "other batches: dep", waits_for
+        return "after", "other batches: dep", waits_for
     closing = merged and w["closeout"] == "started"
     move = _move_of(w, card) if is_open else None
     ejected = card.queue is not None and card.queue.ejected
@@ -1005,40 +1021,44 @@ def _expected(m: _Made, *, copy: bool = False) -> Said:
     )  # fmt: skip
     theirs = ("unknown" if copy else closeout_status) if closing else batch_status
     if front == "working":
-        return 9, "the agent", f"{NOTHING}: the agent works on it"
+        return "works", "the agent", f"{NOTHING}: the agent works on it"
     if front in ("idle", "done") and w["session"] == "background" and not copy and (
         closes or m.closeout_status == "none"
     ):  # fmt: skip
-        return 9, "background work", f"{NOTHING}: background work runs"
+        return "works", "background work", f"{NOTHING}: background work runs"
     if (turn or closing) and theirs in ("idle", "done"):
-        return 9, "the agent", f"{NOTHING}: the agent works on it"
+        return "works", "the agent", f"{NOTHING}: the agent works on it"
     if move == "operator" and not (done and pending):
         assert card.readiness is not None
         approved = card.readiness.approved and w["merge"] == "clean"
         status = w["handback"].startswith("conflict") or w["dependency"] == "stopped"
         approved = approved and not status  # its hint says that instead
         if done and green and approved and w["queue"] == "not configured":
-            return 10, "you", "queue held: add `queue: {ci: push}` to .fr/triage.yaml"
-        return 10, "you", card.readiness.facts.next_action
+            return "your move", "you", "queue held: add `queue: {ci: push}` to .fr/triage.yaml"
+        return "your move", "you", card.readiness.facts.next_action
     if pending:
-        return 11, "CI", f"{NOTHING}: CI runs"
+        return "ci", "CI", f"{NOTHING}: CI runs"
     unwaved = w["state"] in ("not driven", "dispatched, no wave")
     state = card.queue.state if card.queue is not None else ""
     held = state.startswith(("ready", "in train", "waiting")) and not ejected
     if done and held and not red and w["approval"] == "recorded" and not unwaved:
-        return 12, "the merge queue", f"{NOTHING}: the merge queue merges it"
+        return "queue", "the merge queue", f"{NOTHING}: the merge queue merges it"
     if (turn or closing) and theirs == "unknown":
-        return 13, "not known", "not known: its session could not be read"
+        return "unread", "not known", "not known: its session could not be read"
     if unwaved:
-        return 14, "you", "not driven: give it a wave, or drive it by name"
-    return 15, "the driver", f"{NOTHING}: the driver acts next"
+        return "not driven", "you", "not driven: give it a wave, or drive it by name"
+    return "driver", "the driver", f"{NOTHING}: the driver acts next"
+
+
+COPIED = ("done", "gate", "ci, then review", "review", "lane", "after", "ci", "queue")
+"""The rows whose party the copy names."""
 
 
 def _copy_expected(m: _Made) -> str:
     """The party the copy names: that of the rows it holds, else `not shown` (R20)."""
     row, words, _ = _expected(m, copy=True)
-    delivered_only = row in (5, 11) and m.world["cursor"] != "delivered"
-    return "not shown" if row not in (1, 3, 4, 5, 6, 8, 11, 12) or delivered_only else words
+    delivered_only = row in ("review", "ci") and m.world["cursor"] != "delivered"
+    return "not shown" if row not in COPIED or delivered_only else words
 
 
 def _same(said: str, want: str) -> bool:
@@ -1050,15 +1070,15 @@ def _broken(m: _Made) -> list[str]:
     """What is wrong with the page's and the copy's answers for *m*: the table, then what
     must hold whatever the table says."""
     w, out = m.world, []
-    owner = owner_of(m.card, m.entry, None, NOW)
+    owner = _owner(m.card, m.entry)
     copied = row_of(m.copied, None, None, NOW, published=True).owner
     row, words, action = _expected(m)
     listed = [n for n in m.needs if not _review_of_red(w, n)]
     given = ("needs you: ", "blocked: ", "queue held: ")
     worded = owner.action.startswith(given) or owner.action in [n.text for n in listed]
-    right = _same(owner.action, action) or (row == 7 and bool(listed) and worded)
+    right = _same(owner.action, action) or (row == "need" and bool(listed) and worded)
     if owner.words != words or not right:
-        out.append(f"row {row}: {(owner.words, owner.action)} is not {(words, action)}")
+        out.append(f"row {row!r}: {(owner.words, owner.action)} is not {(words, action)}")
     if copied.words != _copy_expected(m):
         out.append(f"copy: {copied.words} is not {_copy_expected(m)}")
     if not owner.action:
@@ -1073,7 +1093,7 @@ def _broken(m: _Made) -> list[str]:
         out.append("nothing to do beside you, or an ask beside another party")
     if owner.yours and owner.action.startswith("none"):
         out.append("none beside you")
-    if row != 1 and listed and not owner.yours and owner.party != "ci-then-you":
+    if row != "done" and listed and not owner.yours and owner.party != "ci-then-you":
         out.append(f"Overview lists {listed[0].kind}, the row says {owner.words}")
     if "unknown" not in (m.batch_status, m.closeout_status) and owner.party == "not-known":
         out.append("a session that was read is called unread")
@@ -1093,7 +1113,7 @@ def _broken(m: _Made) -> list[str]:
                 out.append(f"{r.kind}: the operator moves, and the next action is none")
             if r.kind == "not-queued" and "merges it" in r.facts.next_action:
                 out.append("not-queued: the next action says the queue merges it")
-    overruled = row in (2, 9) or (row == 7 and w["session"] == "stalled")
+    overruled = row in ("asked", "works") or (row == "need" and w["session"] == "stalled")
     if copied.words not in ("not shown", owner.words) and not overruled:
         out.append(f"the copy names {copied.words} beside the page's {owner.words}")
     for flow in (m.flow, m.copy_flow):
@@ -1113,7 +1133,7 @@ def test_the_party_table_holds_over_every_pair_of_inputs_the_real_builders_take(
     move; no session called unread that was read; the merge queue never
     for a PR it does not merge; the verdict's mover and its words one answer; and the copy
     naming another party than the page only where a session overrules it."""
-    met: set[int] = set()
+    met: set[str] = set()
     wrong: dict[str, dict[str, str]] = {}
     for w in _worlds():
         made = _make(w)
@@ -1121,7 +1141,16 @@ def test_the_party_table_holds_over_every_pair_of_inputs_the_real_builders_take(
         for said in _broken(made):
             wrong.setdefault(said, {k: v for k, v in w.items() if PLAIN[k] != v})
     assert not wrong, "\n".join(f"{said}: {w}" for said, w in wrong.items())
-    assert met == set(range(1, len(PARTIES) + 1)), "every row of the table is met"
+    assert met == {row.name for row in PARTIES}, "every row of the table is met"
+
+
+def test_a_stopped_archive_merge_is_told_by_the_copy_without_its_reason() -> None:
+    """l-simplicity-r3: the board gives a merge stop its own kind, and the copy's allow-list reads
+    that kind; the page asks for it in the hint's own words."""
+    made = _make(PLAIN | {"pr": "merged", "closeout": "archive stopped"})
+    assert made.copied.hint_kind == "stop" and "refused" in made.copied.hint
+    assert copy_hint(made.copied) == "needs you: merge stopped"
+    assert _owner(made.card).action == made.card.hint
 
 
 def test_a_held_repos_next_action_names_every_hold_and_what_lifts_it() -> None:
@@ -1204,6 +1233,20 @@ def test_waves_with_a_row_in_flight_first_then_the_others_then_no_wave() -> None
     assert [w.wave for w in flow.waves] == [5, 4, 2, None]
     assert [w.open for w in flow.waves] == [True, False, False, False]
     assert flow.rowless == 1  # wave 3
+
+
+def test_a_wave_in_flight_comes_before_a_higher_one_with_only_gates_left() -> None:
+    """R5: in flight first, whatever the numbers."""
+    board, _ = _world()
+    numbers = {"live": 3, "done": 3, "gated": 7, "old": 7, "next": 5}
+    columns = tuple(
+        replace(c, cards=tuple(replace(k, wave=numbers.get(k.batch.id)) for k in c.cards))
+        for c in board.columns
+    )
+    flow = build_flow(replace(board, columns=columns), None, None, NOW)
+    assert [(w.wave, w.open) for w in flow.waves] == [
+        (3, True), (7, False), (5, False), (None, False),
+    ]  # fmt: skip
 
 
 def test_a_closed_out_batch_whose_gate_is_open_stays_a_row_and_its_pr_is_not_loose() -> None:
@@ -1304,9 +1347,9 @@ def test_the_kanban_and_the_stored_ledger_read_nothing_flow_adds() -> None:
         columns=tuple(
             replace(col, cards=tuple(
                 replace(c, lane=None, gates=None, dispatched=False, delivered=False, step=None,
-                        queue=None, no_ci=False, merge_stop=False, awaiting=False, needs=(),
+                        queue=None, no_ci=False, merge_stop=False, needs=(),
                         driven=True, background=False, closing=False, handed_back=False,
-                        own_need="",                        hint_kind="status")
+                        own_need="", hint_kind="status")
                 for c in col.cards
             ))
             for col in board.columns
@@ -1356,6 +1399,21 @@ def test_a_queue_build_of_another_head_is_not_the_prs_combination() -> None:
                     queues=[record], schema=21)  # fmt: skip
     entry = build_board(f, jd, {}).card("b").queue
     assert entry is not None and entry.slot == 1 and entry.tip == "c" * 40
+    assert entry.base == main, "the base it was built on, never the combination (R9)"
+    assert entry.built_at == datetime(2026, 10, 2, 10, 0, tzinfo=UTC)
+    # Ejected red at an older head, then pushed again: the queue holds the new head (R8, R10).
+    record["events"] = [
+        record["events"][0], built,  # type: ignore[index]
+        {"kind": "queue_eject", "at": "2026-10-02T10:30:00Z", "entry": {"batch": "b"},
+         "reason": "red", "head": "an-older-head"},
+    ]  # fmt: skip
+    approval = {"kind": "approval", "at": "2026-10-02T11:00:00Z", "pr": 7, "head": "sha-7"}
+    jd = judgements({"widgets#1": j()},
+                    [batch("b", [1], wave=3, events=[dispatch("b"), approval])],
+                    queues=[record], schema=21)  # fmt: skip
+    card = build_board(f, jd, {}).card("b")
+    assert card.queue is not None and not card.queue.ejected
+    assert stage_of(card, None).marks[4] == "current" and _owner(card).words == "the merge queue"
 
 
 def test_a_malformed_hold_is_named_as_the_label_to_fix() -> None:

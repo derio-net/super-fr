@@ -409,20 +409,24 @@ def _verdict(r: Readiness) -> str:
     return f'<span class="verdict {_tone(r)}">{esc(r.verdict)}</span>'
 
 
-def readiness_rows(r: Readiness, *, whose: bool = True) -> list[tuple[str, str]]:
-    """R6: the facts the verdict came from, as the card and the batch's record name them; a
-    non-batch entry's trust rule takes the place of Delivered (R8). Without *whose*, no "Whose
-    move": on the record the party is Flow's one answer (spec 2027-01-batch-wave-operations
-    R10, R17)."""
+def _verdict_facts(r: Readiness) -> list[tuple[str, str]]:
+    """R6: the facts the verdict came from, on the card, in the copy and in the batch's record;
+    a non-batch entry's trust rule takes the place of Delivered (R8)."""
     f = r.facts
-    rows = [
+    return [
         ("Trust rule" if r.entry is not None else "Delivered", esc(f.delivered)),
         ("CI", esc(f.ci)),
         ("Merge", esc(f.merge)),
         ("Approval", esc(f.approval)),
-        *([("Whose move", esc(f.whose_move))] if whose else []),
-        ("Next action", next_action(r)),
     ]
+
+
+def _verdict_answers(r: Readiness) -> list[tuple[str, str]]:
+    """Whose move the verdict says it is and what to do: the card's own rows, which neither the
+    copy nor the batch's record repeats, since Flow's party is the one answer there (spec
+    2027-01-batch-wave-operations R10, R17, R20)."""
+    f = r.facts
+    rows = [("Whose move", esc(f.whose_move)), ("Next action", next_action(r))]
     if f.command:
         rows.append(("Command", f'<code class="mono">{esc(f.command)}</code>'))
     return rows
@@ -430,13 +434,6 @@ def readiness_rows(r: Readiness, *, whose: bool = True) -> list[tuple[str, str]]
 
 def next_action(r: Readiness) -> str:
     return _link(r.facts.next_action, r.facts.link or None)
-
-
-def lag_line(collected_at: str) -> str:
-    """Where the facts may lag the driver's live reads (R4), the page says when they were read."""
-    if not collected_at:
-        return ""
-    return f'<p class="meta">as of facts collected {_stamp(collected_at)}</p>'
 
 
 def _gate_words(g: GateHold) -> str:
@@ -464,21 +461,22 @@ def _gates_line(holds: Sequence[GateHold]) -> str:
     return f'<span class="hint gates">{said}</span>' if said else ""
 
 
-def _copy_rows(r: Readiness) -> list[tuple[str, str]]:
-    """The verdict's facts as the published copy says them (spec 2027-01-batch-wave-operations
-    R20): no "Whose move" and no command, and a next action only where `copy_action` allows."""
-    rows = readiness_rows(r, whose=False)
-    kept = [(k, v) for k, v in rows if k not in ("Next action", "Command")]
-    return [*kept, ("Next action", next_action(r) if copy_action(r) else "not shown")]
-
-
 def _readiness(r: Readiness, collected_at: str = "", published: bool = False) -> str:
-    """The verdict's facts (`readiness_rows`); *collected_at* is when they were read;
-    *published*: the copy's (`_copy_rows`), `not shown` for a verdict it does not list."""
+    """The verdict's facts, then its answers, marked `data-card-only` for the inspector to leave
+    out of a batch's record; *collected_at* is when the facts were read, which may lag the
+    driver's live reads (R4). *published*: the copy's (spec 2027-01-batch-wave-operations R20),
+    with a next action only where `copy_action` allows and no other answer, and `not shown` for
+    a verdict it does not list."""
     if published and r.kind not in COPY_VERDICTS:
         return '<div class="readiness"><p>not shown</p></div>'
-    rows = _copy_rows(r) if published else readiness_rows(r)
-    return f'<div class="readiness">{_dl(rows)}{lag_line(collected_at)}</div>'
+    if published:
+        answers = _items([("Next action", next_action(r) if copy_action(r) else "not shown")])
+    else:
+        answers = _items(_verdict_answers(r), " data-card-only")
+    lag = (
+        f'<p class="meta">as of facts collected {_stamp(collected_at)}</p>' if collected_at else ""
+    )
+    return f'<div class="readiness"><dl>{_items(_verdict_facts(r))}{answers}</dl>{lag}</div>'
 
 
 def _other_pr(r: Readiness, collected_at: str, published: bool) -> str:
@@ -490,23 +488,22 @@ def _other_pr(r: Readiness, collected_at: str, published: bool) -> str:
     )
 
 
-def pr_rows(pr: PrView) -> list[tuple[str, str]]:
-    """A batch's PR as the card and the batch's record name it."""
+def _pr(pr: PrView) -> str:
     word = "draft" if pr.draft else "ready"
-    return [
+    return "<h4>Pull request</h4>" + _dl([
         ("PR", f"{_link(f'#{pr.number}', pr.url)} {esc(pr.state.lower())}, {word}"),
         ("Checks", esc(checks_words(pr.checks))),
         ("Mergeable", esc(pr.mergeable or "—")),
         ("Review", esc(pr.review or "—")),
-    ]
+    ])  # fmt: skip
 
 
-def _pr(pr: PrView) -> str:
-    return "<h4>Pull request</h4>" + _dl(pr_rows(pr))
+def _items(rows: Sequence[tuple[str, str]], mark: str = "") -> str:
+    return "".join(f"<dt{mark}>{k}</dt><dd{mark}>{v}</dd>" for k, v in rows)
 
 
 def _dl(rows: Sequence[tuple[str, str]]) -> str:
-    return "<dl>" + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in rows) + "</dl>"
+    return f"<dl>{_items(rows)}</dl>"
 
 
 def _setting(value: str | None, is_default: bool) -> str:
@@ -732,7 +729,7 @@ def held_section(held: Sequence[HeldIssue], linker: Linker) -> str:
 def report_table(report: WaveReport, label: str = "") -> str:
     """One queue report: its PRs with outcome, CI cycles, wall time and approvals, and the
     release the drain asked for, headed by its repo and *label* (a wave, when the History page
-    shows the wave's part of it). The Batches page and the History page print the same bytes.
+    shows the wave's part of it). The Operations page and the History page print the same bytes.
     The table scrolls inside its own `.wave-scroll` box, so neither page is wider than a phone
     because of it (triage-board-fixes R9)."""
     head = f"{report.repo}, {label}" if label else report.repo
@@ -753,7 +750,7 @@ def report_table(report: WaveReport, label: str = "") -> str:
 
 def newest_per_repo(reports: Sequence[WaveReport]) -> list[WaveReport]:
     """Per repo, the last report in record order, in the order those repos first appear: the
-    ones the Batches page shows (history-page-ux R1)."""
+    ones the Operations page shows (history-page-ux R1)."""
     last: dict[str, WaveReport] = {}
     for report in reports:
         last[report.repo] = report
@@ -761,7 +758,7 @@ def newest_per_repo(reports: Sequence[WaveReport]) -> list[WaveReport]:
 
 
 def older_per_repo(reports: Sequence[WaveReport]) -> list[WaveReport]:
-    """The reports the Batches page drops (history-page-ux R1, R3): every one but each repo's
+    """The reports the Operations page drops (history-page-ux R1, R3): every one but each repo's
     newest, in record order. The History page folds these."""
     newest = {id(r) for r in newest_per_repo(reports)}
     return [r for r in reports if id(r) not in newest]
@@ -785,7 +782,7 @@ def queue_summary(views: Sequence[QueueView]) -> tuple[str, bool]:
 def queue_section(board: Board, published: bool = False) -> str:
     """The merge queue's line per repo (R25) and the report of each unfinished wave its queue
     ran (R28; history-page-ux R1), behind one line (`queue_summary`); *published*: the copy's,
-    whose operator PRs say only the verdict facts it lists (`_copy_rows`)."""
+    whose operator PRs say only the verdict facts it lists (`_readiness`)."""
     reports_kept = newest_per_repo(board.wave_reports)  # a finished wave's PRs left out
     if not board.queue_lines and not reports_kept and not board.others:
         return ""

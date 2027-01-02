@@ -7,7 +7,7 @@ from pathlib import Path
 
 import fr.commands.triage_batch_cmd as batch
 import pytest
-from fr.triage.drive_log import LOG_FILE, DriveLog
+from fr.triage.drive_log import KINDS, LOG_FILE, DriveLog
 
 NOW = datetime(2026, 11, 19, 12, 0, 5, tzinfo=UTC)
 
@@ -317,3 +317,70 @@ def test_the_routine_verbs_are_the_ones_the_driver_writes() -> None:
     assert {"adopt", "refresh"} <= set(get_args(ActionKind))
     assert verbs - {"adopt", "refresh"} == {"collect"}
     assert queue_line(QueuePlan("o/r", ())).startswith("queue o/r: ")
+
+
+# --------------------------------------------- a session's terminal (spec 2027-01 R19)
+
+SCREEN = "$ export TOKEN=planted-secret\n> planted-prompt: its last lines: planted-again"
+
+
+def _stalled(monkeypatch: pytest.MonkeyPatch, wait: str) -> str:
+    """The message of herdr-core's own *wait* when its harness never comes up, with `SCREEN` on
+    the terminal."""
+    from itertools import count
+
+    from fr_herdr import hc_session
+
+    monkeypatch.setattr(hc_session, "get", lambda address: {"status": {"state": "idle"}})
+    monkeypatch.setattr(hc_session, "read_text", lambda address: SCREEN)
+    args = ("t12", "s-1") if wait == "wait_prompt_taken" else ("t12", "omp", "s-1")
+    ticks = count()
+    with pytest.raises(hc_session.SessionError) as stalled:
+        getattr(hc_session, wait)(
+            *args, timeout=1, sleep=lambda s: None, clock=lambda: float(next(ticks))
+        )
+    assert "planted-secret" in str(stalled.value), "the error quotes the terminal"
+    return str(stalled.value)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize(
+    "wait", ["wait_ready", "wait_running", "wait_turn_started", "wait_prompt_taken"]
+)
+def test_no_page_quotes_the_terminal_a_stalled_session_error_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wait: str, kind: str
+) -> None:
+    """l-security-r1: both ends of the marker, whatever the event's kind: the entry keeps its
+    time, kind, subject and message up to the terminal's lines, then says where they are;
+    `drive.log` itself keeps them."""
+    from fr.triage.drive_log import digest
+    from fr.triage.kanban_render import activity_section
+
+    error = _stalled(monkeypatch, wait)
+    log = DriveLog(tmp_path)
+    log.append(kind, f"dispatch b1: {error} (dispatch-failed:herdr-core); the pass ended", NOW)
+    entries = log.tail()
+    assert "planted-secret" in entries[0] and "planted-again" in entries[0], "the log keeps all"
+    (shown,) = digest(entries)
+    said = " ".join(error.split("its last lines:")[0].split())
+    stamp = entries[0].split(" ", 1)[0]
+    assert shown.words == (
+        f"{stamp} {kind} dispatch b1: {said} its last lines are in drive.log on this host"
+    )
+    section = activity_section(entries)
+    assert "planted" not in section and "its last lines are in drive.log on this host" in section
+
+
+def test_a_folded_line_quotes_no_terminal_either() -> None:
+    """l-security-r1: a line folded into its routine kind shows the kind alone, and the queue
+    line its repeats fold onto is cut like any other."""
+    from fr.triage.drive_log import digest
+
+    quiet = f"{_at(1)} pass quiet: 3 probes unchanged; in flight b1; its last lines: planted"
+    queue = f"{_at(2)} action queue o/r: on abc; b1; its last lines: planted"
+    shown = [d.words for d in digest([quiet, quiet, queue, queue])]
+    assert shown == [
+        f"queue o/r, the same line again: 1 line, {_at(2)} to {_at(2)}",
+        f"{_at(2)} action queue o/r: on abc; b1; its last lines are in drive.log on this host",
+        f"quiet pass: 2 lines, {_at(1)} to {_at(1)}",
+    ]

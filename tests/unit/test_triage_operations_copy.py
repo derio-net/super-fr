@@ -14,6 +14,7 @@ from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import fr.cli  # noqa: F401 - the command modules load in the CLI's order
@@ -26,6 +27,7 @@ from fr.triage import (
     drive_limits,
     driver_record,
     dwell,
+    operations,
     operations_copy,
     operations_render,
 )
@@ -38,11 +40,10 @@ from fr.triage.kanban import (
     QueueEntry,
     build_board,
     dependency_hint,
-    lane_hint,
 )
 from fr.triage.lanes import LaneVerdict
 from fr.triage.model import Scope
-from fr.triage.operations import COPY_HINTS, PARTIES, Flow, PartyRow, copy_hint, row_of
+from fr.triage.operations import Flow, copy_hint, row_of
 from fr.triage.operations_render import flow_view, render_operations
 from fr.triage.records import published_copy
 from fr.triage.views import Need
@@ -51,6 +52,8 @@ from fr_dispatch.protocols import SessionObservation
 from tests.unit.test_claude_cloud_status import SCOPE_OF, _one_dispatched
 from tests.unit.test_triage_activity_pages import B1, Observing
 from tests.unit.test_triage_batch_drive_cmd import REPO
+from tests.unit.triage_board_fixtures import DELIVERED, dispatch, facts, issue, j, judgements
+from tests.unit.triage_board_fixtures import pr as pr_
 from tests.unit.triage_kanban_fixtures import world
 
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
@@ -119,6 +122,135 @@ def test_the_copy_holds_nothing_a_session_fills(
     assert '<td class="for" data-label="for">not shown</td>' in copy
 
 
+def test_a_runners_error_about_its_notes_is_on_the_page_and_never_in_the_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r7: the note a page makes when a runner's notes cannot be read quotes the runner's
+    error, so it is a source a session fills (R20)."""
+
+    class Raising(Observing):
+        def session_notes(self, items: Any) -> dict[str, str]:
+            raise RuntimeError(f"no answer from {MARK}-error")
+
+    facts, _ = _one_dispatched(tmp_path)
+    seen = SessionObservation(status="blocked", changed_at=NOW - timedelta(minutes=7))
+    monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda name: Raising({B1: seen}))
+    written = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=False)
+    assert f"{MARK}-error" in written.path.read_text(encoding="utf-8")
+    assert MARK not in written.copy()
+
+
+W, G = "example-org/widgets", "example-org/gadgets"
+
+
+def _sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Written:
+    """What `write_board` writes for one batch per source it reads once for both renders: a
+    merge stop, a repo with no CI, the environments, the gated window, the driver's re-run
+    verdict and a session's status."""
+    from fr.triage.batch_drive_types import RerunVerdict
+    from fr.triage.board_reads import BoardReads
+    from fr.triage.gated_merged import GatedInputs
+    from fr.triage.merge_stops import MergeStop, record_stop
+
+    from tests.unit.test_triage_kanban_cmd import _Inspector
+
+    zero = {"pass": 0, "fail": 0, "pending": 0}
+    red = {"pass": 1, "fail": 1, "pending": 0}
+    approved = ["approved-fr"]
+    merged = {"state": "MERGED", "merged_at": "2026-10-02T11:00:00Z", "passes_counted": [],
+              "labels": ["gate:tester@staging"]}  # fmt: skip
+    prs: dict[str, dict[str, Any]] = {
+        "stopped": pr_(1, "feat/batch-stopped", labels=approved, **DELIVERED),
+        "no-ci": pr_(2, "feat/batch-no-ci", repo=G, checks=zero, **DELIVERED),
+        "by-hand": pr_(3, "feat/batch-by-hand", repo=G, checks=zero, cursor_read="read"),
+        "landed": pr_(4, "feat/batch-landed", **merged),
+        "prod": pr_(5, "feat/batch-prod", labels=[*approved, "gate:tester@prod"], **DELIVERED),
+        "staging": pr_(6, "feat/batch-staging", labels=[*approved, "gate:tester@staging"],
+                       **DELIVERED),
+        "rerun": pr_(7, "feat/batch-rerun", checks=red, **DELIVERED),
+        "owed": pr_(8, "feat/batch-owed", labels=approved, **DELIVERED),
+    }  # fmt: skip
+    more: dict[str, list[dict[str, Any]]] = {
+        "owed": [{"kind": "handback_owed", "at": "2026-10-02T10:00:00Z", "pr": 8, "head": "sha-8",
+                  "reason": "red"}],
+    }  # fmt: skip
+    for bid in ("stopped", "prod", "staging", "owed"):
+        approval = {"kind": "approval", "at": "2026-10-02T09:00:00Z", "pr": prs[bid]["number"],
+                    "head": prs[bid]["head_oid"]}  # fmt: skip
+        more[bid] = [approval, *more.get(bid, [])]
+    issues, batches = [], []
+    for n, (bid, pull) in enumerate(prs.items(), 1):
+        repo = pull["repo"]
+        state = "closed" if bid == "landed" else "open"
+        issues.append(issue(n, repo=repo, state=state, prs=[pull]))
+        batches.append({
+            "id": bid, "title": bid, "ids": [f"{repo.split('/')[1]}#{n}"],
+            "wave": 1 if bid == "landed" else 2, "events": [dispatch(bid), *more.get(bid, [])],
+        })  # fmt: skip
+    f = facts(issues, schema=29, repos=[W, G], gated_prs=[prs["landed"]], kind="org",
+              scope="example-org", config={W: {"queue": {"ci": "push"}}})  # fmt: skip
+    jd = judgements({b["ids"][0]: j() for b in batches}, batches, schema=21)
+    (tmp_path / "facts.json").write_text(f.model_dump_json(by_alias=True), encoding="utf-8")
+    ranked = jd.model_dump(mode="json", by_alias=True, exclude_none=True)
+    (tmp_path / "judgements.yaml").write_text(yaml.safe_dump(ranked), encoding="utf-8")
+    record_stop(tmp_path, "stopped", MergeStop("sha-1", "the merge was refused", NOW.isoformat()))
+    answers: dict[str, Any] = {
+        "load_runner": _Inspector({f"{W}/run/batch-owed": "idle"}),
+        "board_reads": BoardReads(reruns={"rerun": RerunVerdict("rerun", (1,))}),
+        "board_final_envs": {W: {"staging": True, "prod": False}},
+        "board_gated": GatedInputs(since={W: None, G: None}),
+    }
+    for name, answer in answers.items():
+        monkeypatch.setattr(triage_kanban_cmd, name, lambda *a, said=answer, **kw: said)
+    return write_board(Scope(kind="org", target="example-org"), tmp_path, scope_args=[],
+                       ci_none=(G,), now=NOW, writer=False)  # fmt: skip
+
+
+def _said_rows(page: str) -> dict[str, tuple[str, str]]:
+    """Each batch's stage in words and the party it waits for, as Flow's rows say them."""
+    return {
+        bid: (html.unescape(stage), html.unescape(party))
+        for bid, stage, party in re.findall(
+            r'<tr data-batch="([^"]+)">.*?<span class="stage-words">([^<]*)</span>.*?'
+            r'<td class="party" data-label="waits for">([^<]*)</td>', page, re.S,
+        )
+    }  # fmt: skip
+
+
+def test_both_renders_are_given_every_source_read_for_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r3: the rows say what each source `write_board` reads tells: a stopped merge is the
+    reviewer's, never the queue's; a repo with no CI owes none; an environment that holds no
+    final holds no PR, and one that does waits on the merged PR that is still gated; a red PR
+    the driver runs again is no need of yours; and a hand-back owed too long says what its
+    session does."""
+    written = _sources(tmp_path, monkeypatch)
+    page = written.path.read_text(encoding="utf-8")
+    both = {
+        "stopped": ("Queue: ready", "you · reviewer"),
+        "no-ci": ("Approval", "you · reviewer"),
+        "landed": ("After merge", "you · tester"),
+        "prod": ("Queue: ready", "the merge queue"),
+        "staging": ("Queue: waiting: gates of wave 1 (#4)", "the merge queue"),
+    }
+    rows = _said_rows(page)
+    assert rows == both | {
+        "by-hand": ("step not read", "you"),
+        "rerun": ("PR CI: 1 passed, 1 failed, 0 running", "the driver"),
+        "owed": ("Queue: ready", "you"),
+    }  # fmt: skip
+
+    def action(bid: str) -> str:
+        record = page.split(f'<template data-record="batch:{bid}">')[1].split("</template>")[0]
+        return record.split("<dt>Next action</dt><dd>")[1].split("</dd>")[0]
+
+    assert action("by-hand").startswith("PR #3: "), "Overview's row words it"
+    assert action("owed").endswith("(red); its session is idle")
+    copied = _said_rows(written.copy())
+    assert {bid: copied[bid] for bid in both} == both
+
+
 def test_the_copy_keeps_stages_pr_ci_queue_gates_and_the_merge_time() -> None:
     """R20: a gate's party is you, with the PR's merge time the only age; a lane is you; a
     delivered PR whose checks run waits for CI; every other party is `not shown`."""
@@ -159,7 +291,7 @@ def test_every_row_of_the_copys_party_table_names_its_own_party() -> None:
     base = board.card("o-draft")
     assert base.pr is not None
     clear = replace(base, gates=None, lane=None, wait=None, after=(), queue=None, delivered=False,
-                    no_ci=False, merge_stop=False, awaiting=False, readiness=None)  # fmt: skip
+                    no_ci=False, merge_stop=False, readiness=None)  # fmt: skip
     running = replace(base.pr, checks={"pass": 1, "fail": 0, "pending": 2}, state="OPEN")
     green = replace(base.pr, checks={"pass": 3, "fail": 0, "pending": 0}, state="OPEN")
     verdict = base.readiness
@@ -177,7 +309,7 @@ def test_every_row_of_the_copys_party_table_names_its_own_party() -> None:
                              delivered=True), "you · reviewer"),
         "stopped, not delivered": (replace(clear, lane=LaneVerdict("needs-reviewer", "r"),
                                            pr=green, merge_stop=True), "not shown"),
-        "awaiting, not delivered": (replace(clear, pr=green, awaiting=True), "not shown"),
+        "not delivered": (replace(clear, pr=green), "not shown"),
         "lane": (replace(clear, lane=LaneVerdict("needs-developer", "d")), "you · developer"),
         "after": (board.card("w-wait"), "other batches: p-queued"),
         "ci": (replace(clear, delivered=True, pr=running), "CI"),
@@ -188,8 +320,6 @@ def test_every_row_of_the_copys_party_table_names_its_own_party() -> None:
         "queued, not delivered": (replace(clear, pr=green, queue=entry), "not shown"),
         "else": (clear, "not shown"),
     }  # fmt: skip
-    never = PartyRow._field_defaults["copied"]
-    assert sum(row.copied is not never for row in PARTIES) == 8
     for name, (card, party) in wanted.items():
         assert row_of(card, None, None, NOW, published=True).owner.words == party, name
     red = replace(clear, lane=LaneVerdict("needs-reviewer", "r"),
@@ -216,8 +346,8 @@ def test_the_copy_shows_no_session_word_command_or_status() -> None:
     f, jd, _, _ = world(at_step=True)
     copy = _copy(build_board(f, jd))  # type: ignore[arg-type]
     assert Counter(SESSION_WORDS.findall(_seen_text(copy))) == ALLOWED
-    for gone in ("batch focus", "the session", "session running", "<dt>Whose move</dt>",
-                 "<dt>Command</dt>", "held by the"):  # fmt: skip
+    for gone in ("batch focus", "the session", "session running", "Whose move",
+                 ">Command</dt>", "held by the"):  # fmt: skip
         assert gone not in copy, gone
     card = re.search(r'id="card-o-step".*?</details>', copy, re.S)
     assert card and "run r2 is at implement-phase" in card.group(0)
@@ -246,17 +376,49 @@ def test_a_hint_of_a_kind_the_copy_does_not_list_is_not_printed() -> None:
     f, jd, statuses, _ = world()
     board = build_board(f, jd, statuses)  # type: ignore[arg-type]
     card = board.card("r-run")
-    for hint in ("session running, no PR yet", "needs you: session blocked", "dispatch next",
+    for hint in ("needs you: merge stopped: red", "session running, no PR yet",
+                 "needs you: session blocked", "dispatch next",
                  "held by the worker limit", "idle, dispatched 9 min ago, no PR as of now",
                  "red: handed back to its session"):  # fmt: skip
         assert copy_hint(replace(card, hint=hint)) == "", hint
-    listed = {"queued": "queued", "CI failing": "CI failing",
-              "needs you: merge stopped: red": "needs you: merge stopped"}  # fmt: skip
-    for hint, said in listed.items():
-        assert copy_hint(replace(card, hint=hint)) == said, hint
-    lane = LaneVerdict("needs-tester", "run `fr gate pass`")
-    assert copy_hint(replace(card, lane=lane, hint=lane_hint(lane))) == "needs you"
-    assert len(COPY_HINTS) == 7
+    for hint in ("queued", "CI failing"):
+        assert copy_hint(replace(card, hint=hint)) == hint, hint
+    for kind, said in (("stop", "needs you: merge stopped"), ("lane", "needs you")):
+        worded = replace(card, hint="run `fr gate pass`", hint_kind=kind)  # type: ignore[arg-type]
+        assert copy_hint(worded) == said, "by its kind, never by its words"
+
+
+def test_a_verdict_of_a_kind_the_copy_does_not_list_is_not_printed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l-tests-r8: the allow-list (`COPY_VERDICTS`) decides at each place a verdict shows: a
+    card's lead, its facts, and the PRs of no batch under the queue. A listed kind shows, its
+    next action only where the list says so."""
+    f, jd, _, _ = world()
+    board = build_board(f, jd)  # type: ignore[arg-type]
+    base = board.card("o-ready").readiness
+    assert base is not None
+    said = replace(
+        base, kind="conflicting", verdict="planted verdict",
+        facts=replace(base.facts, ci="planted ci", next_action="planted action", command=""),
+    )  # fmt: skip
+    other = replace(said, entry=SimpleNamespace(key="o/r#5"), verdict="planted other")
+    columns = tuple(
+        replace(c, cards=tuple(
+            replace(k, readiness=said if k.batch.id == "o-ready" else None) for k in c.cards
+        ))
+        for c in board.columns
+    )  # fmt: skip
+    planted = replace(board, columns=columns, others=(other,))
+    listed = _copy(planted)
+    for shown in ("planted verdict", "planted other", "planted ci"):
+        assert shown in listed, shown
+    assert "planted action" not in listed, "a conflict's next action is worded for its session"
+    monkeypatch.setitem(operations.COPY_VERDICTS, "conflicting", True)  # type: ignore[index]
+    assert "planted action" in _copy(planted), "the list alone withholds it"
+    monkeypatch.delitem(operations.COPY_VERDICTS, "conflicting")  # type: ignore[arg-type]
+    unlisted = _copy(planted)
+    assert "planted" not in unlisted and "o/r#5" in unlisted
 
 
 def test_the_copy_words_a_dependency_from_the_card_as_the_board_does() -> None:
@@ -341,6 +503,22 @@ def test_the_copy_reads_no_forge_git_runner_or_file(
     assert once("o/r", 7) == ("gate:tester",) and once.replay("o/r", 7) == ("gate:tester",)
     with pytest.raises(LookupError):
         once.replay("o/r", 8)
+
+
+def test_a_failed_read_of_the_typed_obligations_is_kept_and_raised_again() -> None:
+    """l-tests-r6, R25: a read that failed is never "owes nothing": the page's call and the
+    copy's replay both raise what it raised, and the forge is asked once."""
+    asked: list[int] = []
+
+    def typed(repo: str, number: int) -> list[str]:
+        asked.append(number)
+        raise RuntimeError("HTTP 502")
+
+    once = operations_copy.Once(typed)
+    for read in (once, once, once.replay):
+        with pytest.raises(RuntimeError, match="HTTP 502"):
+            read("o/r", 7)
+    assert asked == [7]
 
 
 def test_the_copy_is_the_same_whatever_the_sessions_do(
@@ -436,8 +614,6 @@ def test_a_copy_that_raises_is_one_warning_and_ends_nothing(
 ) -> None:
     """p2-r6: for `publish` itself, the command, the watch, the driver's pass and the
     supervisor's render, a copy that raises is one warning and never changes an exit code."""
-    from types import SimpleNamespace
-
     import fr.triage.supervise as supervise_mod
     import typer
     from fr.commands import triage_batch_cmd
@@ -548,8 +724,6 @@ def test_the_watch_and_the_drivers_port_hand_publish_what_write_board_returned(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The drive loop's supervisor is `test_triage_batch_supervise_cmd`'s."""
-    from types import SimpleNamespace
-
     from fr.commands import triage_batch_cmd
     from fr.triage.wave_driver import WaveDriver
 

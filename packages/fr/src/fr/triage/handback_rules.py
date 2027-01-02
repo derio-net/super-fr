@@ -176,6 +176,19 @@ def held_conflict(batch: Batch) -> ConflictEvent | None:
     return None
 
 
+def session_has_head(batch: Batch, head: str) -> bool:
+    """Whether the last hand-back since the batch's latest `dispatch`, red or conflict, gave PR
+    head *head* to a session (spec 2027-01-batch-wave-operations R10). A move's own dispatch
+    (`continues_move`, R11) is no new one: the hand-back carries over it."""
+    for i in range(len(batch.events) - 1, -1, -1):
+        event = batch.events[i]
+        if isinstance(event, DispatchEvent) and not continues_move(batch.events, i):
+            return False
+        if isinstance(event, RedHandbackEvent | ConflictEvent):
+            return event.head == head and event.delivered in ("session", "fresh")
+    return False
+
+
 def conflict_at(batch: Batch, head: str) -> ConflictEvent | None:
     """The batch's latest `conflict` event at PR head *head*, whatever it delivered
     (batch-train-truth R18): a PR so recorded is never one to approve."""

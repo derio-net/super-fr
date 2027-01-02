@@ -242,7 +242,7 @@ WAVE_REPORT_CSS = """
 .wave-scroll { overflow-x: auto; max-width: 100%; }
 .wave-report h3, .wave-report .meta { overflow-wrap: anywhere; }
 """
-"""A queue report and a wave's time table, on the Batches and History pages."""
+"""A queue report and a wave's time table, on the Operations and History pages."""
 
 TABS_CSS = """
 [hidden] { display: none !important; }
@@ -460,7 +460,7 @@ body.inspecting .board { display: grid;
 body.inspecting .col.collapsed { padding: 10px; }
 body.inspecting .col.collapsed h2 { writing-mode: horizontal-tb; transform: none; margin: 0; }
 """
-"""The board's columns, shared by the Batches board and the History replay (gh#1842): every
+"""The board's columns, shared by the Kanban and the History replay (gh#1842): every
 column takes an equal share of the page's width, so a board never scrolls sideways, also
 beside the inspector."""
 
@@ -595,12 +595,9 @@ def remove_legacy(state_dir: Path, key: str) -> None:
 
 
 def _forward_script(key: str) -> str:
+    """The forwarding page's one script: the part after `#` is kept, so a link to a card still
+    reaches it (spec 2027-01-batch-wave-operations R2). It holds the registry's file alone."""
     return f"location.replace({json.dumps(page(key).file)} + location.hash);"
-
-
-FORWARD_SCRIPT = _forward_script("operations")
-"""The forwarding page's one script: the part after `#` is kept, so a link to a card still
-reaches it (spec 2027-01-batch-wave-operations R2). A constant, from the registry."""
 
 
 def forward_page(key: str) -> str:

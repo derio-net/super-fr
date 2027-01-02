@@ -700,9 +700,9 @@ INSPECT_SCRIPT = """
     return set;
   }
   // A batch's record holds only what its card lacks: what the card holds (its verdict's
-  // facts, its PR, its timeline: `data-part`) is built here from the card (R17), without the
-  // card's "Whose move", "Next action" and "Command" (Summary has the one party and the one
-  // action of the record: R10).
+  // facts, its PR, its timeline: `data-part`) is built here from the card (R17), without what
+  // the card marks as its own (`data-card-only`: Summary has the one party and the one action
+  // of the record, R10).
   function fromCard(rec) {
     each(rec.querySelectorAll("[data-from]"), function (slot) {
       var card = document.getElementById(slot.getAttribute("data-from"));
@@ -711,11 +711,8 @@ INSPECT_SCRIPT = """
       if (!part) { return; }
       var copy = part.cloneNode(true);
       copy.removeAttribute("data-part");
-      each(copy.querySelectorAll("dt"), function (dt) {
-        if (["Whose move", "Next action", "Command"].indexOf(dt.textContent) < 0) { return; }
-        var dl = dt.parentElement;
-        dl.removeChild(dl.children[Array.prototype.indexOf.call(dl.children, dt) + 1]);
-        dl.removeChild(dt);
+      each(copy.querySelectorAll("[data-card-only]"), function (own) {
+        own.parentElement.removeChild(own);
       });
       slot.appendChild(copy);
     });

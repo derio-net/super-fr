@@ -380,7 +380,7 @@ def read_sessions(
 ) -> SessionReads:
     """Each runner's session statuses and, from one that implements `SessionNotes`, its
     blocked sessions' notes, and each observation from a `SessionObserver` (`observed`). Every
-    runner is asked, for Batches and for Overview alike.
+    runner is asked, for Operations and for Overview alike.
 
     Never refuses and prints nothing: a runner that cannot be loaded, fails its preflight,
     lacks `SessionInspector` or raises leaves its items out of the result (the board shows
@@ -464,7 +464,7 @@ def session_page_notes(
     limits: drive_limits.Record | None,
     now: datetime,
 ) -> tuple[list[Note], bool]:
-    """The notes Batches and Overview give of the sessions they could not read (spec
+    """The notes Operations and Overview give of the sessions they could not read (spec
     2026-12-batch-archived-worker-slots R8-R10), by the rule the driver reads its workers by
     (`drive_limits.looked_at` with this page's facts and clock and the record's `previous()`);
     and whether a session the driver still looks at was not read here, so that the page shows
@@ -630,7 +630,7 @@ def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:
 def gated_notes(facts: Facts) -> list[str]:
     """What the Tester/DevOps columns cannot say by being empty (gate-backfill R13): the
     repos whose gate-labelled PRs were never read, and the gate-labelled lists that may be
-    cut short. Both print on the Batches page, so neither passes for "nothing is held"."""
+    cut short. Both print on the Operations page, so neither passes for "nothing is held"."""
     notes = [n.text for n in gated_unread_needs(facts)]
     for w in facts.warnings:
         if w.source == "gated-prs":
@@ -1096,10 +1096,10 @@ def operations_command(
     ] = False,
     quota_floor: QuotaFloorOpt = None,
 ) -> None:
-    """Write the Operations page: Flow, each unfinished wave's batches with their stage, what
-    happens now and whom they wait for, and the Kanban, one card per batch in its lifecycle
-    column (`fr.triage.kanban.COLUMN_TITLES`) with live session status and a jump command. A
-    batch opens in the inspector with its Summary, Session, CI and Timeline.
+    """Write the Operations page: Flow, each wave that still owes something with its batches'
+    stage, what happens now and whom they wait for, and the Kanban, one card per batch in its
+    lifecycle column (`fr.triage.kanban.COLUMN_TITLES`) with live session status and a jump
+    command. A batch opens in the inspector with its Summary, Session, CI and Timeline.
     Reads facts.json and judgements.yaml; collects nothing."""
     scope = _scope(repo, org)
     target = resolve_state_dir(scope, dir_override, workspace)

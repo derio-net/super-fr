@@ -52,8 +52,10 @@ def test_the_facts_sit_beneath_the_verdict_in_the_body() -> None:
     card = _card_html(_page(build_board(f, jd, {})), "a")
     body = card[card.index('<div class="body">') :]
     assert body.startswith('<div class="body"><div data-part="readiness"><div class="readiness">')
-    for label in ("Delivered", "CI", "Merge", "Approval", "Whose move", "Next action"):
+    for label in ("Delivered", "CI", "Merge", "Approval"):
         assert f"<dt>{label}</dt>" in body
+    for label in ("Whose move", "Next action"):
+        assert f"<dt data-card-only>{label}</dt>" in body, "the card's own: no record repeats it"
     assert "<dd>yes</dd>" in body
     assert '<a href="https://github.com/example-org/widgets/pull/11"' in body
 

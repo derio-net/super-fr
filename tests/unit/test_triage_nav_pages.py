@@ -415,7 +415,7 @@ def test_overview_names_the_operations_page_not_the_board() -> None:
 def test_a_render_writes_the_forwarding_page_that_keeps_the_part_after_the_hash(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.triage.components import FORWARD_SCRIPT, forward_page
+    from fr.triage.components import forward_page
 
     _state_dir(tmp_path)
     _use(monkeypatch, _Inspector())
@@ -425,12 +425,26 @@ def test_a_render_writes_the_forwarding_page_that_keeps_the_part_after_the_hash(
     assert not (tmp_path / "board.html").exists()
     forward = (tmp_path / "batches.html").read_text(encoding="utf-8")
     assert forward == forward_page("operations")
-    assert f"<script>{FORWARD_SCRIPT}</script>" in forward
-    assert 'location.replace("operations.html" + location.hash)' in FORWARD_SCRIPT
+    assert '<script>location.replace("operations.html" + location.hash);</script>' in forward
     assert '<a href="operations.html">Operations</a>' in forward  # scripts off
     assert NAV_BLOCK.search(forward) is None and "http" not in forward
     page = (tmp_path / "operations.html").read_text(encoding="utf-8")
     assert "batches.html" not in page
+
+
+def test_a_forwarding_page_that_cannot_be_written_is_a_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R2: Operations is written and its links are refreshed; the old file's trouble is said."""
+    _state_dir(tmp_path)
+    _use(monkeypatch, _Inspector())
+    (tmp_path / "batches.html").mkdir()
+    (tmp_path / "overview.html").write_text(nav_html("overview", ("overview",)), encoding="utf-8")
+    code, said = _cli(tmp_path, "operations")
+    assert code == 0, said
+    assert "old file was not removed or forwarded" in " ".join(said.split())
+    assert "<h1>Operations</h1>" in (tmp_path / "operations.html").read_text(encoding="utf-8")
+    assert "operations.html" in (tmp_path / "overview.html").read_text(encoding="utf-8")
 
 
 def test_an_older_frs_batches_page_is_left_alone_until_operations_is_rendered(

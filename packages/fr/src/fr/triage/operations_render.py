@@ -488,9 +488,9 @@ def _session(
 
 
 def _ci(row: Row, collected_at: str) -> str:
-    """CI (R17): PR CI and queue CI apart, then the readiness facts but their "Whose move",
-    "Next action" and "Command" (the party and the action in Summary are the one answer on
-    this page, R10) and the PR, which the inspector takes from the card (`_from_card`)."""
+    """CI (R17): PR CI and queue CI apart, then the readiness facts but the card's own answers
+    (`data-card-only`: the party and the action in Summary are the one answer on this page,
+    R10) and the PR, which the inspector takes from the card (`_from_card`)."""
     card = row.card
     pr = card.pr
     pr_ci = _pr_ci(card) or (
@@ -543,7 +543,7 @@ def batch_record(
             sources.append(("activity record", record.read_at.isoformat()))
         else:
             missing.append(NO_GOOD_READ)
-    if row.owner.ledger:
+    if row.owner.since.source == "ledger":
         sources.append(("dwell ledger", rendered_at.isoformat()))
     head = (
         f'<div class="record-head"><p class="record-key">batch {esc(bid)}</p>'
