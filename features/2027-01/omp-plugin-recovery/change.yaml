@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: omp sessions that are open during a super-fr upgrade keep finding fr's agents, skills and rules, keep their workspace binding across /reload keep, and show in the status line when their guards are from an older release
