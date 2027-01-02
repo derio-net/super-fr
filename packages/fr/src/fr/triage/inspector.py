@@ -3,20 +3,20 @@
 Constants only: this module imports nothing from the renderers, so the shell imports it.
 
 - **`ADDRESS_SCRIPT`** is the first script of every page and the one reader and writer of the
-  part of the address after `#`: `#[anchor][&]name=value&name=value`, names and values
-  percent-encoded, a list comma-separated. It marks every history entry it has seen
-  (`history.state.fr`) and so tells a followed link or a typed address (an unmarked entry:
-  it is marked, the current state is added after its anchor, and `fr:anchor` announces the
+  part of the address after `#`: `#[anchor][&]name=value&name=value`, names and values percent-
+  encoded, a list comma-separated. It marks every history entry it has seen
+  (`history.state.fr`) and so tells a followed link or a typed address (an unmarked entry: it
+  is marked, the current state is added after its anchor, and `fr:anchor` announces the
   anchor), Back and Forward (a marked entry: only the inspected item and the view are taken
-  from it, and `fr:state` says so) and a change fr makes (`frAddress.write`) apart. On load it
-  announces the anchor once the page's scripts ran. The browser restores no scroll position, so
-  a step through the history moves nothing (the inspector closes by going back); the position is
-  kept in the entry's state while the page is alive (Chrome drops a write made while the page
-  is left), with the sections that differ from the state the page loaded in, and a return to
-  the page (a reload, or a step back to it from another page) restores those sections, then
-  the position, revealing nothing again. Only a visit reveals the anchor or the issue.
-  It starts with `frDom`, the three element helpers the inspector and the filter bar build
-  their controls with.
+  from it, only the item on the inspector's own close, and `fr:state` says so) and a change fr
+  makes (`frAddress.write`) apart. On load it announces the anchor once the page's scripts ran.
+  The browser restores no scroll position, so a step through the history moves nothing (the
+  inspector closes by going back); the position is kept in the entry's state while the page is
+  alive (Chrome drops a write made while the page is left), with the sections that differ from
+  the state the page loaded in, and a return to the page (a reload, or a step back to it from
+  another page) restores those sections, then the position, revealing nothing again. Only a
+  visit reveals the anchor or the issue. It starts with `frDom`, the three element helpers the
+  inspector and the filter bar build their controls with.
 - **`INSPECT_SCRIPT`** and **`INSPECT_CSS`** are the inspector: one panel at the right edge,
   docked from 900px and covering the window below it; the separator that sets its width; the
   place keeping; the keys and the key list.
@@ -92,6 +92,7 @@ var frAddress = (function () {
   // What an entry of the history owns: a step to it takes these from it (the inspected item
   // and the view it showed, spec 2027-01-batch-wave-operations R3), and keeps every other name.
   var OWN = ["inspect", "view"];
+  var closing = false;
   var how = "navigate";
   try {
     var nav = performance.getEntriesByType("navigation")[0];
@@ -199,9 +200,13 @@ var frAddress = (function () {
     var state = history.state;
     var was = first(cur.pairs, "inspect");
     if (marked(state)) {
+      // The inspector's own close takes only the issue back: the view chosen while it was
+      // open stays, and the entry reached is rewritten with it.
+      var own = closing ? ["inspect"] : OWN;
+      closing = false;
       var viewed = first(cur.pairs, "view");
-      var others = cur.pairs.filter(function (p) { return OWN.indexOf(p[0]) < 0; });
-      var taken = next.pairs.filter(function (p) { return OWN.indexOf(p[0]) >= 0; });
+      var others = cur.pairs.filter(function (p) { return own.indexOf(p[0]) < 0; });
+      var taken = next.pairs.filter(function (p) { return own.indexOf(p[0]) >= 0; });
       cur = { anchor: next.anchor, pairs: taken.concat(others) };
       put(state, false);
       if (first(cur.pairs, "inspect") !== was || first(cur.pairs, "view") !== viewed) {
@@ -275,8 +280,8 @@ var frAddress = (function () {
     },
     // *changes* maps a name to its values (a list) or to null, which removes it. `push`
     // adds an entry marked as the one that opened; `replace` keeps the entry and its mark;
-    // `close` goes back from the entry that opened, and replaces any other. The anchor is
-    // dropped (the reader has moved on), but with *keepAnchor*.
+    // `close` goes back from the entry that opened, keeping the view in force, and replaces
+    // any other. The anchor is dropped (the reader has moved on), but with *keepAnchor*.
     write: function (changes, how, keepAnchor) {
       var pairs = cur.pairs.map(function (p) { return [p[0], p[1].slice()]; });
       Object.keys(changes).forEach(function (name) {
@@ -291,6 +296,7 @@ var frAddress = (function () {
       if (how === "push") { put({ fr: 1, opened: 1 }, true); }
       else if (how === "close" && state.opened === 1) {
         seen = "";
+        closing = true;
         history.back();
       } else { put(how === "close" ? { fr: 1 } : state, false); }
     }
