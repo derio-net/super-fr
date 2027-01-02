@@ -824,7 +824,7 @@ steps:
             code_tree: e5f6a77a4d7b1824be233d86c6ce04ea9c473127e8cd0fd79a5ad9f05a105195
             changes: []
             predecessor: 1c71c8dce2c92a1d6d2e93a13dfc754163c2f06aa5d9147dfdd8823b121b2439
-            revision: 74e9d34d0c3dd22b774eb8b439aea75b06f9fd7fceaa107dce2ca4c4f532ce5c
+            revision: f6757ee420f090b139e741921b413b7c60e385b482b8135ef699718a4c04a334
             transitions:
             - predecessor: 6c06cf117ee9ee5dde0efc7ca11e8f4dd8cf647a2a007d9efac77f731315da22
               event: fix-check
@@ -853,6 +853,24 @@ steps:
                 findings: l-simplicity-r2,l-errors-r6
                 opened: '2027-01-02T02:49:39.368106+00:00'
                 session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+            - predecessor: 74e9d34d0c3dd22b774eb8b439aea75b06f9fd7fceaa107dce2ca4c4f532ce5c
+              event: fix-checked
+              results:
+                round: '3'
+                checker: CheckLensR3
+                answers: l-simplicity-r2=fixed,l-errors-r6=fixed
+            - predecessor: 74e9d34d0c3dd22b774eb8b439aea75b06f9fd7fceaa107dce2ca4c4f532ce5c
+              event: fix-check
+              results:
+                round: '4'
+                from: b412edf4ce2e06a2d3ba5a0ac07bdbcb7324dbbc
+                to: 85a5b2ffc175e250b249fc87585ac321ba95222b
+                tree: aff2c8a599c481babeb2e7f53840c5799b514819cc46cdc061d4b31ab87ef4c0
+                findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-security-r1,l-security-r2,l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-errors-r6,l-errors-r7
+                opened: '2027-01-02T07:24:23.127004+00:00'
+                session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+                request: review-rounds-feat-batch-custom-compute-budget-a6cc17fc8218
+                allowed: One more round
             journaled: 81
           harness: omp
           session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
