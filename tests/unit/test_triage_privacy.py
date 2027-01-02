@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -1114,7 +1115,22 @@ def test_a_chart_of_a_public_repo_passes(tmp_path: Path, gh: FakeGhClient) -> No
 
 
 @pytest.mark.parametrize(
-    "text", ["# chart: secret:plan\n", "see chart: 'secret:plan' first\n", 'chart:"secret:plan"']
+    "text",
+    [
+        "# chart: secret:plan\n",
+        "see chart: 'secret:plan' first\n",
+        'chart:"secret:plan"',
+        "after chart `secret:plan`",
+        "after chart: `secret:plan`, then",
+        "after chart secret:plan.",
+        '# was {"rank": 2, "chart": "secret:plan"}\n',
+        "{'chart': 'secret:plan'}",
+        r'{"why": "was {\"chart\": \"secret:plan\"}"}',
+        "chart <code>secret:plan</code>",
+        "&quot;chart&quot;: &quot;secret:plan&quot;",
+        "chart **secret:plan**",
+        "**chart**: *secret:plan*",
+    ],
 )
 def test_carried_text_naming_a_private_chart_is_a_leak(tmp_path: Path, text: str) -> None:
     from fr.triage.privacy import carried_text_leaks
@@ -1125,7 +1141,10 @@ def test_carried_text_naming_a_private_chart_is_a_leak(tmp_path: Path, text: str
     assert carried_text_leaks([path], [SECRET, OPEN_REPO], vis) == [(str(path), SECRET)]
 
 
-@pytest.mark.parametrize("text", ["api:foo is the call", "see secret:plan in prose\n"])
+@pytest.mark.parametrize("text",
+    ["api:foo is the call", "see secret:plan in prose\n", "a flowchart secret:plan",
+     "see the chart, then secret:plan"],
+)  # fmt: skip
 def test_a_name_and_word_in_prose_is_no_chart_reference(tmp_path: Path, text: str) -> None:
     from fr.triage.privacy import carried_text_leaks
 
@@ -1133,3 +1152,22 @@ def test_a_name_and_word_in_prose_is_no_chart_reference(tmp_path: Path, text: st
     path.write_text(text)
     vis = {SECRET: "private", "example-org/api": "private", OPEN_REPO: "public"}
     assert carried_text_leaks([path], [SECRET, "example-org/api", OPEN_REPO], vis) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["chart" + ' "' * 200_000, "chart " * 200_000, "chart: `" * 150_000,
+     "chart secret:" + "a-" * 200_000 + "_"],
+    ids=["spaces-and-quotes", "words", "marks", "long-slug"],
+)  # fmt: skip
+def test_the_scan_of_a_long_run_stays_linear(text: str) -> None:
+    from fr.triage.privacy import repo_patterns
+
+    pattern = repo_patterns([SECRET], {SECRET: "private"})[SECRET]
+
+    def spent(body: str) -> float:
+        start = time.process_time()
+        assert pattern.search(body) is None
+        return time.process_time() - start
+
+    assert spent(text) < 5, "a quadratic scan takes minutes"
