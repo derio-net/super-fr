@@ -19,10 +19,19 @@ from datetime import datetime
 
 from fr.issue_relations import QualifiedIssue
 from fr.triage.charts import RepoCharts
-from fr.triage.components import PILL_CSS, REPORT_CSS, TAG_CSS, Linker, fold, plural, show_all
+from fr.triage.components import (
+    PILL_CSS,
+    REPORT_CSS,
+    TAG_CSS,
+    Linker,
+    fold,
+    plural,
+    show_all,
+    skew_banner,
+)
 from fr.triage.filters import FILTER_CSS, FILTER_SCRIPT, Dimension, View, filter_bar, item_attrs
 from fr.triage.model import Facts, Feature, Judgements
-from fr.triage.page_notes import Note
+from fr.triage.page_notes import Note, sentence, warning_lines
 from fr.triage.records import esc, forge_records, inline, issue_title
 from fr.triage.roadmap import Initiative, Member
 from fr.triage.shell import Source, page_shell, source_html
@@ -112,12 +121,6 @@ EMPTY = (
 )
 
 
-def _sentence(text: str) -> str:
-    """*text* as a sentence of its own: its first letter upper case, ending in a stop."""
-    text = text[:1].upper() + text[1:]
-    return text if text.endswith((".", "!", "?")) else f"{text}."
-
-
 def _repo_name(repo: str) -> str:
     return repo.rpartition("/")[2]
 
@@ -158,7 +161,7 @@ class _Card:
     def __call__(self, ini: Initiative) -> str:
         why = [
             self.of(ini), self.not_completed(ini), self.entries(ini), self.parking(ini),
-            self.unknown(ini), *(f'<p class="quiet">{esc(_sentence(n))}</p>' for n in ini.notes),
+            self.unknown(ini), *(f'<p class="quiet">{esc(sentence(n))}</p>' for n in ini.notes),
         ]  # fmt: skip
         facts = [self.evidence(ini), self.related(ini), self.issues(ini)]
         parts = [
@@ -427,7 +430,8 @@ def render_roadmap(
 ) -> str:
     """The page over the initiatives *found* (`roadmap.initiatives` over the same *facts*,
     *judgements* and *charts*): same inputs, same bytes. *notes* are the caller's page notes,
-    after those of the charts that were not read."""
+    after the facts' own warnings and the charts that were not read; a skipped repo is in the
+    banner, as on Overview and Issues."""
     linker, records = forge_records(facts, judgements, issues_link="issues" in present)
     card = _Card(facts, judgements, found, linker)
     ranked = [i for i in found if i.entries and i.progress != "completed"]
@@ -467,7 +471,8 @@ def render_roadmap(
             ("parked", sum(i.parking is not None for i in found)),
             ("of unknown progress", sum(i.progress == "unknown" for i in found)),
         ],  # fmt: skip
-        notes=[*_notes(charts), *notes],
+        notes=[*warning_lines(facts), *_notes(charts), *notes],
+        banner=skew_banner(facts),
         css=CSS,
         script=(SCRIPT + FILTER_SCRIPT) if bar else "",
         footer="<p>Ranks are the ranking's own; fr computes none. Progress is derived from the "

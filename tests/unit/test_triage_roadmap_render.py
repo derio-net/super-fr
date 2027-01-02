@@ -11,8 +11,10 @@ from typing import Any
 
 import pytest
 from fr.triage.charts import RepoCharts
-from fr.triage.model import Facts, Judgements, NativeParent
+from fr.triage.components import skew_banner
+from fr.triage.model import Facts, Judgements, NativeParent, Skipped, Truncation
 from fr.triage.records import marked
+from fr.triage.render import render_issues, render_overview
 from fr.triage.roadmap import initiatives
 from fr.triage.roadmap_render import render_roadmap
 from fr.triage.shell import AGE_SCRIPT
@@ -455,6 +457,26 @@ def test_unread_repos_and_charts_are_page_notes_with_their_reason() -> None:
     notes = _text(re.search(r'<ul class="notes">.*?</ul>\s*</header>', page, re.S)[0])  # type: ignore[index]
     assert "The charts of team/other were not read: no clone of it here" in notes
     assert "broken" in notes and "team/product" in notes
+
+
+def test_what_the_facts_miss_is_said_as_on_overview_and_issues() -> None:
+    other = "team/other"
+    facts = _facts(_issue(1), repos=(REPO, other)).model_copy(
+        update={
+            "skipped": [Skipped(repo=other, reason="HTTP <502>")],
+            "warnings": [Truncation(source="issues", target=REPO, limit=200)],
+            "config_ignored": {REPO: ["newer_key"]},
+        }
+    )
+    judged = _judged({"ids": ["product#1"]})
+    roadmap = _page(facts, judged)
+    for page in (roadmap, render_overview(facts, judged), render_issues(facts, judged)):
+        assert skew_banner(facts) in page
+        assert "returned exactly its limit" in _text(page)
+    assert "HTTP &lt;502&gt;" in roadmap and "newer_key" in roadmap
+    notes = re.search(r'<ul class="notes">.*?</ul>', roadmap, re.S)
+    assert notes is not None and "exactly its limit" in notes[0].split("</li>", 1)[0], "first"
+    assert 'class="skew"' not in _page(_facts(_issue(1)), judged)
 
 
 def test_an_empty_roadmap_says_so_and_how_an_initiative_is_made() -> None:

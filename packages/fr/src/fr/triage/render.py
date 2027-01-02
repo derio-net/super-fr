@@ -65,6 +65,7 @@ from fr.triage.fragments import Entry, Resolved, moved_notes, splice
 from fr.triage.merge_stops import MergeStop
 from fr.triage.mergeability import conflicting
 from fr.triage.model import issue_key
+from fr.triage.page_notes import warning_lines
 from fr.triage.records import (
     TITLE_WITHHELD,
     Records,
@@ -351,10 +352,6 @@ def _keys(ids: Sequence[str], linker: Linker | None) -> str:
     return linker.key_links(ids) if linker is not None else esc(", ".join(ids))
 
 
-def _capitalise(s: str) -> str:
-    return s[:1].upper() + s[1:]
-
-
 NEXT_UP_SHOWN = 10
 """Next up's rows shown before its "Show all" (spec 2026-12-batch-triage-shell R12)."""
 
@@ -577,7 +574,7 @@ def _masthead(
         ("settled", len(result.settled) + len(result.settled_prs)),
         (noun(len(facts.collected), "repo"), len(facts.collected)),
     ]
-    lines = [_capitalise(w.describe(w.target)) + "." for w in facts.warnings]
+    lines = warning_lines(facts)
     lines += [f"Unreachable judgement {u.key}: {u.reason}" for u in result.unreachable]
     lines += [
         f"Orphaned judgement {k}: it names no repo this collect read (a typo or a renamed repo)."

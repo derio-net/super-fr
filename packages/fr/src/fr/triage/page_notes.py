@@ -1,11 +1,11 @@
-"""The notes Batches and Overview show under their title (spec
+"""The notes the pages show under their title (spec
 2026-12-batch-archived-worker-slots R7-R12): a warning is something to act on, information
 needs no action. Each cause behind a note is given once on the page, in details the reader
 opens.
 
 Every sentence the pages say of the sessions they could not read and of the limits is written
-here, once: `session_notes`, `limits_notes`, `fallback_note`, `lost_notes`. `notes_html` is their
-markup.
+here, once: `session_notes`, `limits_notes`, `fallback_note`, `lost_notes`; what the facts may
+miss is `warning_lines`. `notes_html` is their markup.
 
 It is pure: it imports no command module, no `fr_dispatch` and no `typer`, and reads no clock,
 no file and no runner.
@@ -17,7 +17,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html import escape
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from fr.triage.drive_limits import (
     BLOCKED,
@@ -32,6 +32,9 @@ from fr.triage.drive_limits import (
     record_lines,
     unknown_words,
 )
+
+if TYPE_CHECKING:
+    from fr.triage.model import Facts
 
 NoteKind = Literal["warning", "info"]
 
@@ -70,6 +73,18 @@ class Unread:
     cause: str
     batches: tuple[str, ...]
     said: str | None = None
+
+
+def sentence(text: str) -> str:
+    """*text* as a sentence of its own: its first letter upper case, ending in a stop."""
+    text = text[:1].upper() + text[1:]
+    return text if text.endswith((".", "!", "?")) else f"{text}."
+
+
+def warning_lines(facts: Facts) -> list[str]:
+    """The facts' own warnings, one line for each list that may have been cut: on Overview,
+    Roadmap and Issues, beside `components.skew_banner`."""
+    return [sentence(w.describe(w.target)) for w in facts.warnings]
 
 
 def _named(batches: Iterable[str], waves: Mapping[str, int | None]) -> str:

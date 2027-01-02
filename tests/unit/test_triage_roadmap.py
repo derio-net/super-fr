@@ -7,7 +7,7 @@ import itertools
 from typing import Any
 
 import pytest
-from fr.epic.links import charts_from
+from fr.epic.links import Charts, charts_from
 from fr.issue_relations import QualifiedIssue
 from fr.triage.charts import RepoCharts
 from fr.triage.model import (
@@ -17,6 +17,8 @@ from fr.triage.model import (
     Issue,
     Judgements,
     NativeParent,
+    Skipped,
+    Unviewed,
 )
 from fr.triage.roadmap import Initiative, Named, initiatives
 from fr.triage.views import next_up
@@ -521,10 +523,29 @@ def test_a_chart_that_is_not_there_beside_its_index_is_said_and_unknown_when_ran
     assert alone.progress == "completed" and any("no chart demo" in n for n in alone.notes)
 
 
-def test_a_whole_unread_chart_branch_beside_an_index_is_said_but_leaves_progress() -> None:
+@pytest.mark.parametrize("second", [(), (("S2", None),)], ids=["all-closed", "only-unissued-left"])
+def test_a_closed_epic_whose_chart_branch_was_not_read_is_unknown(
+    second: tuple[Row, ...],
+) -> None:
+    facts = _closed_published().model_copy(
+        update={"epics": {f"{REPO}#10": _index("demo", ("S1", 11), *second)}}
+    )
     unread = {REPO: RepoCharts(unread="no clone of it here")}
-    got = _one(initiatives(_closed_published(), _judged({"chart": "product:demo"}), unread))
-    assert got.progress == "completed" and any("no clone" in n for n in got.notes)
+    for judged in (_judged({"chart": "product:demo"}), _judged()):
+        got = _one(initiatives(facts, judged, unread))
+        assert got.progress == "unknown" and got.notes == ()
+        assert got.unknown == ("the charts of team/product were not read: no clone of it here",)
+
+
+@pytest.mark.parametrize("epic_state", ["open", "closed"])
+def test_an_epic_with_a_known_open_issue_stays_open_beside_an_unread_chart_branch(
+    epic_state: str,
+) -> None:
+    facts = _facts(_issue(10, epic_state), _issue(11),
+                   parents={10: _native(epic_state, {11: "open"})},
+                   epics={10: _index("demo", ("S1", 11), ("S2", None))})  # fmt: skip
+    got = _one(initiatives(facts, _judged(), {REPO: RepoCharts(unread="no clone of it here")}))
+    assert got.progress == "open" and any("no clone" in n for n in got.notes)
 
 
 def test_a_sub_feature_issued_in_the_chart_but_not_in_the_index_is_issued() -> None:
@@ -718,3 +739,52 @@ def test_an_epic_in_a_repo_that_shares_its_name_is_known_by_its_full_name() -> N
     assert _one(initiatives(facts, _judged(), {})).key == f"{TWIN}#10"
     alone = _facts(_issue(10), epics={10: _index("demo")})
     assert _one(initiatives(alone, _judged(), {})).key == "product#10"
+
+
+# ------------------------------------------------- why something was not read (R13)
+
+
+def test_what_is_unknown_carries_the_recorded_reason() -> None:
+    other = "team/other"
+    facts = _facts(_issue(1), repos=(REPO, other)).model_copy(
+        update={
+            "unviewed": [Unviewed(key="product#7", reason="HTTP 404 deleted"),
+                         Unviewed(key="product#10", reason="HTTP 403 limited")],
+            "skipped": [Skipped(repo=other, reason="issues are disabled")],
+            "other_parents": {f"{REPO}#20": NativeParent(
+                state="open", complete=True, children={f"{REPO}#7": "unknown"})},
+        }
+    )  # fmt: skip
+    judged = _judged(
+        {"ids": ["product#7", "product#8", "other#3"], "title": "Group"},
+        {"epic": "product#10", "title": "Epic"},
+        {"epic": "product#20", "title": "Parent"},
+    )
+    group, epic, parent = (
+        next(i for i in initiatives(facts, judged, {}) if i.title == t)
+        for t in ("Group", "Epic", "Parent")
+    )
+    assert group.unknown == (
+        "product#7: not collected: HTTP 404 deleted",
+        "product#8: not collected",
+        "other#3: its repo was not collected: issues are disabled",
+    )
+    assert "the state of product#10 was not collected: HTTP 403 limited" in epic.unknown
+    assert parent.unknown == ("product#7: the forge did not give its state: HTTP 404 deleted",)
+
+
+def test_a_reason_recorded_under_a_name_two_repos_share_is_given_to_neither() -> None:
+    facts = _facts(repos=(REPO, TWIN)).model_copy(
+        update={
+            "epics": {f"{REPO}#10": _index("demo", ("S1", 7))},
+            "unviewed": [Unviewed(key="product#7", reason="HTTP 404 deleted")],
+        }
+    )
+    [got] = [i for i in initiatives(facts, _judged(), {}) if i.issue]
+    assert f"{REPO}#7: not collected" in got.unknown
+
+
+def test_a_chart_with_an_odd_name_has_a_plain_anchor() -> None:
+    read = RepoCharts(Charts({}, {"x\\udcff y": "no epic slug"}, list, frozenset), "2026-12-30")
+    got = _one(initiatives(_facts(), _judged(), {REPO: read}))
+    assert got.anchor == "initiative-product-x-udcff-y" and got.progress == "unknown"

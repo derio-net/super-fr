@@ -19,6 +19,7 @@ from typing import Literal
 
 from fr.issue_relations import QualifiedIssue
 from fr.triage.charts import RepoCharts
+from fr.triage.check import recorded_reason
 from fr.triage.components import unique_id
 from fr.triage.epics import ChartRef, EpicRelationships
 from fr.triage.model import Facts, Feature, Issue, Judgements, RelatedState
@@ -109,7 +110,8 @@ class Initiative:
     nothing."""
     notes: tuple[str, ...] = ()
     """What the card says that leaves its progress as it is: the chart branch of a published
-    epic that was not read, or a chart its index names that is not there."""
+    epic that was not read while an issue keeps it open, or a chart its index names that is
+    not there."""
 
     @property
     def rank(self) -> int | None:
@@ -195,12 +197,18 @@ class _Builder:
         judged = self.judgements.issues.get(key)
         parked = judged is not None and judged.kind == "parked"
         if native is not None:
-            return Member(key, issue, native, NO_STATE if native == "unknown" else "", parked)
+            why = self.because(NO_STATE, key) if native == "unknown" else ""
+            return Member(key, issue, native, why, parked)
         found = self.issues.get(issue)
         if found is not None:
             return Member(key, issue, found.state, "", parked)
         why = NOT_COLLECTED if issue.repo in self.rel.visible else "its repo was not collected"
-        return Member(key, issue, "unknown", why, parked)
+        return Member(key, issue, "unknown", self.because(why, key), parked)
+
+    def because(self, said: str, key: str) -> str:
+        """*said* of issue *key*, with the reason the facts record for not reading it."""
+        reason = recorded_reason(key, self.facts)
+        return said if reason is None else f"{said}: {reason}"
 
     def group(self, ids: list[str]) -> list[Member]:
         out = []
@@ -217,23 +225,16 @@ class _Builder:
         """The issues and the unissued sub-features its index and chart list; what of them is
         unknown (a row that names no issue, a chart that cannot be parsed, a chart with no
         issue that is not there or whose branch was not read, a chart an entry names that is
-        not there); and the notes that leave progress as it is (the unread branch, or a chart
-        that is not there, beside a published index)."""
+        not there); and a note that leaves progress as it is (a chart that is not there, beside
+        a published index). `build` weighs a branch not read beside an epic's issue."""
         issues, unissued, unknown = self.rel.listed(draft.issue, draft.chart)
         notes: list[str] = []
-        if draft.chart is not None and self.rel.chart(draft.chart) is None:
-            repo, slug = draft.chart
-            read = self.rel.charts.get(repo)
-            if read is None or read.charts is None:
-                why = f"the charts of {repo} were not read"
-                why += f": {read.unread}" if read is not None and read.unread else ""
-                (notes if draft.issue is not None else unknown).append(why)
-            elif slug in read.charts.unread:
-                unknown.append(f"chart {slug} cannot be read: {read.charts.unread[slug]}")
-            else:
-                why = f"there is no chart {slug} in {repo}"
-                named = draft.issue is None or "chart" in draft.named
-                (unknown if named else notes).append(why)
+        if draft.chart is not None and (missing := self.rel.missing(draft.chart)) is not None:
+            what, why = missing
+            if what == "none" and draft.issue is not None and "chart" not in draft.named:
+                notes.append(why)
+            elif what != "branch" or draft.issue is None:
+                unknown.append(why)
         return issues, unissued, unknown, notes
 
     def build(self, draft: _Draft) -> _Built:
@@ -250,7 +251,8 @@ class _Builder:
             found = self.issues.get(issue)
             epic_state = native.state if native else found.state if found else "unknown"
             if epic_state == "unknown":
-                unknown.append(f"the state of {rel.key(issue)} was not collected")
+                key = rel.key(issue)
+                unknown.append(self.because(f"the state of {key} was not collected", key))
             children = {
                 QualifiedIssue.parse(c): s for c, s in (native.children if native else {}).items()
             }
@@ -271,6 +273,12 @@ class _Builder:
             listed_in_full = True
             members = self.group(draft.entries[0].ids)
         unknown += [f"{m.key}: {m.why}" for m in members if m.state == "unknown"]
+        if draft.issue is not None and draft.chart is not None:
+            missing = rel.missing(draft.chart)
+            if missing is not None and missing[0] == "branch":
+                # Only the chart could still say whether all of it is delivered.
+                done = epic_state == "closed" and all(m.state == "closed" for m in members)
+                (unknown if done else notes).append(missing[1])
         return _Built(
             tuple(members), listed_in_full, epic_state, tuple(unissued),
             tuple(dict.fromkeys(unknown)), tuple(notes),
@@ -330,7 +338,8 @@ def _anchor_bases(draft: _Draft, title: str, rel: EpicRelationships) -> tuple[st
         else None
     )
     if draft.chart is not None and (not draft.problems or draft.issue is None):
-        return f"initiative-{repo_part(draft.chart[0])}-{draft.chart[1]}", number
+        slug = _slug(draft.chart[1]) or "untitled"  # a chart file may have any name
+        return f"initiative-{repo_part(draft.chart[0])}-{slug}", number
     return number or f"initiative-{_slug(title) or 'untitled'}", None
 
 
