@@ -38,6 +38,7 @@ from typing import Literal
 from fr.capacity.alive import lock_state
 from fr.capacity.cpu_time import Tree as Processes
 from fr.capacity.cpu_time import read_tree
+from fr.capacity.host_compute import LOCKS
 from fr.capacity.model import CapacityError, ComputeLedger, Hold, Unread
 from fr.capacity.store import Store
 from fr.capacity.use import READINGS, SHARE, Tree, Usage, Use, blind, safe_name
@@ -46,7 +47,6 @@ from fr.capacity.use_file import hold_use_lock, use_json, use_lock, write_use
 READY = b"\x01"
 READY_WAIT = 5.0
 WRITE_WAIT = 1.0
-LOCKS = "compute"
 
 Ended = Literal["gone", "no lock file", "nothing left"]
 Holds = Callable[[], Sequence[Hold] | Unread | Ended]

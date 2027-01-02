@@ -17,7 +17,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
-from fr.capacity.alive import HOLD_VARIABLE, PS_TIMEOUT
+from fr.capacity.alive import CARRIED, HOLD_VARIABLE, PS_TIMEOUT, chain_ids
 from fr.capacity.host import SampleFailed, run_bounded
 from fr.capacity.model import Unread
 from fr.capacity.use import Proc
@@ -28,14 +28,9 @@ _LINE = re.compile(
     r"\s*(\d+)\s+(\d+)\s+\w{3} (\w{3})\s+(\d{1,2}) (\d\d):(\d\d):(\d\d) (\d{4})\s+"
     r"(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)\s(.*)"
 )
-_CARRIED = re.compile(rf"(?:^|\s){HOLD_VARIABLE}=(\S*)")
 
 Tree = dict[int, Proc]
 RunPs = Callable[[Sequence[str], float, Mapping[str, str]], str]
-
-
-def _ids(chain: str) -> tuple[str, ...]:
-    return tuple(i for i in chain.split(",") if i)
 
 
 def _ps_line(line: str) -> Proc | None:
@@ -47,14 +42,14 @@ def _ps_line(line: str) -> Proc | None:
         (int(year), MONTHS.index(month) + 1, int(day), int(hh), int(mm), int(ss), 0, 0, 0)
     )
     cpu = ((int(days or 0) * 24 + int(hours or 0)) * 60 + int(minutes)) * 60 + float(seconds)
-    carried = _CARRIED.findall(command)  # the environment follows the arguments
+    carried = CARRIED.findall(command)  # the environment follows the arguments
     return Proc(
         pid=int(pid),
         ppid=int(ppid),
         start=float(start),
         cpu=cpu,
         name=os.path.basename(command.split(" ", 1)[0]),
-        ids=_ids(carried[-1]) if carried else (),
+        ids=chain_ids(carried[-1]) if carried else (),
     )
 
 
@@ -100,7 +95,7 @@ def _proc_entry(entry: Path, boot: float, ticks: int) -> Proc | None:
         start=boot + int(fields[19]) / ticks,
         cpu=(int(fields[11]) + int(fields[12])) / ticks,
         name=head.partition("(")[2],
-        ids=_ids(chains[-1].decode("utf-8", "replace")) if chains else (),
+        ids=chain_ids(chains[-1].decode("utf-8", "replace")) if chains else (),
         reaped=(int(fields[13]) + int(fields[14])) / ticks,
     )
 

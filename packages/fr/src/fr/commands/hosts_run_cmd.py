@@ -215,16 +215,21 @@ class _Signals:
 def _measure(
     argv: list[str], env: dict[str, str], said: Asked, ask: ComputeAsk, grant: Grant
 ) -> None:
-    """Start the helper of *grant*, unless a reservation around it is measured already."""
+    """Start the helper of *grant*, unless a reservation around it is measured already. One
+    that cannot start leaves the command as it is."""
     root = ledger_dir()
     if measured(root, ask.chain):
+        return
+    try:
+        most = read_budget().per_command
+    except CapacityError:  # `compute.yaml` was broken since the grant
         return
     start(
         root,
         grant.hold.id,
         grant.hold.granted,
         program(argv, said),
-        read_budget().per_command,
+        most,
         window_of(env.get("FR_COMPUTE_OVERUSE_SECONDS")),
     )
 
