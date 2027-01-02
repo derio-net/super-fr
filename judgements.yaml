@@ -65512,6 +65512,28 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: approval-rules
+  title: Keep approval and pre-merge rules effective
+  ids:
+  - super-fr#2276
+  - super-fr#2277
+  - super-fr#2393
+  - super-fr#2272
+  - super-fr#2368
+  rationale: 'Start with #2276 for operator entries. Keep configuration ownership (#2277), command checks
+    (#2393) and forge support (#2272) separate. #2277 needs the operator''s decision on who may approve
+    changes to the configuration branch: ask in the question round, and change no live repository rule.
+    No approval rule may become weaker. Recheck each issue on current main first: one that is already
+    fixed gets evidence and no code. Cover every issue on its own, with a test that failed before. Fix
+    findings in scope; do not widen the work. Use targeted tests and the configured fast tier; the full
+    suite runs in CI. Never test against live triage state, real sessions or real waves. The draft PR
+    opens at deliver. Do not approve or merge.'
+  order: 4
+  wave: 41
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Preview triage without publishing or mixing scopes"
