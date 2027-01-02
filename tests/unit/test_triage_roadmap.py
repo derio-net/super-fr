@@ -17,6 +17,7 @@ from fr.triage.model import (
     Issue,
     Judgements,
     NativeParent,
+    PullRequest,
     Skipped,
     Unviewed,
 )
@@ -333,6 +334,40 @@ def test_a_chart_with_no_issue_is_completed_only_when_recorded_closed(
     charts = _charts({"demo": _chart(None, rows)}, frozenset({"demo"} if closed else ()))
     got = _one(initiatives(facts, _judged({"chart": "product:demo"}), charts))
     assert got.progress == progress and got.listed_in_full and got.chart_closed is closed
+
+
+def _merged(n: int, labels: list[str] | None) -> PullRequest:
+    return PullRequest(
+        repo=REPO, number=n, title=f"PR {n}", state="MERGED", is_draft=False,
+        url=f"https://github.com/{REPO}/pull/{n}", labels=labels,
+    )  # fmt: skip
+
+
+def test_a_held_gate_keeps_an_initiative_whose_issues_are_all_closed_open_and_names_it() -> None:
+    """spec 2027-01-batch-roadmap-lifecycle R8."""
+    held = _issue(1, "closed").model_copy(update={"prs": [_merged(40, ["gate:tester"])]})
+    facts = _facts(held, _issue(2, "closed"))
+    got = _one(initiatives(facts, _judged({"ids": ["product#1", "product#2"]}), {}))
+    assert got.progress == "open"
+    assert [(key, w.gates, [p.number for p, _ in w.held]) for key, w in got.owed] == [
+        ("product#1", ("gate:tester",), [40])
+    ]
+    assert [key for key, _ in got.merged] == ["product#1", "product#2"]
+
+
+def test_merged_work_whose_verification_is_not_recorded_leaves_an_initiative_completed() -> None:
+    unread = _issue(1, "closed").model_copy(update={"prs": [_merged(40, None)]})
+    facts = _facts(unread).model_copy(update={"passed_cut": {REPO: "2026-12-01T00:00:00Z"}})
+    got = _one(initiatives(facts, _judged({"ids": ["product#1"]}), {}))
+    assert got.progress == "completed" and not got.owed
+    assert [(key, w.kind) for key, w in got.merged] == [("product#1", "unrecorded")]
+
+
+def test_a_held_gate_of_a_closed_child_keeps_a_closed_epic_open() -> None:
+    held = _issue(11, "closed").model_copy(update={"prs": [_merged(40, ["gate:ops-post"])]})
+    facts = _facts(_issue(10, "closed"), held, parents={10: _native("closed", {11: "closed"})})
+    got = _one(initiatives(facts, _judged({"epic": "product#10"}), {}))
+    assert got.progress == "open" and got.owed[0][1].gates == ("gate:ops-post",)
 
 
 # ------------------------------------------------------------------------------- parking (R10)

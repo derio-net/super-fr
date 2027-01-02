@@ -22,7 +22,8 @@ from fr.triage.charts import RepoCharts
 from fr.triage.check import recorded_reason
 from fr.triage.components import unique_id
 from fr.triage.epics import ChartRef, EpicRelationships
-from fr.triage.model import Facts, Feature, Issue, Judgements, RelatedState
+from fr.triage.lifecycle import MergedWork, merged_work
+from fr.triage.model import Batch, Facts, Feature, Issue, Judgements, RelatedState
 
 Progress = Literal["open", "awaiting-design", "unknown", "completed"]
 Source = Literal["epic", "chart", "group"]
@@ -112,10 +113,18 @@ class Initiative:
     """What the card says that leaves its progress as it is: the chart branch of a published
     epic that was not read while an issue keeps it open, or a chart its index names that is
     not there."""
+    merged: tuple[tuple[str, MergedWork], ...] = ()
+    """What the merged work of each closed member proves (`lifecycle.merged_work`), by its
+    key (spec 2027-01-batch-roadmap-lifecycle R2, R8)."""
 
     @property
     def rank(self) -> int | None:
         return self.entries[0].rank if self.entries else None
+
+    @property
+    def owed(self) -> tuple[tuple[str, MergedWork], ...]:
+        """The closed members whose merged work still holds a post-merge gate (R8)."""
+        return tuple((key, work) for key, work in self.merged if work.kind == "owed")
 
 
 @dataclass
@@ -157,6 +166,21 @@ class _Builder:
         self.issues: dict[QualifiedIssue, Issue] = {
             QualifiedIssue(i.repo, i.number): i for i in facts.issues
         }
+        self.batches: dict[str, list[Batch]] = defaultdict(list)
+        for batch in judgements.batches:
+            for key in batch.ids:
+                self.batches[key].append(batch)
+        self._merged: dict[QualifiedIssue, MergedWork] = {}
+
+    def merged(self, issue: QualifiedIssue) -> MergedWork:
+        """`merged_work` of the closed *issue*, read once: an issue outside the issue list is
+        known by its batches alone."""
+        if issue not in self._merged:
+            found = self.issues.get(issue) or Issue(
+                repo=issue.repo, number=issue.number, title="", state="closed", url=""
+            )
+            self._merged[issue] = merged_work(found, self.facts, self.batches.get(found.key, ()))
+        return self._merged[issue]
 
     def drafts(self) -> dict[Key, _Draft]:
         rel = self.rel
@@ -287,14 +311,16 @@ class _Builder:
         )  # fmt: skip
 
 
-def _progress(draft: _Draft, built: _Built, closed: bool) -> Progress:
-    """R12: completed only on evidence; R11: awaiting design, an open epic or chart with
-    nothing in it yet."""
+def _progress(draft: _Draft, built: _Built, closed: bool, owed: bool) -> Progress:
+    """R12: completed only on evidence, and never while merged work of it still holds a
+    post-merge gate (*owed*, spec 2027-01-batch-roadmap-lifecycle R8); R11: awaiting design,
+    an open epic or chart with nothing in it yet."""
     if built.unknown:
         return "unknown"
     members = built.members
     if (
-        (draft.issue is not None or draft.chart is not None or members)
+        not owed
+        and (draft.issue is not None or draft.chart is not None or members)
         and all(m.state == "closed" for m in members)
         and (not built.unissued or closed)
         and (draft.issue is None or built.epic_state == "closed")
@@ -380,6 +406,12 @@ def initiatives(
             else ""
         )  # fmt: skip
         built = builder.build(draft)
+        merged = tuple(
+            (m.key, builder.merged(m.issue))
+            for m in built.members
+            if m.state == "closed" and m.issue is not None
+        )
+        owed = any(work.kind == "owed" for _, work in merged)
         sources: set[Source] = set(draft.named)
         if draft.issue is not None:
             sources.add("epic")
@@ -398,11 +430,12 @@ def initiatives(
             "members": built.members,
             "listed_in_full": built.listed_in_full,
             "unissued": built.unissued,
-            "progress": _progress(draft, built, closed),
+            "progress": _progress(draft, built, closed, owed),
             "unknown": built.unknown,
             "parking": _parking(entries, built),
             "problems": tuple(draft.problems),
             "notes": built.notes,
+            "merged": merged,
         }
         order = (
             (0, entries[0].rank, title, _identity(draft))
