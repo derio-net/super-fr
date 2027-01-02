@@ -299,11 +299,28 @@ def helper_of(hold: str) -> int:
     return 0
 
 
+def _interval(lock: Path) -> float:
+    """The interval the helper of *lock* last recorded."""
+    try:
+        used = json.loads(lock.with_name(lock.name.removesuffix(".lock") + ".json").read_text())
+        return float(used["interval"])
+    except OSError, ValueError, KeyError, TypeError:
+        return 10.0
+
+
 def wait_no_helper() -> int:
-    return _until(
-        "no helper of this ledger",
-        lambda: not any(_held(p) for p in _use_locks()) and not _helpers(),
-    )
+    """Wait until every helper of this ledger ended by itself: two readings after its command,
+    so within three of the intervals it records, however slow this host makes them."""
+    started = time.monotonic()
+    while True:
+        live = [p for p in _use_locks() if _held(p)]
+        if not live and not _helpers():
+            return 0
+        bound = BOUND + 3 * max((_interval(p) for p in live), default=10.0)
+        if time.monotonic() - started > bound:
+            print(f"a helper did not end within {bound:g} s: {_helpers()}", file=sys.stderr)
+            return 1
+        time.sleep(0.1)
 
 
 def kill_helpers() -> int:

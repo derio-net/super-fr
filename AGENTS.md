@@ -116,8 +116,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `cpu_time.py` (one reading of every process: pid, parent, start, CPU time, ids), `use.py`
     (pure: `Tree` says who belongs, `Usage` when use is over) and `use_file.py`
     (`compute/<id>.use.json`, written only by the helper while it holds `<id>.use.lock`;
-    `compute.json` does not change). `tests/conftest.py` fails a test that leaves a helper
-    behind. Operator doc: `docs/host-capacity.md`.
+    `compute.json` does not change). `tests/conftest.py` ends every helper a test left behind;
+    `tests/unit/test_compute_watch.py` and `tests/scenarios/host-overuse.sh` prove that one
+    ends by itself. Operator doc: `docs/host-capacity.md`.
   - **`fr models`** (`fr/models.py`, `commands/models_cmd.py`) — `tier → model`
     bindings (`~/.config/fr/models.yaml`, repo override > user) for fr-goal
     subagent dispatch; `PhaseHeader.tier` is the harness-neutral hint.

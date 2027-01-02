@@ -154,6 +154,28 @@ def test_each_holds_use_is_in_the_snapshot(tmp_path: Path) -> None:
             os.close(fd)
 
 
+def test_a_nested_hold_whose_outer_helper_is_gone_is_not_said_to_be_measured(
+    tmp_path: Path,
+) -> None:
+    """p2-r7: the outer helper was killed; its file is still there."""
+    now = [T0]
+    cap = _cap(tmp_path, now)
+    outer, fd1 = _claim(cap)
+    helper = hold_use_lock(tmp_path / "compute", outer)
+    assert helper is not None
+    write_use(tmp_path / "compute", outer, Use("within", used=0.4, seconds=60), 60, 10.0, T0)
+    inner, fd2 = _claim(cap, chain=outer)
+    try:
+        assert cap.look().use[inner].measured_in == outer
+        os.close(helper)  # killed
+        got = cap.look().use[inner]
+        assert got.measured_in is None and got.state == "unknown"
+        assert got.reason == f"the helper of {outer}, which measured it, is gone"
+    finally:
+        os.close(fd1)
+        os.close(fd2)
+
+
 def test_a_hold_with_a_container_hold_nested_is_unknown_unless_over(tmp_path: Path) -> None:
     now = [T0]
     cap = _cap(tmp_path, now)
@@ -186,10 +208,16 @@ def test_the_sweep_removes_the_use_files_of_a_gone_hold_and_never_a_live_ones(
     gone = "cpu-00000000000000ff"
     write_use(locks, gone, Use("measuring"), 60, 10.0, T0)
     use_lock(locks, gone).touch(mode=0o600)
+    # what a helper killed between its write and its rename leaves, and one being written now
+    stale = locks / f".{gone}.use.json.k2x9_a.fr-tmp"
+    writing = locks / f".{live}.use.json.q7w1_b.fr-tmp"
+    stale.touch(mode=0o600)
+    writing.touch(mode=0o600)
     try:
         cap.settle()
         assert use_json(locks, live).exists() and use_lock(locks, live).exists()
         assert not use_json(locks, gone).exists() and not use_lock(locks, gone).exists()
+        assert not stale.exists() and writing.exists()
         # the sweep of an fr before this one takes any unknown `*.lock` for its own: a held one
         # it leaves, as it cannot take its lock
         assert _unlink_free(use_lock(locks, live)) is False

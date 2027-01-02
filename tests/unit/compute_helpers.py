@@ -1,15 +1,20 @@
-"""CPUs held in a test's own scratch ledger, as another command of the host would hold them."""
+"""CPUs held in a test's own scratch ledger, as another command of the host would hold them, and
+the helpers that `fr hosts run` starts beside its commands there."""
 
 from __future__ import annotations
 
+import json
+import os
+import signal
+import subprocess
 import time
 from pathlib import Path
 
 from fr.capacity.alive import lock_state
 from fr.capacity.host_compute import Grant, HostCompute, ask_for, host_compute
 
-HELPER_LIFE = 30.0
-"""How long a helper may live on after the test: its command's end, then two readings."""
+SLACK = 30.0
+"""Time a helper may take beyond three of its own recorded intervals to end by itself."""
 
 
 def held(cpus: int) -> tuple[HostCompute, Grant]:
@@ -23,13 +28,46 @@ def held(cpus: int) -> tuple[HostCompute, Grant]:
     return cap, grant
 
 
-def no_helper_left(ledger: Path, seconds: float = HELPER_LIFE) -> None:
-    """Wait until no helper of the ledger in *ledger* holds its lock; fail after *seconds*."""
-    deadline = time.monotonic() + seconds
-    while True:
-        left = [p.name for p in (ledger / "compute").glob("*.use.lock") if lock_state(p) == "held"]
-        if not left:
-            return
-        if time.monotonic() > deadline:
-            raise AssertionError(f"a helper is left {seconds:g} s after the test: {left}")
+def _live(ledger: Path) -> list[Path]:
+    return [p for p in (ledger / "compute").glob("*.use.lock") if lock_state(p) == "held"]
+
+
+def _interval(lock: Path) -> float:
+    """The interval the helper of *lock* last recorded: readings come that far apart."""
+    try:
+        return float(
+            json.loads(lock.with_name(lock.name[: -len(".lock")] + ".json").read_text())["interval"]
+        )
+    except OSError, ValueError, KeyError, TypeError:
+        return 10.0
+
+
+def no_helper_left(ledger: Path) -> None:
+    """Wait until every helper of *ledger* has ended by itself. It ends two readings after its
+    command, the second one twenty times as far as the first took, so the bound is three of
+    the intervals it records, whatever a loaded host makes them, and a little more."""
+    started = time.monotonic()
+    while left := _live(ledger):
+        bound = SLACK + 3 * max(_interval(p) for p in left)
+        if time.monotonic() - started > bound:
+            raise AssertionError(
+                f"a helper did not end within {bound:g} s: {[p.name for p in left]}"
+            )
         time.sleep(0.1)
+
+
+def end_helpers(ledger: Path) -> None:
+    """End every helper of *ledger* that is still there, found by its arguments."""
+    if not _live(ledger):
+        return
+    out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        words = line.split()
+        if "fr.capacity.watch" in words and str(ledger) in words:
+            try:
+                os.kill(int(words[0]), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    deadline = time.monotonic() + 10
+    while _live(ledger) and time.monotonic() < deadline:
+        time.sleep(0.05)

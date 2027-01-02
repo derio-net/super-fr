@@ -864,11 +864,13 @@ def _host_capacity_off_the_operators_machine(
     that cap sets the variables itself. `FR_COMPUTE_OVERUSE_SECONDS`, which shortens the window
     of a command's helper (spec 2027-01-batch-custom-compute-budget), is a test's own too.
 
-    A test that ran `fr hosts run` started a helper beside the command; it ends by itself once
-    nothing of the command is left, and the test fails when one is still there after that."""
+    A test that ran `fr hosts run` started a helper beside the command. It would end by itself
+    once nothing of the command is left; the teardown ends it at once, so no helper outlives its
+    test. tests/unit/test_compute_watch.py and the host-overuse scenario prove that it ends by
+    itself."""
     from fr.capacity.parallel import TOOL_VARIABLES
 
-    from tests.unit.compute_helpers import no_helper_left
+    from tests.unit.compute_helpers import end_helpers
 
     ledger = tmp_path / "host-cache-sandbox"
     monkeypatch.setenv("FR_HOST_CACHE_DIR", str(ledger))
@@ -881,7 +883,7 @@ def _host_capacity_off_the_operators_machine(
     for name in (*dropped, *TOOL_VARIABLES):
         monkeypatch.delenv(name, raising=False)
     yield
-    no_helper_left(ledger)
+    end_helpers(ledger)
 
 
 @pytest.fixture(autouse=True)
