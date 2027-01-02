@@ -1440,11 +1440,12 @@ def test_triage_interactions(installed: Path, tmp_path: Path) -> None:
 
 
 def test_triage_operations(installed: Path, tmp_path: Path) -> None:
-    """Rows triage-operations-flow, -owner, -ci, -gates, -summaries, -everywhere and -safe
-    (spec 2027-01-batch-wave-operations R1-R15, R19, R22-R25): the installed fr writes
-    Operations from one fixture state with each stage, party, gate and section the phase
-    names, forwards the old file, answers the old commands, loads nothing, writes the same
-    bytes twice and publishes a copy without Flow."""
+    """Rows triage-operations-flow, -owner, -ci, -gates, -summaries, -everywhere, -safe,
+    -inspect-batch, -links and -published (spec 2027-01-batch-wave-operations R1-R25): the
+    installed fr writes Operations from one fixture state with each stage, party, gate and
+    section the spec names and each batch's record with its four tabs, forwards the old file,
+    answers the old commands, loads nothing, writes the same bytes twice and publishes a copy,
+    still called batches.html, that holds none of the fixture's session values."""
     _scenario("triage-operations", installed, tmp_path)
 
 

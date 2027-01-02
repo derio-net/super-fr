@@ -423,7 +423,7 @@ def _session_rows(item: Item, session: Session | None, card: Card) -> list[tuple
     since = session.since if session is not None else None
     rows = [
         ("Role", esc(item.role)),
-        ("Status", STATUS_LABELS[seen.status] if seen is not None else NO_SESSION_READ),
+        ("Status", STATUS_LABELS[seen.status] if seen is not None else "not read"),
         ("Since", "not known" if since is None else
          when(since) + ("" if session is not None and session.exact else " (first seen then)")),
         ("Last read", when(session.seen_at) if session is not None and session.seen_at

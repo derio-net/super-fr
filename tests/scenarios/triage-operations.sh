@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Rows triage-operations-flow, -owner, -ci, -gates, -summaries, -everywhere and -safe (spec
-# 2027-01-batch-wave-operations R1-R15, R19, R22-R25): the installed fr writes Operations from the
+# Rows triage-operations-flow, -owner, -ci, -gates, -summaries, -everywhere, -safe,
+# -inspect-batch, -links and -published (spec 2027-01-batch-wave-operations R1-R25): the installed
+# fr writes Operations from the
 # fixture state of fixtures/triage-operations.py (two repositories; wave 7 live with a question
 # open, CI running while the queue entry waits, a red PR, an entry in a train, a gate before the
 # merge, a batch with two issues a session works on, a session gone and one that cannot be read, a
@@ -8,9 +9,11 @@
 # whose gate is open and a pass label not counted; wave 5 finished; a merged PR a gate holds that is
 # no batch's; a log of repeated lines). Checked: each row's stage, party and time, the order and the
 # counts, PR CI apart from queue CI, the gates, the folded sections, the forwarding page, both old
-# commands, nothing loaded from the network, the same bytes from a second render and a published
-# copy without Flow. How the scripts behave in a browser is unit-tested under node and seen in the
-# browser evidence. A stub `gh` answers nothing, so no read reaches a forge.
+# commands, each batch's record with its four tabs and the links that open it, nothing loaded from
+# the network, the same bytes from a second render, and a published copy, still called
+# batches.html, that holds none of the session values of the fixture. How the scripts behave in a
+# browser is unit-tested under node and seen in the browser evidence. A stub `gh` answers nothing,
+# so no read reaches a forge.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
@@ -27,7 +30,10 @@ scope=(--org example-org --dir "$state")
   || fail "the fixture state"
 printf 'stale\n' > "$state/board.html"
 printf 'an older fr wrote this\n' > "$state/batches.html"
-printf 'publish: ["cp", "{board}", "%s/published.html"]\n' "$state" > "$state/scope.yaml"
+# The command copies the board and notes the name it was handed.
+cat > "$state/scope.yaml" <<EOF
+publish: ["sh", "-c", 'cp "\$1" "\$2/published.html"; basename "\$1" > "\$2/published-name"', "sh", "{board}", "$state"]
+EOF
 
 # --- the new name, the forwarding page, the old commands (R1, R2) -----------------------------
 run_fr out triage operations --publish "${scope[@]}"; require_exit 0 "$out"
@@ -141,9 +147,48 @@ run_fr out triage operations "${scope[@]}"; require_exit 0 "$out"
 [ "$(same "$work/first.html")" = "$(same "$state/operations.html")" ] \
   || fail "a second render of the same state wrote other bytes"
 
-# --- the published copy leaves Flow out until it is rendered without the sessions (R20) ------------------
+# --- batches in the inspector (R4, R16-R19) ----------------------------------------------------------
+template() { printf '%s' "$page" | grep -o "<template data-record=\"batch:$1\">.*" | sed 's#</template>.*##'; }
+t="$(template w7-question)"
+tabs="$(printf '%s' "$t" | grep -o '<section data-tab="[a-z]*" data-label="[A-Za-z]*">' | tr '\n' ' ')"
+[ "$tabs" = '<section data-tab="summary" data-label="Summary"> <section data-tab="session" data-label="Session"> <section data-tab="ci" data-label="CI"> <section data-tab="timeline" data-label="Timeline"> ' ] \
+  || fail "a batch's record has the four tabs: $tabs"
+expect_grep '<dt>Read it at</dt><dd>tab “queue / w7-question”</dd>' "$t" "Session names the tab a person reads"
+expect_grep '<dt>Reach it</dt><dd><code class="cmd">hc attach t1</code></dd>' "$t" "and the command that reaches it"
+expect_grep 'Read from the forge facts of [^<]* and the activity record of ' "$t" "Summary names its sources"
+refuse_grep 'Whose move' "$t" "the CI tab has no second answer to whom it waits for"
+expect_grep '<dt>Status</dt><dd>not read</dd>.*No session read\.' "$(template w7-unread)" \
+  "a session that could not be read says so"
+expect_grep 'Not dispatched: no session yet\.' "$(template w7-after)" "a batch not started has no session"
+expect_grep '<a class="name" href="#card-w7-question" data-inspect="batch:w7-question">' "$page" \
+  "a batch's name in Flow opens it and links its card"
+expect_grep '<a class="card-inspect" href="#card-w7-question" data-inspect="batch:w7-question" hidden>' \
+  "$page" "its card has a link to it, shown by the page's script"
+expect_grep 'Batch <a href="overview\.html#batch-w7-two" data-inspect="batch:w7-two">' "$page" \
+  "the batch an issue's record names opens in the inspector too"
+expect_grep 'id="card-w7-question"' "$page" "an old link to a card still has its card"
+
+# --- the published copy holds nothing observed from a session (R20) ---------------------------------------
+[ "$(cat "$state/published-name")" = "batches.html" ] || fail "the command is handed batches.html"
 published="$(tr '\n' ' ' < "$state/published.html")"
-refuse_grep 'id="flow"|id="views"|class="party"' "$published" "the published copy carries no Flow"
-expect_grep '<section class="view" id="kanban">' "$published" "it keeps the Kanban"
+expect_grep '<section class="view" id="flow"><h2>Flow</h2>' "$published" "the copy holds Flow"
+expect_grep '<section class="view" id="kanban">' "$published" "and the Kanban"
+for planted in 'queue / w7-question' 'hc attach t1' 'waits for your answer' 'session gone' \
+  'a reason' 'id="activity"' 'id="wave-time"' 'class="pill status-' \
+  'class="jump"' 'class="dwell"' 'data-inspect="' '<template' 'last seen'; do
+  refuse_grep "$planted" "$published" "the copy holds no $planted"
+done
+summaries="$(printf '%s\n' "$published" | awk '{ gsub(/<details class="card/, "\n&"); print }' \
+  | grep '^<details class="card' | sed 's#</summary>.*##')"
+[ "$(printf '%s\n' "$summaries" | grep -c 'id="card-')" -ge 10 ] || fail "each card's summary"
+refuse_grep 'class="pill wait-' "$summaries" "a batch's card names no party a session could tell"
+expect_grep 'data-gated-pr="example-org/gadgets#300"' "$published" \
+  "a merged PR a gate holds keeps its lane and its person"
+expect_grep '<td class="party" data-label="waits for">not shown</td>' "$published" \
+  "a party only a session could tell is not shown"
+expect_grep 'gate:ops-post@prod · you · devops' "$published" "the gates stay"
+expect_grep 'PR CI <a href="https://github\.com/example-org/widgets/pull/102/checks"' "$published" \
+  "PR CI and the forge's links stay"
+expect_grep 'Queue: in train 999999999999 slot 1' "$published" "the queue's state stays"
 
 echo "ok: triage-operations"
