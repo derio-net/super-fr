@@ -1,5 +1,5 @@
 schema: 23
-ranked_at: 2026-12-31
+ranked_at: 2027-01-02
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2417":
+    tier: 1
+    theme: triage-state
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "A copied scope with Git metadata can displace real history. triage_cmd._sync_with_ref accepts the copy as a writer; overview_command stores a snapshot and _push_if_changed publishes it. Observed on the live branch; repaired by 2ea7ad5a9."
+    note: "Wave 40: protect preview and sync at the shared boundary. Keep intentional custom scopes and driver publication working. Reproduce only against a disposable local remote."
   "super-fr#2402":
     tier: 3
     theme: ci-reliability
