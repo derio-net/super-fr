@@ -387,3 +387,8 @@ A test installs, removes omp and uninstalls (95b4588661).
 ### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: No CI test checked the installer's rebinding step
 
 The step is one of the parts the recovery tests require, in order (c72841db6c).
+
+<!-- fr:journal kind=finding scope=plan id=concurrent-unbind-loses-one-resolved-2 created=2027-01-02T18:02:48+00:00 phase=1 state=open resolves=concurrent-unbind-loses-one tracked_by=https://github.com/derio-net/super-fr/issues/2430 -->
+### concurrent-unbind-loses-one-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2430] · resolves concurrent-unbind-loses-one: Two fr isolation detach (or attach) at once can leave a session listed in the workspace's state (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2430.
