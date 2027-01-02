@@ -192,9 +192,22 @@ rows:
     origin:
     - spec:2027-01-batch-issue-filters#R12
     - spec:2027-01-batch-issue-filters#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_filters.py#test_the_address_opens_the_side_it_names_or_derives
+      - super-fr:tests/unit/test_triage_filters.py#test_whatever_chose_the_side_that_shows_the_address_names_it_through_a_reload
+      - super-fr:tests/unit/test_triage_filters.py#test_remembered_filters_and_views_of_before_move_to_the_side_whose_filters_they_name
+      - super-fr:tests/unit/test_triage_filters.py#test_old_memory_refused_at_its_new_place_stays_at_its_old_one
+      - super-fr:tests/unit/test_triage_filters.py#test_an_anchor_turns_to_the_grouping_and_side_that_hold_it_and_clears_what_hides_it
+      - super-fr:tests/unit/test_triage_filters.py#test_a_grouping_comes_back_from_a_view_the_address_and_memory
+      - super-fr:tests/unit/test_triage_filters.py#test_a_copied_address_with_an_inspected_item_opens_the_side_it_was_copied_on
+      - super-fr:tests/unit/test_triage_issue_list.py#test_a_manifest_naming_parked_and_awaiting_live_still_renders_and_says_where_they_went
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_issue_filters
+    status: ci
+    notes: Shipped by super-fr#2409. The scripts run under node in CI, and every state
+      was opened in a browser on the fixture and a copy of the live scope at desktop
+      and phone width.
     verify: candidate
     visual:
       states:
