@@ -7,7 +7,7 @@ emitted:
   pr: https://github.com/derio-net/super-fr/pull/2411
 evidence:
   tests: ci
-  walk: /Users/idermitzakis/.cache/fr/walks/2027-01-batch-roadmap-priority/20270102T033533Z.log
+  walk: /Users/idermitzakis/.cache/fr/walks/2027-01-batch-roadmap-priority/20270102T040041Z.log
 visual:
 - row: triage-roadmap-one-card
   script: /tmp/rm-shots-deliver/capture.py
