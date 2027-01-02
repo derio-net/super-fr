@@ -67,7 +67,7 @@ waves="$(printf '%s' "$page" | grep -o '<details id="flow-wave-[^"]*" class="fol
 expect_grep '^<details id="flow-wave-7" class="fold" data-rev="[0-9a-f]+" open> <details id="flow-wave-6" class="fold" data-rev="[0-9a-f]+"> $' \
   "$waves" "the live wave first and open, the wave with only gates left after it and closed"
 expect_grep '1 finished wave: <a href="history\.html">History</a>' "$page" "the finished wave is one line"
-expect_grep '9 in flight, 1 waiting · 4 wait for you' "$(fold flow-wave-7 | text)" "wave 7 counts its batches"
+expect_grep '10 in flight, 1 waiting · 5 wait for you' "$(fold flow-wave-7 | text)" "wave 7 counts its batches"
 expect_grep '3 merged · 3 wait for you' "$(fold flow-wave-6 | text)" "wave 6 counts its batches"
 
 # --- rows: stage, party, time (R7, R8, R10-R12, R19) ---------------------------------------------
@@ -190,5 +190,17 @@ expect_grep 'gate:ops-post@prod · you · devops' "$published" "the gates stay"
 expect_grep 'PR CI <a href="https://github\.com/example-org/widgets/pull/102/checks"' "$published" \
   "PR CI and the forge's links stay"
 expect_grep 'Queue: in train 999999999999 slot 1' "$published" "the queue's state stays"
+# A PR whose run is at a step, a blocked, a gone and an unread session: no status, no party and
+# no command that a session could tell, and no link to a page that is not published.
+for said in 'batch focus' 'the session' 'session running' '<dt>Whose move</dt>' '<dt>Command</dt>' \
+  'held by the' 'href="history\.html"'; do
+  refuse_grep "$said" "$published" "the copy says no $said"
+done
+expect_grep 'Not ready: not delivered: run r7 is at implement-phase' "$published" \
+  "a PR at a step keeps its verdict from git"
+seen="$(perl -0pe 's/<(script|style)\b.*?<\/\1>/ /gs; s/<[^>]+>/ /g; s/\s+/ /g' \
+  "$state/published.html" | sed -e 's/its session is gone//g' -e 's/its session cannot be read//g')"
+refuse_grep '\b([Ss]ession|[Ff]ocus|hc|[Tt]ab|[Ww]orker)s?\b' "$seen" \
+  "the copy's text holds no session word but the issue titles that name one"
 
 echo "ok: triage-operations"

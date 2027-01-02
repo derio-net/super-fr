@@ -144,16 +144,16 @@ def source_line(sources: Sequence[tuple[str, str]]) -> str:
     return f'<p class="record-src">Read from {read}.</p>'
 
 
-def _values(rows: Sequence[tuple[str, str]], cls: str = "record-facts") -> str:
+def record_values(rows: Sequence[tuple[str, str]], cls: str = "record-facts") -> str:
     """The named values *rows* (HTML) of a record; a value no source holds is not passed."""
     values = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in rows)
     return f'<dl class="{cls}">{values}</dl>' if values else ""
 
 
 def row_record(values: str, parts: Sequence[str], source: str) -> str:
-    """The record a row holds: `_values`' *values* and the HTML *parts*, without the heading
-    its summary shows and the source line the page holds once (`Records.lines`), which it
-    names by *source* (`source_id`); the inspector builds both back."""
+    """The record a row holds: `record_values`' *values* and the HTML *parts*, without the
+    heading its summary shows and the source line the page holds once (`Records.lines`), which
+    it names by *source* (`source_id`); the inspector builds both back."""
     return f'<div class="detail record" data-src="{esc(source)}">{values}{"".join(parts)}</div>'
 
 
@@ -177,7 +177,7 @@ def record(
         f'<div class="record-head"><p class="record-key">{ref}</p>'
         f'<h2 class="record-title">{issue_title(title)}</h2></div>'
     )
-    body = [head, _values(rows), *parts, source_line(sources)]
+    body = [head, record_values(rows), *parts, source_line(sources)]
     if issues_link:
         body.append(
             f'<p class="record-issues"><a href="{esc(inspect_href(key))}">'
@@ -268,7 +268,7 @@ def issue_record(
     if links:
         body.append(f"<p>{' · '.join(links)}</p>")
     if in_row:
-        return row_record(_values(rows), body, source_id(sources))
+        return row_record(record_values(rows), body, source_id(sources))
     return record(
         issue.key, issue.title, issue.url, rows=rows, parts=body, sources=sources,
         issues_link=issues_link,
@@ -308,7 +308,7 @@ def pr_record(pr: PullRequest, judgement: Judgement | None, linker: Linker) -> s
         body.append(f"<p>{inline(note, linker)}</p>")
     if link:
         body.append(f"<p>{link}</p>")
-    return row_record(_values(rows, "record-facts in-summary"), body, FACTS_SOURCE)
+    return row_record(record_values(rows, "record-facts in-summary"), body, FACTS_SOURCE)
 
 
 @dataclass(frozen=True)

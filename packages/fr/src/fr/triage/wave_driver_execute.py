@@ -530,7 +530,7 @@ class ExecuteMixin(DriverState):
                 )
 
     def _write_board(self) -> bool:
-        """Render the Batches page from what this pass left on disk (R11); whether it was
+        """Render the Operations page from what this pass left on disk (R11); whether it was
         written, and published where the scope publishes it. A board that cannot be written is
         one warning per distinct cause and never changes the pass."""
         try:

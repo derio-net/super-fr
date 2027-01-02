@@ -93,6 +93,19 @@ var frAddress = (function () {
   // 2027-01-batch-wave-operations R2): kept with the entry, not in the address, carried to the
   // entry an issue opened from it pushes, and cleared once the reader moves on (`moveOn`).
   function held(state) { return marked(state) && typeof state.a === "string" ? state.a : ""; }
+  // The address holds a tab exactly while a batch the page holds is shown (spec
+  // 2027-01-batch-wave-operations R18): an issue, a batch the page does not hold and no item
+  // never carry one, however the address was reached. `put`, the one place that writes the
+  // address, holds to it.
+  function lawful(pairs) {
+    var k = first(pairs, "inspect"), shown = false;
+    if (k.indexOf("batch:") === 0) {
+      each(document.querySelectorAll("template[data-record]"), function (t) {
+        if (t.getAttribute("data-record") === k) { shown = true; }
+      });
+    }
+    return shown ? pairs : pairs.filter(function (p) { return p[0] !== "tab"; });
+  }
   function base() { return location.href.split("#")[0]; }
   function emit(type, detail) {
     document.dispatchEvent(new CustomEvent(type, { detail: detail }));
@@ -198,6 +211,7 @@ var frAddress = (function () {
   window.addEventListener("scroll", later);
   document.addEventListener("toggle", later, true);
   function put(state, push) {
+    cur = { anchor: cur.anchor, pairs: lawful(cur.pairs) };
     var url = base() + format(cur.anchor, cur.pairs);
     if (push) { remember(); }
     keep(state);
@@ -278,6 +292,9 @@ var frAddress = (function () {
     document.addEventListener(t, function () { moved = true; });
   });
   document.addEventListener("DOMContentLoaded", function () {
+    if (lawful(cur.pairs).length !== cur.pairs.length) {
+      put(marked(history.state) ? history.state : { fr: 1 }, false);
+    }
     settle();
     if (cur.anchor && !kept) { emit("fr:anchor", { id: cur.anchor }); }
     restore();
@@ -682,12 +699,33 @@ INSPECT_SCRIPT = """
     rec.classList.add("js");
     return set;
   }
+  // A batch's record holds only what its card lacks: what the card holds (its verdict's
+  // facts, its PR, its timeline: `data-part`) is built here from the card (R17), without the
+  // card's "Whose move" (R10's party is Flow's one answer).
+  function fromCard(rec) {
+    each(rec.querySelectorAll("[data-from]"), function (slot) {
+      var card = document.getElementById(slot.getAttribute("data-from"));
+      var part = card ? card.querySelector('[data-part="' + slot.getAttribute("data-part") +
+        '"]') : null;
+      if (!part) { return; }
+      var copy = part.cloneNode(true);
+      copy.removeAttribute("data-part");
+      each(copy.querySelectorAll("dt"), function (dt) {
+        if (dt.textContent !== "Whose move") { return; }
+        var dl = dt.parentElement;
+        dl.removeChild(dl.children[Array.prototype.indexOf.call(dl.children, dt) + 1]);
+        dl.removeChild(dt);
+      });
+      slot.appendChild(copy);
+    });
+    return rec;
+  }
   function fill(k) {
     while (inner.firstChild) { inner.removeChild(inner.firstChild); }
     tabs = null;
     var rec = null;
     if (k in rows) { rec = fromRow(rows[k]); }
-    else if (k in tpls) { rec = tpls[k].content.cloneNode(true); }
+    else if (k in tpls) { rec = fromCard(tpls[k].content.cloneNode(true)); }
     if (rec) {
       inner.appendChild(rec);
       tabs = makeTabs();
@@ -760,6 +798,7 @@ INSPECT_SCRIPT = """
     var focus = panel.contains(document.activeElement) || wasCovered;
     var leave = function () {
       now.key = "";
+      tabs = null;
       wide = false;
       mark("");
       layout();
@@ -1017,7 +1056,7 @@ INSPECT_SCRIPT = """
   document.addEventListener("fr:state", function (e) {
     var k = A.value("inspect");
     if (k === now.key) {
-      if (tabs) { settleTab(pick(wantedTab(), false)); }
+      if (k && tabs) { settleTab(pick(wantedTab(), false)); }
       return;
     }
     if (!k) { close("history"); return; }

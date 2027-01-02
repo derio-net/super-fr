@@ -75,6 +75,9 @@ issues = [
     issue(W, 9, "its session cannot be read"),
     issue(W, 10, "the queue holds it", prs=[pr(W, 110, "w7-queued", is_draft=True)]),
     issue(W, 15, "after another batch"),
+    issue(W, 16, "its run is at a step", prs=[pr(W, 116, "w7-step", cursor={
+        "run": "r7", "step": "implement-phase", "kind": "none", "unit": None, "pre_ops": False,
+        "queue_evidence": False}, cursor_read="read")]),
     issue(G, 11, "tester after the merge", state="closed", prs=[
         pr(G, 201, "w6-tester", labels=["gate:tester"], passes_counted=[], **merged)]),
     issue(G, 12, "closed out, gate open", state="closed", prs=[
@@ -102,6 +105,7 @@ batches = [
     {"id": "w7-unread", "ids": ["widgets#9"], "events": [dispatch("w7-unread", "nowhere")]},
     {"id": "w7-queued", "ids": ["widgets#10"], "events": [dispatch("w7-queued")]},
     {"id": "w7-after", "ids": ["widgets#15"], "after": ["w7-ci"]},
+    {"id": "w7-step", "ids": ["widgets#16"], "events": [dispatch("w7-step")]},
     {"id": "w6-tester", "ids": ["gadgets#11"], "events": [dispatch("w6-tester"), CLOSEOUT]},
     {"id": "w6-closed", "ids": ["gadgets#12"], "events": [dispatch("w6-closed"), ARCHIVED]},
     {"id": "w6-uncounted", "ids": ["gadgets#13"], "events": [dispatch("w6-uncounted")]},
@@ -135,6 +139,8 @@ STATE.mkdir(parents=True, exist_ok=True)
 (STATE / "sessions.yaml").write_text(yaml.safe_dump({"sessions": [
     {"item": f"{W}/run/batch-w7-two", "session": "s-two", "state": "working",
      "branch": "feat/batch-w7-two"},
+    {"item": f"{W}/run/batch-w7-step", "session": "s-step", "state": "working",
+     "branch": "feat/batch-w7-step"},
 ]}))  # fmt: skip
 
 # A question open for 90 minutes on w7-question, whose runner cannot be read.

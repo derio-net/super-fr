@@ -11,7 +11,7 @@ import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from fr.triage import activity
+from fr.triage import activity, dwell
 from fr.triage.components import FOLD_SCRIPT, batch_key
 from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_SCRIPT
 from fr.triage.kanban import Board, ColumnView, build_board
@@ -89,9 +89,56 @@ def test_a_batch_has_four_panels_each_naming_its_source_and_its_time() -> None:
     assert "<dt>Since</dt><dd>2026-10-05 21:21 UTC</dd>" in session
     assert "<dt>Last read</dt><dd>2026-10-05 21:30 UTC</dd>" in session
     assert "<dt>Runner</dt><dd>herdr-core</dd>" in session
-    assert "the activity record of 2026-10-05 21:30 UTC" in session
+    assert "Read from the session reads of 2026-10-05 21:30 UTC." in session
     assert "Read from the forge facts of 2026-10-02 12:00 UTC." in _panel(rec, "ci")
     assert "Read from the recorded events of 2026-10-01 10:00 UTC." in _panel(rec, "timeline")
+
+
+def _sources(panel: str) -> str:
+    m = re.search(r'<p class="record-src">(.*?)</p>', panel)
+    return m.group(1) if m else ""
+
+
+def test_each_tab_names_only_the_sources_it_used_and_says_a_read_that_failed() -> None:
+    """p2-r7: a read that failed or never happened is said, never dated by the render; the
+    activity record is named only for a batch it holds, the dwell ledger only when it dated
+    the row, the recorded events only when there are some."""
+    board, _, _ = _world()
+    unread = _page(board, record=_record(None), dwell=dwell.Ledger())
+    rec = _template(unread, "batch:r-run")
+    assert "activity record" not in _sources(_panel(rec, "summary"))
+    assert "The activity record holds no good read of a session." in _panel(rec, "summary")
+    assert "No session read." in _panel(rec, "session")
+    assert "session reads" not in _sources(_panel(rec, "session"))
+    records = "".join(re.findall(r"<template data-record=.*?</template>", unread, re.S))
+    assert "dwell ledger" not in records, "no batch has a ledger entry"
+    held = _page(board, record=_record(activity.Seen(status="working")))
+    closed = _template(held, "batch:c-none")
+    assert _sources(_panel(closed, "summary")) == (
+        "Read from the forge facts of 2026-10-02 12:00 UTC."
+    )
+    assert _sources(_panel(closed, "session")) == ""
+    plain = _page(board)
+    never = _panel(_template(plain, "batch:p-queued"), "session")
+    assert "Not dispatched: no session yet." in never and _sources(never) == ""
+    assert "No events yet." not in _template(plain, "batch:p-queued")
+    assert _sources(_panel(_template(plain, "batch:p-queued"), "timeline")) == ""
+    failed = _panel(_template(plain, "batch:o-ready"), "session")
+    assert "This page could not read its session." in failed and _sources(failed) == ""
+    read = _panel(_template(plain, "batch:r-run"), "session")
+    assert _sources(read) == "Read from the session reads of 2026-10-05 21:30 UTC."
+
+
+def test_summary_gives_the_verdicts_next_action_or_none_never_a_hint() -> None:
+    """p2-r8: a status hint is never the next action."""
+    board, _, _ = _world()
+    page = _page(board)
+    for bid in ("r-run", "r-absent", "r-blocked", "d-done", "p-queued"):
+        summary = _panel(_template(page, f"batch:{bid}"), "summary")
+        assert "<dt>Next action</dt><dd>none</dd>" in summary, bid
+    ready = _panel(_template(page, "batch:o-ready"), "summary")
+    action = board.card("o-ready").readiness
+    assert action is not None and f"{html.escape(action.facts.next_action)}</a>" in ready
 
 
 def test_the_session_panel_names_the_place_a_person_reads_and_the_command_that_reaches_it() -> None:
@@ -128,27 +175,19 @@ def test_what_the_page_does_not_hold_is_said() -> None:
     assert "checks not read" in ci
 
 
-def test_the_ci_panel_holds_the_readiness_facts_but_whose_move() -> None:
+def test_the_record_does_not_write_twice_what_its_card_holds() -> None:
+    """p2-r11: the verdict's facts, the PR and the timeline are the card's; the record holds
+    only the places the inspector fills from it."""
     board, _, _ = _world()
     page = _page(board)
-    card = re.search(r'<details class="card[^"]*" id="card-o-ready".*?</details>', page, re.S)
-    assert card and "<dt>Whose move</dt>" in card.group(0)
-    ci = _panel(_template(page, "batch:o-ready"), "ci")
-    assert "<dt>Delivered</dt>" in ci and "<dt>Next action</dt>" in ci
-    assert "Whose move" not in _template(page, "batch:o-ready")
-
-
-def test_the_card_and_the_record_say_each_value_in_the_same_words() -> None:
-    board, _, _ = _world()
-    page = _page(board)
+    rec = _template(page, "batch:o-red")
+    for held in ("<dt>Checks</dt>", "<dt>Delivered</dt>", "<ol>", "<h4>Pull request</h4>"):
+        assert held not in rec, held
     card = re.search(r'<details class="card[^"]*" id="card-o-red".*?</details>', page, re.S)
     assert card
-    rec = _template(page, "batch:o-red")
-    for name in ("Checks", "Mergeable", "Review", "Delivered", "CI", "Merge", "Approval"):
-        said = re.search(rf"<dt>{name}</dt><dd>(.*?)</dd>", card.group(0))
-        assert said and f"<dt>{name}</dt><dd>{said.group(1)}</dd>" in rec, name
-    timeline = re.search(r"<h4>Timeline</h4>(<ol>.*?</ol>)", card.group(0))
-    assert timeline and timeline.group(1) in _panel(rec, "timeline")
+    for part in ("readiness", "pr", "timeline"):
+        assert f'<div data-from="card-o-red" data-part="{part}"></div>' in rec, part
+        assert f'<div data-part="{part}">' in card.group(0), part
 
 
 def test_a_blocked_cloud_sessions_words_stay_on_its_card_alone() -> None:
@@ -276,6 +315,40 @@ assert.ok(named, "the issue's record names its batch, marked");
 p.click(named);
 assert.strictEqual(p.shows(), "batch p-queued");
 assert.strictEqual(p.panel().getAttribute("aria-label"), "Item inspector");
+""",
+    )
+
+
+@needs_node
+def test_the_ci_and_timeline_tabs_say_what_the_card_says_but_whose_move() -> None:
+    """p2-r11: the inspector builds the CI facts, the PR and the timeline from the card, in its
+    words, without the card's "Whose move", and adds no id to the document."""
+    board, _, _ = _world()
+    _node(
+        _page(board),
+        """
+const p = load();
+const card = p.document.getElementById("card-o-red");
+const text = (n) => n.textContent.replace(/\\s+/g, " ").trim();
+p.click(p.link('a.card-inspect[data-inspect="batch:o-red"]'));
+const panels = p.panel().querySelectorAll('[role="tabpanel"]');
+const ci = panels[2], timeline = panels[3];
+const said = (root) => root.querySelectorAll("dt").map((dt) => dt.textContent);
+assert.ok(said(card).indexOf("Whose move") >= 0, "the card says whose move");
+assert.deepStrictEqual(said(ci), said(card.querySelector('[data-part="readiness"]'))
+  .filter((n) => n !== "Whose move").concat(said(card.querySelector('[data-part="pr"]'))));
+for (const part of ["readiness", "pr"]) {
+  const dds = card.querySelector('[data-part="' + part + '"]').querySelectorAll("dd")
+    .map(text).filter((v, i, all) => said(card.querySelector('[data-part="' + part + '"]'))[i] !==
+      "Whose move");
+  dds.forEach((v) => assert.ok(text(ci).indexOf(v) >= 0, part + ": " + v));
+}
+assert.ok(text(timeline).indexOf(text(card.querySelector('[data-part="timeline"]'))) >= 0);
+assert.ok(text(card.querySelector('[data-part="timeline"]')).length > 0);
+assert.deepStrictEqual(p.panel().querySelectorAll("[id]").map((n) => n.getAttribute("id"))
+  .filter((id) => id.indexOf("insp-") !== 0), [], "no id of the card is copied");
+assert.ok(p.panel().querySelectorAll("[data-part]").every((n) => n.getAttribute("data-from")),
+  "only the places filled are marked, never what fills them");
 """,
     )
 

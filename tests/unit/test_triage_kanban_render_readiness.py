@@ -51,7 +51,7 @@ def test_the_facts_sit_beneath_the_verdict_in_the_body() -> None:
     f, jd = _world()
     card = _card_html(_page(build_board(f, jd, {})), "a")
     body = card[card.index('<div class="body">') :]
-    assert body.startswith('<div class="body"><div class="readiness">')
+    assert body.startswith('<div class="body"><div data-part="readiness"><div class="readiness">')
     for label in ("Delivered", "CI", "Merge", "Approval", "Whose move", "Next action"):
         assert f"<dt>{label}</dt>" in body
     assert "<dd>yes</dd>" in body

@@ -55,7 +55,7 @@ from fr.triage.kanban import (
     PrView,
     cutoff_hidden_waves,
 )
-from fr.triage.operations import checks_words
+from fr.triage.operations import COPY_VERDICTS, checks_words, copy_action, copy_hint
 from fr.triage.readiness import Readiness
 from fr.triage.records import esc, issue_title, safe_url
 from fr.triage.render import epic_order_warning, noun
@@ -431,16 +431,29 @@ def lag_line(collected_at: str) -> str:
     return f'<p class="meta">as of facts collected {_stamp(collected_at)}</p>'
 
 
-def _readiness(r: Readiness, collected_at: str = "") -> str:
-    """The verdict's facts (`readiness_rows`); *collected_at* is when they were read."""
-    return f'<div class="readiness">{_dl(readiness_rows(r))}{lag_line(collected_at)}</div>'
+def _copy_rows(r: Readiness) -> list[tuple[str, str]]:
+    """The verdict's facts as the published copy says them (spec 2027-01-batch-wave-operations
+    R20): no "Whose move" and no command, and a next action only where `copy_action` allows."""
+    rows = readiness_rows(r, whose=False)
+    kept = [(k, v) for k, v in rows if k not in ("Next action", "Command")]
+    return [*kept, ("Next action", next_action(r) if copy_action(r) else "not shown")]
 
 
-def _other_pr(r: Readiness, collected_at: str) -> str:
+def _readiness(r: Readiness, collected_at: str = "", published: bool = False) -> str:
+    """The verdict's facts (`readiness_rows`); *collected_at* is when they were read;
+    *published*: the copy's (`_copy_rows`), `not shown` for a verdict it does not list."""
+    if published and r.kind not in COPY_VERDICTS:
+        return '<div class="readiness"><p>not shown</p></div>'
+    rows = _copy_rows(r) if published else readiness_rows(r)
+    return f'<div class="readiness">{_dl(rows)}{lag_line(collected_at)}</div>'
+
+
+def _other_pr(r: Readiness, collected_at: str, published: bool) -> str:
     key = r.entry.key if r.entry is not None else ""
+    verdict = "" if published and r.kind not in COPY_VERDICTS else f": {esc(r.verdict)}"
     return (
-        f'<li class="other-pr"><span class="mono">{esc(key)}</span>: {esc(r.verdict)}'
-        f"{_readiness(r, collected_at)}</li>"
+        f'<li class="other-pr"><span class="mono">{esc(key)}</span>{verdict}'
+        f"{_readiness(r, collected_at, published)}</li>"
     )
 
 
@@ -515,8 +528,11 @@ def _body(
 ) -> str:
     bid = card.batch.id
     parts = []
-    if card.readiness is not None:
-        parts.append(_readiness(card.readiness, collected_at))
+    if card.readiness is not None:  # `data-part`: a batch's record takes it from here (R17)
+        parts.append(
+            f'<div data-part="readiness">{_readiness(card.readiness, collected_at, published)}'
+            "</div>"
+        )
     members = "".join(member_item(m, linker) for m in card.members)
     parts.append(f"<h4>Issues</h4><ul>{members}</ul>")
     if card.epic_warnings:
@@ -525,14 +541,14 @@ def _body(
     if closed and card.column in ("proposed", "waiting"):
         parts.append(f'<p class="meta">already closed: {esc(", ".join(closed))}</p>')
     if card.others:
-        items = "".join(_other_pr(r, collected_at) for r in card.others)
+        items = "".join(_other_pr(r, collected_at, published) for r in card.others)
         parts.append(f"<h4>Related PRs</h4><ul>{items}</ul>")
     if card.pr is not None:
-        parts.append(_pr(card.pr))
+        parts.append(f'<div data-part="pr">{_pr(card.pr)}</div>')
     if card.overlaps:
         parts.append(f'<p class="overlap">{esc(" ".join(card.overlaps))}</p>')
     parts.append(_lifecycle(card))
-    parts.append("<h4>Timeline</h4>" + timeline(card))
+    parts.append(f'<h4>Timeline</h4><div data-part="timeline">{timeline(card)}</div>')
     if published:  # the copy holds nothing observed from a session (R20)
         return f'<div class="body">{"".join(parts)}</div>'
     if card.status is not None:
@@ -626,7 +642,10 @@ def _card(
         pills += ' <span class="pill flag">blocked</span>'
     show = not published and (card.show_closeout_jump if front_closeout else card.show_jump)
     jump = " " + _jump(bid, scope_args, closeout=front_closeout) if show else ""
-    lead = _verdict(card.readiness) if card.readiness is not None else ""
+    r = card.readiness
+    shown = r is not None and (not published or r.kind in COPY_VERDICTS)
+    lead = _verdict(r) if r is not None and shown else ""
+    hint = copy_hint(card) if published else card.hint
     dwell_line = "" if dwell is None or published else f'<span class="dwell">{esc(dwell)}</span>'
     key = esc(batch_key(bid))
     link = f' <a class="card-inspect" href="#card-{esc(bid)}" data-inspect="{key}" hidden>'
@@ -635,7 +654,7 @@ def _card(
         f'<summary>{lead}<span class="mono">{esc(bid)}</span>{inspect}'
         f'<span class="title">{esc(card.batch.title)}</span>'
         f'<span class="meta">{esc(" · ".join(meta))}</span>{pills}{jump}'
-        f'<span class="hint">{esc(card.hint)}</span>{dwell_line}</summary>'
+        f'<span class="hint">{esc(hint)}</span>{dwell_line}</summary>'
     )
     return (
         f'<details class="{classes}" id="card-{esc(bid)}" data-batch="{esc(bid)}" '
@@ -729,15 +748,16 @@ def queue_summary(views: Sequence[QueueView]) -> tuple[str, bool]:
     return " · ".join(p for p in (*parts, *stops) if p), bool(stops)
 
 
-def queue_section(board: Board) -> str:
+def queue_section(board: Board, published: bool = False) -> str:
     """The merge queue's line per repo (R25) and the report of each unfinished wave its queue
-    ran (R28; history-page-ux R1), behind one line (`queue_summary`)."""
+    ran (R28; history-page-ux R1), behind one line (`queue_summary`); *published*: the copy's,
+    whose operator PRs say only the verdict facts it lists (`_copy_rows`)."""
     reports_kept = newest_per_repo(board.wave_reports)  # a finished wave's PRs left out
     if not board.queue_lines and not reports_kept and not board.others:
         return ""
     lines = "".join(f'<li class="queue-line mono">{esc(line)}</li>' for line in board.queue_lines)
     reports = "".join(report_table(r) for r in reports_kept)
-    others = "".join(_other_pr(r, board.collected_at) for r in board.others)
+    others = "".join(_other_pr(r, board.collected_at, published) for r in board.others)
     body = (
         '<section class="queue">'
         f"{'<ul>' + lines + '</ul>' if lines else ''}"
@@ -819,15 +839,17 @@ def wave_time_section(
     return fold("wave-time", "Time per wave", None, body, heading="h2", line=line)
 
 
-def _gated_card(g: GatedCard, column: ColumnView) -> str:
+def _gated_card(g: GatedCard, column: ColumnView, published: bool = False) -> str:
+    """A merged PR a gate holds; *published*: without its reason, which hands out the pass
+    command (spec 2027-01-batch-wave-operations R20)."""
     role = column.key.removeprefix("needs-")
     wait = _wait(Wait("you", cast(Role, role)), column.owners.get(g.repo, ()))
+    reason = "" if published else f'<span class="hint">{esc(g.reason)}</span>'
     return (
         f'<div class="card needs-you" data-gated-pr="{esc(g.repo)}#{g.number}">'
         f'<span class="mono">{_link(f"PR #{g.number}", g.url)}</span> '
         f'<span class="meta">{esc(g.repo)}</span>'
-        f'{wait}<span class="title">{issue_title(g.title)}</span>'
-        f'<span class="hint">{esc(g.reason)}</span></div>'
+        f'{wait}<span class="title">{issue_title(g.title)}</span>{reason}</div>'
     )
 
 
@@ -847,7 +869,7 @@ def _column(
               dwell=(dwell or {}).get(c.batch.id), published=published)
         for c in column.cards
     )  # fmt: skip
-    cards += "".join(_gated_card(g, column) for g in column.gated)
+    cards += "".join(_gated_card(g, column, published) for g in column.gated)
     # The header counts issues (gh#1842); a gated card is a merged PR, so it adds none, but a
     # column holding one is not empty.
     issues = sum(len(c.members) for c in column.cards)

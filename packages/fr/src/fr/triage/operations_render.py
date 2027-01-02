@@ -32,15 +32,11 @@ from fr.triage.kanban_render import (
     focus_command,
     held_section,
     kanban_view,
-    lag_line,
     lifecycle_rows,
     member_item,
     next_action,
-    pr_rows,
     queue_section,
     quota_line,
-    readiness_rows,
-    timeline,
     wave_time_section,
 )
 from fr.triage.operations import (
@@ -51,11 +47,12 @@ from fr.triage.operations import (
     WaveFlow,
     build_flow,
     checks_words,
+    copy_hint,
     hint_of,
     row_of,
     since_words,
 )
-from fr.triage.records import Records, esc, issue_title, safe_url, source_line
+from fr.triage.records import Records, esc, issue_title, record_values, safe_url, source_line
 from fr.triage.render import noun
 from fr.triage.shell import Source, page_shell
 from fr.triage.wave_queue import state_kind
@@ -262,15 +259,16 @@ def _gate(g: GateHold) -> str:
     )
 
 
-def _now(row: Row, now: datetime) -> str:
+def _now(row: Row, now: datetime, published: bool = False) -> str:
     """What holds for the batch (R9): its activity facts in their own words, PR CI, queue CI
     and the gates that hold it; the card's hint, without a runner's words, when none of them
-    does (R19)."""
+    does (R19). *published*: the copy's hint (`copy_hint`), else `not shown` (R20)."""
     items = [f"<li>{esc(fact_line(f, now))}</li>" for f in row.facts]
     items += [_pr_ci(row.card), _queue_ci(row.card)]
     items += [_gate(g) for g in row.gates]
     said = "".join(i for i in items if i)
-    if not said and (hint := hint_of(row.card)):
+    hint = (copy_hint(row.card) or "not shown") if published else hint_of(row.card)
+    if not said and hint:
         said = f"<li>{esc(hint)}</li>"
     return f'<ul class="now">{said}</ul>'
 
@@ -282,25 +280,26 @@ def _name(bid: str, cls: str, inspect: bool) -> str:
     return f'<a class="{cls}" href="#card-{esc(bid)}"{mark}>{esc(bid)}</a>'
 
 
-def _row(row: Row, linker: Linker, now: datetime, inspect: bool) -> str:
+def _row(row: Row, linker: Linker, now: datetime, published: bool) -> str:
     card = row.card
     bid = card.batch.id
     members = "".join(member_item(m, linker) for m in card.members)
     return (
         f'<tr data-batch="{esc(bid)}">'
-        f'<td class="batch" data-label="batch">{_name(bid, "name", inspect)}'
+        f'<td class="batch" data-label="batch">{_name(bid, "name", not published)}'
         f'<span class="title">{esc(card.batch.title)}</span>'
         f'<ul class="members">{members}</ul></td>'
         f'<td class="progress" data-label="progress">{_strip(row)}</td>'
-        f'<td class="now" data-label="now">{_now(row, now)}</td>'
+        f'<td class="now" data-label="now">{_now(row, now, published)}</td>'
         f'<td class="party" data-label="waits for">{esc(row.owner.words)}</td>'
         f'<td class="for" data-label="for">{esc(since_words(row.owner.since, now))}</td>'
         "</tr>"
     )
 
 
-def _finished(others: Sequence[Card], inspect: bool) -> str:
-    """The rest of the wave behind one closed line with their count (R7)."""
+def _finished(others: Sequence[Card], inspect: bool, key: str) -> str:
+    """The rest of the wave behind one closed line with their count (R7), with the id the
+    history entry keeps it open by while a batch in it is inspected (R16)."""
     if not others:
         return ""
     items = "".join(
@@ -309,7 +308,8 @@ def _finished(others: Sequence[Card], inspect: bool) -> str:
     )
     n = len(others)
     return (
-        f'<details class="finished"><summary>{n} finished {noun(n, "batch")}</summary>'
+        f'<details class="finished" id="flow-finished-{esc(key)}"><summary>{n} finished '
+        f"{noun(n, 'batch')}</summary>"
         f"<ul>{items}</ul></details>"
     )
 
@@ -322,27 +322,30 @@ def wave_line(w: WaveFlow) -> str:
     return line
 
 
-def _wave(w: WaveFlow, linker: Linker, now: datetime, inspect: bool) -> str:
-    rows = "".join(_row(r, linker, now, inspect) for r in w.rows)
+def _wave(w: WaveFlow, linker: Linker, now: datetime, published: bool) -> str:
+    rows = "".join(_row(r, linker, now, published) for r in w.rows)
     table = (
         '<table class="grid stack flow"><thead><tr><th>batch</th><th>progress</th><th>now</th>'
         f"<th>waits for</th><th>for</th></tr></thead><tbody>{rows}</tbody></table>"
     )
     title = "No wave" if w.wave is None else f"Wave {w.wave}"
     return fold(
-        f"flow-wave-{w.key}", title, None, table + _finished(w.others, inspect), open_=w.open,
+        f"flow-wave-{w.key}", title, None, table + _finished(w.others, not published, w.key),
+        open_=w.open,
         heading="h3", line=wave_line(w),
         items=[f"{r.card.batch.id} {r.stage.name} {r.owner.party}" for r in w.rows],
     )  # fmt: skip
 
 
-def _loose(loose: Sequence[GatedCard]) -> str:
-    """The merged PRs a gate holds that are no batch's PR, one closed section (R13)."""
+def _loose(loose: Sequence[GatedCard], published: bool) -> str:
+    """The merged PRs a gate holds that are no batch's PR, one closed section (R13); in the
+    copy without their reasons, which hand out the pass command (R20)."""
     if not loose:
         return ""
     items = "".join(
         f"<li>{_link(f'{g.repo}#{g.number}', g.url)} {issue_title(g.title)}"
-        f'<span class="meta"> · {esc(g.reason)}</span></li>'
+        + ("" if published else f'<span class="meta"> · {esc(g.reason)}</span>')
+        + "</li>"
         for g in loose
     )
     return fold(
@@ -352,55 +355,61 @@ def _loose(loose: Sequence[GatedCard]) -> str:
     )  # fmt: skip
 
 
-def flow_view(flow: Flow, linker: Linker, now: datetime, inspect: bool = True) -> str:
+def flow_view(flow: Flow, linker: Linker, now: datetime, published: bool = False) -> str:
     """Flow (R5): a block per wave with a row, the gated PRs of no batch, and one line for the
-    waves with no row, which links to History. *inspect*: each batch's name opens it in the
-    inspector (R16)."""
-    waves = "".join(_wave(w, linker, now, inspect) for w in flow.waves)
+    waves with no row, which links to History. On the page each batch's name opens it in the
+    inspector (R16); *published*: the copy's, which links no page it is not published with
+    (R20)."""
+    waves = "".join(_wave(w, linker, now, published) for w in flow.waves)
     if not waves:
         waves = '<p class="quiet">No batch owes anything now.</p>'
     rest = ""
     if flow.rowless:
         n = flow.rowless
-        rest = (
-            f'<p class="flow-rest">{n} finished {noun(n, "wave")}: '
-            f'<a href="{page("history").file}">History</a></p>'
-        )
-    return waves + _loose(flow.loose) + rest
+        history = "History" if published else f'<a href="{page("history").file}">History</a>'
+        rest = f'<p class="flow-rest">{n} finished {noun(n, "wave")}: {history}</p>'
+    return waves + _loose(flow.loose, published) + rest
 
 
 # ------------------------------------------------------------- a batch's record
 
 
-def _facts(rows: Sequence[tuple[str, str]]) -> str:
-    values = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in rows)
-    return f'<dl class="record-facts">{values}</dl>'
-
-
 def _panel(
     name: str, label: str, body: str, sources: Sequence[tuple[str, str]], missing: Sequence[str]
 ) -> str:
-    """One tab's panel (R17): its body, what it does not hold (R19), then its sources."""
+    """One tab's panel (R17): its body, what it does not hold (R19), then the sources it used,
+    each with the time of its own last good read."""
     said = "".join(f'<p class="record-missing">{esc(m)}</p>' for m in missing)
+    line = source_line(sources) if sources else ""
     return (
         f'<section data-tab="{name}" data-label="{label}"><h3 class="panel-label">{label}</h3>'
-        f"{body}{said}{source_line(sources)}</section>"
+        f"{body}{said}{line}</section>"
     )
+
+
+def _from_card(bid: str, part: str) -> str:
+    """A place the inspector fills from the batch's card when it opens (R17): what the card
+    already holds is not written twice (`data-part` on the card)."""
+    return f'<div data-from="card-{esc(bid)}" data-part="{part}"></div>'
 
 
 NO_RECORD = "No record of this batch's sessions on this host."
 NO_PR = "No PR yet."
 NOT_DISPATCHED = "Not dispatched: no session yet."
 NO_SESSION_READ = "No session read."
+NO_GOOD_READ = "The activity record holds no good read of a session."
+UNREAD_HERE = "This page could not read its session."
 
 
-def _summary(row: Row, linker: Linker, now: datetime, sources: list[tuple[str, str]]) -> str:
+def _summary(
+    row: Row, linker: Linker, now: datetime, sources: list[tuple[str, str]], missing: list[str]
+) -> str:
     """Summary (R17): stage, what happens now, whom it waits for, its issues, wave,
-    dependencies, gates, rationale and next action."""
+    dependencies, gates, rationale and the verdict's next action, or `none` with no verdict: a
+    status hint is never an action (R19)."""
     card = row.card
     life = dict(lifecycle_rows(card))
     gates = "".join(_gate(g) for g in row.gates)
-    hint = hint_of(card)
     rows = [
         ("Stage", esc(row.stage.words)),
         ("Now", _now(row, now)),
@@ -411,10 +420,9 @@ def _summary(row: Row, linker: Linker, now: datetime, sources: list[tuple[str, s
         ("After", life["After"]),
         ("Gates", f'<ul class="now">{gates}</ul>' if gates else "none holds it"),
         ("Rationale", life["Rationale"]),
-        ("Next action", next_action(card.readiness) if card.readiness is not None
-         else esc(hint) if hint else "—"),
+        ("Next action", next_action(card.readiness) if card.readiness is not None else "none"),
     ]  # fmt: skip
-    return _panel("summary", "Summary", _facts(rows), sources, ())
+    return _panel("summary", "Summary", record_values(rows), sources, missing)
 
 
 def _session_rows(item: Item, session: Session | None, card: Card) -> list[tuple[str, str]]:
@@ -443,16 +451,21 @@ def _session_rows(item: Item, session: Session | None, card: Card) -> list[tuple
 def _session(
     row: Row, record: Record | None, scope_args: Sequence[str], rendered_at: datetime
 ) -> str:
-    """Session (R17): each session of the batch as the activity record holds it, else as this
-    page read it; what is not held is said (R19)."""
+    """Session (R17): each session of the batch as the activity record holds it, dated by its
+    newest good read, else as this page read it at *rendered_at*; a read that failed or never
+    happened, and what is not held, are said (R19)."""
     card = row.card
     entry = record.batches.get(card.batch.id) if record is not None else None
     parts: list[str] = []
     missing: list[str] = []
+    sources: list[tuple[str, str]] = []
     if entry is not None:
         for item in entry.flight.items:
-            parts.append(_facts(_session_rows(item, entry.sessions.get(item.id), card)))
-        if not any(s.seen is not None for s in entry.sessions.values()):
+            parts.append(record_values(_session_rows(item, entry.sessions.get(item.id), card)))
+        good = [s.seen_at for s in entry.sessions.values() if s.seen is not None and s.seen_at]
+        if good:
+            sources.append(("session reads", max(good).isoformat()))
+        else:
             missing.append(NO_SESSION_READ)
     else:
         read = [("batch", card.status, False), ("closeout", card.closeout_status, True)]
@@ -461,22 +474,24 @@ def _session(
                 continue
             rows = [("Role", role), ("Status", STATUS_LABELS[status]),
                     ("Runner", esc(card.runner or "not known"))]  # fmt: skip
-            parts.append(_facts(rows))
+            parts.append(record_values(rows))
+        if any(s not in (None, "unknown") for s in (card.status, card.closeout_status)):
+            sources.append(("session reads", rendered_at.isoformat()))
+        elif card.status == "unknown":
+            missing.append(UNREAD_HERE)
         missing.append(NOT_DISPATCHED if not card.dispatched else NO_RECORD)
     shown = [(c, card.show_jump if not c else card.show_closeout_jump) for c in (False, True)]
     for closeout, show in shown:
         if show:
             command = focus_command(card.batch.id, scope_args, closeout=closeout)
             parts.append(f'<p>Focus it: <code class="cmd">{esc(command)}</code></p>')
-    sources = [("session reads", rendered_at.isoformat())]
-    if record is not None and record.observed_at is not None:
-        sources.append(("activity record", record.observed_at.isoformat()))
     return _panel("session", "Session", "".join(parts), sources, missing)
 
 
 def _ci(row: Row, collected_at: str) -> str:
-    """CI (R17): PR CI and queue CI apart, with the readiness facts but their "Whose move"
-    (R10's party is the one answer on this page), then the PR."""
+    """CI (R17): PR CI and queue CI apart, then the readiness facts but their "Whose move"
+    (R10's party is the one answer on this page) and the PR, which the inspector takes from
+    the card (`_from_card`)."""
     card = row.card
     pr = card.pr
     pr_ci = _pr_ci(card) or (
@@ -490,18 +505,19 @@ def _ci(row: Row, collected_at: str) -> str:
     queue_ci = _queue_ci(card) or f"<li>queue CI: {queue_words}</li>"
     parts = [f'<ul class="now">{pr_ci}{queue_ci}</ul>']
     if card.readiness is not None:
-        parts.append(_facts(readiness_rows(card.readiness, whose=False)) + lag_line(collected_at))
+        parts.append(_from_card(card.batch.id, "readiness"))
     if pr is not None:
-        parts.append("<h4>Pull request</h4>" + _facts(pr_rows(pr)))
+        parts.append(_from_card(card.batch.id, "pr"))
     missing = [NO_PR] if pr is None else []
     return _panel("ci", "CI", "".join(parts), [("forge facts", collected_at)], missing)
 
 
 def _timeline(row: Row) -> str:
-    """Timeline (R17): the batch's recorded events with their times."""
+    """Timeline (R17): the batch's recorded events with their times, which the inspector takes
+    from the card (`_from_card`), dated by the newest."""
     card = row.card
-    newest = card.events[-1].at.isoformat() if card.events else ""
-    return _panel("timeline", "Timeline", timeline(card), [("recorded events", newest)], ())
+    sources = [("recorded events", card.events[-1].at.isoformat())] if card.events else []
+    return _panel("timeline", "Timeline", _from_card(card.batch.id, "timeline"), sources, ())
 
 
 def batch_record(
@@ -509,7 +525,6 @@ def batch_record(
     *,
     linker: Linker,
     record: Record | None,
-    dwell: bool,
     scope_args: Sequence[str],
     collected_at: str,
     rendered_at: datetime,
@@ -518,13 +533,18 @@ def batch_record(
     the four tabs' panels, Summary, Session, CI and Timeline, each naming its source and that
     source's time and saying what it does not hold. Every value comes from the function the
     card or Flow's row says it with. *record* is the activity record (None: none on this
-    host); *dwell*: the ledger dated the row."""
+    host), dated by its last good read of a session (`Record.read_at`); the dwell ledger is
+    named when it dated the row, as observed at *rendered_at*."""
     card = row.card
     bid = card.batch.id
     sources = [("forge facts", collected_at)]
-    if record is not None and record.observed_at is not None:
-        sources.append(("activity record", record.observed_at.isoformat()))
-    if dwell:
+    missing: list[str] = []
+    if record is not None and bid in record.batches:
+        if record.read_at is not None:
+            sources.append(("activity record", record.read_at.isoformat()))
+        else:
+            missing.append(NO_GOOD_READ)
+    if row.owner.ledger:
         sources.append(("dwell ledger", rendered_at.isoformat()))
     head = (
         f'<div class="record-head"><p class="record-key">batch {esc(bid)}</p>'
@@ -532,7 +552,7 @@ def batch_record(
         f'<p class="record-card"><a href="#card-{esc(bid)}">Its card on the Kanban</a></p>'
     )
     panels = (
-        _summary(row, linker, rendered_at, sources)
+        _summary(row, linker, rendered_at, sources, missing)
         + _session(row, record, scope_args, rendered_at)
         + _ci(row, collected_at)
         + _timeline(row)
@@ -555,8 +575,8 @@ def batch_records(
         def built(in_row: bool) -> str:
             return batch_record(
                 row_of(card, record, dwell, rendered_at), linker=linker, record=record,
-                dwell=dwell is not None, scope_args=scope_args,
-                collected_at=board.collected_at, rendered_at=rendered_at,
+                scope_args=scope_args, collected_at=board.collected_at,
+                rendered_at=rendered_at,
             )  # fmt: skip
 
         return built
@@ -617,7 +637,7 @@ def render_operations(
                 rendered_at=rendered_at,
             )  # fmt: skip
         )
-    flows = flow_view(flow, linker, rendered_at, inspect=not published)
+    flows = flow_view(flow, linker, rendered_at, published)
     sections = (
         "" if published
         else f"\n{wave_time_section(dwell, board, rendered_at, hidden_waves)}\n"
@@ -629,7 +649,7 @@ def render_operations(
         '<button type="button" data-view="kanban" aria-pressed="false">Kanban</button></div>\n'
         f'<section class="view" id="flow"><h2>Flow</h2>{flows}</section>\n'
         f'<section class="view" id="kanban"><h2>Kanban</h2>{kanban}</section>\n'
-        f"{held_section(board.held, linker)}\n{queue_section(board)}{sections}"
+        f"{held_section(board.held, linker)}\n{queue_section(board, published)}{sections}"
     )
     return page_shell(
         "operations",

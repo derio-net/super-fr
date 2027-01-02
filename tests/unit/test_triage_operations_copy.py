@@ -7,8 +7,11 @@ a `publish` command. Every caller hands over the same function.
 
 from __future__ import annotations
 
+import html
 import re
 import sys
+from collections import Counter
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -20,9 +23,12 @@ from fr.commands import triage_kanban_cmd
 from fr.commands.triage_kanban_cmd import Written, publish, write_board
 from fr.triage import activity, drive_limits, dwell, operations_render
 from fr.triage.drive_log import DriveLog
-from fr.triage.kanban import build_board
+from fr.triage.kanban import Board, ColumnView, Gates, QueueEntry, build_board
+from fr.triage.lanes import LaneVerdict
 from fr.triage.model import Scope
-from fr.triage.operations_render import render_operations
+from fr.triage.operations import COPY_HINTS, PUBLISHED, Flow, copy_hint
+from fr.triage.operations_render import flow_view, render_operations
+from fr.triage.records import published_copy
 from fr_dispatch.protocols import SessionObservation
 
 from tests.unit.test_claude_cloud_status import SCOPE_OF, _one_dispatched
@@ -104,15 +110,223 @@ def test_the_copy_keeps_stages_pr_ci_queue_gates_and_the_merge_time() -> None:
     copy = render_operations(
         board, scope_args=[], rendered_at=NOW, refresh=0, notes=[], published=True
     )
-    parties = re.findall(r'<td class="party" data-label="waits for">([^<]*)</td>', copy)
-    assert parties and set(parties) <= {
-        "not shown", "you · reviewer", "you · developer", "you · devops", "you · tester",
-        "other batches: p-queued", "CI", "the merge queue", "CI, then you · reviewer",
+    rows = re.findall(r'<tr data-batch="([^"]+)">.*?<td class="party" data-label="waits for">'
+                      r"([^<]*)</td>", copy, re.S)  # fmt: skip
+    assert dict(rows) == {
+        "r-run": "not shown", "r-blocked": "not shown", "r-absent": "not shown",
+        "o-draft": "not shown", "o-red": "not shown", "o-ready": "not shown",
+        "p-queued": "not shown", "p-later": "not shown", "w-wait": "other batches: p-queued",
+        "w-blocked": "not shown", "c-session": "not shown", "c-hand": "not shown",
+        "c-none": "not shown", "d-partial": "not shown",
     }  # fmt: skip
     ages = re.findall(r'<td class="for" data-label="for">([^<]*)</td>', copy)
     assert ages and all(a == "not shown" for a in ages)
     assert "1 passed, 2 failed, 0 running" in copy  # o-red's PR CI
     assert 'data-inspect="' not in copy and "<template" not in copy
+
+
+def _copy(board: Board) -> str:
+    return published_copy(
+        render_operations(
+            board, scope_args=[], rendered_at=NOW, refresh=0, notes=[], published=True
+        )  # fmt: skip
+    )
+
+
+def test_every_row_of_the_copys_party_table_names_its_own_party() -> None:
+    """p2-r12, p2-r4: one batch for each row of `PUBLISHED`, so a row removed changes a
+    party; the merge queue is the party only once the run delivered."""
+    f, jd, _, _ = world()
+    board = build_board(f, jd)  # type: ignore[arg-type]
+    base = board.card("o-draft")
+    assert base.pr is not None
+    clear = replace(base, gates=None, lane=None, wait=None, after=(), queue=None, delivered=False,
+                    no_ci=False, merge_stop=False, awaiting=False)  # fmt: skip
+    running = replace(base.pr, checks={"pass": 1, "fail": 0, "pending": 2}, state="OPEN")
+    green = replace(base.pr, checks={"pass": 3, "fail": 0, "pending": 0}, state="OPEN")
+    entry = QueueEntry("in train abc slot 2", slot=2, base="b" * 40, tip="c" * 40, built_at=NOW)
+    wanted = {
+        "gated": (replace(clear, gates=Gates(LaneVerdict("needs-tester", "g"), ("tester",), ())),
+                  "you · tester"),
+        "ci-then-you": (replace(clear, lane=LaneVerdict("needs-reviewer", "r"), pr=running),
+                        "CI, then you · reviewer"),
+        "lane": (replace(clear, lane=LaneVerdict("needs-developer", "d")), "you · developer"),
+        "after": (board.card("w-wait"), "other batches: p-queued"),
+        "ci": (replace(clear, delivered=True, pr=running), "CI"),
+        "queue": (replace(clear, delivered=True, pr=green, queue=entry), "the merge queue"),
+        "queued, not delivered": (replace(clear, pr=green, queue=entry), "not shown"),
+        "else": (clear, "not shown"),
+    }  # fmt: skip
+    assert len(PUBLISHED) == 7
+    for name, (card, party) in wanted.items():
+        one = Board(board.scope, board.collected_at, (ColumnView("pr-open", "PR open", (card,)),))
+        (row,) = operations_render.build_flow(one, None, None, NOW, published=True).waves[0].rows
+        assert row.owner.words == party, name
+
+
+def _seen_text(copy: str) -> str:
+    body = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", copy, flags=re.S)
+    return html.unescape(re.sub(r"<[^>]+>", " ", body))
+
+
+SESSION_WORDS = re.compile(r"[\w/.-]*\b(?:session|focus|hc|tab|worker)s?\b[\w/.-]*", re.I)
+ALLOWED = {"c-session": 4, "feat/batch-c-session": 2}
+"""Every session word the unit world's copy shows: the batch `c-session`'s id and its branch,
+names from git."""
+
+
+def test_the_copy_shows_no_session_word_command_or_status() -> None:
+    """p2-r1, p2-r2, p2-r12: a PR whose run is at a step, a blocked, a gone and an unread
+    session: the copy hands out no jump command, no "Whose move" and no session status."""
+    f, jd, _, _ = world(at_step=True)
+    copy = _copy(build_board(f, jd))  # type: ignore[arg-type]
+    assert Counter(SESSION_WORDS.findall(_seen_text(copy))) == ALLOWED
+    for gone in ("batch focus", "the session", "session running", "<dt>Whose move</dt>",
+                 "<dt>Command</dt>", "held by the"):  # fmt: skip
+        assert gone not in copy, gone
+    card = re.search(r'id="card-o-step".*?</details>', copy, re.S)
+    assert card and "run r2 is at implement-phase" in card.group(0)
+    assert "<dt>Next action</dt><dd>not shown</dd>" in card.group(0)
+    row = re.search(r'<tr data-batch="r-run">.*?</tr>', copy, re.S)
+    assert row and '<ul class="now"><li>not shown</li></ul>' in row.group(0)
+
+
+def test_a_hint_of_a_kind_the_copy_does_not_list_is_not_printed() -> None:
+    """p2-r1, p2-r2: the allow-list (`COPY_HINTS`) words a hint; every other one is left out."""
+    f, jd, statuses, _ = world()
+    board = build_board(f, jd, statuses)  # type: ignore[arg-type]
+    card = board.card("r-run")
+    for hint in ("session running, no PR yet", "needs you: session blocked", "dispatch next",
+                 "held by the worker limit", "idle, dispatched 9 min ago, no PR as of now",
+                 "red: handed back to its session"):  # fmt: skip
+        assert copy_hint(replace(card, hint=hint)) == "", hint
+    listed = {"queued": "queued", "waits on p-queued": "waits on p-queued",
+              "CI failing": "CI failing",
+              "needs you: merge stopped: red": "needs you: merge stopped"}  # fmt: skip
+    for hint, said in listed.items():
+        assert copy_hint(replace(card, hint=hint)) == said, hint
+    lane = replace(card, lane=LaneVerdict("needs-tester", "run `fr gate pass`"),
+                   hint="needs you: run `fr gate pass`")  # fmt: skip
+    assert copy_hint(lane) == "needs you" and len(COPY_HINTS) == 7
+
+
+def test_the_copy_is_the_same_whatever_the_sessions_do(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r12: the copy made with a marker planted in every session source is the copy made
+    from the same facts with the session working, or gone, and no record."""
+    facts, _ = _one_dispatched(tmp_path)
+    _plant(tmp_path, monkeypatch)
+    planted = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=True).copy()
+    activity.save(tmp_path, activity.Record())
+    for status in ("working", "absent"):
+        seen = SessionObservation(status=status, changed_at=NOW - timedelta(minutes=3))
+        monkeypatch.setattr(triage_kanban_cmd, "load_runner", lambda n, s=seen: Observing({B1: s}))
+        written = write_board(SCOPE_OF(facts), tmp_path, scope_args=[], now=NOW, writer=True)
+        assert status in written.path.read_text(encoding="utf-8") or status == "absent"
+        assert written.copy() == planted, status
+
+
+def test_the_copy_links_no_page_it_is_not_published_with() -> None:
+    """p2-r5: the finished waves name History without a link; every link is an anchor or the
+    forge."""
+    line = flow_view(Flow((), 2, ()), operations_render.Linker({}, {}), NOW, published=True)
+    assert "2 finished waves: History" in line and "href" not in line
+    f, jd, _, _ = world()
+    links = re.findall(r'href="([^"]*)"', _copy(build_board(f, jd)))  # type: ignore[arg-type]
+    assert links and all(h.startswith(("#", "https://")) for h in links), links
+
+
+def test_the_copy_claims_no_limit_holds_a_batch() -> None:
+    """p2-r3: the copy plans without the driver's limits record, so it never says a limit holds
+    a batch the page, given the record, says is dispatched next."""
+    f, jd, statuses, _ = world()
+    record = drive_limits.Record(at=NOW, max_inflight=30, max_workers=30, outstanding={},
+                                 workers={})  # fmt: skip
+    counted = build_board(f, jd, statuses, limits=record)  # type: ignore[arg-type]
+    plain = build_board(f, jd)  # type: ignore[arg-type]
+    copy = _copy(plain)
+    for bid in ("p-queued", "p-later"):
+        assert counted.card(bid).hint == "dispatch next", bid
+        assert plain.card(bid).hint.startswith("held by the"), "the board plans on the defaults"
+        card = re.search(rf'id="card-{bid}".*?</summary>', copy, re.S)
+        assert card and '<span class="hint"></span>' in card.group(0), bid
+    assert "limit" not in _seen_text(copy)
+
+
+def _raises() -> str:
+    raise ValueError("the copy broke")
+
+
+def _publishes(target: Path) -> None:
+    cfg = {"publish": [sys.executable, "-c", "pass", "{board}"]}
+    (target / "scope.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+
+
+def test_a_copy_that_raises_is_one_warning_and_ends_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """p2-r6: for `publish` itself, the command, the watch, the driver's pass and the
+    supervisor's render, a copy that raises is one warning and never changes an exit code."""
+    from types import SimpleNamespace
+
+    import fr.triage.supervise as supervise_mod
+    import typer
+    from fr.commands import triage_batch_cmd
+    from fr.triage.wave_driver import WaveDriver
+
+    from tests.unit.test_triage_kanban_cmd import _board, _setup, _Watch
+
+    _publishes(tmp_path)
+    failures: set[str] = set()
+    scope = Scope(kind="repo", target=REPO)
+    assert not publish(scope, tmp_path, _raises, failures)
+    assert not publish(scope, tmp_path, _raises, failures)
+    assert failures == {"the copy broke"}
+    assert capsys.readouterr().err.count("could not publish the board: the copy broke") == 1
+
+    wrapped = triage_kanban_cmd.write_board
+
+    def write(*a: Any, **kw: Any) -> Written:
+        return wrapped(*a, **kw)._replace(copy=_raises)
+
+    monkeypatch.setattr(triage_kanban_cmd, "write_board", write)
+    _setup(tmp_path)
+    _publishes(tmp_path)
+    code, said = _board(tmp_path, "--publish")
+    assert code == 0 and "the copy broke" in said, "the command"
+    _Watch(tmp_path, monkeypatch, stop=2)
+    code, said = _board(tmp_path, "--watch", "--publish", "--interval", "7")
+    assert code == 0 and said.count("the copy broke") == 1, "the watch"
+
+    (tmp_path / "drive").mkdir()
+    facts, _ = _one_dispatched(tmp_path / "drive")
+    _publishes(tmp_path / "drive")
+    ports = replace(triage_batch_cmd.command_ports(), write_board=write)
+    driver = SimpleNamespace(
+        scope=SCOPE_OF(facts), target=tmp_path / "drive", scope_args=[], workspace_prefix="p",
+        adapter=SimpleNamespace(kind="host"), runner=None, _ci={}, checkout_paths={},
+        board_failures=set(), publish_failures=set(), ports=ports, _rerun_memo=None, _told=None,
+    )  # fmt: skip
+    assert WaveDriver._write_board(driver) is False, "the driver's pass"  # type: ignore[arg-type]
+    assert driver.board_failures == set() and driver.publish_failures == {"the copy broke"}
+
+    class Fake:
+        def __init__(self, make_argv: Any, state_dir: Path, **kw: Any) -> None:
+            self.on_refusal = kw["on_refusal"]
+
+        def run(self) -> int:
+            self.on_refusal()
+            return 3
+
+    monkeypatch.setattr(supervise_mod, "Supervisor", Fake)
+    monkeypatch.setattr(
+        triage_kanban_cmd, "write_board",
+        lambda scope, target, **kw: Written(target / "operations.html", 0, _raises),
+    )  # fmt: skip
+    with pytest.raises(typer.Exit) as ended:
+        triage_batch_cmd._supervise(["triage", "batch", "drive", "--yes"], tmp_path, scope)
+    assert ended.value.exit_code == 3, "the supervisor's render"
 
 
 def test_a_gate_after_the_merge_dates_from_the_merge_alone() -> None:

@@ -659,6 +659,10 @@ function load(storage, opts) {
     tab: () => p.click(panel().querySelectorAll('[role="tab"]')[2]),
     arrow: () => p.key(selected()[0], "ArrowRight"),
     next: () => p.key(p.document.body, "j"),
+    shut: () => p.click(body.querySelector("button.insp-close")),
+    "view address": () => p.go(p.location.hash === "#view=kanban" ? "#view=flow" : "#view=kanban"),
+    "tab typed": () => p.go(p.location.hash + (p.location.hash ? "&" : "#") + "tab=ci"),
+    "missing batch": () => p.go("#inspect=batch%%3Agone&tab=ci"),
   };
   p.leave = {
     esc: () => p.key(p.document.body, "Escape"),
@@ -698,35 +702,55 @@ const starts = {
   "a plain page": (s) => load(s),
   "an address naming a batch and its tab": (s) => load(s,
     { hash: "#inspect=batch%%3Ab-new&tab=ci" }),
+  "an address naming an issue and a tab": (s) => load(s, { hash: "#inspect=k-flow&tab=ci" }),
+  "an address naming a missing batch and a tab": (s) => load(s,
+    { hash: "#inspect=batch%%3Agone&tab=ci" }),
+  "an address naming a tab and no item": (s) => load(s, { hash: "#view=kanban&tab=ci" }),
 };
 const acts = [[]].concat(["flow", "kanban", "collapse", "cutoff"].map((a) => [a]),
   [["open"]], ["flow", "kanban", "collapse", "cutoff"].map((a) => ["open", a]),
   [["batch"], ["batch", "tab"], ["batch", "arrow"], ["batch", "tab", "next"],
-   ["batch", "tab", "open", "batch"], ["batch", "tab", "kanban"], ["batch", "tab", "collapse"]]);
+   ["batch", "tab", "open", "batch"], ["batch", "tab", "kanban"], ["batch", "tab", "collapse"],
+   ["batch", "tab", "shut", "view address"], ["open", "tab typed"],
+   ["batch", "tab", "missing batch"]]);
 const failed = [];
 let cells = 0;
+// The address names a tab exactly while a batch the page holds is shown (R18).
+function lawful(at, s) {
+  if (s.addressed !== (s.shows.indexOf("batch:") === 0 ? s.tab : "")) {
+    failed.push(at + ": the address names tab " + JSON.stringify(s.addressed) + " with " +
+      JSON.stringify(s.shows) + " shown on " + JSON.stringify(s.tab));
+  }
+}
 for (const start of Object.keys(starts)) {
   for (const did of acts) {
     for (const leave of ["", "esc", "close", "back", "back and forward"]) {
       cells += 1;
       const at = start + " / " + (did.join(" then ") || "nothing") + " / " + (leave || "stay");
       let p = starts[start](memory());
-      // The tab the visit holds: the address's, then each one the reader chose (R18).
-      let chosen = (/tab=(\\w+)/.exec(p.location.hash) || ["", ""])[1];
+      lawful(at + " (loaded)", p.seen());
+      // The tab the visit holds: the one shown, then each one the reader chose (R18).
+      let chosen = p.seen().tab;
       did.forEach((a) => {
         p.act[a]();
         p.settle();
         if (a === "tab" || a === "arrow") { chosen = p.seen().tab; }
+        lawful(at + " (after " + a + ")", p.seen());
       });
-      const left = p.seen();
+      // An address typed or followed names the item, its tab and the view, not the cards an
+      // anchor showed before it: those cells compare what it names.
+      const typed = did.some((a) => ["view address", "tab typed", "missing batch"].indexOf(a) >= 0);
+      const seen = () => {
+        const s = p.seen();
+        if (typed) { delete s.cards; }
+        return s;
+      };
+      const left = seen();
       if (leave) { p.leave[leave](); p.settle(); }
-      const before = p.seen();
+      const before = seen();
       if (!before.agrees) { failed.push(at + ": the address says another view"); }
       const batchShown = before.shows.indexOf("batch:") === 0;
-      if (before.addressed !== (batchShown ? before.tab : "")) {
-        failed.push(at + ": the address names tab " + JSON.stringify(before.addressed) +
-          " with " + JSON.stringify(before.shows) + " shown on " + JSON.stringify(before.tab));
-      }
+      lawful(at, before);
       if (batchShown && before.tab !== (chosen || "summary")) {
         failed.push(at + ": shows tab " + before.tab + ", the visit chose " + chosen);
       }
@@ -736,7 +760,8 @@ for (const start of Object.keys(starts)) {
       }
       for (const n of [1, 2]) {
         p = p.reload();
-        const after = p.seen();
+        const after = seen();
+        lawful(at + ", reload " + n, after);
         if (JSON.stringify(after) !== JSON.stringify(before)) {
           failed.push(at + ", reload " + n + ": " + JSON.stringify(before) + " -> " +
             JSON.stringify(after));
@@ -752,7 +777,7 @@ for (const start of Object.keys(starts)) {
   }
 }
 assert.deepStrictEqual(failed, []);
-assert.strictEqual(cells, 4 * 17 * 5);
+assert.strictEqual(cells, 7 * 20 * 5);
 """
 
 

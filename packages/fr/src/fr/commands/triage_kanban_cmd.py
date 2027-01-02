@@ -836,7 +836,9 @@ def publish(scope: Scope, target: Path, copy: Callable[[], str], failures: set[s
     """Run the scope's configured `publish` command for the copy *copy* renders (`Written`,
     R14); whether it worked, or there is none, which renders nothing. A failure is one warning
     per distinct cause (*failures* remembers them; a success forgets) and never changes an exit
-    code, and a broken scope.yaml is the same kind of warning."""
+    code, and a broken scope.yaml is the same kind of warning. Rendering the copy is a second
+    board and render: whatever it raises is that warning too, so it never ends a pass, the
+    watch or the command (spec 2027-01-batch-wave-operations R20)."""
     try:
         config = load_scope_config(target)
         # The copy holds nothing observed from a session, no nav, since the siblings are not
@@ -848,7 +850,7 @@ def publish(scope: Scope, target: Path, copy: Callable[[], str], failures: set[s
             if config.publish:
                 page_copy.write_text(copy(), encoding="utf-8")
             cause = publish_board(scope, config, page_copy, cwd=target)
-    except (TriageError, OSError) as exc:
+    except Exception as exc:  # noqa: BLE001 - the copy is a view; it never fails its caller
         cause = one_line(exc)
     if cause is None:
         failures.clear()

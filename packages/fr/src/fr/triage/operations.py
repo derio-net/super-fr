@@ -29,7 +29,23 @@ from fr.triage.batch import closeout_state
 from fr.triage.batch_drive import checks_verdict
 from fr.triage.dwell import Entry as Kept
 from fr.triage.dwell import Ledger, span
-from fr.triage.kanban import NEEDS_YOU, Board, Card, GatedCard, PrView
+from fr.triage.kanban import (
+    HINT_ARCHIVE_PENDING,
+    HINT_CI_PENDING,
+    HINT_CLOSEOUT_NOT_RECORDED,
+    HINT_DRAFT,
+    HINT_FINISHED,
+    HINT_NOT_DRIVEN,
+    HINT_QUEUED,
+    HINT_REVIEW,
+    NEEDS_YOU,
+    NEEDS_YOU_MERGE_STOPPED,
+    Board,
+    Card,
+    GatedCard,
+    PrView,
+)
+from fr.triage.readiness import Readiness, VerdictKind
 from fr.triage.timestamps import parse_aware
 from fr.triage.views import UNWAVED, WAVE_COUNTS
 from fr.triage.wave_queue import state_kind
@@ -250,6 +266,7 @@ class Owner:
     role: str | None = None
     names: tuple[str, ...] = ()
     since: Since = Since()
+    ledger: bool = False  # the dwell ledger dated it
 
     @property
     def yours(self) -> bool:
@@ -433,12 +450,65 @@ PUBLISHED: _Table = (
     (_other_lane, _who("you", _lane_role), _withheld),
     (_board("dependency"), _batches, _withheld),
     (_delivered_ci, _who("ci"), _withheld),
-    (_queued, _who("queue"), _withheld),
+    (lambda a: _queued(a) and delivered(a.card, None), _who("queue"), _withheld),
     (lambda a: True, _who("not-shown"), _withheld),
 )  # fmt: skip
 """The party table of the published copy (R20), made without a session: you for a gate or a
-lane, other batches, CI once the run delivered and checks run, and the merge queue; any party
-a session could tell or overrule is `not shown`, and the merge time is the only age."""
+lane, other batches, and, once the run delivered, CI while checks run and then the merge queue;
+any party a session could tell or overrule is `not shown`, and the merge time is the only
+age."""
+
+
+def _exact(*words: str) -> Callable[[Card], str]:
+    return lambda c: c.hint if c.hint in words else ""
+
+
+def _lane_hint(card: Card) -> str:
+    lane = card.lane
+    return "needs you" if lane is not None and card.hint == f"needs you: {lane.reason}" else ""
+
+
+def _stop_hint(card: Card) -> str:
+    return NEEDS_YOU_MERGE_STOPPED if card.hint.startswith(f"{NEEDS_YOU_MERGE_STOPPED}:") else ""
+
+
+COPY_HINTS: tuple[tuple[str, Callable[[Card], str]], ...] = (
+    ("the ranking", _exact(HINT_QUEUED, HINT_NOT_DRIVEN)),
+    ("a dependency", lambda c: c.hint if c.hint.startswith("waits on ") else ""),
+    ("the PR", _exact(HINT_DRAFT, HINT_CI_PENDING, HINT_REVIEW, "CI failing")),
+    ("the close-out", _exact(HINT_ARCHIVE_PENDING, HINT_CLOSEOUT_NOT_RECORDED, HINT_FINISHED)),
+    ("the stage", lambda c: c.hint if c.pill and c.hint == c.pill else ""),
+    ("a lane", _lane_hint),
+    ("a merge stop", _stop_hint),
+)  # fmt: skip
+"""The hints the published copy may print (R20), by the source that words them: the ranking,
+a dependency, the PR's checks and state, the close-out in git, the stage, a lane (only that
+it needs you: a lane's reason can hand out a command) and a merge stop (without its reason).
+A hint of any other kind, a new one included, is not printed until it is listed here."""
+
+
+def copy_hint(card: Card) -> str:
+    """*card*'s hint as the published copy says it (`COPY_HINTS`); "" when no listed kind
+    words it."""
+    return next((said for _, say in COPY_HINTS if (said := say(card))), "")
+
+
+COPY_VERDICTS: Mapping[VerdictKind, bool] = {
+    "queue-held": True, "approved-not-delivered": True, "not-delivered": True, "ci-red": True,
+    "ci-running": True, "gate-held": True, "other-base": True, "approval-voided": True,
+    "conflicting": False, "approval-unread": True, "ready-for-approval": True,
+    "queue-unproven": True, "merges-next": True, "queued-behind": True, "not-queued": True,
+    "not-open": True,
+}  # fmt: skip
+"""The readiness verdicts the published copy may print (R20), each worded from the forge,
+git and the queue records, and whether its next action may be printed too: never one worded
+for a session (`ReadinessFacts.command` is the focus command exactly then). A verdict of a
+kind not listed, a new one included, is not printed."""
+
+
+def copy_action(r: Readiness) -> bool:
+    """Whether the published copy prints *r*'s next action (`COPY_VERDICTS`)."""
+    return COPY_VERDICTS.get(r.kind, False) and not r.facts.command
 
 
 def owner_of(card: Card, entry: Entry | None, kept: Kept | None, now: datetime) -> Owner:
@@ -451,7 +521,8 @@ def owner_of(card: Card, entry: Entry | None, kept: Kept | None, now: datetime) 
 def _owner(ask: _Ask, table: _Table = PARTIES) -> Owner:
     _, who, since = next(row for row in table if row[0](ask))
     owner = who(ask)
-    return Owner(owner.party, owner.role, owner.names, since(ask))
+    ledger = since in (_column_since, _wait_since) and ask.kept is not None
+    return Owner(owner.party, owner.role, owner.names, since(ask), ledger)
 
 
 # ------------------------------------------------------------------------ flow
