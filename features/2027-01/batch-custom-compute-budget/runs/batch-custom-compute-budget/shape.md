@@ -14,7 +14,8 @@
 ~   harness/long_commands.py        # the briefs' rule covers custom parallel work
 ~   run/ci_evidence.py, run/brief.py  # {cpus} in fast_tier behind fr hosts run --cpus
 ~ tests/conftest.py                 # no test leaves a helper behind
-+ tests/scenarios/host-overuse.sh   # both halves with the installed fr
++ tests/scenarios/host-overuse.sh   # both halves with the installed fr; shares
++                                   #   fixtures/host_workers.py with host-compute.sh
 ~ docs/host-capacity.md             # the operator page
 ```
 
