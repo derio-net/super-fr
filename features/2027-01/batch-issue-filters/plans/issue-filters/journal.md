@@ -254,3 +254,360 @@ f5b89a775d: the same write drops a sort the side does not have.
 ### p1-f1-resolved · finding [fixed] · resolves p1-f1: Two rows of earlier features say duplicates are listed under Parked (phase 1)
 
 Amendments written to this feature fragment: triage-dedupe-board (reword), triage-severity-and-duplicates (add-level, drop-level, reword), triage-filter-bar (reword).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-triage.md:155-157 says an issue's address brings it into view, but the new starting filter hides a done issue's row and the position reads "not in the list"
+
+an issue's address does not bring a done issue into view (medium)**
+- **Page:** `docs/explainers/fr-triage.md:155-157` says "Open that address and the page opens the issue and brings it into view."
+- **Code:** An address that names only `inspect` is not a filter state (`packages/fr/src/fr/triage/filters.py`, `stated()`). With nothing remembered, the Issues side therefore applies its new starting filter (`issue_list.py:264`, `START`) and hides every Done row. `reveal()` (`inspector.py:640-646`) opens the sections around the row and calls `scrollIntoView`, but never clears a filter.
+- **Seen:** Loading `#inspect=widgets%2311`, a closed issue, with empty storage opened the inspector. The row was `hidden: true`, the chip read "State: not done, awaiting live" and the position read "not in the list". An open issue, `widgets#1`, showed as "1 of 1".
+- **Consequence:** This affects any link to a closed or merged issue on a first visit, including "Open on the Issues page" from the other pages. The spec counts 686 of 938 issues on the live scope as closed. Before this change there was no starting filter, so the sentence held for a first visit. Lines 221-223 say the side "keeps its own filters", but not that the row may then be hidden.
+- **Fix:** Say that the inspector opens the issue, and that its row is brought into view only when the side's filters show it. Otherwise the position reads "not in the list". Name the starting filter as the usual reason for a done issue.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-triage.md:122-123 says Unranked and every tier are always there, but an empty one is hidden under any filter, the starting one included, and is not in the "no match" count
+
+"Unranked and every tier are always there" is false under the starting filter (low)**
+- **Page:** `docs/explainers/fr-triage.md:122-123` says "Unranked and every tier are always there". Lines 194-195 add "A group no issue matches is left out, and the list says how many were."
+- **Code:** `apply()` in `filters.py` sets `g.n.hidden = filtering && !any`, so an empty tier or Unranked group is hidden whenever any filter or search is on. It adds to the "groups have no match" number only when `g.items.length` is above zero, so an empty group is never counted.
+- **Seen:** With the fixture's only unranked issue removed, a plain first visit hid `backlog-tier-unranked` and the line under the list was empty.
+- **Consequence:** The page starts filtered. A reader with nothing unranked, or with an empty tier, finds the group missing with no message, although the page says it is always there.
+- **Fix:** Say that Unranked and every tier are listed even when empty while nothing filters. Under a filter or search, a group with no match is left out, and the list counts only the left-out groups that hold issues.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · fr-triage.md:190-196 offers repo grouping on both sides and the Pull requests repo filter without saying they exist only in a scope of several repos
+
+repo grouping, and the Pull requests repo filter, are described as always available (low)**
+- **Page:** `docs/explainers/fr-triage.md:190-191` lists "kind, repo or not at all" as Issues groupings. Lines 195-196 say the Pull requests side filters "by CI, merge conflicts and repo" and groups by "CI, merge conflicts or repo".
+- **Code:** All three exist only when the scope has more than one repo: `issue_list.py:211-212` (`pr_dims`), `:218` (`issue_groups`) and `:227` (`pr_groups`). The page gives that condition only for the Issues repo filter (line 188), which makes the other three read as unconditional. Requirements R3 and R7 of the spec state the condition each time.
+- **Consequence:** The page's own worked example is a one-repo scope (`--repo example-org/example-repo`), where a reader will look for three controls that are not there.
+- **Fix:** Add "in a scope of several repos" to the Issues grouping and to the Pull requests filter and grouping. One sentence covering both sides would do.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · Moving old pull request filters and saved views deletes them when the browser refuses the new storage write
+
+Moving old saved views deletes them when the browser refuses the write
+**P2, confidence 0.9, in scope**
+
+- **Where:** `packages/fr/src/fr/triage/filters.py:1324-1325` and `:1336-1339`, in `move()`.
+- **What goes wrong:** `keep()` returns `false` when `localStorage.setItem` throws, for example when the quota is full. `move()` ignores that result. It copies pull-request-only filters and views to the new `prs:` keys, then removes them from the old keys whether or not the copy succeeded. The copy needs extra space and the removal frees space, so near the quota the first write fails and the second succeeds.
+- **Seen:** I ran the real script under node with storage that throws once 20 more characters are stored.
+  - Before loading, storage held a remembered CI filter and the saved views `red` (CI failing) and `mine`.
+  - After loading, no `prs:` key existed, the remembered filter was `null`, and only `mine` was left.
+- **Consequence:** opening the upgraded page permanently deletes the reader's named pull request views, without a message. R12 says saved views and remembered filters from before this change keep working. It needs nearly full storage, so it is rare, but all pages on one origin share that quota.
+- **Fix:** remove the old entry only after the new one is stored.
+  - Filters: `if (keep(to.key("filters"), …)) { keep(first.key("filters"), null); }`.
+  - Views: set `moved = true` only when `keep(s.key("views"), theirs)` returns true, otherwise `stay.push(v)`.
+  - Add a node test with storage that refuses only the larger write.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · Leaving a side is cleaned up in both api.leave and display(false), and all four callers must pair leave with show
+
+The leave-a-side step is written twice, and every caller must pair it with `show`**
+- **Where:** `packages/fr/src/fr/triage/filters.py:1235` (`api.leave`), `:1173` (`api.display`), and the callers at `:1355`, `:1364`, `:1376` and `:1381`.
+- **Wrong:** `api.leave` is `cancelTyping(); closeMenu(false);`. `api.display(false)` runs the same two calls, and `show(s)` calls it for every side that goes. All four side changes therefore run the cleanup twice.
+- **Consequence:** The pairing only looks redundant. `show` displays sides in page order, so going from Pull requests to Issues displays Issues first. Without the earlier `leave()`, closing the old side's menu can run `dropEmpty`, `apply` and `fit`. That sets `--local` from the old bar after the new one has set it. A future caller that uses `show` alone gets that bug.
+- **Fix:** Make `show` own it, with `if (showing && showing !== s) { showing.leave(); }` as its first line. Remove the cleanup from `display` and the four `leave()` calls.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · group_boxes(taken=) gives Pull requests folds two id patterns and ties them to the Issues side's groupings
+
+`group_boxes(taken=)` makes Pull requests fold ids follow two patterns**
+- **Where:** `filters.py:197-231`, and `packages/fr/src/fr/triage/render.py:600-606`.
+- **Wrong:** A Pull requests fold is `group-ci-pass` but `group-prs-repo-…`. The side appears only when the other side happens to have a grouping of the same name. `_prs_section` must therefore compute the Issues side's groupings just to name its own folds.
+- **Consequence:** If Issues later gains a `ci` grouping, the Pull requests ids change silently. Links to those folds break and their remembered open state is lost.
+- **Fix:** Drop `taken`. When `side` is given, always write `group-<side>-<grouping>-<value>`. These ids are new, so nothing needs migrating. Update the expected ids in `test_triage_filters.py:1281` and `tests/scenarios/issue-filters.sh:101`.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-simplicity-r3 · finding [open] (reviewer: in scope) · issue_groups and pr_groups restate the filters' ids and names, and the several-repos test is written seven times
+
+Groupings restate the filters, and "several repos" is worked out seven times**
+- **Where:** `packages/fr/src/fr/triage/issue_list.py:199, 211, 216-228`, and `render.py:592, 1199, 1371`.
+- **Wrong:** Apart from `none`, every entry of `issue_groups` and `pr_groups` repeats the id and name of a `Dimension` from `issue_dims` or `pr_dims`. `group_boxes` then looks the dimension up again by that id. `len(set(repos)) > 1` is written out in four functions here and three places in `render.py`.
+- **Consequence:** Renaming a filter leaves the old name in "Group by". A grouping with no matching dimension raises `KeyError` in `group_boxes`.
+- **Fix:** Keep one tuple of grouping ids per side and take names from the dimensions, skipping ids the side lacks. `repo` then follows from its dimension. Put the several-repos test in one helper.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-simplicity-r4 · finding [open] (reviewer: in scope) · The distinct total and matching count is written three times in FILTER_SCRIPT
+
+The same distinct-item count is written three times in the script**
+- **Where:** `filters.py:657-665` (`apply`), `:690-694` (headings) and `:883-890` (`valueCounts`).
+- **Wrong:** Each place builds two seen-id maps and two counters to get "total, matching, each item once".
+- **Consequence:** R9's counting rule has three copies. A change to one makes the switch, the headings and the menus disagree about the same items.
+- **Fix:** Add one helper, `tally(list, ok)`, that returns `{ total, match }`. Use it in all three places, with `it.ok` or the `matches(…, d)` test as `ok`.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-simplicity-r5 · finding [open] (reviewer: in scope) · _page uses the string "bar" as a flag and branches on the page twice
+
+`_page` uses the string `"bar"` as a flag and branches on the page twice**
+- **Where:** `render.py:1503-1533`.
+- **Wrong:** On Overview, `bar` is the bar's HTML. On Issues it is the literal `"bar"`, set only so that `if bar` adds the script. The function splits on `overview`, then tests `key == "issues"` again further down for the records.
+- **Consequence:** A reader must work out that `bar` is not markup on one branch. Anyone who places `bar` in the body prints the word "bar" on the Issues page.
+- **Fix:** Use a boolean such as `filtered` for the script. Set `records` and `record_keys` in the existing Issues branch.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-simplicity-r6 · finding [open] (reviewer: in scope) · The backlog builder and _group recognise tiers by parsing the backlog-tier- id prefix
+
+The `backlog` builder finds tiers by parsing fold ids**
+- **Where:** `render.py:1399-1402` and `:493`; the prefix belongs to `issue_list.py:28, 43`.
+- **Wrong:** The roughly 65-line nested builder groups, sorts, skips and renders in one loop. It decides what is a tier with `group != UNRANKED and group.startswith("backlog-tier-")`. `_group` strips the same literal prefix.
+- **Consequence:** `tier_list()` exists to own that id, yet two other places spell it out. Changing the id there silently turns off the ranking order inside tiers, and empty tiers vanish although R11 keeps them.
+- **Fix:** Sort the members of each `tier_list(t.n)` when grouping. Add only the non-empty entries of `GROUPS` to `plan`. The loop then needs no test on the id, and the row building can become a small function.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-simplicity-r7 · finding [open] (reviewer: in scope) · issue_group repeats classify's definition of unranked, which the masthead count still uses
+
+"Unranked" now has two definitions on one page**
+- **Where:** `issue_list.py:92`, against `packages/fr/src/fr/triage/check.py:568-572`.
+- **Wrong:** `issue_group` repeats the test "open, no judgement, not set apart". `classify` already computes it, and the old list used its `result.unranked`. The masthead count still reads `result.unranked` (`render.py:630`).
+- **Consequence:** They agree today. A later change to one makes the masthead's "unranked" differ from the Unranked group's count, with nothing to catch it.
+- **Fix:** Put one `is_unranked(issue, judgement, facts)` predicate in `sets.py`, beside `is_set_apart`, and use it in both places.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-simplicity-r8 · finding [open] (reviewer: in scope) · repo_value, ROWS_BOX, the count pill CSS, the ancestor walks and ORDERS.listed duplicate existing code
+
+Small helpers and markup repeat what the package already has**
+- **`repo_value`** (`issue_list.py:97`) gives the same result as `value_id` for a repository name; the probe confirmed it on two names. Use `value_id`.
+- **`ROWS_BOX`** (`filters.py:234`) equals `render._rows([])`, also confirmed. The script finds lists by that exact markup, so one function should write both the empty and the filled list.
+- **The count pill's CSS** is copied from `components.py:155-157` to `render.py:242-244`. The p1-r7 wrapping fix already had to be made in both. Share one rule across both selectors.
+- **`sideOf`** (`filters.py:392`) and the first loop of `anchored` (`:1203`) walk ancestors by hand. `measure` already uses `closest` (`:619`), so use `closest("[data-side]")` and `closest("[data-group]")`.
+- **`ORDERS.listed`** (`:420`) is a copy of `ORDERS.priority`. Point one at the other.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-simplicity-r9 · finding [open] (reviewer: in scope) · The names fbar-group and named each mean two different things in the filter script
+
+Two names in the filter script each mean two things**
+- **`fbar-group`** was already the class of a heading inside a menu (`filters.py:310, 879`). The change also gives it to the "Group by" select (`:160, 352, 450`). An unscoped rule or `.fbar-group` query now hits both.
+- **`named`** is the function that writes the showing side into the address (`:1344`). In `addressed` it is also a local variable holding a side (`:1295`), which hides the function there. The comment above `addressed` refers to the function.
+- **Fix:** Call the select `fbar-grouper`, matching its script variable. Call the function `nameSide` and the local `asked`.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test follows a link or view that changes the grouping and checks where the rows are, the Debt link included
+
+(P2): no test follows a link that changes the grouping and checks the rows**
+- **Where:** `tests/unit/test_triage_filters.py:1423` and `:1651`, `tests/unit/test_triage_issue_list.py:299`, code at `filters.py:1228` (`api.follow`).
+- **Gap:** The Debt link (R8) is checked only as an `href` string. The `#group=size` link and the saved view at `:1415` check only the value of the "Group by" select.
+- **What survives:** Removing `arrange()` from `api.follow`, `applyView` or the group-only link. The select then says "None" while the rows stay in closed tier folds, which is the p1-r9 symptom again.
+- **Fix:**
+  - Follow `#backlog-by-tier&debt=owed,report&repo=example-org%2Fwidgets&group=none` on load, from the Issues side and from the Pull requests side.
+  - Assert that the shown keys are `widgets#5`, `#8` and `#14`, in the `none` box.
+  - For the saved view and `#group=size`, assert which box holds the rows.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · The menu-count test passes when a filter's counts wrongly include its own chosen values or drop the search
+
+(P2): the menu-count test passes when a filter counts itself**
+- **Where:** `tests/unit/test_triage_filters.py:1512-1534`, code at `filters.py:883`.
+- **Gap:** R10 says the bracketed number uses the search and the *other* filters. The test opens State with nothing chosen. After choosing "not done" it checks only that same value, whose count is the same either way.
+- **What survives:** `matches(it, on, n, d)` changed to `matches(it, on, n)`. On a first visit the State menu would then show "done 2 (0)" instead of "2 (2)". Dropping the search from the count also survives.
+- **Fix:** Under the starting filter, open State and assert all three values: `11 (11)`, `1 (1)`, `2 (2)`. Add a case with a search.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · The move of old pull request memory is not tested with the old default sort or with existing memory on that side
+
+(P2): the move of old memory is tested only with a sort both sides have**
+- **Where:** `tests/unit/test_triage_filters.py:1164`, code at `filters.py:1318` (`move`).
+- **Gap:** The remembered entry uses `oldest`. The usual old entry has `priority`, the old default, which the Pull requests side lacks. R12 says it is read as "as listed" with no message.
+- **What survives:**
+  - Keeping the raw sort, which shows "Left out … sort priority" to exactly those readers.
+  - Dropping the `to.read("filters") === null` guard, so the move overwrites filters already remembered for pull requests.
+  - Dropping a moved view's valid sort.
+- **Fix:** Seed `{f: {ci: ["fail"]}, sort: "priority"}` and assert no note and the sort `listed`. Add a case where the Pull requests memory already exists, and a moved view sorted by `oldest`.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · No test that an address whose only filter is the shared `repo` opens the Issues side
+
+(P2): an address whose only filter is `repo` is not in the side table**
+- **Where:** `tests/unit/test_triage_filters.py:1109-1113`, code at `filters.py:1272` (`onlyOf`).
+- **Gap:** `repo` is the one filter both sides have, and an Issues address carries no `show`. Clearing State and filtering by repo gives `#sort=priority&repo=…`, which must open Issues.
+- **What survives:** Removing `&& !first.has(n)` from `onlyOf`. That copied address then opens Pull requests.
+- **Fix:** Add `["#repo=example-org%2Fwidgets&sort=priority", "issues"]` to the table.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · No test that switching away after arriving by `#prs` drops the anchor, so a reload could open the wrong side
+
+(P2): leaving the Pull requests side after arriving by `#prs` is not tested**
+- **Where:** `tests/unit/test_triage_filters.py:1744`, code at `filters.py:1357`.
+- **Gap:** The reload test uses the switch only to go *to* Pull requests, from an address with no anchor.
+- **What survives:** Changing `s.address()` to `s.address(true)` in the switch handler. The address keeps `#prs`, so a reload or a copy turns back to Pull requests although the reader had chosen Issues.
+- **Fix:** Load `#prs`, switch to Issues, load the resulting address and assert the side is `issues`.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · The "most severe" and "newest" sort checks use data where a sort that ignores severity or date passes
+
+(P2): the "most severe" and "newest" sorts are checked on data that cannot tell them apart**
+- **Where:** `tests/unit/test_triage_filters.py:1299-1302`, code at `filters.py:424` and `:431`.
+- **Gap:** In the `core` group the expected "severity" order equals the priority order, and "newest" equals the reversed numbers.
+- **What survives:** "Most severe" ignoring severity, and "newest" ignoring the filing date. Both sorts are new in R4.
+- **Fix:** Check them in the `none` grouping, where the current fixture already separates them, or give a late-ranked issue a high severity and a low-numbered one a late date.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · No test that the Issues side's other sections hide on the Pull requests side, or that authored ones stay on both
+
+(P2): no test checks that the other Issues sections hide on the Pull requests side**
+- **Where:** `tests/unit/test_triage_filters.py:1082-1086`, code at `filters.py:1172` (`api.display`).
+- **Gap:** The side tests look at rows and bars only.
+- **What survives:** Hiding only the sections that hold rows. Debt, for example, then stays visible on the Pull requests side, against R1.
+- **Fix:** After the switch, assert that every `div[data-side="issues"]` is hidden and every `div[data-side="prs"]` shows, then the reverse. Include an authored section and assert it shows on both sides.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r8 · finding [open] (reviewer: in scope) · "Group by" in the Views menu, the only way to group at 390px, has no test
+
+(P2): "Group by" in the Views menu on a phone has no test**
+- **Where:** `tests/unit/test_triage_filters.py:873`, code at `filters.py:1029` (`viewMenu`).
+- **Gap:** At 390px the group select is hidden, so this menu is the only way to change the grouping (R16). The narrow-bar test covers only the sort.
+- **What survives:** Disabling that block completely.
+- **Fix:** On the sided page, make the group select report no client rects, open Views, pick "Theme", and assert the theme container shows, the select follows and the focus returns to Views.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r9 · finding [open] (reviewer: in scope) · An unknown grouping in an address, and a side switch during a pending search, have no test
+
+(P3): two failure paths of the new state have no test**
+- **Where:** `filters.py:558` and `:1187`, and `filters.py:1172` with `api.leave`.
+- **Unknown grouping:** Both places that name an unknown grouping can lose their note. An address with `group=repo` opened in a one-repo scope would then be ignored silently.
+- **Search still being typed:** Removing `cancelTyping` from both `display` and `leave` leaves `test_triage_filters.py` green. The hidden side's delayed write then replaces the address of the side that shows.
+- **Fix:** Load `#group=zzz` and `#filter=none&group=zzz` and assert the note and the tier grouping. Type a search, switch side before the delay ends, let it settle, and assert the address is still the Pull requests one.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r10 · finding [open] (reviewer: in scope) · The test that claims empty groups come back has no empty group in its fixture
+
+(P3): a test claims to cover empty groups, but its fixture has none**
+- **Where:** `tests/unit/test_triage_filters.py:1346`, code at `filters.py:672`.
+- **Gap:** The message says "back, the empty ones too", yet all eight groups of `scope()` hold an issue.
+- **What survives:** Hiding an empty tier while nothing filters, against R11.
+- **Fix:** Add an empty tier to the page. Assert that it shows unfiltered, hides under a filter and is not counted in "groups have no match".
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r11 created=2027-01-02T08:21:23+00:00 state=open review_scope=in -->
+### l-tests-r11 · finding [open] (reviewer: in scope) · Grouping pull requests by merge conflicts is untested and no fixture pull request conflicts
+
+(P3): grouping pull requests by merge conflicts is not tested**
+- **Where:** `tests/unit/test_triage_filters.py:1278-1283`, and `scope()` in `tests/unit/test_triage_issue_list.py:132`.
+- **Gap:** Only CI and repo are exercised, and neither fixture pull request conflicts.
+- **What survives:** Putting every pull request in the "no conflicts" fold.
+- **Fix:** Make one fixture pull request conflict, group by `conflicts`, and assert each row's fold.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2027-01-02T08:21:23+00:00 -->
+### lens-review-1 · review · Lens review: docs-accuracy, security, simplicity and tests; 24 findings, all fixed
+
+One fresh reviewer per lens over the whole diff at f5b89a775d. The security lens found no security defect and one ordinary one. One fix-check round (f5b89a775d..9cd87c936c) by LensFixChecker found all 24 fixed and nothing new; it broke the code 23 ways and a test failed each time.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: fr-triage.md:155-157 says an issue's address brings it into view, but the new starting filter hides a done issue's row and the position reads "not in the list"
+
+9cd87c936c; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: fr-triage.md:122-123 says Unranked and every tier are always there, but an empty one is hidden under any filter, the starting one included, and is not in the "no match" count
+
+9cd87c936c; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: fr-triage.md:190-196 offers repo grouping on both sides and the Pull requests repo filter without saying they exist only in a scope of several repos
+
+9cd87c936c; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: Moving old pull request filters and saved views deletes them when the browser refuses the new storage write
+
+2d0063d687; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: Leaving a side is cleaned up in both api.leave and display(false), and all four callers must pair leave with show
+
+19174e7b3a; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: group_boxes(taken=) gives Pull requests folds two id patterns and ties them to the Issues side's groupings
+
+19174e7b3a; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-simplicity-r3 -->
+### l-simplicity-r3-resolved · finding [fixed] · resolves l-simplicity-r3: issue_groups and pr_groups restate the filters' ids and names, and the several-repos test is written seven times
+
+19174e7b3a; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-simplicity-r4 -->
+### l-simplicity-r4-resolved · finding [fixed] · resolves l-simplicity-r4: The distinct total and matching count is written three times in FILTER_SCRIPT
+
+19174e7b3a; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-simplicity-r5 -->
+### l-simplicity-r5-resolved · finding [fixed] · resolves l-simplicity-r5: _page uses the string "bar" as a flag and branches on the page twice
+
+19174e7b3a; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-simplicity-r6 -->
+### l-simplicity-r6-resolved · finding [fixed] · resolves l-simplicity-r6: The backlog builder and _group recognise tiers by parsing the backlog-tier- id prefix
+
+19174e7b3a; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-simplicity-r7 -->
+### l-simplicity-r7-resolved · finding [fixed] · resolves l-simplicity-r7: issue_group repeats classify's definition of unranked, which the masthead count still uses
+
+19174e7b3a; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-simplicity-r8 -->
+### l-simplicity-r8-resolved · finding [fixed] · resolves l-simplicity-r8: repo_value, ROWS_BOX, the count pill CSS, the ancestor walks and ORDERS.listed duplicate existing code
+
+19174e7b3a; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r9-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-simplicity-r9 -->
+### l-simplicity-r9-resolved · finding [fixed] · resolves l-simplicity-r9: The names fbar-group and named each mean two different things in the filter script
+
+19174e7b3a; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test follows a link or view that changes the grouping and checks where the rows are, the Debt link included
+
+b97133b245; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: The menu-count test passes when a filter's counts wrongly include its own chosen values or drop the search
+
+b97133b245; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: The move of old pull request memory is not tested with the old default sort or with existing memory on that side
+
+b97133b245; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: No test that an address whose only filter is the shared `repo` opens the Issues side
+
+b97133b245; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: No test that switching away after arriving by `#prs` drops the anchor, so a reload could open the wrong side
+
+b97133b245; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: The "most severe" and "newest" sort checks use data where a sort that ignores severity or date passes
+
+b97133b245; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: No test that the Issues side's other sections hide on the Pull requests side, or that authored ones stay on both
+
+b97133b245; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r8-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r8 -->
+### l-tests-r8-resolved · finding [fixed] · resolves l-tests-r8: "Group by" in the Views menu, the only way to group at 390px, has no test
+
+b97133b245; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r9-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r9 -->
+### l-tests-r9-resolved · finding [fixed] · resolves l-tests-r9: An unknown grouping in an address, and a side switch during a pending search, have no test
+
+b97133b245; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r10-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r10 -->
+### l-tests-r10-resolved · finding [fixed] · resolves l-tests-r10: The test that claims empty groups come back has no empty group in its fixture
+
+b97133b245; LensFixChecker found it fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r11-resolved created=2027-01-02T08:21:23+00:00 state=fixed resolves=l-tests-r11 -->
+### l-tests-r11-resolved · finding [fixed] · resolves l-tests-r11: Grouping pull requests by merge conflicts is untested and no fixture pull request conflicts
+
+b97133b245; LensFixChecker found it fixed.

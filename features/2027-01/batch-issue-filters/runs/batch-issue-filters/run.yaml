@@ -3,7 +3,7 @@ run: 2027-01-batch-issue-filters
 workflow: fr-goal-light@2
 branch: feat/batch-issue-filters
 started: '2027-01-01T18:05:44+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -512,8 +512,8 @@ steps:
           returned: '2027-01-02T07:28:48+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2027-01-02T07:29:04+00:00'
+    state: done
+    at: '2027-01-02T08:21:33+00:00'
     units:
       step/lens-review:
         attempts:
@@ -563,7 +563,7 @@ steps:
             code_tree: 78035d002549be63eb1b594a8bc0b1498f132bef21f978e9518333e2892d3263
             changes: []
             predecessor: 0b7f5af93f72a1cb79cea54bafa87fb60850a21af8a732ea16a3e7b4716995d5
-            revision: fb4783bcb27870df852cbcf883c0e6b1164f5159f2261e67c8e5e8a72ed551f1
+            revision: 86eee6f6c1268ef82c5a682647219e89de8ad19ad0326c35aaf03270a9d5e6ad
             transitions:
             - predecessor: 812d642aec1be9105c78d2a77af11d9855f31c7e16139312e0d5e9c94e34fb12
               event: fix-check
@@ -575,9 +575,26 @@ steps:
                 findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-security-r1,l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-simplicity-r9,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9,l-tests-r10,l-tests-r11
                 opened: '2027-01-02T08:13:18.789852+00:00'
                 session: b9436703-7b16-4fcc-8074-71a7612f8c0c
+            - predecessor: fb4783bcb27870df852cbcf883c0e6b1164f5159f2261e67c8e5e8a72ed551f1
+              event: fix-checked
+              results:
+                round: '1'
+                checker: LensFixChecker
+                answers: l-docs-accuracy-r1=fixed,l-docs-accuracy-r2=fixed,l-docs-accuracy-r3=fixed,l-security-r1=fixed,l-simplicity-r1=fixed,l-simplicity-r2=fixed,l-simplicity-r3=fixed,l-simplicity-r4=fixed,l-simplicity-r5=fixed,l-simplicity-r6=fixed,l-simplicity-r7=fixed,l-simplicity-r8=fixed,l-simplicity-r9=fixed,l-tests-r1=fixed,l-tests-r2=fixed,l-tests-r3=fixed,l-tests-r4=fixed,l-tests-r5=fixed,l-tests-r6=fixed,l-tests-r7=fixed,l-tests-r8=fixed,l-tests-r9=fixed,l-tests-r10=fixed,l-tests-r11=fixed
+            receipt: 7af65a5eccce396c30dd9d96746d0977cca031b1edfa087719a7539e5a9afda4
+            results: {}
             journaled: 35
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: b9436703-7b16-4fcc-8074-71a7612f8c0c
+          returned: '2027-01-02T08:21:31+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=LensDocsAccuracy,security=LensSecurity,simplicity=LensSimplicity,tests=LensTests
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-security-r1,l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-simplicity-r9,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9,l-tests-r10,l-tests-r11
+          lenses: docs-accuracy=11:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3;security=17:l-security-r1;simplicity=11:l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-simplicity-r9;tests=10:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9,l-tests-r10,l-tests-r11
+          fix_checks: 1:LensFixChecker:f5b89a775d11..9cd87c936c92
   deliver:
     state: pending
 execution:
