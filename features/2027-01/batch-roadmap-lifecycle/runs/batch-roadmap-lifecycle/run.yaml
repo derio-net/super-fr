@@ -417,7 +417,7 @@ steps:
             code_tree: 5a2e35c99fb5bc6a8e200d0fcd9e5e701b9f3c99e4fe0fa68fd6d7c0e9c26af5
             changes: []
             predecessor: a372a749b32e0051bf87a146a3f742cf959321307698b0328ca3ab7509863061
-            revision: 11c9d323b893c16c021bf2254141fa460066d5282efb6f5926e0213b5f819636
+            revision: bf5c47a0d9597e3c32f817b25ba3795e98b7ea49d267fe00489dd7269ed0e5ea
             transitions:
             - predecessor: f00085ada91a4fc7046dc9c09a1156ff4c3728c3ca66cff0eda3a292c80afbaf
               event: claim
@@ -466,6 +466,25 @@ steps:
                 findings: p1-r16,p1-r19
                 opened: '2027-01-02T12:41:17.246201+00:00'
                 session: 352ea4f5-00fc-4677-8a74-1d890d70b221
+            - predecessor: 11c9d323b893c16c021bf2254141fa460066d5282efb6f5926e0213b5f819636
+              event: fix-checked
+              results:
+                round: '3'
+                checker: Phase1FixCheck3
+                answers: p1-r16=open,p1-r19=fixed
+                raised: p1-r20:in
+            - predecessor: 11c9d323b893c16c021bf2254141fa460066d5282efb6f5926e0213b5f819636
+              event: fix-check
+              results:
+                round: '4'
+                from: 1eb8609f20f8fdf68e3690e15dd07786484e1541
+                to: b4b505d1a15c24d3e924184fc2b8cbe9a212af7e
+                tree: 1d9656212af351df15ca67b3e84a1e5e673407b369405d3bcd1dcb754396b238
+                findings: p1-r16,p1-r20
+                opened: '2027-01-02T13:21:51.369463+00:00'
+                session: 352ea4f5-00fc-4677-8a74-1d890d70b221
+                request: review-rounds-feat-batch-roadmap-lifecycle-b11f64360eac
+                allowed: One more round
             journaled: 10
           agent: Phase1Review
           harness: omp
