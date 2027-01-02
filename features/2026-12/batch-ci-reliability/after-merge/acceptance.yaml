@@ -47,3 +47,19 @@ amendments:
         Plan 164881389134 selected stored timings from green queue run 53179367316 at
         7ac4f7d47653, age 9h03m.
     why: walked in the Tester gate of run 2026-12-batch-ci-reliability
+  - row: queue-ci-timeout-hold
+    op: set-status
+    base: 0
+    status: walked
+    notes: walked in the Tester gate of run 2026-12-batch-ci-reliability
+    walk:
+      strategy: candidate
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2027-01-02T08:10:51Z'
+      evidence: https://github.com/derio-net/super-fr/actions/runs/53242632365/job/164881491823
+        post-merge shard 4 passed test_queue_ci_timeouts (91.44s), exercising timeout
+        recovery and holds on a disposable forge. All ten shards green, including tests/unit/test_ci_timeout.py
+        and tests/integration/test_queue_timeouts.py.
+    why: walked in the Tester gate of run 2026-12-batch-ci-reliability
