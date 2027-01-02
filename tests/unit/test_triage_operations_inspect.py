@@ -185,7 +185,7 @@ def test_summary_gives_the_next_action_of_whom_the_batch_waits_for() -> None:
     wanted = {
         "r-blocked": ("you", "answer it in its session"),
         "r-run": ("the agent", "nothing for you to do: the agent works on it"),
-        "w-wait": ("other batches: p-queued", "nothing for you to do: p-queued land first"),
+        "w-wait": ("other batches: p-queued", "waits for p-queued (it is proposed)"),
         "p-queued": ("the driver", "nothing for you to do: the driver acts next"),
     }
     for bid, (party, action) in wanted.items():
@@ -196,6 +196,14 @@ def test_summary_gives_the_next_action_of_whom_the_batch_waits_for() -> None:
     verdict = board.card("o-ready").readiness
     assert verdict is not None and _said(ready, "Waits for") == "you · unknown"
     assert f"{html.escape(verdict.facts.next_action)}</a>" in _said(ready, "Next action")
+    reason = "PR #22 is delivered: approve it"
+    delivered = replace(board.card("o-ready"), delivered=True,
+                        lane=LaneVerdict("needs-reviewer", reason))  # fmt: skip
+    one = Board(board.scope, board.collected_at, (ColumnView("done", "Done", (delivered,)),))
+    review = _panel(_template(_page(one), "batch:o-ready"), "summary")
+    assert _said(review, "Waits for").startswith("you · reviewer")
+    linked = rf'<a href="https://github.com/{REPO}/pull/22"[^>]*>{reason}</a>'
+    assert re.fullmatch(linked, _said(review, "Next action")), "a review links its PR"
     command = "merged, held by gate:tester (`fr gate pass --pr 12 --gate tester`)"
     gated = replace(board.card("c-none"), gates=Gates(LaneVerdict("needs-tester", command),
                                                       ("tester",), ()))  # fmt: skip
@@ -386,7 +394,8 @@ assert.strictEqual(p.panel().getAttribute("aria-label"), "Item inspector");
 @needs_node
 def test_the_ci_and_timeline_tabs_say_what_the_card_says_but_whose_move() -> None:
     """p2-r11: the inspector builds the CI facts, the PR and the timeline from the card, in its
-    words, without the card's "Whose move", and adds no id to the document."""
+    words, without the card's "Whose move", "Next action" and "Command" (Summary has the one
+    party and the one action), and adds no id to the document."""
     board, _, _ = _world()
     _node(
         _page(board),
@@ -398,13 +407,15 @@ p.click(p.link('a.card-inspect[data-inspect="batch:o-red"]'));
 const panels = p.panel().querySelectorAll('[role="tabpanel"]');
 const ci = panels[2], timeline = panels[3];
 const said = (root) => root.querySelectorAll("dt").map((dt) => dt.textContent);
+const ANSWERED = ["Whose move", "Next action", "Command"];
 assert.ok(said(card).indexOf("Whose move") >= 0, "the card says whose move");
+assert.ok(said(card).indexOf("Next action") >= 0, "and its verdict's next action");
 assert.deepStrictEqual(said(ci), said(card.querySelector('[data-part="readiness"]'))
-  .filter((n) => n !== "Whose move").concat(said(card.querySelector('[data-part="pr"]'))));
+  .filter((n) => ANSWERED.indexOf(n) < 0).concat(said(card.querySelector('[data-part="pr"]'))));
 for (const part of ["readiness", "pr"]) {
   const dds = card.querySelector('[data-part="' + part + '"]').querySelectorAll("dd")
-    .map(text).filter((v, i, all) => said(card.querySelector('[data-part="' + part + '"]'))[i] !==
-      "Whose move");
+    .map(text).filter((v, i, all) =>
+      ANSWERED.indexOf(said(card.querySelector('[data-part="' + part + '"]'))[i]) < 0);
   dds.forEach((v) => assert.ok(text(ci).indexOf(v) >= 0, part + ": " + v));
 }
 assert.ok(text(timeline).indexOf(text(card.querySelector('[data-part="timeline"]'))) >= 0);

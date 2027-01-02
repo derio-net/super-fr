@@ -399,13 +399,14 @@ def _summary(
     """Summary (R17): stage, what happens now, whom it waits for, its issues, wave,
     dependencies, gates, rationale and the next action the party table's row gives with the
     party (`Owner.action`), so it never contradicts Waits for; a status hint is never an
-    action (R19). The verdict's own action keeps its link."""
+    action (R19). The verdict's own action keeps its link, and a review links its PR."""
     card = row.card
     r = card.readiness
-    action = (
-        next_action(r) if r is not None and row.owner.action == r.facts.next_action
-        else esc(row.owner.action)
-    )  # fmt: skip
+    if r is not None and row.owner.action == r.facts.next_action:
+        action = next_action(r)
+    else:
+        reviews = row.owner.yours and row.owner.role == "reviewer" and card.pr is not None
+        action = _link(row.owner.action, card.pr.url if reviews and card.pr else None)
     life = dict(lifecycle_rows(card))
     gates = "".join(gate_item(g) for g in row.gates)
     rows = [
@@ -487,9 +488,9 @@ def _session(
 
 
 def _ci(row: Row, collected_at: str) -> str:
-    """CI (R17): PR CI and queue CI apart, then the readiness facts but their "Whose move"
-    (R10's party is the one answer on this page) and the PR, which the inspector takes from
-    the card (`_from_card`)."""
+    """CI (R17): PR CI and queue CI apart, then the readiness facts but their "Whose move",
+    "Next action" and "Command" (the party and the action in Summary are the one answer on
+    this page, R10) and the PR, which the inspector takes from the card (`_from_card`)."""
     card = row.card
     pr = card.pr
     pr_ci = _pr_ci(card) or (

@@ -48,6 +48,7 @@ from fr.triage.batch_drive import (
     drive_pass,
     finished_waves,
     idle_session,
+    owed_since,
 )
 from fr.triage.batch_drive_types import CONFLICTING, Action, LivePr
 from fr.triage.claims import expired, from_issue_claim, held_line, held_map
@@ -70,6 +71,7 @@ from fr.triage.model import (
     Batch,
     CancelEvent,
     CloseoutEvent,
+    ConflictEvent,
     DispatchEvent,
     Facts,
     Judgements,
@@ -83,10 +85,12 @@ from fr.triage.prerequisites import landing_hold, pass_gate
 from fr.triage.readiness import Readiness, snapshot_readiness
 from fr.triage.stage import Stage
 from fr.triage.views import (
+    Need,
     batch_stages,
     drive_snapshot,
     driver_owns_rerun,
     drivers_rerun,
+    needs_by_batch,
     page_now,
     queue_unconfigured,
 )
@@ -194,6 +198,11 @@ _ACTION_PHRASES: Mapping[str, str] = {
     "eject-handback": "eject hand-back owed to its session",
     "ci-rerun": "re-run CI",
 }
+HintKind = Literal["need", "session", "lane", "waits", "status"]
+"""What a card's hint is, given where it is worded and never read from its words (spec
+2027-01-batch-wave-operations R19): a `need` or a remedy, which asks a step of the operator; a
+blocked `session`; a `lane`'s reason; what it `waits` for; or a `status`, which is no action."""
+
 NEEDS_YOU = "needs you: session blocked"
 NEEDS_YOU_ARCHIVE_HELD = "needs you: archive conflict, hand-backs spent"  # merge-truth R12
 NEEDS_YOU_MERGE_STOPPED = "needs you: merge stopped"  # gh#987, followed by the reason
@@ -414,7 +423,11 @@ class Card:
     # the lane's verdict, the post-merge gates that hold its PR, whether the run delivered and
     # its step (the position collect stored for the open PR), its queue entry, a repo with no
     # CI, the PR's live merge stop and the board's `awaiting`; whether `gate:ops-pre` holds the
-    # open PR (`lanes.ops_pre_holds`) and each malformed hold on the PR with the gate it names
+    # open PR (`lanes.ops_pre_holds`) and each malformed hold on the PR with the gate it names;
+    # Overview's rows that name it (`views.needs_by_batch`), whether the drive selects it,
+    # whether its front session idles on background work, whether a close-out session still
+    # owes its archive PR (`batch_drive.owed_since`), and whether a session was handed the
+    # open PR's head back
     lane: LaneVerdict | None = None
     ops_pre: bool = False
     bad_holds: tuple[tuple[str, str], ...] = ()
@@ -426,6 +439,12 @@ class Card:
     no_ci: bool = False
     merge_stop: bool = False
     awaiting: bool = False
+    needs: tuple[Need, ...] = ()
+    driven: bool = True
+    background: bool = False
+    closing: bool = False
+    handed_back: bool = False
+    hint_kind: HintKind = "status"
 
     @property
     def front(self) -> Literal["batch", "closeout"]:
@@ -680,22 +699,40 @@ def action_phrase(action: Action) -> str:
     return _ACTION_PHRASES[action.kind]
 
 
-def _red_phrase(batch: Batch, action: Action) -> str:
-    """The card's line for a red PR (merge-train-safety R11): still in progress while a
-    delivered hand-back covers its head, a need when none could take it; "" otherwise."""
+def _red_cover(batch: Batch, action: Action) -> str | None:
+    """What the last hand-back at a red PR's head delivered (`session`, or `none` when nobody
+    could take it); None when none covers it."""
     if action.kind != "warn" or not action.red:
-        return ""
+        return None
     covering = [
         e for e in batch.events
         if isinstance(e, RedHandbackEvent) and (e.pr, e.head) == (action.pr, action.head)
     ]  # fmt: skip
-    if not covering:
+    return covering[-1].delivered if covering else None
+
+
+def _red_phrase(batch: Batch, action: Action) -> str:
+    """The card's line for a red PR (merge-train-safety R11): still in progress while a
+    delivered hand-back covers its head, a need when none could take it; "" otherwise."""
+    cover = _red_cover(batch, action)
+    if cover is None:
         return ""
     return (
         "red: handed back to its session"
-        if covering[-1].delivered == "session"
+        if cover == "session"
         else "needs you: red PR, no session can take it"
     )
+
+
+def _action_hint(batch: Batch, action: Action, snapshot: Snapshot | None) -> tuple[str, HintKind]:
+    """The card's line for what the driver would do, and its kind: a need when it is blocked on
+    the operator, a red PR nobody can take and a landing only the operator's step proves
+    included."""
+    proof = snapshot.proofs.get(batch.id) if snapshot is not None else None
+    yours = proof is not None and proof.hold is not None and proof.hold.yours
+    unproven = action.kind == "held" and landing_hold(action.detail) and yours
+    need = action.kind == "blocked" or unproven or _red_cover(batch, action) == "none"
+    return _red_phrase(batch, action) or action_phrase(action), "need" if need else "status"
 
 
 def dependency_hint(pending: Sequence[str]) -> str:
@@ -706,6 +743,10 @@ def dependency_hint(pending: Sequence[str]) -> str:
 def lane_hint(lane: LaneVerdict) -> str:
     """A lane card's line: the column's own reason (p5-r5)."""
     return f"needs you: {lane.reason}"
+
+
+_FALLBACK_KIND: Mapping[Column, HintKind] = {"waiting": "waits", "obsolete": "need"}
+"""The kind of a column's `fallback_hint`; any other column's is a status."""
 
 
 def fallback_hint(
@@ -801,6 +842,16 @@ def _idle_of(
     )  # fmt: skip
 
 
+def _handed_back(batch: Batch, head: str) -> bool:
+    """Whether the last hand-back since the batch's last dispatch gave *head* to a session."""
+    for event in reversed(batch.events):
+        if isinstance(event, DispatchEvent):
+            return False
+        if isinstance(event, RedHandbackEvent | ConflictEvent):
+            return event.head == head and event.delivered in ("session", "fresh")
+    return False
+
+
 def _card(
     batch: Batch,
     facts: Facts,
@@ -824,6 +875,7 @@ def _card(
     only_held: Collection[str] = frozenset(),
     entries: Mapping[str, QueueEntry] | None = None,
     held_prs: Mapping[tuple[str, int], PullRequest] | None = None,
+    needs: tuple[Need, ...] = (),
 ) -> Card:
     stop = stops.get(batch.id)
     merge_stop = stop is not None
@@ -868,7 +920,7 @@ def _card(
     more = list((others or {}).get(batch.id, ()))
     first = actions.get(batch.id)
     red = (  # a red PR's line, or the driver's re-run of it (triage-board-fixes R2)
-        (_red_phrase(batch, first) or action_phrase(first))
+        _action_hint(batch, first, snapshot)
         if first and (first.kind == "warn" or drivers_rerun(first))
         else None
     )
@@ -890,45 +942,48 @@ def _card(
         or held_archive is not None
         or bool(queue_hold)
     )
+    kind: HintKind = "status"
     if "blocked" in (status, closeout_status):
         # A runner that says why (`SessionNotes`, cloud-triage R15) adds its words.
         keys = (batch_item_id(repo, batch.id), closeout_item_id(repo, batch.id)) if repo else ()
         said = [n for key in keys if (n := (notes or {}).get(key))]
-        hint = f"{NEEDS_YOU}: {'; '.join(said)}" if said else NEEDS_YOU
+        hint, kind = f"{NEEDS_YOU}: {'; '.join(said)}" if said else NEEDS_YOU, "session"
     elif lane is not None and not (lane.lane == "needs-reviewer" and red is not None):
-        hint = lane_hint(lane)  # p5-r5: the column's own reason, always
+        hint, kind = lane_hint(lane), "lane"  # p5-r5: the column's own reason, always
     elif lane is not None:
-        hint = red or ""  # p5-r4: a red delivered PR is not one to approve
+        hint, kind = red or ("", "status")  # p5-r4: a red delivered PR is not one to approve
     elif stop is not None:
-        hint = f"{NEEDS_YOU_MERGE_STOPPED}: {stop.reason}"
+        hint, kind = f"{NEEDS_YOU_MERGE_STOPPED}: {stop.reason}", "need"
     elif held_archive is not None:
-        hint = held_archive
+        hint, kind = held_archive, "need"
     elif idle is not None:
-        hint = _idle_hint(idle, facts.collected_at)
+        hint, kind = _idle_hint(idle, facts.collected_at), "need"
     elif (wait := _archive_wait(batch, archives)) is not None:
         hint = wait
     elif held := [d for d in batch.after if d in stops]:
         # The pass plans this batch's dispatch on the dependency merging first; a
         # stopped merge never lands, so it waits on it as the driver does ("held").
-        hint = "waits on " + ", ".join(f"{d} (merge stopped)" for d in held)
+        hint, kind = "waits on " + ", ".join(f"{d} (merge stopped)" for d in held), "waits"
     elif handed_back and red is None:
         hint = CONFLICT_HANDED_BACK_HINT  # R18: its conflict went to its session; no approval
     elif batch.id in actions:
-        hint = _red_phrase(batch, actions[batch.id]) or action_phrase(actions[batch.id])
+        hint, kind = _action_hint(batch, actions[batch.id], snapshot)
     elif queue_hold:
-        hint = f"needs you: queue held: {queue_hold}"
+        hint, kind = f"needs you: queue held: {queue_hold}", "need"
     elif (batch.id in queued or batch.id in ready) and _conflicting(batch, facts):
         hint = CONFLICT_HINT  # R19: the queue still plans it; the card never says ready
     elif (repo or "") in (queue_held or {}) and (batch.id in queued or batch.id in ready):
-        hint = HINT_QUEUE_UNCONFIGURED  # the queue holds this repo: never "merge ready"
+        # the queue holds this repo: never "merge ready"
+        hint, kind = HINT_QUEUE_UNCONFIGURED, "need"
     elif batch.id in queued or drivers or batch.id in awaiting:
         hint = ""  # the verdict leads the card and says it (batch-merge-readiness R7)
     elif config is not None and config.hold and _queue_held((verdicts or {}).get(batch.id)):
         hint = ""  # approved, and stopped by more than the hold: the verdict says it
     elif gated:
-        hint = gated
+        hint, kind = gated, "waits"
     else:
         hint = fallback_hint(batch, column, facts, batches, selected=batch.id in selected)
+        kind = _FALLBACK_KIND.get(column, "status")
     pr = batch_pr(batch, facts)
     cursor = (
         pr.cursor if pr is not None and pr.state == "OPEN" and pr.cursor_read == "read" else None
@@ -1009,6 +1064,13 @@ def _card(
         no_ci=(repo or "") in ci_none,
         merge_stop=merge_stop,
         awaiting=batch.id in awaiting,
+        hint_kind=kind,
+        needs=needs,
+        driven=batch.id in selected,
+        background=front_key in background,
+        closing=closeout_status is not None
+        and owed_since(batch, closeout=True, stage=stage, archives=archives) is not None,
+        handed_back=pr is not None and pr.state == "OPEN" and _handed_back(batch, pr.head_oid),
     )
 
 
@@ -1153,6 +1215,7 @@ def build_board(
     gated: GatedInputs | None = None,
     reads: BoardReads | None = None,
     limits: Record | None = None,
+    needs: Sequence[Need] = (),
 ) -> Board:
     """One card per batch in eleven columns, sorted by wave (none last) then id (R2).
     *stops* are the driver's recorded merge stops (gh#987); one counts only while the
@@ -1168,7 +1231,9 @@ def build_board(
     *reads* are the driver's live answers
     (`drive_snapshot`): the column, the card and the verdict judge the approval, the red PR
     and the held queue as the driver would (triage-board-fixes R1-R3). *limits* is the last
-    driver's record on this host: the plan counts with it (batch-worker-capacity R11). With no
+    driver's record on this host: the plan counts with it (batch-worker-capacity R11). *needs*
+    are Overview's rows (`views.needs_you`): each card carries those that name its batch, and
+    nothing of the board is decided by them. With no
     *statuses* no session was read: the published copy's board (spec
     2027-01-batch-wave-operations R20)."""
     if me and now is None:
@@ -1194,6 +1259,7 @@ def build_board(
     live = _board_stops(batches, facts, stops or {}, ci_none)
     entries = _queue_entries(plan, snapshot, judgements, batches)
     held_prs = {(p.repo.lower(), p.number): p for p in facts.gated_counted(unread=True)}
+    named = needs_by_batch(needs, batches, facts)
     cards = [
         _card(
             b,
@@ -1218,6 +1284,7 @@ def build_board(
             only_held=only_held,
             entries=entries,
             held_prs=held_prs,
+            needs=named.get(b.id, ()),
         )
         for b in batches
     ]

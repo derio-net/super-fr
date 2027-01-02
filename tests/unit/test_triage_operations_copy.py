@@ -45,6 +45,7 @@ from fr.triage.model import Scope
 from fr.triage.operations import COPY_HINTS, PARTIES, Flow, PartyRow, copy_hint, row_of
 from fr.triage.operations_render import flow_view, render_operations
 from fr.triage.records import published_copy
+from fr.triage.views import Need
 from fr_dispatch.protocols import SessionObservation
 
 from tests.unit.test_claude_cloud_status import SCOPE_OF, _one_dispatched
@@ -161,6 +162,10 @@ def test_every_row_of_the_copys_party_table_names_its_own_party() -> None:
                     no_ci=False, merge_stop=False, awaiting=False, readiness=None)  # fmt: skip
     running = replace(base.pr, checks={"pass": 1, "fail": 0, "pending": 2}, state="OPEN")
     green = replace(base.pr, checks={"pass": 3, "fail": 0, "pending": 0}, state="OPEN")
+    verdict = base.readiness
+    assert verdict is not None
+    approved = replace(verdict, approved=True, mover="driver")
+    need = Need("red-pr", "o-draft", "PR #20 is red and no session can take it", None)
     entry = QueueEntry("in train abc slot 2", slot=2, base="b" * 40, tip="c" * 40, built_at=NOW)
     wanted = {
         "gated": (replace(clear, gates=Gates(LaneVerdict("needs-tester", "g"), ("tester",), ())),
@@ -176,7 +181,10 @@ def test_every_row_of_the_copys_party_table_names_its_own_party() -> None:
         "lane": (replace(clear, lane=LaneVerdict("needs-developer", "d")), "you · developer"),
         "after": (board.card("w-wait"), "other batches: p-queued"),
         "ci": (replace(clear, delivered=True, pr=running), "CI"),
-        "queue": (replace(clear, delivered=True, pr=green, queue=entry), "the merge queue"),
+        "queue": (replace(clear, delivered=True, pr=green, queue=entry, readiness=approved),
+                  "the merge queue"),
+        "needed": (replace(clear, delivered=True, pr=running, needs=(need,)), "not shown"),
+        "not driven": (replace(clear, driven=False), "not shown"),
         "queued, not delivered": (replace(clear, pr=green, queue=entry), "not shown"),
         "else": (clear, "not shown"),
     }  # fmt: skip

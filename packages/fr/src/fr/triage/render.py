@@ -89,6 +89,7 @@ from fr.triage.views import (
     batch_tier,
     cancelled_waves,
     kind_counts,
+    needs_by_batch,
     needs_you,
     next_up,
     page_now,
@@ -1017,19 +1018,12 @@ class _Waves:
 
 
 def _waves(facts: Facts, judgements: Judgements, needs: Sequence[Need]) -> _Waves:
-    """The waves of a render. A batch needs you when a row of *needs* names its id, its PR
-    (`owner/repo#n`) or one of its issue keys; it counts once (R13)."""
+    """The waves of a render. A batch needs you when a row of *needs* names it
+    (`needs_by_batch`); it counts once (R13)."""
     stages = batch_stages(facts, judgements)
     active, other = split_unfinished_waves(judgements, stages)
-    refs = {r.ref.lower() for r in needs}
-    needing = set()
-    for b in judgements.batches:
-        names = {b.id.lower(), *(k.lower() for k in b.ids)}
-        if (pr := find_batch_pr(b, facts)) is not None:
-            names.add(f"{pr.repo}#{pr.number}".lower())
-        if names & refs:
-            needing.add(b.id)
-    return _Waves(active, other, stages, frozenset(needing))
+    needing = frozenset(needs_by_batch(needs, judgements.batches, facts))
+    return _Waves(active, other, stages, needing)
 
 
 def _wave_summary(batches: Sequence[Batch], w: _Waves) -> str:

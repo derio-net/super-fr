@@ -67,7 +67,7 @@ waves="$(printf '%s' "$page" | grep -o '<details id="flow-wave-[^"]*" class="fol
 expect_grep '^<details id="flow-wave-7" class="fold" data-rev="[0-9a-f]+" open> <details id="flow-wave-6" class="fold" data-rev="[0-9a-f]+"> $' \
   "$waves" "the live wave first and open, the wave with only gates left after it and closed"
 expect_grep '1 finished wave: <a href="history\.html">History</a>' "$page" "the finished wave is one line"
-expect_grep '10 in flight, 1 waiting · 3 wait for you' "$(fold flow-wave-7 | text)" "wave 7 counts its batches"
+expect_grep '10 in flight, 1 waiting · 4 wait for you' "$(fold flow-wave-7 | text)" "wave 7 counts its batches"
 expect_grep '3 merged · 3 wait for you' "$(fold flow-wave-6 | text)" "wave 6 counts its batches"
 
 # --- rows: stage, party, time (R7, R8, R10-R12, R19) ---------------------------------------------
@@ -92,6 +92,8 @@ r="$(row w7-red)"
 expect_grep '<span class="sr">PR CI: failed</span>' "$r" "a red PR marks PR CI failed"
 refuse_grep '<span class="sr">Queue: failed</span>' "$r" "and its own red head does not fail the queue"
 refuse_grep 'the merge queue' "$(row w7-red | text)" "a red PR is never the merge queue's"
+# Overview lists its failing CI under Needs you now, so its row waits for you (R10)
+expect_grep ' you unknown $' "$(row w7-red | text)" "a batch Overview lists waits for you"
 
 # --- PR CI apart from queue CI (R9) ----------------------------------------------------------------
 r="$(row w7-ci)"
@@ -159,6 +161,10 @@ expect_grep '<dt>Read it at</dt><dd>tab “queue / w7-question”</dd>' "$t" "Se
 expect_grep '<dt>Reach it</dt><dd><code class="cmd">hc attach t1</code></dd>' "$t" "and the command that reaches it"
 expect_grep 'Read from the forge facts of [^<]* and the activity record of ' "$t" "Summary names its sources"
 refuse_grep 'Whose move' "$t" "the CI tab has no second answer to whom it waits for"
+expect_grep '<dt>Next action</dt><dd>PR #103 CI failing at [0-9a-f]+: 1 failing check\(s\)</dd>' \
+  "$(template w7-red)" "and its next action is what Overview lists"
+expect_grep '<dt>Next action</dt><dd>waits for w7-ci \(it is pr-open\)</dd>' "$(template w7-after)" \
+  "a batch after another says what it waits for"
 expect_grep '<dt>Next action</dt><dd>nothing for you to do: the driver acts next</dd>' \
   "$(template w7-queued)" "beside the driver no next action asks the reader to act"
 expect_grep '<dt>Status</dt><dd>not read</dd>.*No session read\.' "$(template w7-unread)" \

@@ -820,6 +820,24 @@ def needs_you(
     return out
 
 
+def needs_by_batch(
+    needs: Iterable[Need], batches: Iterable[Batch], facts: Facts
+) -> dict[str, tuple[Need, ...]]:
+    """Each batch's rows of *needs*, by batch id, in their order: those that name its id, its PR
+    (`owner/repo#n`) or one of its issue keys. A batch no row names is left out. Overview's
+    "needs you" counts and Operations read this one match (spec 2026-12-batch-triage-shell
+    R13; spec 2027-01-batch-wave-operations R10)."""
+    rows = list(needs)
+    out: dict[str, tuple[Need, ...]] = {}
+    for b in batches:
+        names = {b.id.lower(), *(k.lower() for k in b.ids)}
+        if (pr := batch_pr(b, facts)) is not None:
+            names.add(f"{pr.repo}#{pr.number}".lower())
+        if mine := tuple(n for n in rows if n.ref.lower() in names):
+            out[b.id] = mine
+    return out
+
+
 def archive_conflict_needs(
     facts: Facts,
     judgements: Judgements,

@@ -50,7 +50,7 @@ from fr.triage.kanban import (
 )
 from fr.triage.readiness import Mover, Readiness, VerdictKind
 from fr.triage.timestamps import parse_aware
-from fr.triage.views import UNWAVED, WAVE_COUNTS
+from fr.triage.views import UNWAVED, WAVE_COUNTS, Need
 from fr.triage.waits import _DEAD
 from fr.triage.wave_queue import state_kind
 
@@ -340,9 +340,19 @@ def _moves(mover: Mover) -> Callable[[_Ask], bool]:
     return holds
 
 
-def _sessions_turn(a: _Ask) -> bool:
-    """A dispatched batch with no PR yet, or whose verdict's move is the session's."""
-    return a.card.dispatched and (a.card.pr is None or _moves("session")(a))
+def _turn(a: _Ask) -> str | None:
+    """The status of the session whose turn it is, None when it is no session's: a close-out
+    session that still owes its archive PR; else the batch's own, with no PR yet, a run at a
+    step whatever the repo's queue, a head the queue ejected and a session was handed back, or
+    a verdict whose move is the session's."""
+    card = a.card
+    if card.closing:
+        return card.closeout_status
+    r = card.readiness if _open_pr(card) is not None else None
+    at_step = r is not None and r.delivered.state == "at-step"
+    back = card.handed_back and card.queue is not None and card.queue.ejected
+    mine = card.pr is None or at_step or back or _moves("session")(a)
+    return card.status if mine else None
 
 
 def _delivered(a: _Ask) -> bool:
@@ -354,7 +364,10 @@ def _owes_nothing(a: _Ask) -> bool:
 
 
 def _asked(a: _Ask) -> bool:
-    return (a.entry is not None and bool(open_waits(a.entry))) or _front(a.card) == "blocked"
+    """An open question or permission prompt, or any of its sessions blocked."""
+    waits = a.entry is not None and bool(open_waits(a.entry))
+    blocked = "blocked" in (a.card.status, a.card.closeout_status)
+    return waits or blocked or any(f.kind == "blocked" for f in a.facts)
 
 
 def _gated(a: _Ask) -> bool:
@@ -365,13 +378,19 @@ def _reviewer(a: _Ask) -> bool:
     return a.card.lane is not None and a.card.lane.lane == "needs-reviewer"
 
 
+def _need(card: Card) -> Need | None:
+    """The first of Overview's needs for the batch besides its review, which the reviewer's own
+    rows speak for: they refuse it for a red PR, whatever Overview lists."""
+    return next((n for n in card.needs if n.kind != "needs-reviewer"), None)
+
+
 def _ci_then_review(a: _Ask) -> bool:
-    ready = _reviewer(a) and not a.card.merge_stop and _delivered(a)
-    return ready and ci_of(a.card) == "pending"
+    ready = _reviewer(a) and not a.card.merge_stop and _delivered(a) and _need(a.card) is None
+    return ready and ci_of(a.card) in ("pending", "not read")
 
 
 def _reviews(a: _Ask) -> bool:
-    return _reviewer(a) and (a.card.merge_stop or (_delivered(a) and not failing(a.card)))
+    return _reviewer(a) and (a.card.merge_stop or (_delivered(a) and ci_of(a.card) == "green"))
 
 
 def _other_lane(a: _Ask) -> bool:
@@ -379,55 +398,65 @@ def _other_lane(a: _Ask) -> bool:
 
 
 def _dead(card: Card) -> tuple[str, ...]:
-    """The dependencies that cannot land."""
+    """The dependencies that cannot land, while the batch still waits for its dispatch."""
+    if card.dispatched:
+        return ()
     return tuple(d.batch_id for d in card.after if d.state in _DEAD)
 
 
+def _asks(card: Card) -> str:
+    """The card's hint when the board gave it as a need or a remedy; "" for any other kind: a
+    status is no action (R19)."""
+    return card.hint if card.hint_kind == "need" else ""
+
+
 def _needs_you(a: _Ask) -> bool:
-    """The board says you for a reason of its own: a card it marks with no lane (an idle
-    session, a held or stopped archive, a held queue), an obsolete batch, one the driver does
-    not drive, or a dependency that cannot land."""
+    """Overview lists the batch, or the board needs you for a reason of its own: a card it
+    marks with no lane (an idle session, a held or stopped archive, a held queue), a dependency
+    that cannot land, or, before its dispatch, what its hint asks (obsolete, a landing only a
+    step of yours proves)."""
     card = a.card
     marked = card.needs_you and card.lane is None
-    retire = card.stage == "obsolete" or card.column == "proposed"
-    return _board("you")(a) and (marked or retire or bool(_dead(card)))
+    first = not card.dispatched and bool(_dead(card) or _asks(card))
+    return _need(card) is not None or marked or first
+
+
+def _after(a: _Ask) -> bool:
+    return _board("dependency")(a) and not a.card.dispatched
 
 
 def _in_background(a: _Ask) -> bool:
-    """The front session idles while background work runs, as the board says, or as the record
-    read it when the board's wait names a party before it."""
-    if _board("background")(a):
-        return True
-    if a.entry is None or _front(a.card) not in ("idle", "done"):
-        return False
-    sessions = a.entry.sessions
-    return any(
-        (s := sessions.get(item.id)) is not None and s.seen is not None and s.seen.background
-        for item in a.entry.flight.items
-        if item.role == a.card.front
-    )
+    return a.card.background and _front(a.card) in ("idle", "done")
 
 
 def _works(a: _Ask) -> bool:
-    status = _front(a.card)
-    idles = status in ("idle", "done") and _sessions_turn(a)
-    return status == "working" or idles or _in_background(a)
+    return _front(a.card) == "working" or _in_background(a) or _turn(a) in ("idle", "done")
 
 
 def _checks_run(a: _Ask) -> bool:
     return ci_of(a.card) == "pending"
 
 
+def _your_move(a: _Ask) -> bool:
+    return _moves("operator")(a) and not (_delivered(a) and _checks_run(a))
+
+
 def _queued(a: _Ask) -> bool:
-    """The queue holds the delivered PR and did not eject it, whatever word its state has."""
-    queue = a.card.queue
-    if queue is None or queue.ejected or not _delivered(a):
+    """The queue holds the delivered, approved PR, whose own CI does not fail, and did not
+    eject it, whatever word its state has."""
+    card, queue = a.card, a.card.queue
+    if queue is None or queue.ejected or not (_delivered(a) and card.driven):
         return False
-    return state_kind(queue.state) in QUEUE_STATES
+    approved = card.readiness is not None and card.readiness.approved
+    return approved and not failing(card) and state_kind(queue.state) in QUEUE_STATES
 
 
 def _unread(a: _Ask) -> bool:
-    return _front(a.card) == "unknown" and _sessions_turn(a)
+    return _turn(a) == "unknown"
+
+
+def _not_driven(a: _Ask) -> bool:
+    return not a.card.driven
 
 
 def _asked_since(a: _Ask) -> Since:
@@ -507,13 +536,21 @@ def _lane_action(a: _Ask) -> str:
 
 
 def _need_action(a: _Ask) -> str:
-    """The card's hint; without one, the dependencies that cannot land."""
-    dead = ", ".join(_dead(a.card))
-    return hint_of(a.card) or (f"{dead} cannot land: re-plan or cancel this batch" if dead else "")
+    """What the card's hint asks, else the need's text, else the dependencies that cannot
+    land."""
+    need, dead = _need(a.card), ", ".join(_dead(a.card))
+    text = need.text if need is not None else ""
+    return (
+        _asks(a.card)
+        or text
+        or (f"{dead} cannot land: re-plan or cancel this batch" if dead else "")
+    )
 
 
 def _after_action(a: _Ask) -> str:
-    return "nothing for you to do: " + ", ".join(_batches(a).names) + " land first"
+    """The card's own line for what it waits for."""
+    waits = a.card.hint_kind == "waits"
+    return a.card.hint if waits else dependency_hint(_batches(a).names)
 
 
 def _working_action(a: _Ask) -> str:
@@ -522,7 +559,8 @@ def _working_action(a: _Ask) -> str:
 
 
 def _verdict_action(a: _Ask) -> str:
-    return a.card.readiness.facts.next_action if a.card.readiness is not None else ""
+    r = a.card.readiness
+    return _asks(a.card) or (r.facts.next_action if r is not None else "")
 
 
 def _done_action(a: _Ask) -> str:
@@ -560,15 +598,17 @@ PARTIES: tuple[PartyRow, ...] = (
     PartyRow(_reviews, _who("you", _lane_role), _fact("approval"), _lane_action, _delivered),
     PartyRow(_other_lane, _who("you", _lane_role), _column_since, _lane_action, _always),
     PartyRow(_needs_you, _who("you"), _fact("blocked", "stalled"), _need_action),
-    PartyRow(_board("dependency"), _batches, _wait_since, _after_action, _always),
+    PartyRow(_after, _batches, _wait_since, _after_action, _always),
     PartyRow(_works, _working, _fact("working", "idle"), _working_action),
-    PartyRow(_moves("operator"), _who("you"), _no_time, _verdict_action),
+    PartyRow(_your_move, _who("you"), _no_time, _verdict_action),
     PartyRow(_checks_run, _who("ci"), _fact("ci"), _says("nothing for you to do: CI runs"),
              _delivered),
     PartyRow(_queued, _who("queue"), _fact("queue"),
              _says("nothing for you to do: the merge queue merges it"), _always),
     PartyRow(_unread, _who("not-known"), _no_time,
              _says("not known: its session could not be read")),
+    PartyRow(_not_driven, _who("you"), _no_time,
+             _says("not driven: give it a wave, or drive it by name")),
     PartyRow(_always, _who("driver"), _fact("gone"),
              _says("nothing for you to do: the driver acts next")),
 )  # fmt: skip

@@ -18,11 +18,13 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from fr.triage.batch import batch_item_id, batch_repo
 from fr.triage.components import Linker
 from fr.triage.gated_merged import GatedInputs
 from fr.triage.kanban import Board, BoardStatus, build_board
 from fr.triage.operations_render import render_operations
 from fr.triage.records import published_copy
+from fr.triage.views import Need, needs_you, page_now
 
 if TYPE_CHECKING:
     from fr.triage.board_reads import BoardReads
@@ -87,6 +89,22 @@ class Shared:
     budget: Budget | None
     banner: str
 
+    def needs(self, statuses: Mapping[str, BoardStatus] | None = None) -> list[Need]:
+        """Overview's rows (`views.needs_you`) from these sources, and from the batch sessions'
+        *statuses* when the page is given them; the open waits and the sessions' own notes are
+        no part: Flow reads those from the sessions themselves (R10)."""
+        seen = statuses or {}
+        sessions = {
+            b.id: status for b in self.judgements.batches
+            if (repo := batch_repo(b, self.facts)) is not None
+            and (status := seen.get(batch_item_id(repo, b.id))) is not None
+        }  # fmt: skip
+        return needs_you(
+            self.facts, self.judgements, ci_none=self.ci_none, stops=self.stops,
+            sessions=sessions, final_envs=self.final_envs, gated=self.gated, reads=self.reads,
+            now=page_now(self.facts, self.rendered_at),
+        )  # fmt: skip
+
     def board(
         self,
         statuses: Mapping[str, BoardStatus] | None = None,
@@ -102,6 +120,7 @@ class Shared:
             now=self.rendered_at, notes=notes, ci_none=self.ci_none,
             scope_args=self.scope_args, final_envs=self.final_envs, gated=self.gated,
             overlaps=self.overlaps, background=background, reads=self.reads, limits=limits,
+            needs=self.needs(statuses),
         )  # fmt: skip
 
     def copy(self) -> str:
