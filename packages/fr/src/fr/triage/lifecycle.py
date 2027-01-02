@@ -268,6 +268,20 @@ def _ref(pr: PullRequest, repo: str) -> str:
     return f"#{pr.number}" if pr.repo.lower() == repo.lower() else f"{pr.repo}#{pr.number}"
 
 
+def _owed_note(work: MergedWork, repo: str) -> str:
+    """The gates *work* still owes, by the pull request that holds each."""
+    return "; ".join(
+        f"{', '.join(gates)} {'is' if len(gates) == 1 else 'are'} still owed ({_ref(pr, repo)})"
+        for pr, gates in work.held
+    )
+
+
+def reads_merged(issue: Issue) -> bool:
+    """Whether the open *issue* reads Merged: awaiting its live walk, or a pull request of it
+    merged (`Issue.stage`)."""
+    return FR_AWAITING_LIVE.name in issue.labels or issue.stage == "merged"
+
+
 def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> Workstream:
     """A closed issue at what its merged work proves (R2)."""
     repo = issue.repo
@@ -283,10 +297,7 @@ def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> 
         note = f"{', '.join(GATE_PREFIX + g for g in work.passed)} passed"
         return at(key, issue, "verified", note, parked=parked)
     if work.kind == "owed":
-        note = "; ".join(
-            f"{', '.join(gates)} {'is' if len(gates) == 1 else 'are'} still owed ({_ref(pr, repo)})"
-            for pr, gates in work.held
-        )
+        note = _owed_note(work, repo)
     elif work.kind == "unrecorded":
         said: list[str] = []
         if work.unread:
@@ -301,14 +312,16 @@ def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> 
     return at(key, issue, "merged", note, why, parked)
 
 
-def _open(key: str, issue: Issue, parked: bool) -> Workstream:
-    """An open issue at its derived stage (`Issue.stage`), the label `fr:awaiting-live` first."""
+def _open(key: str, issue: Issue, parked: bool, work: MergedWork | None) -> Workstream:
+    """An open issue at its derived stage (`Issue.stage`), the label `fr:awaiting-live` first;
+    Merged names any gate its merged *work* still owes (R2)."""
     q = QualifiedIssue(issue.repo, issue.number)
+    owed = f"; {_owed_note(work, issue.repo)}" if work is not None and work.kind == "owed" else ""
     if FR_AWAITING_LIVE.name in issue.labels:
-        return at(key, q, "merged", MERGED["walk"][1], "walk", parked)
+        return at(key, q, "merged", MERGED["walk"][1] + owed, "walk", parked)
     stage = derive_stage(issue.model_copy(update={"state": "open"}), issue.prs)
     if stage == "merged":
-        return at(key, q, "merged", MERGED["open"][1], "open", parked)
+        return at(key, q, "merged", MERGED["open"][1] + owed, "open", parked)
     if stage == "pr-ready":
         return at(key, q, "in-review", parked=parked)
     if stage in ("blocked", "backlog"):
@@ -355,8 +368,8 @@ def workstreams(
     """The lifecycle of each initiative `roadmap.initiatives` built (*found*, over the same
     *facts* and *charts*), by anchor: its members, then its sub-features with no issue, each
     at its stage; a member that is another initiative's own issue at that one's main stage,
-    and Unknown in a loop of them. A closed member is read through `Initiative.merged`, the
-    merged work the card's completion read."""
+    and Unknown in a loop of them. A closed member, and an open one that reads Merged, is read
+    through `Initiative.merged`, the merged work the card's completion read."""
     issues = {QualifiedIssue(i.repo, i.number): i for i in facts.issues}
     by_repo = {repo.lower(): read for repo, read in charts.items()}
     cards = {ini.issue: ini.anchor for ini in found if ini.issue is not None}
@@ -387,7 +400,7 @@ def workstreams(
         if issue is None:
             note = "its pull requests and labels were not collected"
             return at(m.key, m.issue, "unknown", note, parked=m.parked)
-        return _open(m.key, issue, m.parked)
+        return _open(m.key, issue, m.parked, merged.get(m.key))
 
     # A nested card is built before the cards that nest it (`components` lists each component
     # after every one it reaches); the cards of one component nest each other in a loop.

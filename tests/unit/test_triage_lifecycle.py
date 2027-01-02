@@ -328,6 +328,16 @@ def test_the_stage_of_an_open_issue(
     assert (got.stage, got.merged) == (stage, merged)
 
 
+@pytest.mark.parametrize("labels", [(), ("fr:awaiting-live",)])
+def test_an_open_issue_whose_merged_pull_request_holds_a_gate_names_it(
+    labels: tuple[str, ...],
+) -> None:
+    """p1-r7."""
+    got = _one(_issue(1, "open", (_pr(5, ["gate:tester"]),), labels))
+    assert got.stage == "merged" and got.phase == "under-way"
+    assert "gate:tester is still owed (#5)" in got.note
+
+
 @pytest.mark.parametrize("read", ["unread", "no-clone"])
 def test_a_draft_whose_cursor_was_not_read_is_building_and_says_delivery_was_not_read(
     read: str,

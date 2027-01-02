@@ -24,7 +24,7 @@ from fr.triage.charts import RepoCharts
 from fr.triage.check import recorded_reason
 from fr.triage.components import unique_id
 from fr.triage.epics import ChartRef, EpicRelationships
-from fr.triage.lifecycle import MergedWork, merged_work
+from fr.triage.lifecycle import MergedWork, merged_work, reads_merged
 from fr.triage.model import Batch, Facts, Feature, Issue, Judgements, RelatedState, issue_key
 
 Progress = Literal["open", "awaiting-design", "unknown", "completed"]
@@ -116,8 +116,9 @@ class Initiative:
     epic that was not read while an issue keeps it open, or a chart its index names that is
     not there."""
     merged: tuple[tuple[str, MergedWork], ...] = ()
-    """What the merged work of each closed member, and of the epic's own closed issue, proves
-    (`lifecycle.merged_work`), by its key (spec 2027-01-batch-roadmap-lifecycle R2, R8)."""
+    """What the merged work of each closed member, each open one that reads Merged
+    (`lifecycle.reads_merged`) and the epic's own closed issue proves (`lifecycle.merged_work`),
+    by its key (spec 2027-01-batch-roadmap-lifecycle R2, R8)."""
     waits_on: tuple[str, ...] = ()
     """The anchors of its nested cards (members that are another initiative's own issue)
     that are not completed: what keeps it open beside its own evidence (R8)."""
@@ -179,7 +180,7 @@ class _Builder:
         self.index = PrIndex(facts)
 
     def merged(self, issue: QualifiedIssue) -> MergedWork:
-        """`merged_work` of the closed *issue*, read once: an issue outside the issue list is
+        """`merged_work` of *issue*, read once: an issue outside the issue list is
         known by its batches alone, its linked pull requests unread."""
         if issue not in self._merged:
             batches = self.batches.get(issue_key(issue.repo, issue.number), ())
@@ -455,8 +456,14 @@ def initiatives(
         merged = tuple(
             (m.key, builder.merged(m.issue))
             for m in built.members
-            if m.state == "closed" and m.issue is not None
-        )
+            if m.issue is not None
+            and (
+                m.state == "closed"
+                or (m.state == "open"
+                    and (found_m := builder.issues.get(m.issue)) is not None
+                    and reads_merged(found_m))
+            )
+        )  # fmt: skip
         if draft.issue is not None and built.epic_state == "closed":
             merged += ((rel.key(draft.issue), builder.merged(draft.issue)),)
         sources: set[Source] = set(draft.named)
