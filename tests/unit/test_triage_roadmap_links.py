@@ -320,6 +320,21 @@ def test_the_state_agrees_with_fr_epic_check(closed: tuple[int, ...]) -> None:
         assert holds == any(d.state != "satisfied" for d in rows), (child, closed)
 
 
+def test_a_repo_named_with_capitals_finds_its_charts_issues_and_owners() -> None:
+    repo = "Team/Product"
+    facts = Facts(
+        scope=repo, kind="repo", collected_at=AT, repos=[repo],
+        issues=[_issue(n, s, repo=repo) for n, s in {**OPEN, 22: "closed"}.items()],
+    )  # fmt: skip
+    charts = {repo: RepoCharts(_read(fleet()), BRANCH)}
+    found = initiatives(facts, Judgements.model_validate({"schema": 23, "tiers": []}), charts)
+    links = dependencies(found, facts, charts, workstreams(found, facts, charts))
+    [dep] = [d for d in links.deps if d.link == "triage#L2"]
+    assert dep.state == "satisfied" and dep.prerequisite.stream is not None
+    assert dep.dependent.owner == "initiative-product-triage"
+    assert dep.prerequisite.owner == "initiative-product-observe"
+
+
 # ------------------------------------------------------------ over indexes (R11, R13)
 
 
