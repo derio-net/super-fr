@@ -150,7 +150,9 @@ for (const how of ["reload", "back_forward"]) {
   same(p.log, ["anchor:batch-x"], how);
   assert.ok(p.A.returned);
   assert.strictEqual(p.window.scrollY, 40, "the reader's position wins over the anchor's");
-  same(p.history.state, { fr: 1, opened: 1, y: 40 }, "the entry keeps its mark");
+  const { n, ...kept } = p.history.state;
+  same(kept, { fr: 1, opened: 1, y: 40 }, "the entry keeps its mark");
+  assert.strictEqual(typeof n, "string", "and is told apart from any other entry");
 }
 assert.ok(!load("#batch-x").A.returned);
 """)
@@ -166,7 +168,9 @@ p.scroll(300);
 p.settle();
 p.hide();  // as in Chrome, a write made while the page is left is lost
 const left = p.history.state;
-same(left, { fr: 1, opened: 1, y: 300, s: { o: [], c: [] } },
+const { n, ...kept } = left;
+assert.strictEqual(typeof n, "string", "each entry is told apart from any other");
+same(kept, { fr: 1, opened: 1, y: 300, s: { o: [], c: [] } },
   "kept with the entry, its mark and its sections as it scrolled");
 for (const how of ["reload", "back_forward"]) {
   p = load("#inspect=k%231", { navigation: how, state: left });

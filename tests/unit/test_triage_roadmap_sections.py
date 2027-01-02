@@ -499,6 +499,269 @@ assert.deepStrictEqual(failed, []);
     )
 
 
+# Following a link as a browser does: the click, then the navigation unless the address is the
+# one shown; opening an issue from the list shown; a row's card link.
+STEPS = """
+function follow(p, a) {
+  const to = a.getAttribute("href"), moves = to !== p.location.hash;
+  Object.assign(a, { hash: to, pathname: p.location.pathname });  // a link's own address
+  p.click(a);
+  if (moves) { p.go(to); }
+  p.settle();
+  return moves;
+}
+function inspect(p, key) {
+  const a = links(p).find((n) => !key || n.getAttribute("data-inspect") === key);
+  p.press(a);
+  p.settle();
+  return a.getAttribute("data-inspect");
+}
+const cardOf = (p, id) => p.row(id).querySelector('a[href="#' + id + '"]');
+const close = (p, how) => {
+  if (how === "esc") { p.key(p.document.body, "Escape"); }
+  else if (how === "button") { p.click(p.body.querySelector("button.insp-close")); }
+  else { p.history.back(); }
+  p.settle();
+};
+"""
+
+
+@pytest.mark.parametrize("out", ["esc", "button", "back"])
+@pytest.mark.parametrize("keys", [False, True])
+@needs_node
+def test_the_same_issue_opened_again_on_its_card_then_back_and_close_keeps_the_view(
+    keys: bool, out: str
+) -> None:
+    """p1-r16 case 1: the card's entry comes to hold the same address as the one that opened
+    the issue; Back between them is a step with the issue open on both sides, so it restores
+    the view that entry was left in (Lifecycle), and the close keeps it."""
+    _run(
+        MATRIX
+        + STEPS
+        + f"""
+const p = with_(load("#lifecycle"));
+const key = inspect(p);
+const row = p.panel("lifecycle").querySelectorAll("div.lc-row")
+  .find((r) => r.querySelector('a[data-inspect="' + key + '"]'));
+follow(p, cardOf(p, row.getAttribute("data-item")));
+assert.strictEqual(view(p), "priority", "the card's view, the issue still open");
+if ({json.dumps(keys)}) {{
+  p.key(p.document.body, "j"); p.settle();
+  p.key(p.document.body, "k"); p.settle();
+}} else {{
+  inspect(p, key);
+}}
+p.back();
+assert.ok(insp(p), "the issue is open on both sides");
+assert.strictEqual(view(p), "lifecycle", "Back restores the view the entry was left in");
+close(p, {json.dumps(out)});
+assert.ok(!insp(p));
+assert.strictEqual(view(p), "lifecycle", "closing keeps the view on screen");
+""",
+        inspect=True,
+    )
+
+
+@needs_node
+def test_closing_an_issue_opened_by_its_address_by_going_back_keeps_the_view() -> None:
+    """p1-r16 case 2: the entry that shows the issue was not pushed by the inspector."""
+    _run(
+        MATRIX
+        + """
+const p = with_(load(""));
+p.go("#inspect=product%231");
+p.settle();
+assert.ok(insp(p));
+p.press(p.body.querySelector("#tab-lifecycle"));
+p.back();
+assert.ok(!insp(p), "Back closes the issue");
+assert.strictEqual(view(p), "lifecycle", "and keeps the view on screen");
+p.forward();
+assert.ok(insp(p));
+assert.strictEqual(view(p), "lifecycle", "so does Forward, which opens it again");
+""",
+        inspect=True,
+    )
+
+
+@pytest.mark.parametrize("tab", [False, True])
+@needs_node
+def test_back_and_forward_across_a_card_link_with_an_issue_open_restore_the_view(
+    tab: bool,
+) -> None:
+    """p1-r20: with the issue open on both sides, a step neither opens nor closes it."""
+    _run(
+        MATRIX
+        + STEPS
+        + f"""
+const p = with_(load("#lifecycle"));
+inspect(p);
+follow(p, cardOf(p, "initiative-alpha"));
+assert.strictEqual(view(p), "priority");
+if ({json.dumps(tab)}) {{ p.press(p.body.querySelector("#tab-lifecycle")); }}
+const left = view(p);
+p.back();
+assert.ok(insp(p));
+assert.strictEqual(view(p), "lifecycle", "Back restores the view the entry was left in");
+p.forward();
+assert.ok(insp(p));
+assert.strictEqual(view(p), left, "Forward restores the card's entry as it was left");
+close(p, "esc");
+assert.ok(!insp(p));
+assert.strictEqual(view(p), left, "closing there keeps the view on screen");
+p.back();
+assert.ok(insp(p));
+assert.strictEqual(view(p), left, "and so does Back, which opens the issue again");
+""",
+        inspect=True,
+    )
+
+
+# A seeded random walk (p1-r16, p1-r20) checked after every step against a model of the rule,
+# kept apart from the page's script: a step that opens or closes the inspector keeps the view
+# on screen and writes it into the entry arrived at; every other step restores the view the
+# entry was left in; a tab writes the view into the current entry; a link or an address moves
+# to the view its target lies in. The filters stay the reader's, but an anchor whose target
+# they hide clears them; only opening an issue, a link followed or an address typed adds an
+# entry, and an address naming an issue not open reveals its first item. The node page forgets
+# its history on a reload, so the model does too.
+WALK = """
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const KINDS = ["tab", "open", "same", "card", "j", "k", "back", "forward", "esc", "button",
+               "filter", "address", "reload"];
+const ADDRESSES = ["#lifecycle", "#priority", "#initiative-alpha", "#initiative-old",
+                   "#lc-initiative-beta", "#inspect=product%231"];
+const STARTS = ["", "#lifecycle", "#priority", "#initiative-held"];
+const WORDS = ["work", "", "product", "alpha"];
+const other = (v) => (v === "priority" ? "lifecycle" : "priority");
+const where = (anchor) => (/^(lifecycle|lc-)/.test(anchor) ? "lifecycle" : "priority");
+function hidden(p, id) {
+  for (let n = p.get(id); n; n = n.parentElement) {
+    if (n.hidden && n.hasAttribute("data-item")) { return true; }
+  }
+  return false;
+}
+// The panel an issue named by an address is revealed in: that of its first item on the page.
+function revealed(p, key) {
+  const n = p.body.querySelectorAll("[data-inspect]").find((e) =>
+    e.getAttribute("data-inspect") === key && (e.tagName === "A" || e.tagName === "DETAILS")
+    && !e.closest("aside") && !e.closest(".record"));
+  const panel = n && n.closest('section[role="tabpanel"]');
+  return panel ? panel.id : null;
+}
+function walk(seed, length) {
+  const r = rng(seed), pick = (list) => list[Math.floor(r() * list.length)];
+  const start = pick(STARTS);
+  let p = with_(load(start));
+  const m = { e: [{ insp: false, opened: false, v: view(p) }], i: 0, view: view(p), q: [] };
+  const cur = () => m.e[m.i];
+  const push = (entry) => { m.e.splice(m.i + 1); m.e.push(entry); m.i += 1; };
+  const done = ["load " + (start || "plain")];
+  const fail = (what, got, want) => {
+    throw new Error("seed " + seed + ": " + what + " is " + JSON.stringify(got) + ", the rule says "
+      + JSON.stringify(want) + "\\n  steps: " + done.join(", "));
+  };
+  for (let s = 0; s < length; s += 1) {
+    const kind = pick(KINDS);
+    let note = kind;
+    if (kind === "tab") {
+      flip(p);
+      m.view = other(m.view);
+      cur().v = m.view;
+    } else if (kind === "open") {
+      if (!links(p).length) { continue; }
+      note += " " + inspect(p, pick(links(p)).getAttribute("data-inspect"));
+      if (!cur().insp) { push({ insp: true, opened: true, v: m.view }); }
+    } else if (kind === "same") {
+      const key = p.context.frAddress.value("inspect");
+      if (!key || !links(p).some((a) => a.getAttribute("data-inspect") === key)) { continue; }
+      inspect(p, key);
+    } else if (kind === "card") {
+      if (m.view !== "lifecycle") { continue; }
+      const rows = p.panel("lifecycle").querySelectorAll("div.lc-row").filter(shows);
+      if (!rows.length) { continue; }
+      const id = pick(rows).getAttribute("data-item");
+      note += " " + id;
+      if (hidden(p, id)) { m.q = []; }
+      const moved = follow(p, cardOf(p, id));
+      m.view = "priority";
+      if (moved) { push({ insp: cur().insp, opened: false, v: m.view }); }
+      else { cur().v = m.view; }
+    } else if (kind === "j" || kind === "k") {
+      p.key(p.document.body, kind);
+      p.settle();
+    } else if (kind === "back" || kind === "forward") {
+      const to = m.i + (kind === "back" ? -1 : 1);
+      if (to < 0 || to >= m.e.length) { continue; }
+      const from = cur();
+      if (kind === "back") { p.back(); } else { p.forward(); }
+      m.i = to;
+      if (from.insp !== cur().insp) { cur().v = m.view; } else { m.view = cur().v; }
+    } else if (kind === "esc" || kind === "button") {
+      if (!cur().insp) { continue; }
+      close(p, kind);
+      if (cur().opened) { m.i -= 1; cur().v = m.view; }
+      else { cur().insp = false; }
+    } else if (kind === "filter") {
+      const word = pick(WORDS);
+      note += " " + JSON.stringify(word);
+      const q = p.body.querySelector("input.fbar-q");
+      q.value = word;
+      q.fire("input", { target: q });
+      p.settle();
+      m.q = word ? [word] : [];
+    } else if (kind === "address") {
+      const to = pick(ADDRESSES);
+      if (to === p.location.hash) { continue; }
+      note += " " + to;
+      const anchor = to.startsWith("#inspect=") ? "" : to.slice(1);
+      const key = anchor ? "" : decodeURIComponent(to.slice(9));
+      const shown = key && key !== p.context.frAddress.value("inspect") && revealed(p, key);
+      if (anchor && hidden(p, anchor)) { m.q = []; }
+      p.go(to);
+      p.settle();
+      if (anchor) { m.view = where(anchor); } else if (shown) { m.view = shown; }
+      push({ insp: !anchor || cur().insp, opened: false, v: m.view });
+    } else if (kind === "reload") {
+      // The node page keeps no history over a reload: an issue its entry opened could not
+      // be closed by going back, as a browser does.
+      if (cur().opened && cur().insp) { continue; }
+      p = with_(p.reload());
+      m.e = [cur()];
+      m.i = 0;
+    }
+    done.push(note);
+    if (view(p) !== m.view) { fail("the view", view(p), m.view); }
+    if (insp(p) !== cur().insp) { fail("the inspector open", insp(p), cur().insp); }
+    const q = p.context.frAddress.values("q") || [];
+    if (JSON.stringify(q) !== JSON.stringify(m.q)) { fail("the search", q, m.q); }
+    if (p.history.length !== m.e.length) { fail("history.length", p.history.length, m.e.length); }
+    if (p.at() !== m.i) { fail("the entry", p.at(), m.i); }
+  }
+}
+"""
+
+
+@pytest.mark.parametrize("first", [1, 51, 101, 151])
+@needs_node
+def test_a_random_walk_keeps_the_view_as_the_rule_says(first: int) -> None:
+    """p1-r16, p1-r20: 200 seeded walks of 12 steps, in four runs of 50."""
+    _run(
+        MATRIX
+        + STEPS
+        + WALK
+        + f"for (let s = {first}; s < {first + 50}; s += 1) {{ walk(s, 12); }}",
+        inspect=True,
+    )
+
+
 @needs_node
 def test_back_and_forward_between_two_cards_restore_the_view_each_was_left_in() -> None:
     """p1-r16: a step between entries neither of which opened the inspector restores the

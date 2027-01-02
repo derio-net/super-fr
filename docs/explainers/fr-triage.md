@@ -461,9 +461,10 @@ views of the same initiatives: **Priority**, the default, is the cards by rank; 
 lists each initiative that is not completed once, under its main stage in the order above, with
 its rank, its breakdown, its workstreams and a link to its card, and the completed ones in a
 closed section of their own. `roadmap.html#lifecycle` opens Lifecycle with the view switch in
-sight. Opening or closing an issue, by Back and Forward too, never changes the view; any
-other step Back or Forward shows the view the reader left that entry in, or the one its address
-names when none was kept. **Expand all workstreams**
+sight. A step through the history that opens or closes an issue (closing it with Esc or Close
+is one) keeps the view on screen; any other step Back or Forward, an issue open on both sides
+included, shows the view the reader left that entry in, or the one its address names when none
+was kept. **Expand all workstreams**
 opens the list of every initiative the filters show at once without remembering it, and its label always says what a
 click does: **Collapse all workstreams** once every list is open; it leaves the lists of the
 closed Completed section alone unless they are the only ones, when it opens that section. With

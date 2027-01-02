@@ -11,8 +11,8 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   `fr:state` says so) and a change fr makes (`frAddress.write`) apart. On load it announces
   the anchor once the page's scripts ran. The browser restores no scroll position, so a step
   through the history moves nothing (the inspector closes by going back) but for the view:
-  a step to or from the entry that opened the inspector keeps the view on screen and writes
-  it into the entry arrived at; any other asks the tab sets (`fr:view`) to show the panels the
+  a step that opens or closes the inspector keeps the view on screen and writes it into the
+  entry arrived at; any other asks the tab sets (`fr:view`) to show the panels the
   entry was left showing, each set its own (the tab sets report them, `frAddress.view`), or,
   when it kept none, the one its anchor lies in; the position is
   kept in the entry's state while the page is alive (Chrome drops a write made while the page
@@ -101,8 +101,14 @@ var frAddress = (function () {
   var cur = parse(location.hash);
   var seen = location.href;
   var entry = history.state;
-  if (!marked(entry)) {
-    try { history.replaceState({ fr: 1 }, "", location.href); } catch (e) { /* none */ }
+  // `id`: the current entry's own mark (`n`), so a step between two entries with the same
+  // address (an issue opened again on a card, then Back) is still a step.
+  function fresh() { return Math.random().toString(36).slice(2); }
+  var id = marked(entry) && typeof entry.n === "string" ? entry.n : fresh();
+  if (!marked(entry) || entry.n !== id) {
+    var mark = marked(entry) ? entry : { fr: 1 };
+    mark.n = id;
+    try { history.replaceState(mark, "", location.href); } catch (e) { /* none */ }
   }
   // The sections, by id: each `details` with one, and each row a button shows (History's
   // waves), open or not.
@@ -168,10 +174,10 @@ var frAddress = (function () {
   history.scrollRestoration = "manual";
   var timer = 0;
   // `view`: the ids of the tab panels shown (`frAddress.view`), kept in each entry written
-  // (`v`), so a step through the history shows the view the reader left it in. `here`: the
-  // current entry is the one that opened the inspector (`opened`).
-  var view = null, here = marked(entry) && entry.opened === 1;
+  // (`v`), so a step through the history shows the view the reader left it in.
+  var view = null;
   function keep(state) {
+    state.n = id;
     state.y = window.scrollY;
     if (loaded) { state.s = differ(); }
     if (view) { state.v = view; }
@@ -191,32 +197,39 @@ var frAddress = (function () {
   document.addEventListener("toggle", later, true);
   function put(state, push) {
     var url = base() + format(cur.anchor, cur.pairs);
-    if (push) { remember(); }
+    if (push) {
+      remember();
+      id = fresh();
+    }
     keep(state);
     try {
       if (push) { history.pushState(state, "", url); }
       else { history.replaceState(state, "", url); }
     } catch (e) { /* a browser that refuses keeps the address as it was */ }
     seen = location.href;
-    here = state.opened === 1;
   }
   // A step to another entry: through Back or Forward (marked), or a link followed or an
-  // address typed over (not yet marked).
+  // address typed over (not yet marked). The same address and entry again (the `hashchange`
+  // after a `popstate`) is no step.
   function arrive() {
-    if (location.href === seen) { return; }
+    var state = history.state;
+    if (location.href === seen && (!marked(state) || state.n === id)) { return; }
+    // The inspector's own close (`write(…, "close")`) dropped the issue from the address
+    // before going back: this step closes it.
+    var closing = seen === "";
     seen = location.href;
     var next = parse(location.hash);
-    var state = history.state;
     var was = first(cur.pairs, "inspect");
     if (marked(state)) {
       var others = cur.pairs.filter(function (p) { return p[0] !== "inspect"; });
       var inspected = find(next.pairs, "inspect");
       cur = { anchor: next.anchor, pairs: inspected ? [inspected].concat(others) : others };
-      // Opening or closing the inspector (a step to or from the entry that opened it) never
-      // changes the view: what is on screen stays and is written into the entry arrived at,
-      // as the filters are. Any other step shows the view the entry was left in, else the
+      id = typeof state.n === "string" ? state.n : fresh();
+      // A step that opens or closes the inspector never changes the view: what is on screen
+      // stays and is written into the entry arrived at, as the filters are. Any other step,
+      // an issue open on both sides included, shows the view the entry was left in, else the
       // one its anchor lies in (a tab set's panel); nothing else moves.
-      var inspector = here || state.opened === 1;
+      var inspector = closing || !was !== !inspected;
       var shown = !inspector && Array.isArray(state.v) ? state.v.filter(function (id) {
         return typeof id === "string";
       }) : null;
@@ -234,6 +247,7 @@ var frAddress = (function () {
       : only ? { anchor: next.anchor, pairs: next.pairs.concat(cur.pairs.filter(
         function (p) { return p[0] !== "inspect"; })) }
       : next;
+    id = fresh();
     put({ fr: 1 }, false);
     // Its own state, when it carries one, wins: the filter bar takes it too.
     if (next.pairs.length || first(cur.pairs, "inspect") !== was) {
