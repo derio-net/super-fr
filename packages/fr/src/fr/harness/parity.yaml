@@ -388,7 +388,9 @@ surfaces:
           fr-omp-extension runs `fr isolation attach --harness omp` on the main session's
           `session_start` in a valid workspace, and after a completed `bash` call naming
           `fr isolation up|exec` or `fr run start` (`tool_result`, pin prefix stripped);
-          best-effort, not yet observed in a live omp session.
+          best-effort. A real omp 19.9.2 session with a stand-in fr ran the attach at its
+          start and again at the `session_start` that follows `/reload` and `/reload keep`
+          (tests/scenarios/omp-upgrade-live.sh); with the real fr it is not yet observed.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -410,7 +412,12 @@ surfaces:
         scope_note: >-
           fr-omp-extension starts `fr isolation detach` detached on the MAIN session's
           `session_shutdown` (omp fires it for subagents too, omp-h4), inside omp's 2 s
-          budget; best-effort, not yet observed in a live omp session.
+          budget, except for `reason: "reload"`: `/reload` and `/reload keep` end the
+          extension, not the session, so the binding stays (captured on omp 19.9.2,
+          tests/fixtures/omp/events/session_shutdown-main-reload.json). Best-effort. A real
+          omp session with a stand-in fr kept its binding across both reloads and dropped
+          it when the session ended (tests/scenarios/omp-upgrade-live.sh); with the real fr
+          it is not yet observed.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -813,8 +820,11 @@ surfaces:
         scope_note: >-
           fr-omp-extension shows fr-statusline-segment.sh's text through
           `ctx.ui.setStatus` on the main session's `session_start` and after a binding
-          `bash` call; omp renders it in its own status area, not a dedicated segment, and
-          no live render has been observed yet.
+          `bash` call; omp renders it in its own status area, not a dedicated segment. After
+          an upgrade the main session's next tool result or turn adds a notice that the
+          guards are from the loaded release and asks for `/reload keep`; a real omp 19.9.2
+          terminal rendered the notice and its removal after the reload
+          (tests/scenarios/omp-upgrade-live.sh), with a stand-in fr's segment.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
