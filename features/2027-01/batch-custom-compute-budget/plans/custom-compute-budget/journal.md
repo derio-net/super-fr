@@ -778,3 +778,8 @@ The reason is recorded before the helper ends.
 ### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: watch.py:256-259: the new exit after three failed readings records no reason, so capacity shows only "the helper that measured it is gone" and the cause (e.g. ps refused) is lost
 
 The same defect as l-errors-r6, raised by a second checker of the round before the fix; CheckLensR3 checked the fix.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved-2 created=2027-01-02T07:57:18+00:00 phase=1 state=open resolves=p1-r8 tracked_by=https://github.com/derio-net/super-fr/issues/2416 -->
+### p1-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2416] · resolves p1-r8: tests_brief collapses whitespace, so a fast_tier with backslash-newline continuations reaches the brief as a broken command (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2416.
