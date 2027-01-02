@@ -3,7 +3,7 @@ run: 2027-01-batch-roadmap-priority
 workflow: fr-goal@2
 branch: feat/batch-roadmap-priority
 started: '2027-01-01T18:05:57+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -241,8 +241,8 @@ steps:
           returned: '2027-01-01T22:05:05+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2027-01-02T00:51:14+00:00'
+    state: done
+    at: '2027-01-02T01:42:34+00:00'
     members:
     - implement-phase
     - review-phase
@@ -478,7 +478,7 @@ steps:
         evidence:
           visual: triage-roadmap-one-card:12:29f8301f2462,triage-roadmap-rank:6:30938367f8be,triage-roadmap-assessment-age:4:a50613aaf04c,triage-roadmap-parked:5:54518c1fd4c7,triage-roadmap-completed-unknown:9:9c01614bf074,triage-roadmap-filter-links:12:d799137092c7
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-02T00:51:14+00:00'
           ticket:
@@ -529,7 +529,7 @@ steps:
             code_tree: 73529dc3ead154d013bd79af70b588c6bcde57e7efa8e9f8e09a1f40915073f7
             changes: []
             predecessor: 867aede8cccd34c21b35a4906676acaaa107c1d36a2f031e397b3ca33ecce819
-            revision: c13259b027bf76004bf2090d63b6786ee08d38d2c170460a2f16ea1c5f60cf97
+            revision: 85848681db40f17f37e3862e718d8e34658c72bb071453a08b33b548fe30706e
             transitions:
             - predecessor: 0298975a95404a121745974acf1e82f2440e8e307af1a1cf46408f81986feaf1
               event: fix-check
@@ -541,9 +541,27 @@ steps:
                 findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9
                 opened: '2027-01-02T01:34:47.102068+00:00'
                 session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
+            - predecessor: c13259b027bf76004bf2090d63b6786ee08d38d2c170460a2f16ea1c5f60cf97
+              event: fix-checked
+              results:
+                round: '1'
+                checker: Phase2FixCheck
+                answers: p2-r1=fixed,p2-r2=fixed,p2-r3=fixed,p2-r4=fixed,p2-r5=fixed,p2-r6=fixed,p2-r7=fixed,p2-r8=fixed,p2-r9=fixed
+            receipt: c8256d63ed894949de668549c8c90766409bf4392518f35aa893a1b389cca95c
+            results:
+              journal:plan: 4e09fbd5705f349906b07db98da117178b40ed648b615a2067b76c20a854525b
             journaled: 53
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
+          returned: '2027-01-02T01:42:32+00:00'
+          outcome: done
+        evidence:
+          review: p2-review
+          reviewer: Phase2Reviewer
+          visual: triage-roadmap-one-card:10:ca2fb5a05fdb,triage-roadmap-rank:3:8f4c581148b7,triage-roadmap-assessment-age:2:c3cf1601feeb,triage-roadmap-parked:3:2045b254d5e1,triage-roadmap-completed-unknown:7:e894e882a728,triage-roadmap-filter-links:14:47d62df8cffb
+          findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11
+          fix_checks: 1:Phase2FixCheck:5be630d6c987..94fc6a9f6aa2
   journal-check:
     state: pending
   lens-review:

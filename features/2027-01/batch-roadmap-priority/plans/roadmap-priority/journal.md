@@ -423,3 +423,167 @@ the filter bar's dimensions, views and rank-heading listener landed with the pag
 ### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
 
 T4 is the scenario and the browser evidence; its product fixes (two-column cards, the none-shown line, the epic-parked line, sentence notes) each went in with a test, and nothing was left to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · Next up now offers epics whose child list or state was not read, with a tier and size from a partial list (phase 2)
+
+**p2-r1 (P2, in): Next up now offers epics whose child list was not read, with a tier and size taken from a partial list.** `triage/views.py:958-975`
+- Input: `epic: product#10`, `native.complete=False`, children `{11: open}`, trusted author. The old code gave no row; the new code gives one.
+- The same happens with an unknown parent state, with no native read but an index row, and with a child in a repo that is not visible. The removed path refused that last case: "never show a partial group as complete".
+- These entries use none of the new keys, and the row says nothing is unknown.
+- **Fix:** skip an initiative with an epic issue whose `listed_in_full` is false or whose `epic_state` is unknown, or say on the row that the list is incomplete. Add a test for a partial list.
+- In: the regression comes from the new `next_up`.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · A filter or search that matches only completed initiatives counts them but shows none: Completed stays closed with no hint (phase 2)
+
+**p2-r2 (P2, in): a filter or search that matches only completed initiatives shows no card.** `triage/roadmap_render.py:90-102, 444-450`
+- `roadmap.html#progress=completed` says "32 of 75" and shows none. Searching for "Cross-epic relationships and initiative overview" says "1 of 75" and shows none.
+- Both open sections say "No initiative here matches the filters", while Completed stays closed with its full count of 32. Nothing says where the match is.
+- **Fix:** in the page's `fr:filtered` listener, open Completed without storing that state while a filter or search is active and it holds a match, or show the match count on its summary.
+- In: new page, new sections and new "none here" text.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · An epic in a repo whose name another scope repo shares links to, inspects and takes the parked note of the other repo's issue (phase 2)
+
+**p2-r3 (P2, in): an epic in a repo whose name another scope repo shares links to the wrong issue.** `triage/roadmap_render.py:139-141, 271`
+- Input: scope `team/product` and `other/product`, with an index on `other/product#10`. The card "TWIN" shows `product#10`, links to `github.com/team/product/issues/10`, and opens that issue in the inspector.
+- It also says "Its epic issue is judged parked" from the judgement of `team/product#10`. Members are right, because they pass `m.key`.
+- **Fix:** carry the epic's `EpicRelationships.key` on `Initiative`, and use it in `of`, `not_completed`, `parking`, the search text and the part-of fallback.
+- In: new code, and R2 names this case.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · Next up's link puts a slug that only a chart file gave into overview.html when the ranking names the epic by issue and no index is held (phase 2)
+
+**p2-r4 (P3, in): Overview can carry a slug that only a chart file gave.** `triage/render.py:870-871`, anchor from `triage/roadmap.py:_anchor_base`
+- Input: the ranking has `epic: product#10`, no index for #10 is in the facts, and chart `hush-hush` names #10. Overview gets `href="roadmap.html#initiative-product-hush-hush"`.
+- The spec's design says "Next up shows no name that only a chart file gave (R4)". The leak tests use only a chart with no issue.
+- **Fix:** when neither the ranking nor an index gives the slug, link Next up to a number-based alias id on the card. Add that case to the leak test.
+- In: the link is new.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · Next up's tier, size and severity changed for entries without new keys (15 of 34 live rows), unstated in the spec and docs (phase 2)
+
+**p2-r5 (P3, in): Next up's tier, size and severity changed for entries without the new keys.** `triage/views.py:959, 971-976`
+- They now come from the startable open members only, where a group used all its ids before.
+- On the live copy, 15 of the 34 rows that remain changed. "Merge gate identity" went from tier 1, high to tier 2, med.
+- The plan journal records the choice (`p2-next-up-startable`), but the test it cites asks only for native children. The spec and the docs say nothing.
+- **Fix:** keep the old basis for groups, or state the new one in the spec and in `docs/explainers/fr-triage.md`, with a test for a group.
+- In: behaviour changed by this diff.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · Parked issues' detail is escaped instead of rendered with inline, so code and bold marks show raw and references are not linked (phase 2)
+
+**p2-r6 (P3, in): parked issues' detail shows raw markup.** `triage/roadmap_render.py:288`
+- `detail` goes through `esc`. The inspector and Issues use `inline(j.detail, linker)`, and the skill says `detail` interprets code and bold.
+- A detail with `` `x` `` or `**x**` shows the marks. On the live page, the #1879 detail leaves `#2080` and `#2097` unlinked, while `why` links such references.
+- **Fix:** `inline(j.detail, self.linker)`.
+- In: new code.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · Roadmap search does not find the issue titles its cards show (phase 2)
+
+**p2-r7 (P3, in): search misses the issue titles a card shows.** `triage/roadmap_render.py:166-171`
+- `roadmap-lifecycle` and `gate:devops stops only` are visible on live cards, yet each gives "Nothing matches: 0 of 75". `super-fr#2316` finds its card.
+- **Fix:** add the members' titles to `search`.
+- In: R15 asks for search as on the other pages, and Issues searches titles.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · Docs, AGENTS.md, the fr-triage skill and code docs omit Roadmap from the filter bar or page writes, and fr-wayfinding quotes the removed "epic not collected" (phase 2)
+
+**p2-r8 (P3, in): several texts are no longer true.**
+- Three places still say the filter bar belongs to "Issues, Overview and Origins": `docs/explainers/fr-triage.md:157`, `AGENTS.md:305` and the fr-triage skill at line 52, with its mirrors. The explainer also omits Roadmap's filters and its two built-in views.
+- `plugins/super-fr/skills/fr-wayfinding/SKILL.md:117` and its mirrors still quote `epic not collected`, which no page prints now.
+- Code docs: `filters.py:1, 910`, `triage_cmd.py:7` and `wave_driver_execute.py:598`.
+- **Fix:** name Roadmap in each, and use `child list not collected` in the wayfinding skill.
+- In: this change made them false.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · roadmap_render duplicates render.plural and spells plurals out by hand again (phase 2)
+
+**p2-r9 (P3, in): duplicated plural helper.** `triage/roadmap_render.py:118`
+- `_plural` repeats `render.plural` (`render.py:343`), and `counts` and `not_completed` spell the plural out by hand again.
+- **Fix:** move `plural` to `components.py` and use it in all of them.
+- In: P2.T1.S3 asks for no second copy.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=out -->
+### p2-r10 · finding [open] (reviewer: out of scope) · At 390px the top bar cuts off the current page's link, because BAR_SCRIPT scrolls too little (phase 2)
+
+**p2-r10 (P3, out): at 390px the top bar cuts off the current page's link.** `triage/shell.py:199-206`
+- Roadmap shows as "Roadma". On Issues the current link is wholly out of view (left edge 331px, bar ends at 303px). With scripts off, Roadmap's link is whole.
+- [INFERENCE] The script measures before the embedded fonts are laid out: it scrolled 6px where 77px was possible.
+- **Fix:** run it again on `document.fonts.ready`.
+- Out: this diff does not touch `BAR_SCRIPT`.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2027-01-02T01:41:53+00:00 phase=2 state=open review_scope=out -->
+### p2-r11 · finding [open] (reviewer: out of scope) · A chart whose git object is missing reads as "there is no chart", because ArtifactView drops missing blobs silently (phase 2)
+
+**p2-r11 (P3, out): a chart whose git object is missing reads as "there is no chart".** `artifacts/view.py:351`
+- I deleted the blob of `draft.md` in the fixture clone. The card says "there is no chart draft in example-org/widgets", and no page note mentions it. R18 forbids that reading. A blobless clone used offline could probably hit this too.
+- **Fix:** in `ArtifactView.files`, raise when a path that `ls-tree` listed comes back `missing`.
+- Out: the reader is older and shared with `fr epic`.
+
+<!-- fr:journal kind=review scope=plan id=p2-review created=2027-01-02T01:41:53+00:00 phase=2 -->
+### p2-review · review · phase 2 review: 11 findings, 9 in scope and fixed, 2 out of scope (phase 2)
+
+Phase2Reviewer reviewed c0f080ad0f..5be630d6c9, rendered the live scope and the fixture itself and drove them in a browser; it raised 11 findings. Phase2FixCheck confirmed the nine fixes, drove the filter and the closed section again, and raised nothing. Two findings are in code this change does not touch.
+
+<!-- fr:journal kind=decision scope=plan id=p2-next-up-basis created=2027-01-02T01:41:53+00:00 phase=2 -->
+### p2-next-up-basis · decision · Next up weighs a group by all its ids and an epic by its native children, as before (phase 2)
+
+Replaces p2-next-up-startable (finding p2-r5): the change of basis moved 15 of 34 live rows, which nobody asked for.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: Next up now offers epics whose child list or state was not read, with a tier and size from a partial list (phase 2)
+
+Fixed in 70e296afa3 with the failing input as a test; the fix check confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: A filter or search that matches only completed initiatives counts them but shows none: Completed stays closed with no hint (phase 2)
+
+Fixed in a07897d706 with the failing input as a test; the fix check confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: An epic in a repo whose name another scope repo shares links to, inspects and takes the parked note of the other repo's issue (phase 2)
+
+Fixed in 8b7e67196f with the failing input as a test; the fix check confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: Next up's link puts a slug that only a chart file gave into overview.html when the ranking names the epic by issue and no index is held (phase 2)
+
+Fixed in 8b7e67196f with the failing input as a test; the fix check confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: Next up's tier, size and severity changed for entries without new keys (15 of 34 live rows), unstated in the spec and docs (phase 2)
+
+Fixed in 70e296afa3 with the failing input as a test; the fix check confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: Parked issues' detail is escaped instead of rendered with inline, so code and bold marks show raw and references are not linked (phase 2)
+
+Fixed in 8a8998be76 with the failing input as a test; the fix check confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: Roadmap search does not find the issue titles its cards show (phase 2)
+
+Fixed in 8a8998be76 with the failing input as a test; the fix check confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: Docs, AGENTS.md, the fr-triage skill and code docs omit Roadmap from the filter bar or page writes, and fr-wayfinding quotes the removed "epic not collected" (phase 2)
+
+Fixed in 49cf8af133: every list of pages and the quoted wording, the mirrors synced; the fix check confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: roadmap_render duplicates render.plural and spells plurals out by hand again (phase 2)
+
+Fixed in a098d936ee with the failing input as a test; the fix check confirmed it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=open resolves=p2-r10 out_of_scope=true -->
+### p2-r10-resolved · finding [out-of-scope] · resolves p2-r10: At 390px the top bar cuts off the current page's link, because BAR_SCRIPT scrolls too little (phase 2)
+
+BAR_SCRIPT of the shared shell (S1) measures before the embedded fonts are laid out. Every page has it, Issues worse than Roadmap, and this change does not touch the script.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved created=2027-01-02T01:41:53+00:00 phase=2 state=open resolves=p2-r11 out_of_scope=true -->
+### p2-r11-resolved · finding [out-of-scope] · resolves p2-r11: A chart whose git object is missing reads as "there is no chart", because ArtifactView drops missing blobs silently (phase 2)
+
+ArtifactView.files drops a blob git reports missing. The reader is older and shared with fr epic; it needs a damaged or blobless clone. Its fix belongs in the view, for all its readers.
