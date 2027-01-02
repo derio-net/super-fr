@@ -194,7 +194,7 @@ def test_summary_gives_the_next_action_of_whom_the_batch_waits_for() -> None:
         assert _said(summary, "Next action") == html.escape(action), bid
     ready = _panel(_template(page, "batch:o-ready"), "summary")
     verdict = board.card("o-ready").readiness
-    assert verdict is not None and _said(ready, "Waits for").startswith("you · reviewer")
+    assert verdict is not None and _said(ready, "Waits for") == "you · unknown"
     assert f"{html.escape(verdict.facts.next_action)}</a>" in _said(ready, "Next action")
     command = "merged, held by gate:tester (`fr gate pass --pr 12 --gate tester`)"
     gated = replace(board.card("c-none"), gates=Gates(LaneVerdict("needs-tester", command),

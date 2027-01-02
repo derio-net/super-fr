@@ -159,6 +159,8 @@ expect_grep '<dt>Read it at</dt><dd>tab “queue / w7-question”</dd>' "$t" "Se
 expect_grep '<dt>Reach it</dt><dd><code class="cmd">hc attach t1</code></dd>' "$t" "and the command that reaches it"
 expect_grep 'Read from the forge facts of [^<]* and the activity record of ' "$t" "Summary names its sources"
 refuse_grep 'Whose move' "$t" "the CI tab has no second answer to whom it waits for"
+expect_grep '<dt>Next action</dt><dd>nothing for you to do: the driver acts next</dd>' \
+  "$(template w7-queued)" "beside the driver no next action asks the reader to act"
 expect_grep '<dt>Status</dt><dd>not read</dd>.*No session read\.' "$(template w7-unread)" \
   "a session that could not be read says so"
 expect_grep 'Not dispatched: no session yet\.' "$(template w7-after)" "a batch not started has no session"

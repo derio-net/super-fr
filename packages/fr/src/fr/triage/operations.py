@@ -10,9 +10,9 @@ says them. What fr does not know is said (`not known`, `unknown`, `step not read
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from fr.gates import gate_of
 from fr.triage.activity import (
@@ -51,6 +51,7 @@ from fr.triage.kanban import (
 from fr.triage.readiness import Mover, Readiness, VerdictKind
 from fr.triage.timestamps import parse_aware
 from fr.triage.views import UNWAVED, WAVE_COUNTS
+from fr.triage.waits import _DEAD
 from fr.triage.wave_queue import state_kind
 
 StageName = Literal[
@@ -324,8 +325,36 @@ def _board(party: str) -> Callable[[_Ask], bool]:
     return lambda a: a.card.wait is not None and a.card.wait.party == party
 
 
-def _waits(a: _Ask) -> bool:
-    return a.entry is not None and bool(open_waits(a.entry))
+def _front(card: Card) -> str | None:
+    """The status of the session *card* speaks for (`Card.front`), as this page read it."""
+    return card.closeout_status if card.front == "closeout" else card.status
+
+
+def _moves(mover: Mover) -> Callable[[_Ask], bool]:
+    """The open PR's verdict says it is *mover*'s move (`Readiness.mover`)."""
+
+    def holds(a: _Ask) -> bool:
+        r = a.card.readiness
+        return r is not None and _open_pr(a.card) is not None and r.mover == mover
+
+    return holds
+
+
+def _sessions_turn(a: _Ask) -> bool:
+    """A dispatched batch with no PR yet, or whose verdict's move is the session's."""
+    return a.card.dispatched and (a.card.pr is None or _moves("session")(a))
+
+
+def _delivered(a: _Ask) -> bool:
+    return delivered(a.card, a.entry)
+
+
+def _owes_nothing(a: _Ask) -> bool:
+    return not owes(a.card)
+
+
+def _asked(a: _Ask) -> bool:
+    return (a.entry is not None and bool(open_waits(a.entry))) or _front(a.card) == "blocked"
 
 
 def _gated(a: _Ask) -> bool:
@@ -336,77 +365,77 @@ def _reviewer(a: _Ask) -> bool:
     return a.card.lane is not None and a.card.lane.lane == "needs-reviewer"
 
 
-def _awaited(a: _Ask) -> bool:
-    """The board's `awaiting`: green and held for the operator's approval, and nothing before
-    it in the board's own wait (`waits.wait_of`, row 4), so a lane's person comes first."""
-    return a.card.awaiting and not a.card.needs_you
-
-
 def _ci_then_review(a: _Ask) -> bool:
-    pending = _reviewer(a) and not a.card.merge_stop and ci_of(a.card) == "pending"
-    return pending and not _moves("operator")(a)
-
-
-def _verdict(a: _Ask) -> Readiness | None:
-    """The open PR's verdict, which says whose move it is (`Readiness.mover`)."""
-    r = a.card.readiness
-    return r if r is not None and _open_pr(a.card) is not None else None
-
-
-def _moves(mover: Mover) -> Callable[[_Ask], bool]:
-    return lambda a: (r := _verdict(a)) is not None and r.mover == mover
+    ready = _reviewer(a) and not a.card.merge_stop and _delivered(a)
+    return ready and ci_of(a.card) == "pending"
 
 
 def _reviews(a: _Ask) -> bool:
-    """The reviewer's lane or the board's `awaiting`, while the verdict agrees: its move is
-    the operator's and CI does not fail."""
-    r = _verdict(a)
-    agrees = r is None or (r.mover == "operator" and not failing(a.card))
-    return (_reviewer(a) or _awaited(a)) and agrees
+    return _reviewer(a) and (a.card.merge_stop or (_delivered(a) and not failing(a.card)))
 
 
 def _other_lane(a: _Ask) -> bool:
     return a.card.lane is not None and not _reviewer(a)
 
 
-def _blocked(a: _Ask) -> bool:
-    seen = [s.seen.status for s in a.entry.sessions.values() if s.seen] if a.entry else []
-    return "blocked" in (a.card.status, a.card.closeout_status, *seen)
+def _dead(card: Card) -> tuple[str, ...]:
+    """The dependencies that cannot land."""
+    return tuple(d.batch_id for d in card.after if d.state in _DEAD)
 
 
 def _needs_you(a: _Ask) -> bool:
-    """The board says you, unless the verdict says it is the session's move and no session
-    is blocked on a question."""
-    return _board("you")(a) and (_blocked(a) or not _moves("session")(a))
+    """The board says you for a reason of its own: a card it marks with no lane (an idle
+    session, a held or stopped archive, a held queue), an obsolete batch, one the driver does
+    not drive, or a dependency that cannot land."""
+    card = a.card
+    marked = card.needs_you and card.lane is None
+    retire = card.stage == "obsolete" or card.column == "proposed"
+    return _board("you")(a) and (marked or retire or bool(_dead(card)))
+
+
+def _in_background(a: _Ask) -> bool:
+    """The front session idles while background work runs, as the board says, or as the record
+    read it when the board's wait names a party before it."""
+    if _board("background")(a):
+        return True
+    if a.entry is None or _front(a.card) not in ("idle", "done"):
+        return False
+    sessions = a.entry.sessions
+    return any(
+        (s := sessions.get(item.id)) is not None and s.seen is not None and s.seen.background
+        for item in a.entry.flight.items
+        if item.role == a.card.front
+    )
 
 
 def _works(a: _Ask) -> bool:
-    session = _moves("session")(a) and a.card.status in ("working", "idle")
-    return _board("agent")(a) or _board("background")(a) or session
+    status = _front(a.card)
+    idles = status in ("idle", "done") and _sessions_turn(a)
+    return status == "working" or idles or _in_background(a)
+
+
+def _checks_run(a: _Ask) -> bool:
+    return ci_of(a.card) == "pending"
 
 
 def _queued(a: _Ask) -> bool:
-    """The merge queue holds it, the run delivered and the verdict leaves the move to the
-    driver."""
+    """The queue holds the delivered PR and did not eject it, whatever word its state has."""
     queue = a.card.queue
-    held = queue is not None and state_kind(queue.state) in QUEUE_STATES
-    r = _verdict(a)
-    return held and delivered(a.card, a.entry) and (r is None or r.mover == "driver")
+    if queue is None or queue.ejected or not _delivered(a):
+        return False
+    return state_kind(queue.state) in QUEUE_STATES
 
 
 def _unread(a: _Ask) -> bool:
-    return a.card.dispatched and a.card.status == "unknown"
+    return _front(a.card) == "unknown" and _sessions_turn(a)
 
 
-def _owes_nothing(a: _Ask) -> bool:
-    return not owes(a.card)
-
-
-def _wait_start(a: _Ask) -> Since:
-    if a.entry is None:
-        return Since()
-    facts = [wait_fact(a.entry, w, a.now) for w in open_waits(a.entry)]
-    return _oldest(facts)
+def _asked_since(a: _Ask) -> Since:
+    """Since the open wait's start, else since the session is blocked."""
+    waits = open_waits(a.entry) if a.entry is not None else ()
+    if a.entry is None or not waits:
+        return _fact("blocked")(a)
+    return _oldest([wait_fact(a.entry, w, a.now) for w in waits])
 
 
 def _merged_at(a: _Ask) -> Since:
@@ -445,14 +474,6 @@ def _no_time(a: _Ask) -> Since:
     return Since()
 
 
-def _withheld(a: _Ask) -> Since:
-    return Since(withheld=True)
-
-
-def _delivered_ci(a: _Ask) -> bool:
-    return delivered(a.card, None) and ci_of(a.card) == "pending"
-
-
 def _who(party: Party, role: Callable[[_Ask], str | None] | None = None) -> Callable[[_Ask], Owner]:
     return lambda a: Owner(party, role(a) if role is not None else None)
 
@@ -465,47 +486,30 @@ def _gate_role(a: _Ask) -> str | None:
     return _role_of(a.card.gates.lane.lane) if a.card.gates is not None else None
 
 
-def _board_role(a: _Ask) -> str | None:
-    return a.card.wait.role if a.card.wait is not None else None
-
-
 def _batches(a: _Ask) -> Owner:
     return Owner("batches", names=tuple(d.batch_id for d in a.card.after if d.state != "satisfied"))
 
 
 def _working(a: _Ask) -> Owner:
-    return Owner("background" if _board("background")(a) else "agent")
+    return Owner("background" if _in_background(a) else "agent")
 
 
 def _says(words: str) -> Callable[[_Ask], str]:
     return lambda a: words
 
 
-ANSWER = "answer it in its session"
-NOT_KNOWN = "not known: its session could not be read"
-
-
-def _or_verdict(mover: Mover, words: str) -> Callable[[_Ask], str]:
-    """The verdict's next action when its move is *mover*'s, the row's party; else *words*."""
-    return lambda a: r.facts.next_action if (r := _verdict(a)) and r.mover == mover else words
-
-
 def _gate_action(a: _Ask) -> str:
-    return a.card.gates.lane.reason if a.card.gates is not None else NOT_KNOWN
+    return a.card.gates.lane.reason if a.card.gates is not None else ""
 
 
 def _lane_action(a: _Ask) -> str:
-    return a.card.lane.reason if a.card.lane is not None else NOT_KNOWN
-
-
-def _review_action(a: _Ask) -> str:
-    return r.facts.next_action if (r := _verdict(a)) is not None else _lane_action(a)
+    return a.card.lane.reason if a.card.lane is not None else ""
 
 
 def _need_action(a: _Ask) -> str:
-    """A blocked session's question is answered in its session; any other need is the
-    card's own hint, which the board always words."""
-    return ANSWER if _blocked(a) else hint_of(a.card)
+    """The card's hint; without one, the dependencies that cannot land."""
+    dead = ", ".join(_dead(a.card))
+    return hint_of(a.card) or (f"{dead} cannot land: re-plan or cancel this batch" if dead else "")
 
 
 def _after_action(a: _Ask) -> str:
@@ -513,8 +517,12 @@ def _after_action(a: _Ask) -> str:
 
 
 def _working_action(a: _Ask) -> str:
-    who = "background work runs" if _board("background")(a) else "the agent works on it"
-    return _or_verdict("session", f"nothing for you to do: {who}")(a)
+    who = "background work runs" if _in_background(a) else "the agent works on it"
+    return f"nothing for you to do: {who}"
+
+
+def _verdict_action(a: _Ask) -> str:
+    return a.card.readiness.facts.next_action if a.card.readiness is not None else ""
 
 
 def _done_action(a: _Ask) -> str:
@@ -524,60 +532,50 @@ def _done_action(a: _Ask) -> str:
     return "none: it left this scope" if stage == "left-scope" else "none: it is finished"
 
 
-def _not_shown(a: _Ask) -> str:
-    return "not shown"
+def _always(a: _Ask) -> bool:
+    return True
 
 
-_Table = tuple[
-    tuple[
-        Callable[[_Ask], bool], Callable[[_Ask], Owner], Callable[[_Ask], Since],
-        Callable[[_Ask], str],
-    ],
-    ...,
-]  # fmt: skip
+def _never(a: _Ask) -> bool:
+    return False
 
-PARTIES: _Table = (
-    (_owes_nothing, _who("no-one"), _no_time, _done_action),
-    (_waits, _who("you"), _wait_start, _says(ANSWER)),
-    (_gated, _who("you", _gate_role), _merged_at, _gate_action),
-    (_ci_then_review, _who("ci-then-you"), _fact("ci"),
-     _says("nothing for you to do yet: CI runs, then you review it")),
-    (_reviews, _who("you", lambda a: "reviewer"), _fact("approval"), _review_action),
-    (_other_lane, _who("you", _lane_role), _column_since, _lane_action),
-    (_needs_you, _who("you", _board_role), _fact("blocked", "stalled"), _need_action),
-    (_moves("operator"), _who("you"), _no_time, _or_verdict("operator", NOT_KNOWN)),
-    (_board("dependency"), _batches, _wait_since, _after_action),
-    (_works, _working, _fact("working", "idle"), _working_action),
-    (_board("ci"), _who("ci"), _fact("ci"), _says("nothing for you to do: CI runs")),
-    (_queued, _who("queue"), _fact("queue"),
-     _or_verdict("driver", "nothing for you to do: the merge queue merges it")),
-    (_unread, _who("not-known"), _no_time, _says(NOT_KNOWN)),
-    (lambda a: True, _who("driver"), _fact("gone"),
-     _or_verdict("driver", "nothing for you to do: the driver acts next")),
+
+class PartyRow(NamedTuple):
+    """One row of the party table: when it holds, the party it names, the only source of its
+    time, what it says next, and whether the published copy names its party too."""
+
+    holds: Callable[[_Ask], bool]
+    who: Callable[[_Ask], Owner]
+    since: Callable[[_Ask], Since]
+    action: Callable[[_Ask], str]
+    copied: Callable[[_Ask], bool] = _never
+
+
+PARTIES: tuple[PartyRow, ...] = (
+    PartyRow(_owes_nothing, _who("no-one"), _no_time, _done_action, _always),
+    PartyRow(_asked, _who("you"), _asked_since, _says("answer it in its session")),
+    PartyRow(_gated, _who("you", _gate_role), _merged_at, _gate_action, _always),
+    PartyRow(_ci_then_review, _who("ci-then-you"), _fact("ci"),
+             _says("nothing for you to do yet: CI runs, then you review it"), _always),
+    PartyRow(_reviews, _who("you", _lane_role), _fact("approval"), _lane_action, _delivered),
+    PartyRow(_other_lane, _who("you", _lane_role), _column_since, _lane_action, _always),
+    PartyRow(_needs_you, _who("you"), _fact("blocked", "stalled"), _need_action),
+    PartyRow(_board("dependency"), _batches, _wait_since, _after_action, _always),
+    PartyRow(_works, _working, _fact("working", "idle"), _working_action),
+    PartyRow(_moves("operator"), _who("you"), _no_time, _verdict_action),
+    PartyRow(_checks_run, _who("ci"), _fact("ci"), _says("nothing for you to do: CI runs"),
+             _delivered),
+    PartyRow(_queued, _who("queue"), _fact("queue"),
+             _says("nothing for you to do: the merge queue merges it"), _always),
+    PartyRow(_unread, _who("not-known"), _no_time,
+             _says("not known: its session could not be read")),
+    PartyRow(_always, _who("driver"), _fact("gone"),
+             _says("nothing for you to do: the driver acts next")),
 )  # fmt: skip
-"""The spec's party table (R10, R11), in its order, refined by the PR's verdict: the first
-row that holds names the party, its third column is the only source of its time, and its last
-says what to do next, so the record's next action never contradicts whom the batch waits for
-(R17, R19). A batch that owes nothing waits for no one. The reviewer and the merge queue hold
-only while the verdict agrees (`Readiness.mover`); a verdict that is the operator's move is
-yours; one that is the session's goes on to the agent, `not known` or the driver."""
-
-PUBLISHED: _Table = (
-    (_owes_nothing, _who("no-one"), _no_time, _done_action),
-    (_gated, _who("you", _gate_role), _merged_at, _not_shown),
-    (_ci_then_review, _who("ci-then-you"), _withheld, _not_shown),
-    (_reviews, _who("you", lambda a: "reviewer"), _withheld, _not_shown),
-    (_other_lane, _who("you", _lane_role), _withheld, _not_shown),
-    (_board("dependency"), _batches, _withheld, _not_shown),
-    (_delivered_ci, _who("ci"), _withheld, _not_shown),
-    (_queued, _who("queue"), _withheld, _not_shown),
-    (lambda a: True, _who("not-shown"), _withheld, _not_shown),
-)  # fmt: skip
-"""The party table of the published copy (R20), made without a session: no one for a batch
-that owes nothing, you for a gate or a lane, other batches, and, once the run delivered, CI
-while checks run and then the merge queue while the verdict leaves the move to the driver; any
-party a session could tell or overrule is `not shown`, and the merge time is the only age.
-The copy holds no next action: a gate's and a lane's hand out commands."""
+"""Whom a batch waits for, since when and what it says next (R10, R11, R17, R19): the first row
+that holds decides all three. The published copy (R20), made without a session, reads the same
+rows: it names the party of a row it copies, with the merge time as the only age, and `not
+shown` for any other; it holds no next action, since a gate's and a lane's hand out commands."""
 
 
 def _exact(*words: str) -> Callable[[Card], str]:
@@ -641,17 +639,22 @@ def copy_action(r: Readiness) -> bool:
 
 
 def owner_of(card: Card, entry: Entry | None, kept: Kept | None, now: datetime) -> Owner:
-    """The one party *card* waits for and since when, by `PARTIES`. *entry* is its activity
-    record's, *kept* its dwell ledger's; None for either is a source that is not there."""
+    """The one party *card* waits for, since when and what it says next, by `PARTIES`. *entry*
+    is its activity record's, *kept* its dwell ledger's; None for either is a source that is
+    not there."""
     facts = activities(entry, now) if entry is not None else ()
     return _owner(_Ask(card, entry, facts, kept, now))
 
 
-def _owner(ask: _Ask, table: _Table = PARTIES) -> Owner:
-    _, who, since, act = next(row for row in table if row[0](ask))
-    owner = who(ask)
-    ledger = since in (_column_since, _wait_since) and ask.kept is not None
-    return Owner(owner.party, owner.role, owner.names, since(ask), ledger, act(ask))
+def _owner(ask: _Ask, published: bool = False) -> Owner:
+    row = next(row for row in PARTIES if row.holds(ask))
+    if published:
+        owner = row.who(ask) if row.copied(ask) else Owner("not-shown")
+        dated = row.since in (_merged_at, _no_time) and row.copied(ask)
+        since = row.since(ask) if dated else Since(withheld=True)
+        return replace(owner, since=since, action="not shown")
+    ledger = row.since in (_column_since, _wait_since) and ask.kept is not None
+    return replace(row.who(ask), since=row.since(ask), ledger=ledger, action=row.action(ask))
 
 
 # ------------------------------------------------------------------------ flow
@@ -753,7 +756,7 @@ def row_of(
     entry = record.batches.get(card.batch.id) if record is not None else None
     facts = activities(entry, now) if entry is not None else ()
     kept = ledger.batches.get(card.batch.id) if ledger is not None else None
-    owner = _owner(_Ask(card, entry, facts, kept, now), PUBLISHED if published else PARTIES)
+    owner = _owner(_Ask(card, entry, facts, kept, now), published)
     return Row(card, stage_of(card, entry, published=published), owner, facts, gate_holds(card))
 
 

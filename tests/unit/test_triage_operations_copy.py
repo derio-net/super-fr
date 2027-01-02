@@ -42,7 +42,7 @@ from fr.triage.kanban import (
 )
 from fr.triage.lanes import LaneVerdict
 from fr.triage.model import Scope
-from fr.triage.operations import COPY_HINTS, PUBLISHED, Flow, copy_hint, row_of
+from fr.triage.operations import COPY_HINTS, PARTIES, Flow, PartyRow, copy_hint, row_of
 from fr.triage.operations_render import flow_view, render_operations
 from fr.triage.records import published_copy
 from fr_dispatch.protocols import SessionObservation
@@ -130,7 +130,7 @@ def test_the_copy_keeps_stages_pr_ci_queue_gates_and_the_merge_time() -> None:
                       r"([^<]*)</td>", copy, re.S)  # fmt: skip
     assert dict(rows) == {
         "r-run": "not shown", "r-blocked": "not shown", "r-absent": "not shown",
-        "o-draft": "not shown", "o-red": "not shown", "o-ready": "you · reviewer",
+        "o-draft": "not shown", "o-red": "not shown", "o-ready": "not shown",
         "p-queued": "not shown", "p-later": "not shown", "w-wait": "other batches: p-queued",
         "w-blocked": "not shown", "c-session": "not shown", "c-hand": "not shown",
         "c-none": "not shown", "d-partial": "not shown",
@@ -150,8 +150,9 @@ def _copy(board: Board) -> str:
 
 
 def test_every_row_of_the_copys_party_table_names_its_own_party() -> None:
-    """p2-r12, p2-r4: one batch for each row of `PUBLISHED`, so a row removed changes a
-    party; the merge queue is the party only once the run delivered."""
+    """p2-r12, p2-r4, p2-r29: one batch for each row of `PARTIES` the copy names, so a row
+    removed changes a party; the reviewer, CI and the merge queue only once the run
+    delivered."""
     f, jd, _, _ = world()
     board = build_board(f, jd)  # type: ignore[arg-type]
     base = board.card("o-draft")
@@ -164,11 +165,14 @@ def test_every_row_of_the_copys_party_table_names_its_own_party() -> None:
     wanted = {
         "gated": (replace(clear, gates=Gates(LaneVerdict("needs-tester", "g"), ("tester",), ())),
                   "you · tester"),
-        "ci-then-you": (replace(clear, lane=LaneVerdict("needs-reviewer", "r"), pr=running),
-                        "CI, then you · reviewer"),
+        "ci-then-you": (replace(clear, lane=LaneVerdict("needs-reviewer", "r"), pr=running,
+                                delivered=True), "CI, then you · reviewer"),
         "finished": (replace(clear, stage="cancelled"), "no one"),
-        "reviewer": (replace(clear, lane=LaneVerdict("needs-reviewer", "r"), pr=green),
-                     "you · reviewer"),
+        "reviewer": (replace(clear, lane=LaneVerdict("needs-reviewer", "r"), pr=green,
+                             delivered=True), "you · reviewer"),
+        "stopped, not delivered": (replace(clear, lane=LaneVerdict("needs-reviewer", "r"),
+                                           pr=green, merge_stop=True), "not shown"),
+        "awaiting, not delivered": (replace(clear, pr=green, awaiting=True), "not shown"),
         "lane": (replace(clear, lane=LaneVerdict("needs-developer", "d")), "you · developer"),
         "after": (board.card("w-wait"), "other batches: p-queued"),
         "ci": (replace(clear, delivered=True, pr=running), "CI"),
@@ -176,7 +180,8 @@ def test_every_row_of_the_copys_party_table_names_its_own_party() -> None:
         "queued, not delivered": (replace(clear, pr=green, queue=entry), "not shown"),
         "else": (clear, "not shown"),
     }  # fmt: skip
-    assert len(PUBLISHED) == 9
+    never = PartyRow._field_defaults["copied"]
+    assert sum(row.copied is not never for row in PARTIES) == 8
     for name, (card, party) in wanted.items():
         assert row_of(card, None, None, NOW, published=True).owner.words == party, name
     red = replace(clear, lane=LaneVerdict("needs-reviewer", "r"),
