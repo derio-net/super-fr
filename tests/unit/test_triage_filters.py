@@ -1687,3 +1687,83 @@ same(pressed(load({ after: [], hash: p.location.hash })), ["prs"], "after a foll
 """,
         WITH_INSPECTOR,
     )
+
+
+@needs_node
+def test_whatever_chose_the_side_that_shows_the_address_names_it_through_a_reload() -> None:
+    _sided(
+        """
+const follow = (p, key) => {
+  const a = new El("a", { href: "#inspect=" + encodeURIComponent(key), "data-inspect": key });
+  p.document.querySelector("aside.inspector div.insp-body").appendChild(a);
+  p.click(a);
+};
+const click = (p, key) => p.click(p.document.body.querySelectorAll("details.row")
+  .find((n) => n.getAttribute("data-key") === key).querySelector("summary"));
+const red = () => memory({ [PRS_KEY]: JSON.stringify({ f: { ci: ["fail"] }, sort: "number" }) });
+// After the side shows, the inspector moves to an issue; a reload of the address shows the
+// same side with the same filters.
+const holds = (p, storage, why) => {
+  const side = pressed(p), chips = p.on(side[0]).chips();
+  follow(p, "widgets#1");
+  same(pressed(p), side, why);
+  const again = load({ after: [], storage: storage, hash: p.location.hash });
+  same(pressed(again), side, why + ": reloaded " + p.location.hash);
+  same(again.on(side[0]).chips(), chips, why + ": its filters");
+};
+for (const [hash, seed, why] of [
+    ["#inspect=widgets%2321", memory, "the inspected item"],
+    ["#prs", memory, "the anchor"],
+    ["#prs", red, "the anchor, with remembered filters"],
+    ["#prs&inspect=widgets%2321", red, "the anchor and the inspected item"],
+    ["#group-prs-repo-example-org%2Fwidgets", memory, "an anchor into a grouping"],
+    ["#ci=fail", memory, "pull request filters"],
+    ["#conflicts=no&sort=priority", memory, "an address of before"]]) {
+  const storage = seed(), kept = storage.data[PRS_KEY];
+  const p = load({ after: [], storage: storage, hash: hash });
+  same(pressed(p), ["prs"], why);
+  assert.ok(pairs(p).indexOf("show=prs") >= 0, why + ": " + p.location.hash);
+  same(p.at(), 0, why + ": no step in the history");
+  same(storage.data[PRS_KEY], kept, why + ": nothing remembered");
+  const anchor = hash.replace(/^#/, "").split("&")[0];
+  if (anchor.indexOf("=") < 0) {
+    assert.ok(p.location.hash.indexOf("#" + anchor) === 0, why + ": the anchor kept");
+  }
+  if (hash.indexOf("inspect=") >= 0) {
+    assert.ok(pairs(p).indexOf("inspect=widgets%2321") >= 0, why + ": the item kept");
+  }
+  holds(p, storage, why);
+}
+let storage = memory();
+let p = load({ after: [], storage: storage });
+showSide(p, "prs");
+holds(p, storage, "a switch");
+storage = memory();
+p = load({ after: [], storage: storage });
+p.go("#prs");
+holds(p, storage, "a followed anchor");
+storage = memory();
+p = load({ after: [], storage: storage });
+p.go("#ci=fail");
+holds(p, storage, "followed pull request filters");
+storage = memory();
+p = load({ after: [], storage: storage, hash: "#show=prs" });
+p.on("prs").add("CI", ["failing"]);
+p.on("prs").clear();
+holds(p, storage, "Clear");
+storage = memory();
+p = load({ after: [], storage: storage, hash: "#show=prs" });
+p.on("prs").views();
+p.pick("Red CI");
+holds(p, storage, "a built-in view");
+storage = memory();
+p = load({ after: [], storage: storage, hash: "#prs" });
+click(p, "widgets#21");
+follow(p, "widgets#1");
+p.back();
+same(pressed(p), ["prs"], "Back");
+same(pressed(load({ after: [], storage: storage, hash: p.location.hash })), ["prs"],
+  "Back, reloaded " + p.location.hash);
+""",
+        WITH_INSPECTOR,
+    )
