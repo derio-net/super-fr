@@ -529,8 +529,18 @@ steps:
             code_tree: 73529dc3ead154d013bd79af70b588c6bcde57e7efa8e9f8e09a1f40915073f7
             changes: []
             predecessor: 867aede8cccd34c21b35a4906676acaaa107c1d36a2f031e397b3ca33ecce819
-            revision: 0298975a95404a121745974acf1e82f2440e8e307af1a1cf46408f81986feaf1
-            transitions: []
+            revision: c13259b027bf76004bf2090d63b6786ee08d38d2c170460a2f16ea1c5f60cf97
+            transitions:
+            - predecessor: 0298975a95404a121745974acf1e82f2440e8e307af1a1cf46408f81986feaf1
+              event: fix-check
+              results:
+                round: '1'
+                from: 5be630d6c9876376a892e7cbf1c10454e60ef775
+                to: 94fc6a9f6aa289deb3fa5faa69142b94a6babffe
+                tree: 8c3dc82edeb8cdb848d0c7b46390d368951b20fcc273e28554574d4c835ef65f
+                findings: p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9
+                opened: '2027-01-02T01:34:47.102068+00:00'
+                session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
             journaled: 53
           harness: omp
           session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
