@@ -1702,14 +1702,16 @@ const click = (p, key) => p.click(p.document.body.querySelectorAll("details.row"
   .find((n) => n.getAttribute("data-key") === key).querySelector("summary"));
 const red = () => memory({ [PRS_KEY]: JSON.stringify({ f: { ci: ["fail"] }, sort: "number" }) });
 // After the side shows, the inspector moves to an issue; a reload of the address shows the
-// same side with the same filters.
+// same side with the same filters and the same note, and changes nothing in the address.
 const holds = (p, storage, why) => {
-  const side = pressed(p), chips = p.on(side[0]).chips();
+  const side = pressed(p), chips = p.on(side[0]).chips(), note = p.on(side[0]).note();
   follow(p, "widgets#1");
   same(pressed(p), side, why);
   const again = load({ after: [], storage: storage, hash: p.location.hash });
   same(pressed(again), side, why + ": reloaded " + p.location.hash);
   same(again.on(side[0]).chips(), chips, why + ": its filters");
+  same(again.on(side[0]).note(), note, why + ": its note");
+  same(again.location.hash, p.location.hash, why + ": a second load changes nothing");
 };
 for (const [hash, seed, why] of [
     ["#inspect=widgets%2321", memory, "the inspected item"],
@@ -1718,7 +1720,8 @@ for (const [hash, seed, why] of [
     ["#prs&inspect=widgets%2321", red, "the anchor and the inspected item"],
     ["#group-prs-repo-example-org%2Fwidgets", memory, "an anchor into a grouping"],
     ["#ci=fail", memory, "pull request filters"],
-    ["#conflicts=no&sort=priority", memory, "an address of before"]]) {
+    ["#conflicts=no&sort=priority", memory, "an address of before"],
+    ["#ci=fail&sort=priority", red, "an address of before, with remembered filters"]]) {
   const storage = seed(), kept = storage.data[PRS_KEY];
   const p = load({ after: [], storage: storage, hash: hash });
   same(pressed(p), ["prs"], why);
@@ -1732,6 +1735,8 @@ for (const [hash, seed, why] of [
   if (hash.indexOf("inspect=") >= 0) {
     assert.ok(pairs(p).indexOf("inspect=widgets%2321") >= 0, why + ": the item kept");
   }
+  assert.ok(pairs(p).indexOf("sort=priority") < 0, why + ": a sort read as the default goes");
+  same(p.on("prs").note(), "", why + ": with no word");
   holds(p, storage, why);
 }
 let storage = memory();
@@ -1746,6 +1751,11 @@ storage = memory();
 p = load({ after: [], storage: storage });
 p.go("#ci=fail");
 holds(p, storage, "followed pull request filters");
+storage = memory();
+p = load({ after: [], storage: storage });
+p.go("#conflicts=no&sort=priority");
+assert.ok(pairs(p).indexOf("sort=priority") < 0, "followed, a sort read as the default goes");
+holds(p, storage, "a followed address of before");
 storage = memory();
 p = load({ after: [], storage: storage, hash: "#show=prs" });
 p.on("prs").add("CI", ["failing"]);

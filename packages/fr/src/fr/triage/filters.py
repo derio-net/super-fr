@@ -1339,10 +1339,13 @@ FILTER_SCRIPT = """
     if (moved) { keep(first.key("views"), stay); }
   }
   // The side that shows, when not the first, is named in the address, however it was chosen:
-  // the entry is replaced, nothing is remembered, the anchor and everything else stay.
+  // the entry is replaced, nothing is remembered, the anchor and everything else stay but a
+  // sort of the other side, which the address was read without (`quiet`).
   function named() {
     if (showing !== first && !A.value("show")) {
-      A.write({ show: [showing.id] }, "replace", true);
+      var sort = A.value("sort"), changes = { show: [showing.id] };
+      if (sort && !showing.hasSort(sort)) { changes.sort = null; }
+      A.write(changes, "replace", true);
     }
   }
   switches.forEach(function (b) {
