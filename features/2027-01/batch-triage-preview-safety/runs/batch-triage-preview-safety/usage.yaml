@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2027-01-batch-triage-preview-safety
+captures:
+- host: h-b1e0c20a
+  harness: omp
+  mode: devcontainer
+  captured_at: '2027-01-02T12:46:31+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: c5d4751f-bb1d-404e-9173-61c8e923ec93
+    unavailable: reader failed

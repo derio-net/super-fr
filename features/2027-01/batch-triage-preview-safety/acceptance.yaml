@@ -1,0 +1,50 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2027-01-batch-triage-preview-safety
+repo: derio-net/super-fr
+rows:
+  - id: triage-preview-copy-isolated
+    capability: triage
+    acceptance: Rendering from a full copy of a triage state directory, its git data
+      included, leaves the original directory and the state branch byte for byte unchanged
+      and publishes no page, whether the branch matches the copy, has moved, or a driver
+      holds the lease.
+    origin:
+    - spec:2027-01-batch-triage-preview-safety#R1
+    - spec:2027-01-batch-triage-preview-safety#R4
+    - spec:2027-01-batch-triage-preview-safety#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/triage-preview-copy.sh
+  - id: triage-preview-copy-cannot-act
+    capability: triage
+    acceptance: A copied triage directory refuses to write the forge, a claim, the queue,
+      the drive lease or the state branch, and names the command that confirms the directory.
+    origin:
+    - spec:2027-01-batch-triage-preview-safety#R5
+    - spec:2027-01-batch-triage-preview-safety#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/triage-preview-copy.sh
+  - id: triage-confirmed-writer-publishes
+    capability: triage
+    acceptance: The scope's default directory syncs with the state branch with no extra
+      step, and a custom directory does so after one explicit command, under the same
+      conflict, privacy and retention rules as before.
+    origin:
+    - spec:2027-01-batch-triage-preview-safety#R2
+    - spec:2027-01-batch-triage-preview-safety#R3
+    - spec:2027-01-batch-triage-preview-safety#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/triage-preview-copy.sh

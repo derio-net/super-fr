@@ -3,11 +3,14 @@ run: 2027-01-batch-triage-preview-safety
 workflow: fr-goal-light@2
 branch: feat/batch-triage-preview-safety
 started: '2027-01-02T12:31:24+00:00'
-cursor: brainstorm
+cursor: plan
 steps:
   brainstorm:
-    state: blocked
-    at: '2027-01-02T12:31:54+00:00'
+    state: done
+    at: '2027-01-02T12:46:30+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: add546a1e91ee411383b9ef43833ca632258054a5d8f595bdcb94cf8267974f2
             revision: ce7c668c14f0f1fbee65735b94ab604761f61982e3faa44d2f5f1218a3ab391e
             transitions: []
+            receipt: 3739e75e94497804ed4f5b8b6c0ef5b5d2ae32920ec0f3f867f0144a2c7aedf3
+            results: {}
           harness: omp
           session: c5d4751f-bb1d-404e-9173-61c8e923ec93
+          returned: '2027-01-02T12:46:30+00:00'
+          outcome: done
   plan:
     state: pending
   spec-plan-review:
