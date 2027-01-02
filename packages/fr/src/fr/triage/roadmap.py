@@ -19,6 +19,7 @@ from typing import Literal
 
 from fr.issue_relations import QualifiedIssue
 from fr.triage.charts import RepoCharts
+from fr.triage.components import unique_id
 from fr.triage.epics import ChartRef, EpicRelationships
 from fr.triage.model import Facts, Feature, Issue, Judgements, RelatedState
 
@@ -56,10 +57,17 @@ class Parking:
 
 
 @dataclass(frozen=True)
+class Named:
+    key: str
+    """Its judgement key, or `owner/repo#n` when the key would name another repo's issue."""
+    issue: QualifiedIssue
+
+
+@dataclass(frozen=True)
 class Shared:
     anchor: str
     """The other initiative's anchor."""
-    keys: tuple[str, ...]
+    issues: tuple[Named, ...]
 
 
 @dataclass(frozen=True)
@@ -69,9 +77,15 @@ class Initiative:
     title: str
     """The best entry's, else the chart's, else the issue's ("" when withheld)."""
     anchor: str
+    """Its card's stable address."""
+    alias: str | None
+    """`initiative-<repo>-<number>`, a second address of an epic whose anchor is a chart's
+    slug: what other pages link to, since a chart file alone may give the slug (R4)."""
     sources: frozenset[Source]
     issue: QualifiedIssue | None
     """The epic's own issue."""
+    key: str | None
+    """That issue's `EpicRelationships.key`: what the card calls it and looks it up by."""
     epic_state: RelatedState | None
     chart: ChartRef | None
     chart_closed: bool
@@ -88,7 +102,7 @@ class Initiative:
     """What is unknown and why; empty unless `progress` is unknown."""
     parking: Parking | None
     shares: tuple[Shared, ...] = ()
-    part_of: tuple[QualifiedIssue, ...] = ()
+    part_of: tuple[Named, ...] = ()
     """The epics the forge lists it as a child of."""
     problems: tuple[str, ...] = ()
     """Why a name that fits more than one thing, or a chart and an index that disagree, joined
@@ -301,19 +315,23 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-def _anchor_base(draft: _Draft, title: str, rel: EpicRelationships) -> str:
-    """`initiative-<repo>-<slug>`, else `-<number>`, else the title's; `<repo>` is the repo's
-    name, or `<owner>-<name>` when two scope repos share the name."""
+def _anchor_bases(draft: _Draft, title: str, rel: EpicRelationships) -> tuple[str, str | None]:
+    """The anchor, `initiative-<repo>-<slug>`, else `-<number>`, else the title's, and the
+    alias, the `-<number>` beside a slug; `<repo>` is the repo's name, or `<owner>-<name>`
+    when two scope repos share the name."""
 
     def repo_part(repo: str) -> str:
         owner, _, name = repo.partition("/")
         return _slug(name if len(rel.repos.get(name, ())) == 1 else f"{owner}-{name}")
 
+    number = (
+        f"initiative-{repo_part(draft.issue.repo)}-{draft.issue.number}"
+        if draft.issue is not None
+        else None
+    )
     if draft.chart is not None and (not draft.problems or draft.issue is None):
-        return f"initiative-{repo_part(draft.chart[0])}-{draft.chart[1]}"
-    if draft.issue is not None:
-        return f"initiative-{repo_part(draft.issue.repo)}-{draft.issue.number}"
-    return f"initiative-{_slug(title) or 'untitled'}"
+        return f"initiative-{repo_part(draft.chart[0])}-{draft.chart[1]}", number
+    return number or f"initiative-{_slug(title) or 'untitled'}", None
 
 
 def _identity(draft: _Draft) -> str:
@@ -333,7 +351,9 @@ def initiatives(
     anchor made unique in that order. *charts* are `fr.triage.charts.read_charts`'."""
     builder = _Builder(facts, judgements, charts)
     rel = builder.rel
-    made: list[tuple[tuple[int, int, str, str], str, _Draft, _Built, dict[str, object]]] = []
+    made: list[
+        tuple[tuple[int, int, str, str], tuple[str, str | None], _Draft, _Built, dict[str, object]]
+    ] = []
     for draft in builder.drafts().values():
         entries = tuple(sorted(draft.entries, key=lambda e: (e.rank, e.title)))
         chart = rel.chart(draft.chart) if draft.chart is not None else None
@@ -359,6 +379,7 @@ def initiatives(
             "title": title,
             "sources": frozenset(sources or {"group"}),
             "issue": draft.issue,
+            "key": rel.key(draft.issue) if draft.issue is not None else None,
             "epic_state": built.epic_state,
             "chart": draft.chart,
             "chart_closed": closed,
@@ -377,26 +398,27 @@ def initiatives(
             if entries
             else (1, 0, title, _identity(draft))
         )
-        made.append((order, _anchor_base(draft, title, rel), draft, built, card))
+        made.append((order, _anchor_bases(draft, title, rel), draft, built, card))
     made.sort(key=lambda m: m[0])
     used: set[str] = set()
     holders: dict[QualifiedIssue, list[int]] = defaultdict(list)
-    for pos, (_, base, draft, built, card) in enumerate(made):
-        anchor, n = base, 1
-        while anchor in used:
-            n += 1
-            anchor = f"{base}-{n}"
-        used.add(anchor)
-        card["anchor"] = anchor
+    for pos, (_, (base, _), draft, built, card) in enumerate(made):
+        card["anchor"] = unique_id(base, used)
         own = {m.issue for m in built.members if m.issue is not None}
         for issue in own | ({draft.issue} if draft.issue else set()):
             holders[issue].append(pos)
-    shared: dict[int, dict[int, list[str]]] = defaultdict(lambda: defaultdict(list))
+    for _, (_, alias), _, _, card in made:
+        card["alias"] = unique_id(alias, used) if alias is not None else None
+
+    def named(issue: QualifiedIssue) -> Named:
+        return Named(rel.key(issue), issue)
+
+    shared: dict[int, dict[int, list[Named]]] = defaultdict(lambda: defaultdict(list))
     for issue in sorted(i for i, held in holders.items() if len(held) > 1):
         for pos in holders[issue]:
             for other in holders[issue]:
                 if other != pos:
-                    shared[pos][other].append(rel.key(issue))
+                    shared[pos][other].append(named(issue))
     parents_of: dict[str, list[str]] = defaultdict(list)
     for parent, native in rel.parents.items():
         for child in native.children:
@@ -404,11 +426,13 @@ def initiatives(
     out = []
     for pos, (_, _, draft, _, card) in enumerate(made):
         card["shares"] = tuple(
-            Shared(str(made[other][4]["anchor"]), tuple(keys))
-            for other, keys in sorted(shared[pos].items())
+            Shared(str(made[other][4]["anchor"]), tuple(issues))
+            for other, issues in sorted(shared[pos].items())
         )
         card["part_of"] = tuple(
-            sorted(map(QualifiedIssue.parse, parents_of[str(draft.issue)])) if draft.issue else ()
+            map(named, sorted(map(QualifiedIssue.parse, parents_of[str(draft.issue)])))
+            if draft.issue
+            else ()
         )
         out.append(Initiative(**card))  # type: ignore[arg-type]
     return out

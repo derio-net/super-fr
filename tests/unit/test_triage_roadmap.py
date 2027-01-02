@@ -18,7 +18,8 @@ from fr.triage.model import (
     Judgements,
     NativeParent,
 )
-from fr.triage.roadmap import Initiative, initiatives
+from fr.triage.roadmap import Initiative, Named, initiatives
+from fr.triage.views import next_up
 
 from tests.unit.epic_helpers import EPIC
 
@@ -408,11 +409,10 @@ def test_two_initiatives_that_share_issues_name_each_other() -> None:
     found = initiatives(facts, judged, {})
     epic = _by(found, "initiative-product-demo")
     group = _by(found, "initiative-g")
-    assert [(s.anchor, s.keys) for s in epic.shares] == [("initiative-g", ("product#11",))]
-    assert [(s.anchor, s.keys) for s in group.shares] == [
-        ("initiative-product-demo", ("product#11",))
-    ]
-    assert epic.part_of == (QualifiedIssue(REPO, 1),) and group.part_of == ()
+    eleven = (Named("product#11", QualifiedIssue(REPO, 11)),)
+    assert [(s.anchor, s.issues) for s in epic.shares] == [("initiative-g", eleven)]
+    assert [(s.anchor, s.issues) for s in group.shares] == [("initiative-product-demo", eleven)]
+    assert epic.part_of == (Named("product#1", QualifiedIssue(REPO, 1)),) and group.part_of == ()
 
 
 # -------------------------------------------------------------------------------- titles
@@ -640,3 +640,81 @@ def test_membership_counts_a_repeated_id_once() -> None:
     twice = Feature(rank=1, title="G", ids=["product#11", "product#11"])
     members = EpicRelationships(_facts(_issue(11))).members(twice)
     assert members is not None and list(members.keys) == ["product#11"]
+
+
+# ------------------------------------------------------------------- Next up (R10, R17)
+
+
+def _ours(n: int, state: str = "open") -> Issue:
+    """An issue intake admits, so Next up may offer it."""
+    return _issue(n, state).model_copy(update={"author_association": "OWNER"})
+
+
+def _next(facts: Facts, judged: Judgements, charts: dict[str, RepoCharts] | None = None) -> Any:
+    found = initiatives(facts, judged, charts or {})
+    return [r for r in next_up(facts, judged, roadmap=found) if r.kind == "feature"]
+
+
+@pytest.mark.parametrize(
+    "parents",
+    [
+        {10: _native("open", {11: "open"}, complete=False)},
+        {10: _native("unknown", {11: "open"})},
+        {10: _native("open", {11: "open"}).model_copy(
+            update={"children": {f"{REPO}#11": "open", "hidden/repo#3": "open"}})},
+        {},
+    ],
+    ids=["partial-list", "unknown-parent", "invisible-child", "index-only"],
+)  # fmt: skip
+def test_next_up_leaves_out_an_epic_it_cannot_read_whole(parents: dict[int, NativeParent]) -> None:
+    facts = _facts(_ours(10), _ours(11), parents=parents, epics={10: _index("demo", ("S1", 11))})
+    assert _next(facts, _judged({"epic": "product#10"})) == []
+    whole = _facts(_ours(10), _ours(11), parents={10: _native("open", {11: "open"})})
+    assert [r.title for r in _next(whole, _judged({"epic": "product#10"}))] == ["Entry"]
+
+
+@pytest.mark.parametrize("entry", [{"ids": ["product#11", "product#12"]}, {"epic": "product#10"}])
+def test_next_up_weighs_an_initiative_by_all_its_issues_not_only_the_open_ones(
+    entry: dict[str, Any],
+) -> None:
+    facts = _facts(_ours(10), _ours(11, "closed"), _ours(12),
+                   parents={10: _native("open", {11: "closed", 12: "open"})})  # fmt: skip
+    judged = Judgements.model_validate({
+        "schema": 23,
+        "tiers": [{"n": 1, "title": "First"}, {"n": 3, "title": "Third"}],
+        "issues": {"product#11": {"tier": 1, "cx": "L", "severity": "high"},
+                   "product#12": {"tier": 3, "cx": "S", "severity": "low"}},
+        "features": [{"rank": 1, "title": "Entry", **entry}],
+    })  # fmt: skip
+    [row] = _next(facts, judged)
+    assert (row.tier, row.size, row.severity) == (1, "L", "high")
+
+
+def test_next_up_offers_no_epic_for_an_open_issue_only_its_index_lists() -> None:
+    facts = _facts(_ours(10), _ours(11, "closed"), _ours(12),
+                   parents={10: _native("open", {11: "closed"})},
+                   epics={10: _index("demo", ("S1", 11), ("S2", 12))})  # fmt: skip
+    assert _next(facts, _judged({"epic": "product#10"})) == []
+
+
+def test_an_epic_card_has_a_number_address_beside_the_one_its_chart_gives() -> None:
+    facts = _facts(_ours(10), _ours(11), parents={10: _native("open", {11: "open"})})
+    charts = _charts({"hush": _chart(f"{REPO}#10", (("S1", 11),)),
+                      "10": _chart(None, (("S1", None),), title="Numbered")})  # fmt: skip
+    judged = _judged({"epic": "product#10"})
+    found = initiatives(facts, judged, charts)
+    epic = _by(found, "initiative-product-hush")
+    assert epic.alias == "initiative-product-10-2", "another card's anchor keeps its name"
+    assert _by(found, "initiative-product-10").alias is None
+    assert [r.anchor for r in _next(facts, judged, charts)] == [epic.alias]
+    plain = _one(initiatives(facts, judged, {}))
+    assert (plain.anchor, plain.alias) == ("initiative-product-10", None)
+
+
+def test_an_epic_in_a_repo_that_shares_its_name_is_known_by_its_full_name() -> None:
+    facts = _facts(_issue(10, repo=TWIN), repos=(REPO, TWIN)).model_copy(
+        update={"epics": {f"{TWIN}#10": _index("demo")}}
+    )
+    assert _one(initiatives(facts, _judged(), {})).key == f"{TWIN}#10"
+    alone = _facts(_issue(10), epics={10: _index("demo")})
+    assert _one(initiatives(alone, _judged(), {})).key == "product#10"

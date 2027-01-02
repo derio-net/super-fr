@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from fr.triage.charts import RepoCharts
-from fr.triage.model import Facts, Judgements
+from fr.triage.model import Facts, Judgements, NativeParent
 from fr.triage.records import marked
 from fr.triage.roadmap import initiatives
 from fr.triage.roadmap_render import render_roadmap
@@ -378,6 +378,35 @@ def test_shared_issues_and_part_of_link_to_the_other_card() -> None:
     assert re.search(r'Shares .*product#11.* with <a href="#initiative-group">Group</a>', epic)
     assert re.search(r'with <a href="#initiative-product-demo">Epic</a>', group)
     assert 'Part of <a href="#initiative-product-outer">' in epic
+
+
+TWIN = "other/product"
+
+
+def test_a_card_names_an_epic_whose_repo_shares_its_name_by_its_own_issue_everywhere() -> None:
+    twin = [_issue(n, repo=TWIN, title=f"Twin {n}") for n in (1, 10, 11)]
+    facts = _facts(_issue(1), _issue(10), _issue(11), *twin, repos=(REPO, TWIN)).model_copy(
+        update={
+            "epics": {f"{TWIN}#10": _index("demo", ("S1", 11)), f"{TWIN}#20": _index("more")},
+            "other_parents": {
+                f"{TWIN}#1": NativeParent(
+                    state="open", complete=True, children={f"{TWIN}#10": "open"}),
+                f"{TWIN}#10": NativeParent(
+                    state="open", complete=True, children={f"{TWIN}#11": "open"}),
+                f"{TWIN}#20": NativeParent(
+                    state="open", complete=True, children={f"{TWIN}#11": "open"}),
+            },
+        }
+    )  # fmt: skip
+    page = _page(facts, _judged(parked={10: "tracking only"}))
+    card = _card(page, "initiative-other-product-demo")
+    url = f"https://github.com/{TWIN}/issues"
+    for n in (1, 10, 11):
+        assert f'<a href="{url}/{n}" rel="noopener noreferrer">{TWIN}#{n}</a>' in card
+    assert card.count(f'href="{url}/11"') == 2, "as a member and as the issue it shares"
+    assert f"github.com/{REPO}/" not in card and "data-inspect" not in card
+    assert "is judged parked" not in card
+    assert f"{TWIN}#10" in html.unescape(card.split('data-search="', 1)[1].split('"', 1)[0])
 
 
 # ------------------------------------------------------------- issues on a card (R16)

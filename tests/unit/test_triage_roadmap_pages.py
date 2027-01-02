@@ -17,6 +17,7 @@ from fr.commands import triage_cmd
 from fr.triage import charts as charts_mod
 from fr.triage import roadmap as roadmap_mod
 from fr.triage.components import page
+from fr.triage.model import FACTS_SCHEMA
 from typer.testing import CliRunner
 
 from tests.unit.test_triage_roadmap import _chart, _charts
@@ -37,6 +38,8 @@ def _state(tmp_path: Path, **feature: Any) -> Path:
     data["schema"] = 23
     second = next(x for x in data["features"] if x["rank"] == 2)
     second.update(feature)
+    if "epic" in feature:
+        del second["ids"]
     (state / "judgements.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
     return state
 
@@ -52,9 +55,10 @@ def _read(state: Path, key: str) -> str:
     return (state / page(key).file).read_text(encoding="utf-8")
 
 
-def _unpublished(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The scope's charts hold one chart nobody ranked or published."""
-    read = _charts({SECRET: _chart(None, (("S1", None),), title=SECRET_TITLE)}, repo=REPO)
+def _unpublished(monkeypatch: pytest.MonkeyPatch, issue: str | None = None) -> None:
+    """The scope's charts hold one chart nobody ranked or published by its name; it names
+    *issue* as its epic."""
+    read = _charts({SECRET: _chart(issue, (("S1", None),), title=SECRET_TITLE)}, repo=REPO)
     monkeypatch.setattr(charts_mod, "read_charts", lambda facts, checkouts: read)
 
 
@@ -117,15 +121,32 @@ def test_next_up_leaves_out_a_parked_initiative_and_links_each_row_to_its_card(
     assert 'id="initiative-second-feature"' in roadmap, "parking hides no card"
 
 
+@pytest.mark.parametrize("ranked", [False, True], ids=["unranked", "epic-ranked-by-its-issue"])
 def test_a_chart_nobody_ranked_or_published_is_named_on_roadmap_only(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ranked: bool
 ) -> None:
-    state = _state(tmp_path)
+    state = _state(tmp_path, **({"epic": "widgets#9"} if ranked else {}))
+    if ranked:
+        facts = json.loads((state / "facts.json").read_text(encoding="utf-8"))
+        facts["schema"] = FACTS_SCHEMA
+        facts["other_parents"] = {
+            f"{REPO}#9": {"state": "open", "complete": True, "children": {f"{REPO}#12": "open"}}
+        }
+        (state / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
     inputs = {p.name: p.read_bytes() for p in state.iterdir()}
-    _unpublished(monkeypatch)
+    _unpublished(monkeypatch, f"{REPO}#9" if ranked else None)
     result = CliRunner().invoke(app, ["triage", "overview", "--repo", REPO, "--dir", str(state)])
     assert result.exit_code == 0, result.output
-    assert SECRET in _read(state, "roadmap") and SECRET_TITLE in _read(state, "roadmap")
+    assert SECRET in _read(state, "roadmap")
+    assert ranked or SECRET_TITLE in _read(state, "roadmap")
+    if ranked:
+        link = re.search(
+            r'href="roadmap\.html#([^"]+)">Second feature</a>', _read(state, "overview")
+        )
+        assert link is not None
+        card = re.search(rf'<article class="init" id="initiative-widgets-{SECRET}".*?</article>',
+                         _read(state, "roadmap"), re.S)  # fmt: skip
+        assert card is not None and f'id="{link[1]}"' in card[0], "the link opens the right card"
     snapshots = list((state / "snapshots").iterdir())
     assert snapshots, "the command stored a snapshot"
     for path in sorted(p for p in state.rglob("*") if p.is_file()):

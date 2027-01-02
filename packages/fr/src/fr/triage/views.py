@@ -853,7 +853,7 @@ class NextRow:
     waiting: bool = False  # a batch the driver would NOT start this pass
     severity: Severity | None = None  # the most severe member's (R11)
     wave: str | None = None  # a batch's wave key (`str(batch.wave)`); None for none (R12)
-    anchor: str | None = None  # a feature's card on Roadmap (roadmap-priority R17)
+    anchor: str | None = None  # a feature's card on Roadmap, by a name no chart file gave (R4, R17)
 
 
 def size_of(keys: Sequence[str], issues: Mapping[str, Judgement]) -> str:
@@ -984,7 +984,7 @@ def next_up(
                 f"feature rank {entry.rank}{why}",
                 False,
                 max_severity(keys, issues),
-                anchor=ini.anchor,
+                anchor=ini.alias or ini.anchor,
             )  # fmt: skip
         )
     return rows

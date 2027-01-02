@@ -21,7 +21,7 @@ from fr.issue_relations import QualifiedIssue
 from fr.triage.charts import RepoCharts
 from fr.triage.components import PILL_CSS, REPORT_CSS, TAG_CSS, Linker, fold, plural, show_all
 from fr.triage.filters import FILTER_CSS, FILTER_SCRIPT, Dimension, View, filter_bar, item_attrs
-from fr.triage.model import Facts, Feature, Judgements, issue_key
+from fr.triage.model import Facts, Feature, Judgements
 from fr.triage.page_notes import Note
 from fr.triage.records import esc, forge_records, inline, issue_title
 from fr.triage.roadmap import Initiative, Member
@@ -62,7 +62,9 @@ article.init[data-f-progress="awaiting-design"] { border-left-color: var(--line)
 article.init[data-f-progress="unknown"] { border-left-color: var(--sev-2); }
 article.init[data-f-progress="completed"] { border-left-color: var(--accent); }
 article.init[data-f-parking="parked"] { border-left-color: var(--muted); }
-article.init:target { outline: 2px solid var(--accent); outline-offset: 2px; }
+article.init:target, article.init:has(> .alias:target) { outline: 2px solid var(--accent);
+  outline-offset: 2px; }
+.alias { display: block; scroll-margin-top: 9px; }
 .init-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
 .init-head h4 { margin: 0; font-size: 1rem; font-weight: 600; flex: 0 1 auto; min-width: 0;
   overflow-wrap: anywhere; }
@@ -133,9 +135,12 @@ class _Card:
         self.by_anchor = {i.anchor: i for i in found}
         self.by_issue = {i.issue: i for i in found if i.issue is not None}
 
-    def issue_link(self, issue: QualifiedIssue, key: str | None = None) -> str:
-        key = key or issue_key(issue.repo, issue.number)
+    def issue_link(self, issue: QualifiedIssue, key: str) -> str:
         return self.linker.key_link(key, url=self.linker.href(issue.repo, issue.number))
+
+    def named(self, ini: Initiative) -> str:
+        """The link to *ini*'s own issue; empty with none."""
+        return self.issue_link(ini.issue, ini.key) if ini.issue and ini.key else ""
 
     def card_link(self, ini: Initiative) -> str:
         return f'<a href="#{esc(ini.anchor)}">{issue_title(ini.title)}</a>'
@@ -165,15 +170,17 @@ class _Card:
             search += [m.key, self.titles.get(m.issue, "") if m.issue is not None else ""]
         if ini.chart is not None:
             search.append(ini.chart[1])
-        if ini.issue is not None:
-            search.append(issue_key(ini.issue.repo, ini.issue.number))
+        if ini.key is not None:
+            search.append(ini.key)
         attrs = item_attrs(
             ini.anchor, " ".join(search),
             {"progress": [ini.progress], "ranking": ["ranked" if ini.entries else "unranked"],
              "parking": ["parked" if ini.parking else "not-parked"],
              "source": [s for s, _ in DIMS[3].values if s in ini.sources]},
         )  # fmt: skip
-        return f'<article class="init" id="{esc(ini.anchor)}" {attrs}>{"".join(parts)}</article>'
+        alias = f'<span id="{esc(ini.alias)}" class="alias"></span>' if ini.alias else ""
+        body = alias + "".join(parts)
+        return f'<article class="init" id="{esc(ini.anchor)}" {attrs}>{body}</article>'
 
     def head(self, ini: Initiative) -> str:
         rank = f"rank {ini.rank}" if ini.rank is not None else "unranked"
@@ -203,7 +210,7 @@ class _Card:
     def of(self, ini: Initiative) -> str:
         parts = []
         if ini.issue is not None:
-            parts.append(f"epic {self.issue_link(ini.issue)}")
+            parts.append(f"epic {self.named(ini)}")
         if ini.chart is not None:
             closed = " (recorded closed)" if ini.chart_closed else ""
             parts.append(f"chart <code>{esc(ini.chart[1])}</code>{closed}")
@@ -217,7 +224,7 @@ class _Card:
             return ""
         why = []
         if ini.issue is not None and ini.epic_state == "open":
-            why.append(f"its epic issue {self.issue_link(ini.issue)} is still open")
+            why.append(f"its epic issue {self.named(ini)} is still open")
         if ini.unissued and not ini.chart_closed:
             n = len(ini.unissued)
             why.append(f"{plural(n, 'sub-feature')} {'has' if n == 1 else 'have'} no issue yet")
@@ -264,13 +271,12 @@ class _Card:
         their recorded detail; and, when its epic's own issue is judged parked (tracking
         only), that this never parks it."""
         out = []
-        if ini.issue is not None:
-            own = self.judgements.issues.get(issue_key(ini.issue.repo, ini.issue.number))
-            if own is not None and own.kind == "parked":
-                out.append(
-                    f'<p class="quiet">Its epic issue {self.issue_link(ini.issue)} is judged '
-                    "parked, which never parks the initiative: its own issues decide.</p>"
-                )
+        own = self.judgements.issues.get(ini.key) if ini.key is not None else None
+        if own is not None and own.kind == "parked":
+            out.append(
+                f'<p class="quiet">Its epic issue {self.named(ini)} is judged '
+                "parked, which never parks the initiative: its own issues decide.</p>"
+            )
         parking = ini.parking
         if parking is None:
             return "".join(out)
@@ -314,11 +320,11 @@ class _Card:
         out = []
         for shared in ini.shares:
             other = self.by_anchor[shared.anchor]
-            keys = ", ".join(self.linker.key_link(k) for k in shared.keys)
+            keys = ", ".join(self.issue_link(n.issue, n.key) for n in shared.issues)
             out.append(f'<p class="shares">Shares {keys} with {self.card_link(other)}</p>')
         for parent in ini.part_of:
-            card = self.by_issue.get(parent)
-            link = self.card_link(card) if card is not None else self.issue_link(parent)
+            card = self.by_issue.get(parent.issue)
+            link = self.card_link(card) if card else self.issue_link(parent.issue, parent.key)
             out.append(f'<p class="part-of">Part of {link}</p>')
         return "".join(out)
 
