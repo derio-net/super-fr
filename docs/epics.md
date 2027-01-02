@@ -526,7 +526,9 @@ epic index. The group follows the parent's children, including children not
 yet charted. It never writes that list back into the feature. An unavailable
 parent or child list shows `child list not collected`, not a confirmed empty group. An open
 parent whose child list was read in full and is empty shows `awaiting design`, unless its
-index or its chart lists sub-features. Where the charts were not read, it is unknown. A
+index or its chart lists sub-features. Where the charts were not read, a published epic is
+unknown instead. A parent with no published index still shows `awaiting design` there, and the
+note at the top of Roadmap names the repo whose charts are missing. A
 Roadmap card also lists and counts the issues its index or chart names; `check` and Next up use the native children alone.
 When membership is known but a child's state is not, the card lists the
 child and counts it as `unknown` separately from the open children.
