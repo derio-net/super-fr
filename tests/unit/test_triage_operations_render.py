@@ -526,7 +526,8 @@ function memory(seed) {
   return { data: data, getItem: (k) => (k in data ? data[k] : null),
            setItem: (k, v) => { data[k] = String(v); } };
 }
-function load(storage, hash) {
+function load(storage, hash, opts) {
+  opts = opts || {};
   // The cutoff has hidden the card, as its script does (the stub DOM reads no `:not`).
   const card = new El("details",
     { id: "card-old", class: "card", "data-cutoff-hidden": "", hidden: "" }, [new El("summary")]);
@@ -540,7 +541,8 @@ function load(storage, hash) {
     [new El("button", { "data-view": "flow" }), new El("button", { "data-view": "kanban" })]);
   const body = new El("body", { "data-scope": "o/r", "data-page": "operations" },
     [control, flow, kanban]);
-  const p = openPage(body, SCRIPT, { hash: hash, storage: storage });
+  const p = openPage(body, SCRIPT, { hash: hash, storage: storage,
+    navigation: opts.navigation, state: opts.state });
   p.card = card; p.col = col;
   return p;
 }
@@ -568,6 +570,30 @@ p = load(store, "");
 assert.strictEqual(p.card.hidden, true);
 p.go("#card-old");
 assert.strictEqual(p.card.hidden, false, "a Flow row's link shows it too");
+assert.strictEqual(store.data["fr-triage:o/r:cutoff"], "1");
+assert.strictEqual(store.data["fr-triage:o/r:col:done"], "1");
+"""
+    )
+
+
+@needs_node
+def test_a_reload_keeps_showing_the_card_the_address_names() -> None:
+    """p1-r16: the page reloads itself with its entry's sections kept, which announces no
+    anchor; the card and the collapsed column the address names still show, nothing scrolls,
+    and what is remembered does not change."""
+    script = ADDRESS_SCRIPT + SCRIPT + FOLD_SCRIPT
+    run_node(
+        DOM
+        + CUTOFF % json.dumps(script)
+        + """
+const seed = { "fr-triage:o/r:col:done": "1", "fr-triage:o/r:cutoff": "1" };
+const store = memory(seed);
+const first = load(store, "#card-old");
+const state = Object.assign({}, first.context.history.state, { s: { o: [], c: [] }, y: 0 });
+const p = load(store, first.location.hash, { navigation: "reload", state: state });
+assert.strictEqual(p.card.hidden, false, "the named card shows after a reload");
+assert.ok(!p.col.classList.contains("collapsed"), "and the column that holds it");
+assert.ok(!p.card.scrolled, "nothing scrolls");
 assert.strictEqual(store.data["fr-triage:o/r:cutoff"], "1");
 assert.strictEqual(store.data["fr-triage:o/r:col:done"], "1");
 """

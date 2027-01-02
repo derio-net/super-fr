@@ -231,9 +231,10 @@ SCRIPT = (
   // A card or a column an anchor names (a link, an old address, a Flow row) is shown for that
   // visit, before the fold script opens it and scrolls: the cutoff and the column's collapse
   // are set aside for it, and nothing about either is stored (spec
-  // 2027-01-batch-wave-operations R2).
-  document.addEventListener("fr:anchor", function (e) {
-    var target = e.detail && e.detail.id ? document.getElementById(e.detail.id) : null;
+  // 2027-01-batch-wave-operations R2). A load shows the one the address names too, without
+  // scrolling: a reload that kept its entry's sections announces no anchor.
+  function showNamed(id) {
+    var target = id ? document.getElementById(id) : null;
     if (!target || !target.closest) { return; }
     var card = target.closest("details.card");
     if (card) { card.hidden = false; }
@@ -243,7 +244,9 @@ SCRIPT = (
       var toggle = col.querySelector("button.coltoggle");
       if (toggle) { toggle.setAttribute("aria-expanded", "true"); }
     }
-  });
+  }
+  document.addEventListener("fr:anchor", function (e) { showNamed(e.detail && e.detail.id); });
+  showNamed(frAddress.anchor());
   var saved = read();
   (saved.open || []).forEach(function (id) {
     var card = document.getElementById(id);
