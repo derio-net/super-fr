@@ -92,7 +92,8 @@ var frAddress = (function () {
   // What an entry of the history owns: a step to it takes these from it (the inspected item
   // and the view it showed, spec 2027-01-batch-wave-operations R3), and keeps every other name.
   var OWN = ["inspect", "view"];
-  var closing = false;
+  // The inspector's own close, going back: the anchor its entry still had, or null.
+  var closing = null;
   var how = "navigate";
   try {
     var nav = performance.getEntriesByType("navigation")[0];
@@ -201,14 +202,17 @@ var frAddress = (function () {
     var was = first(cur.pairs, "inspect");
     if (marked(state)) {
       // The inspector's own close takes only the issue back: the view chosen while it was
-      // open stays, and the entry reached is rewritten with it.
-      var own = closing ? ["inspect"] : OWN;
-      closing = false;
+      // open stays, and the entry reached is rewritten with it; its anchor stays only if the
+      // reader had not moved on from it meanwhile.
+      var own = closing !== null ? ["inspect"] : OWN;
+      var anchor = closing === null || closing === next.anchor ? next.anchor : "";
+      closing = null;
       var viewed = first(cur.pairs, "view");
       var others = cur.pairs.filter(function (p) { return own.indexOf(p[0]) < 0; });
       var taken = next.pairs.filter(function (p) { return own.indexOf(p[0]) >= 0; });
-      cur = { anchor: next.anchor, pairs: taken.concat(others) };
+      cur = { anchor: anchor, pairs: taken.concat(others) };
       put(state, false);
+      if (anchor !== next.anchor) { emit("fr:moved", {}); }
       if (first(cur.pairs, "inspect") !== was || first(cur.pairs, "view") !== viewed) {
         emit("fr:state", { how: "history" });
       }
@@ -281,8 +285,10 @@ var frAddress = (function () {
     // *changes* maps a name to its values (a list) or to null, which removes it. `push`
     // adds an entry marked as the one that opened; `replace` keeps the entry and its mark;
     // `close` goes back from the entry that opened, keeping the view in force, and replaces
-    // any other. The anchor is dropped (the reader has moved on), but with *keepAnchor*.
+    // any other. The anchor is dropped (the reader has moved on), but with *keepAnchor*, and
+    // `fr:moved` says so: what the page set aside for it ends.
     write: function (changes, how, keepAnchor) {
+      var had = cur.anchor;
       var pairs = cur.pairs.map(function (p) { return [p[0], p[1].slice()]; });
       Object.keys(changes).forEach(function (name) {
         var p = find(pairs, name);
@@ -296,9 +302,11 @@ var frAddress = (function () {
       if (how === "push") { put({ fr: 1, opened: 1 }, true); }
       else if (how === "close" && state.opened === 1) {
         seen = "";
-        closing = true;
+        closing = had;
         history.back();
+        return;
       } else { put(how === "close" ? { fr: 1 } : state, false); }
+      if (had && !cur.anchor) { emit("fr:moved", {}); }
     }
   };
 })();
@@ -610,7 +618,7 @@ INSPECT_SCRIPT = """
       layout();
     });
     inner.scrollTop = 0;
-    if (write) { A.write({ inspect: [k] }, opening ? "push" : "replace"); }
+    if (write) { A.write({ inspect: [k] }, opening ? "push" : "replace", true); }
     where();
     announce(found);
   }

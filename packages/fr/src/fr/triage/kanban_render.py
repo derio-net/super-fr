@@ -232,7 +232,11 @@ SCRIPT = (
   // visit, before the fold script opens it and scrolls: the cutoff and the column's collapse
   // are set aside for it, and nothing about either is stored (spec
   // 2027-01-batch-wave-operations R2). A load shows the one the address names too, without
-  // scrolling: a reload that kept its entry's sections announces no anchor.
+  // scrolling: a reload that kept its entry's sections announces no anchor. The reader
+  // moves on with the cutoff or a column's toggle, which drops the anchor (spec
+  // 2026-12-batch-triage-interactions, The address); once it is dropped (`fr:moved`), what
+  // was set aside for it ends.
+  var aside = [];
   function showNamed(id) {
     var target = id ? document.getElementById(id) : null;
     if (!target || !target.closest) { return; }
@@ -243,10 +247,24 @@ SCRIPT = (
       col.classList.remove("collapsed");
       var toggle = col.querySelector("button.coltoggle");
       if (toggle) { toggle.setAttribute("aria-expanded", "true"); }
+      aside.push(col);
     }
   }
   document.addEventListener("fr:anchor", function (e) { showNamed(e.detail && e.detail.id); });
   showNamed(frAddress.anchor());
+  document.addEventListener("click", function (e) {
+    var t = e.target && e.target.closest ? e.target.closest("button.coltoggle, #cutoff") : null;
+    if (t && frAddress.anchor()) { frAddress.write({}, "replace"); }
+  });
+  document.addEventListener("fr:moved", function () {
+    aside.forEach(function (col) {
+      col.classList.add("collapsed");
+      var toggle = col.querySelector("button.coltoggle");
+      if (toggle) { toggle.setAttribute("aria-expanded", "false"); }
+    });
+    aside = [];
+    if (cutoff) { applyCutoff(); }
+  });
   var saved = read();
   (saved.open || []).forEach(function (id) {
     var card = document.getElementById(id);

@@ -97,8 +97,9 @@ CSS = KANBAN_CSS + GRID_CSS + FLOW_CSS
 # scrolls, and writes that view to the address, so inspecting, a reload and Back keep it
 # (R21); a link, a card or a column never changes what is remembered. A step through the
 # history (`fr:state`) shows the view of the entry it reaches. Choosing a view remembers it
-# and writes it to the address. Every storage access is guarded; a constant, which reads
-# nothing from the page but ids and attributes fr writes.
+# and writes it to the address, dropping an anchor it does not hold (the reader moved on).
+# Every storage access is guarded; a constant, which reads nothing from the page but ids and
+# attributes fr writes.
 VIEW_SCRIPT = """
 (function () {
   var control = document.getElementById("views");
@@ -131,7 +132,9 @@ VIEW_SCRIPT = """
     var v = frAddress.value("view");
     return known(v) ? v : "";
   }
-  show(holder(frAddress.anchor()) || asked() || remembered() || "flow");
+  // An anchor still in the address is one the reader has not moved on from: its view.
+  function wanted() { return holder(frAddress.anchor()) || asked() || remembered() || "flow"; }
+  show(wanted());
   control.hidden = false;
   buttons.forEach(function (b) {
     b.addEventListener("click", function () {
@@ -139,7 +142,7 @@ VIEW_SCRIPT = """
       if (!known(v)) { return; }
       show(v);
       remember(v);
-      frAddress.write({ view: [v] }, "replace");
+      frAddress.write({ view: [v] }, "replace", holder(frAddress.anchor()) === v);
     });
   });
   document.addEventListener("fr:anchor", function (e) {
@@ -148,9 +151,7 @@ VIEW_SCRIPT = """
     show(v);
     if (asked() !== v) { frAddress.write({ view: [v] }, "replace", true); }
   });
-  document.addEventListener("fr:state", function () {
-    show(asked() || holder(frAddress.anchor()) || remembered() || "flow");
-  });
+  document.addEventListener("fr:state", function () { show(wanted()); });
 })();
 """
 

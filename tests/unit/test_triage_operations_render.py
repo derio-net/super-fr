@@ -598,3 +598,122 @@ assert.strictEqual(store.data["fr-triage:o/r:cutoff"], "1");
 assert.strictEqual(store.data["fr-triage:o/r:col:done"], "1");
 """
     )
+
+
+# A page as Operations puts it together (the address, the view control and the Kanban, the
+# fold script, the inspector): Flow with a link to an old wave's card and an issue; the Kanban
+# with the cutoff, a column holding a recent card and one holding the old card the cutoff
+# hides, each card with its issue; and the issues' records.
+MATRIX = """
+const SCRIPT = %s;
+function memory() {
+  const data = {};
+  return { data: data, getItem: (k) => (k in data ? data[k] : null),
+           setItem: (k, v) => { data[k] = String(v); } };
+}
+function issue(k) { return new El("a", { href: "https://forge/" + k, "data-inspect": k }); }
+function record(k) {
+  const title = Object.assign(new El("h2", { class: "record-title" }), { textContent: k });
+  return new El("template", { "data-record": k }, [new El("div", { class: "detail record" },
+    [title])]);
+}
+function card(id, k, old) {
+  const attrs = Object.assign({ id: id, class: "card" }, old ? { "data-cutoff-hidden": "" } : {});
+  return new El("details", attrs, [new El("summary"), issue(k)]);
+}
+function column(key, kids) {
+  const toggle = new El("button", { class: "coltoggle", "aria-expanded": "true" });
+  return new El("section", { class: "col", "data-column": key },
+    [new El("h2", {}, [toggle]), new El("div", { id: "col-" + key, class: "col-body" }, kids)]);
+}
+function load(storage, opts) {
+  const flowBtn = new El("button", { "data-view": "flow" });
+  const kanbanBtn = new El("button", { "data-view": "kanban" });
+  const control = new El("div", { id: "views", hidden: "" }, [flowBtn, kanbanBtn]);
+  const flow = new El("section", { id: "flow" }, [new El("a", { href: "#card-old" }),
+    issue("k-flow")]);
+  const cutoff = new El("button", { id: "cutoff", "aria-pressed": "true" });
+  const kanban = new El("section", { id: "kanban" }, [new El("div", { hidden: "" }, [cutoff]),
+    column("work", [card("card-new", "k-new", false)]),
+    column("done", [card("card-old", "k-old", true)])]);
+  const bar = new El("div", { class: "topbar" }, [new El("div", { class: "topbar-in" })]);
+  const body = new El("body", { "data-scope": "o/r", "data-page": "operations" },
+    [bar, new El("main", {}, [control, flow, kanban])].concat(
+      ["k-flow", "k-new", "k-old"].map(record)));
+  const p = openPage(body, SCRIPT, Object.assign({ storage: storage, height: 1600 }, opts));
+  const cols = () => kanban.querySelectorAll("section.col");
+  p.act = {
+    flow: () => p.click(flowBtn),
+    kanban: () => p.click(kanbanBtn),
+    collapse: () => p.click(cols()[1].querySelector("button.coltoggle")),
+    cutoff: () => p.click(cutoff),
+    open: () => p.click(flow.hidden ? kanban.querySelector("a[data-inspect]") :
+      flow.querySelector("a[data-inspect]")),
+  };
+  p.leave = {
+    esc: () => p.key(p.document.body, "Escape"),
+    close: () => p.click(body.querySelector("button.insp-close")),
+  };
+  p.seen = () => {
+    const view = flow.hidden ? "kanban" : "flow";
+    const shown = (c) => !c.hidden && !c.closest("section.col").classList.contains("collapsed");
+    const m = /view=(\\w+)/.exec(p.location.hash);
+    return {
+      view: view,
+      cards: view === "kanban" ? kanban.querySelectorAll("details.card").filter(shown)
+        .map((c) => c.id) : [],
+      collapsed: cols().filter((c) => c.classList.contains("collapsed"))
+        .map((c) => c.getAttribute("data-column")),
+      agrees: !m || m[1] === view,
+    };
+  };
+  p.reload = () => {
+    p.settle();
+    return load(storage, { hash: p.location.hash, state: p.context.history.state,
+      navigation: "reload" });
+  };
+  return p;
+}
+const starts = {
+  "a fresh address with a card link": (s) => load(s, { hash: "#card-old" }),
+  "a link followed": (s) => { const p = load(s); p.go("#card-old"); return p; },
+  "a plain page": (s) => load(s),
+};
+const acts = [[]].concat(["flow", "kanban", "collapse", "cutoff"].map((a) => [a]),
+  [["open"]], ["flow", "kanban", "collapse", "cutoff"].map((a) => ["open", a]));
+const failed = [];
+for (const start of Object.keys(starts)) {
+  for (const did of acts) {
+    for (const leave of ["", "esc", "close"]) {
+      const at = start + " / " + (did.join(" then ") || "nothing") + " / " + (leave || "stay");
+      let p = starts[start](memory());
+      did.forEach((a) => { p.act[a](); p.settle(); });
+      if (leave) { p.leave[leave](); p.settle(); }
+      const before = p.seen();
+      if (!before.agrees) { failed.push(at + ": the address says another view"); }
+      for (const n of [1, 2]) {
+        p = p.reload();
+        const after = p.seen();
+        if (JSON.stringify(after) !== JSON.stringify(before)) {
+          failed.push(at + ", reload " + n + ": " + JSON.stringify(before) + " -> " +
+            JSON.stringify(after));
+        }
+      }
+    }
+  }
+}
+assert.deepStrictEqual(failed, []);
+"""
+
+
+@needs_node
+def test_a_reload_shows_what_the_page_showed_whatever_the_reader_did() -> None:
+    """p1-r18, p1-r19: from a card link, a link followed or a plain page, whatever the reader
+    did (a view chosen, the card's column collapsed, the cutoff toggled, an issue opened and
+    then any of those) and however the inspector was left, a reload and a second one show the
+    same view, the same cards and the same collapsed columns, and the address agrees with the
+    view shown (spec 2026-12-batch-triage-interactions, The address: a change the reader
+    makes drops the anchor)."""
+    from fr.triage.inspector import INSPECT_SCRIPT
+
+    run_node(DOM + MATRIX % json.dumps(ADDRESS_SCRIPT + SCRIPT + FOLD_SCRIPT + INSPECT_SCRIPT))
