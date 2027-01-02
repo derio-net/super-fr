@@ -239,3 +239,151 @@ fr/isolation/sessions.py saves with no lock; this change does not touch it. The 
 ### status-needs-gh-resolved · finding [out-of-scope] · resolves status-needs-gh: fr isolation status crashes with a traceback when gh is not on PATH (phase 1)
 
 The pull-request lookup of fr isolation status; this change does not touch it. The reviewer confirmed it predates the change, and the operator left it out.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · /reload keep after the move drops the workspace binding, and the page said it restores everything
+
+The old release's extension handles that reload and detaches on it. Reproduced by the reviewer.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · A failed move could still delete the versioned directory, with no steps printed
+
+After a failed marketplace remove the upgrade ran from the old source.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · The page's two claims about /reload keep, new rules and a kept prompt cache, could not both hold
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · docs/reference/install.md promised the recovery steps in cases where they are not printed
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2027-01-02T17:51:07+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: out of scope) · docs/omp.md and an install.sh comment say omp exits 0 on a refused marketplace add or plugin install; omp 19.9.2 exits 1
+
+The check that lists again afterwards is still harmless.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2027-01-02T17:51:07+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: out of scope) · docs/reference/install.md leaves out the OpenCode agents that install.sh installs
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: in scope) · The page said omp holds back tool list changes after /reload keep; omp 19.9.2 applies them at once on some models
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: in scope) · The page said /reload keep keeps the cache when no rule changed; the acceptance reminder changes the prompt too
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · omp-upgrade-live.sh kept the caller's HERMES_HOME, so its installs and uninstall could change a real Hermes home
+
+HERMES_HOME was not set on the host that ran it, and that Hermes home was not changed.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · install.sh printed omp's registered marketplace source, with a token a Git URL may hold
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-security-r3 · finding [open] (reviewer: in scope) · The notice asked for a reload beside the not-armed warning, and that reload lifts the refusal
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4 created=2027-01-02T17:51:07+00:00 state=open review_scope=out -->
+### l-security-r4 · finding [open] (reviewer: out of scope) · The older omp-install.sh scenario keeps the caller's HERMES_HOME too
+
+Its install and uninstall could change a real Hermes home.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · The stub omp hid that a refused move still upgraded from the old source
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · No CI test used the extension's own release, hooks/VERSION and rules paths
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · Uninstall was not tested for a user who no longer has omp
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2027-01-02T17:51:07+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · No CI test checked the installer's rebinding step
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2027-01-02T17:51:07+00:00 -->
+### review-lenses · review · lens review of the whole diff: docs-accuracy, security and tests
+
+Three fresh reviewers raised 10 findings in scope and 3 out of scope. Three fix-check rounds, each with a fresh checker, raised 3 more in scope (l-tests-r4, l-docs-accuracy-r7, l-docs-accuracy-r8) and confirmed every in-scope finding fixed at 11115358b8.
+
+<!-- fr:journal kind=decision scope=plan id=move-reload-rebind created=2027-01-02T17:51:07+00:00 -->
+### move-reload-rebind · decision · R3 as delivered: on the one-time move /reload keep does not restore the workspace binding, so the message names the command that does
+
+The spec says /reload keep restores everything. The extension that handles that one reload is the old release's, which this change cannot alter, and it drops the binding. The installer's message and the page say so and name `fr isolation up --branch <its branch>`. Every later reload keeps the binding (R5).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: /reload keep after the move drops the workspace binding, and the page said it restores everything
+
+The installer's message and docs/omp.md now say so and name `fr isolation up --branch`, which binds the session again. The live scenario proves it with the v11.24.0 extension (95b4588661).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: A failed move could still delete the versioned directory, with no steps printed
+
+The installer upgrades only when omp has the marketplace at the copy (95b4588661).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: The page's two claims about /reload keep, new rules and a kept prompt cache, could not both hold
+
+The page no longer claims anything about omp's prompt cache (c72841db6c, 11115358b8).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: docs/reference/install.md promised the recovery steps in cases where they are not printed
+
+The sentence now ties them to replacing the versioned plugin (95b4588661).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2027-01-02T17:51:07+00:00 state=open resolves=l-docs-accuracy-r5 out_of_scope=true -->
+### l-docs-accuracy-r5-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r5: docs/omp.md and an install.sh comment say omp exits 0 on a refused marketplace add or plugin install; omp 19.9.2 exits 1
+
+The claim predates this change, which only rewrapped it.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2027-01-02T17:51:07+00:00 state=open resolves=l-docs-accuracy-r6 out_of_scope=true -->
+### l-docs-accuracy-r6-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r6: docs/reference/install.md leaves out the OpenCode agents that install.sh installs
+
+This change did not touch that section.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-docs-accuracy-r7 -->
+### l-docs-accuracy-r7-resolved · finding [fixed] · resolves l-docs-accuracy-r7: The page said omp holds back tool list changes after /reload keep; omp 19.9.2 applies them at once on some models
+
+Sentence removed (11115358b8).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-docs-accuracy-r8 -->
+### l-docs-accuracy-r8-resolved · finding [fixed] · resolves l-docs-accuracy-r8: The page said /reload keep keeps the cache when no rule changed; the acceptance reminder changes the prompt too
+
+Sentence removed (11115358b8).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: omp-upgrade-live.sh kept the caller's HERMES_HOME, so its installs and uninstall could change a real Hermes home
+
+The scenario keeps a short list of variables and drops all others (95b4588661).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: install.sh printed omp's registered marketplace source, with a token a Git URL may hold
+
+The source is not printed; a test registers a URL with a login (95b4588661).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: The notice asked for a reload beside the not-armed warning, and that reload lifts the refusal
+
+The not-armed warning stands alone; the page says to restart omp instead (95b4588661).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved created=2027-01-02T17:51:07+00:00 state=open resolves=l-security-r4 out_of_scope=true -->
+### l-security-r4-resolved · finding [out-of-scope] · resolves l-security-r4: The older omp-install.sh scenario keeps the caller's HERMES_HOME too
+
+This change does not touch that file.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: The stub omp hid that a refused move still upgraded from the old source
+
+The stub refuses a name it has and installs the registered source's version; the test asserts that no upgrade ran (95b4588661).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: No CI test used the extension's own release, hooks/VERSION and rules paths
+
+bundle.test.ts loads the committed bundle from a plugin directory with nothing injected (95b4588661).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: Uninstall was not tested for a user who no longer has omp
+
+A test installs, removes omp and uninstalls (95b4588661).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2027-01-02T17:51:07+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: No CI test checked the installer's rebinding step
+
+The step is one of the parts the recovery tests require, in order (c72841db6c).

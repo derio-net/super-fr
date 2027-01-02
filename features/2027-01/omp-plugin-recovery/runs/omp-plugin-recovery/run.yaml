@@ -3,7 +3,7 @@ run: 2027-01-omp-plugin-recovery
 workflow: fr-goal@2
 branch: feat/omp-plugin-recovery
 started: '2027-01-02T09:32:49+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -512,8 +512,8 @@ steps:
           returned: '2027-01-02T17:01:09+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2027-01-02T17:01:31+00:00'
+    state: done
+    at: '2027-01-02T17:51:17+00:00'
     units:
       step/lens-review:
         attempts:
@@ -563,7 +563,7 @@ steps:
             code_tree: 2b9b94ef36f2bca6dce7466eb8116d91d99dcd8c9f5c54fd96f48ac9dae798db
             changes: []
             predecessor: e1dff6da24f4d12b721569dfefe06851186530d8557ac8c673e6f78df8ef8e94
-            revision: e085c51021a459899c3c3c2bcd024a77062b87cfb80802a475b15b7a38084f11
+            revision: ce079b3ea3cef4f60a99dea0624797a7c4c9ea9ffe9dc668fece902f7d981fc7
             transitions:
             - predecessor: 2283b9260ee5d20d7e64a8c9d109cd79139ca7966cb53f9c4c1426e651122899
               event: fix-check
@@ -609,9 +609,26 @@ steps:
                 findings: l-docs-accuracy-r7,l-docs-accuracy-r8
                 opened: '2027-01-02T17:41:54.378561+00:00'
                 session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+            - predecessor: e085c51021a459899c3c3c2bcd024a77062b87cfb80802a475b15b7a38084f11
+              event: fix-checked
+              results:
+                round: '3'
+                checker: FixCheckLensR3
+                answers: l-docs-accuracy-r7=fixed,l-docs-accuracy-r8=fixed
+            receipt: bed672aa1cefd162c4cee326d570ee1659a1b45495509b4fb4b33f481155a7ed
+            results: {}
             journaled: 29
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+          returned: '2027-01-02T17:51:16+00:00'
+          outcome: done
+        evidence:
+          review: review-lenses
+          reviewer: docs-accuracy=LensDocsOmpUpgrade,security=LensSecurityOmpUpgrade,tests=LensTestsOmpUpgrade
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-security-r1,l-security-r2,l-security-r3,l-security-r4,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4
+          lenses: docs-accuracy=17:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6;security=19:l-security-r1,l-security-r2,l-security-r3,l-security-r4;tests=18:l-tests-r1,l-tests-r2,l-tests-r3
+          fix_checks: 1:FixCheckLensR1:a1c46c8ff91c..95b458866110;2:FixCheckLensR2:95b458866110..c72841db6ce6;3:FixCheckLensR3:c72841db6ce6..11115358b853
   deliver:
     state: pending
 execution:
