@@ -75,9 +75,16 @@ rows:
     origin:
     - spec:2027-01-batch-roadmap-priority#R8
     - spec:2027-01-batch-roadmap-priority#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_the_assessment_and_the_evidence_are_separate_lines
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_an_entry_without_a_date_names_the_ranking_s_or_says_there_is_none
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_the_masthead_names_each_source_and_one_chart_branch_per_read_repo
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_the_age_script_ages_a_card_s_dates_and_leaves_a_time_with_no_age_span_alone
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_roadmap
+    status: ci
+    notes: unit tests, AGE_SCRIPT under node and the triage-roadmap scenario
     verify: candidate
     visual:
       states:
