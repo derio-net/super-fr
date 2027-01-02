@@ -293,8 +293,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     one-repo scope may name its state repo as `triage.state_repo` in `.fr/settings.yaml`
     (`schema: 2`, R20): `facts.json` (collect), `judgements.yaml` (the
     agent's, shape in spec §3.D), the pages (`fr triage overview` writes Overview
-    and Issues, `batches` the Batches page; one name each, read from
-    `components.PAGES`, spec 2026-11-18-triage-pages-ux). Every page shares three modules
+    and Issues, `operations` the Operations page, whose old `batches.html` forwards to it;
+    one name each, read from `components.PAGES`, spec 2026-11-18-triage-pages-ux). Operations
+    is `operations.py` (the pure model of Flow: stage, party, time, order) and
+    `operations_render.py` (the page and each batch's record); `operations_copy.py` lists
+    what both renders are given, and the published copy is made from that alone (spec
+    2027-01-batch-wave-operations R20). Every page shares three modules
     (spec 2026-12-batch-triage-interactions): `records.py` renders the issue records the
     inspector shows, `inspector.py` holds the address script, the inspector and the keys as
     constants that import no renderer, and `filters.py` the one filter bar of Issues, Overview

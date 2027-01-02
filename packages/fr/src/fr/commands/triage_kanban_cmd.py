@@ -1086,14 +1086,16 @@ def operations_command(
         bool,
         typer.Option(
             "--publish",
-            help="After each render, run the scope's `publish` command from scope.yaml.",
+            help="After each render, run the scope's `publish` command from scope.yaml on a "
+            "copy still called batches.html that holds nothing observed from a session.",
         ),
     ] = False,
     quota_floor: QuotaFloorOpt = None,
 ) -> None:
     """Write the Operations page: Flow, each unfinished wave's batches with their stage, what
     happens now and whom they wait for, and the Kanban, one card per batch in its lifecycle
-    column (`fr.triage.kanban.COLUMN_TITLES`) with live session status and a jump command.
+    column (`fr.triage.kanban.COLUMN_TITLES`) with live session status and a jump command. A
+    batch opens in the inspector with its Summary, Session, CI and Timeline.
     Reads facts.json and judgements.yaml; collects nothing."""
     scope = _scope(repo, org)
     target = resolve_state_dir(scope, dir_override, workspace)

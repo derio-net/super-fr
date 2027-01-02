@@ -117,8 +117,9 @@ names of this command; each says so, then does the same, and a render deletes th
 Click an issue, an Issues row or an issue key on any page, and it opens in the inspector, a
 panel at the right edge; the list stays where it was and marks the issue you opened. A click
 with Ctrl, Cmd, Shift or Alt held, or with the middle button, follows the key to the forge
-instead. The copy of the Batches page that `fr triage batches --publish` hands out has no
-inspector: its keys link to the forge.
+instead. The copy of Operations that `fr triage operations --publish` hands out has no
+inspector: its keys link to the forge. On Operations a batch opens in the inspector too,
+[as told below](#how-do-you-read-operations).
 
 The inspector shows what the page's sources hold of the issue: its stage, kind,
 severity, size, theme, tier, whether it was verified, the dates it was filed and closed, the
@@ -267,8 +268,8 @@ The setting `triage.state_repo` still needs real protection.
 |---|---|---|
 | `facts.json` | `fr triage collect` | forge data: issues, labels, PRs (it only reads the forge) |
 | `judgements.yaml` | **you**, plus the `batch` verbs | tiers, rankings, kinds, patterns, batches |
-| `overview.html`, `issues.html`, `batches.html` | `overview`, `batches` | the pages |
-| `dwell.json` | the Batches page's render (one writer, below) | how long each batch has been in its column and its wait |
+| `overview.html`, `issues.html`, `operations.html` | `overview`, `operations` | the pages (`batches.html` forwards to `operations.html`) |
+| `dwell.json` | the Operations page's render (one writer, below) | how long each batch has been in its column and its wait |
 
 Never write the facts yourself. fr does not commit the state by default; its durable copy
 is an orphan branch, `refs/heads/fr-triage/<scope-id>`, which fr fetches before reading and pushes after
@@ -382,8 +383,8 @@ inputs: no `facts.json` yet (run `fr triage collect` first), facts of another sc
   came only from an owner grant: those settings are not saved in facts. It is
   advice only: it reads the branches your local clone already has, never fetches, and changes
   nothing. `check` reads only the clone you run it in, so it compares only the batches of that
-  clone's repo. The Batches page does the same when you run `fr triage batches` yourself, and
-  reads every clone the driver was given when the driver writes it. A batch it
+  clone's repo. The Operations page does the same when you run `fr triage operations`
+  yourself, and reads every clone the driver was given when the driver writes it. A batch it
   could not read is listed with the reason, so an empty set means nothing overlaps, not that
   nothing was read. To fix an overlap, merge the
   two batches, or run `fr triage batch edit <id> --after <other>`, or give one a later wave;
@@ -544,7 +545,7 @@ On herdr-core the text of a question never leaves its session. A blocked Claude 
 a **Session blocked** row on Overview, with the text that the cloud gives.
 
 The board is drawn from the collected facts, but three of the driver's decisions need a live
-read, so the Batches page, Overview's **Needs you now** and `fr triage queue list` make it
+read, so the Operations page, Overview's **Needs you now** and `fr triage queue list` make it
 when they render, and only where it can change what they show:
 
 - whether an `approved-fr` label counts, as
@@ -567,7 +568,7 @@ page, or one `note:` line on stderr for `fr triage queue list`, with any secret 
 render reads these answers on the facts it draws; the pages the driver writes read them through
 the driver's clones. A red PR of a batch the driver does not select keeps its Failing CI row.
 
-`fr triage batches --watch` asks the forge what changed every `--interval` seconds while no
+`fr triage operations --watch` asks the forge what changed every `--interval` seconds while no
 driver runs, and collects and renders again when something did or 15 minutes have passed. With
 a low quota it waits four times as long. A driver keeps the board fresh itself, so the watch looks for one again after
 its probes, once the collect has read the forge, before it renders and before it publishes.
@@ -576,11 +577,73 @@ publishes nothing, and says once that a driver holds the lock. Found before the 
 writes, the driver costs that iteration its facts, its page and its pacing state; found later,
 what is already written stays.
 
-`fr triage batches` draws `batches.html`, a Kanban of every batch by lifecycle column. It has
+### How do you read Operations?
+
+`fr triage operations` draws `operations.html`, the page that answers "What is running, and
+what needs me?". `fr triage batches` and `fr triage board` are its old names: each says the
+new one, then does the same. The page rewrites `batches.html` as a small page that forwards
+to `operations.html` and keeps the part after `#`, so an old link to a card still reaches it.
+With scripts off that page shows a plain link instead.
+
+The page has two views, **Flow** and **Kanban**, and a control that switches between them.
+Flow is the default. The page remembers the view you chose last, per scope.
+
+Flow has one block per wave that still owes something: the waves with a batch in flight come
+first, the highest number first. A wave with nothing in flight starts closed. Its header counts
+its batches (merged, in flight, waiting, ended without merging) and says how many wait for you.
+Each batch that owes something is a row:
+
+- its name and its issues, each issue with its own stage;
+- a strip of six stages, the same for every batch: Design, Build, PR CI, Approval, Queue and
+  After merge. Each is passed, current, failed or not reached, in a sign and in words. Under it
+  stands the current stage, with the run's step when fr knows it (`Design: brainstorm`), or
+  `step not read`;
+- what happens now: what the batch's sessions do, its PR CI, its queue CI and the gates that
+  hold it. PR CI and queue CI are two entries, each with a link to its own checks;
+- whom it waits for, one party: you (with your role), the agent, background work, CI, the
+  merge queue, other batches or the driver. When no source tells, it says `not known`;
+- how long it has waited for that party. `≥` marks a time fr first saw already under way, and
+  `unknown` a time no source dates.
+
+Rows that wait for you come first, the longest wait on top. The other batches of a wave are
+behind one closed line. Merged pull requests that a gate holds and no batch owns are in one
+closed section after the waves. The merge queue, Time per wave, the issues other scopes hold and
+the driver's log are each a closed section with a one-line summary. The log folds its routine
+lines (collect, quiet pass, claim refresh, adopt) into one line each and shows every other line
+whole.
+
+Click a batch's name in Flow, its card's **inspect** link on the Kanban, or a batch in an
+issue's record, and the batch opens in the inspector. It has four tabs: **Summary** (stage,
+what happens now, whom it waits for, issues, wave, dependencies, gates, rationale and next
+action), **Session** (each session with its role, status, since when, when it was last read,
+its runner, the tab where you read it and the command that reaches it), **CI** (PR CI and queue
+CI apart, with the verdict's facts) and **Timeline** (the batch's recorded events). Each tab
+names its source and that source's time, and says what the page does not hold: no session
+read, no record on this host, no PR yet, checks not read. The arrow keys move between the tabs.
+`j` and `k` walk the batches and issues Flow shows.
+
+The address holds what you look at:
+
+- `operations.html#view=kanban` shows the Kanban;
+- `operations.html#card-<id>` shows the Kanban for that visit and opens the card, without
+  changing the view the page remembers;
+- `operations.html#inspect=batch%3A<id>&tab=ci` opens the batch on its CI tab.
+
+The tab stays when you open another batch, also after an issue, and when the page reloads. An
+issue has no tabs. With scripts off both views show, one under the other, and a batch's name
+links to its card, which holds its details.
+
+The copy that `--publish` hands out holds nothing a session told fr: no session status, age,
+tab or command, no count of workers, no Time per wave and no log. It keeps the stages, the
+issues, PR CI, the queue's state, the gates and the recorded events. A party that only a session
+could tell, or could overrule, reads `not shown`, and the merge time is its only age. The file is
+still called `batches.html`, so a `publish` command that uses `{board}` and the name it
+publishes under do not change.
+
+The Kanban shows every batch by lifecycle column. It has
 four "Needs you" lanes (developer, reviewer, tester, devops), which the board decides from
 the run's cursor, the PR's approval, whether the driver re-runs its CI, and the merged PR's
-gate labels, never from a session's status. Below the
-columns, an **Activity** panel shows the newest lines of the driver's log. Every column
+gate labels, never from a session's status. Every column
 header shows how many issues the column's batches hold, folded or open; a merged PR waiting
 on a gate is not an issue, so it adds nothing to that number. The header is also a button that
 folds the column and opens it again. A column with no cards starts folded, and on a wide screen a folded column is a narrow strip with its title turned on its
@@ -632,7 +695,7 @@ its wait, the render closes the old interval and starts a new one. A batch keeps
 intervals. Only one kind of process stores the ledger: the driver, or a render while no
 driver runs anywhere. "No driver" means that no live driver holds the local `drive.lock` and
 that `lease.yaml`, which the state branch carries from other hosts and cloud sessions, holds no
-lease that is still valid. Any other render, such as `fr triage batches` beside a driver on this
+lease that is still valid. Any other render, such as `fr triage operations` beside a driver on this
 host or on another one, works out the times in memory and writes nothing, so it pushes nothing.
 This is not a lock: a driver that starts while such a render runs can lose at most one
 observation, which the next render makes again. A fetch of the state branch takes the branch's `dwell.json` over the local one and
@@ -681,9 +744,9 @@ without an `approvers:` list, that line can say `unapproved` although the driver
 at the top of every page links the pages. On History, a second bar below it stays in view and
 links to its three sections.
 
-The **Replay** is the Batches board over time. Drag the slider, press play, or use the left and
-right arrow keys while the slider has focus, and every batch sits in the column where it stood
-at that moment. The board is the Batches board's own columns: it takes the page's whole
+The **Replay** is the Kanban of Operations over time. Drag the slider, press play, or use the
+left and right arrow keys while the slider has focus, and every batch sits in the column where
+it stood at that moment. The board is the Kanban's own columns: it takes the page's whole
 width, each column header shows how many issues the column's batches hold at that moment, and a click
 on the header folds the column or opens it again. A column you never clicked is folded while it
 holds no card; one you fold or open stays that way as the slider moves. Each wave has its own colour, and each
@@ -708,7 +771,7 @@ how many batches merged, were cancelled or ended another way, its wall time, its
 its longest batch. A `≈` means the end of a batch was estimated from its last event. Press a
 wave's name to open its batches, the part of the merge queue report that holds its batches'
 pull requests, and its time per column. A repo's queue is one continuous record, so one report
-can hold several waves. The Batches page shows each repo's newest report without a finished
+can hold several waves. Operations shows each repo's newest report without a finished
 wave's pull requests; the older reports it no longer shows are in one fold below the table,
 "Earlier queue reports".
 
