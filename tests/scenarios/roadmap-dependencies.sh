@@ -2,11 +2,13 @@
 # Rows roadmap-dependency-states, roadmap-downstream-impact and roadmap-stage-dependency-filter
 # (spec 2027-01-batch-roadmap-lifecycle R9-R17): `fr triage overview` of the installed fr, run in a
 # clone whose origin names the scope's repo and whose fetched default branch holds its charts. The
-# charts link across each other: a satisfied, a blocking, an unknown and a suggested link; a Needs
-# within a chart; targets in a chart that is not there and in one that cannot be read; a target in
-# a closed chart delivered by an archived spec; a prerequisite in a chart nobody ranked or
-# published, with a hostile title and reason; an indirect dependent; a cycle of two charts; two
-# charts that share an overview and a wave and have no link; an issue a group and an epic share.
+# charts link across each other: a satisfied, a blocking, an unknown and a suggested link; a
+# satisfied one whose work still owes a gate; work that waits only through a link of unknown
+# state; a Needs within a chart; targets in a chart that is not there and in one that cannot be
+# read; a target in a closed chart delivered by an archived spec; a prerequisite in a chart
+# nobody ranked or published, with a hostile title and reason; an indirect dependent; a cycle of
+# two charts; two charts that share an overview and a wave and have no link; an issue a group and
+# an epic share.
 # Each card lists what it waits on, blocking and unknown first and satisfied ones behind a
 # control, its suggestions apart, how much waits on it and of which initiatives, its overview and
 # related work, each link with its evidence; the dependency filter knows each card's values. The
@@ -93,7 +95,9 @@ chart "$ART/epics/observe.md" "Observability" "#20" \
 | L2 | needs | S2 | epic:audit#S1 | Records what it observes. | D1 |"
 chart "$ART/epics/audit.md" "Audit trail" - \
   "$(printf '| S1 | record | #31 | | Record. |\n| S2 | report | #32 | | Report. |')" \
-  "| L1 | part-of | | epic:ops | Audit is one part. | |"
+  "| L1 | part-of | | epic:ops | Audit is one part. | |
+| L2 | needs | S2 | epic:probe#S1 | Reports what the probe finds. | D1 |"
+chart "$ART/epics/probe.md" "Probe" - "| S1 | find | #70 | | Find. |"
 chart "$ART/epics/loop-a.md" "Loop A" - "| S1 | one | #51 | | One. |" \
   "| L1 | needs | S1 | epic:loop-b#S1 | Needs the other. | D1 |"
 chart "$ART/epics/loop-b.md" "Loop B" - "| S1 | two | #52 | | Two. |" \
@@ -154,8 +158,8 @@ expect_grep '^<li id="link-triage-l2"><span class="pill link-blocking">blocking<
 expect_grep 'why: Reads its observation contract\. · confirmed by decision D1: Read the other contract\. · <span class="source">read from chart triage, branch <time' \
   "$(row link-triage-l2)" "its reason, the decision that confirmed it and where it was read"
 expect_grep 'rests on: it is not delivered' "$(row link-triage-l2)" "and what its state rests on"
-expect_grep '<span class="pill link-satisfied">satisfied</span>.*rests on: it is delivered' \
-  "$(row link-triage-l3)" "a confirmed link whose target is closed is satisfied"
+expect_grep '<span class="pill link-satisfied">satisfied</span>.*rests on: it is delivered · its work still owes verification: gate:tester is still owed \(#121\)' \
+  "$(row link-triage-l3)" "a confirmed link whose target is closed is satisfied, and says what its work still owes"
 expect_grep '<span class="pill link-unknown">unknown</span>.*no initiative.*rests on: there is no chart gone' \
   "$(row link-triage-l4)" "a target in a chart that is not there is unknown, with why"
 expect_grep '<span class="pill link-unknown">unknown</span>.*rests on: chart broken cannot be read' \
@@ -194,6 +198,10 @@ expect_grep '<p class="impact">1 unfinished workstream waits on its work, 1 dire
   "$(card initiative-widgets-loop-a)" "a cycle ends the count and never counts the start"
 expect_grep '<p>Nothing waits on it, and it waits on nothing that is recorded\.</p>' \
   "$(card initiative-widgets-quiet)" "a card with no link says so"
+expect_grep '<p class="impact">No unfinished workstream waits on its work; 1 more may, through a link of unknown state\.</p>' \
+  "$(card initiative-widgets-probe)" "what waits only through a link of unknown state is counted apart"
+expect_grep '<p class="impact">No unfinished workstream waits on its work\.</p>' "$triage" \
+  "a card nothing waits on says so"
 expect_grep '<p class="impact">2 unfinished workstreams wait on its work, 1 directly, of <a href="#initiative-widgets-triage">Triage</a>\.</p>' \
   "$(card initiative-widgets-"$SECRET")" "the unpublished prerequisite's card says what waits on it, through a Needs too"
 
