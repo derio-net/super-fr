@@ -17,6 +17,7 @@ PAGE = Path(__file__).parent.parent / "docs" / "reference" / "cli.md"
 HIDDEN = (
     "triage render",
     "triage backlog",
+    "triage batches",
     "triage board",
     "triage batch defer",
     "triage batch requeue",
