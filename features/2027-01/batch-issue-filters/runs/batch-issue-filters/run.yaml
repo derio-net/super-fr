@@ -3,7 +3,7 @@ run: 2027-01-batch-issue-filters
 workflow: fr-goal-light@2
 branch: feat/batch-issue-filters
 started: '2027-01-01T18:05:44+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -246,8 +246,8 @@ steps:
           returned: '2027-01-01T22:01:43+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2027-01-01T23:13:43+00:00'
+    state: done
+    at: '2027-01-02T07:28:15+00:00'
     members:
     - implement-phase
     - review-phase
@@ -317,7 +317,7 @@ steps:
         evidence:
           visual: issue-filters-sides:12:60018419f18b,issue-filters-list:11:194e7336cbd6,issue-filters-not-done:4:2cb390ab4725,issue-filters-parked-debt-duplicates:9:8f01974dc256,issue-filters-counts:7:7cd3597756a7,issue-filters-links:8:5dbe21d6a181,issue-filters-offline:3:08734b62c3cc
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-01T23:13:43+00:00'
           ticket:
@@ -368,7 +368,7 @@ steps:
             code_tree: d0c0d7243d64216cf163a1f11974adc84fb320e00dd70c367ca5b33cc117e474
             changes: []
             predecessor: fd7bfe9427ff140cf3635eaf05a16e2589df41ddf5264209b4f3ff5d6d58f2fb
-            revision: 2ecafcd504293ba04f8e4fa7dac856ba34ef9b718b3dd5718037a81be5debf54
+            revision: 83a7e99b939f4526a5698973e39d759ae8c3ef9a2671ca0283c9052f4583adf9
             transitions:
             - predecessor: 7ff93bc82a1821a2f00fb3c2bfd770e1121fb23f02384dfe7e671ba1a7994ff6
               event: claim
@@ -436,10 +436,28 @@ steps:
                 session: b9436703-7b16-4fcc-8074-71a7612f8c0c
                 request: review-rounds-feat-batch-issue-filters-2f127ca6f179
                 allowed: One more round
+            - predecessor: 2ecafcd504293ba04f8e4fa7dac856ba34ef9b718b3dd5718037a81be5debf54
+              event: fix-checked
+              results:
+                round: '4'
+                checker: FixCheckerFour
+                answers: p1-r12=fixed
+            receipt: d3104d6f07b6fe70124918e2d922c9e469b6ef0313ac129f87b71a53d79e64a0
+            results:
+              journal:plan: 154ea98efbf21e1e17a63dc05212936eb6925b536dd41f2b4cc4aa0cb438a8c7
             journaled: 8
           agent: PhaseOneReviewer
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: b9436703-7b16-4fcc-8074-71a7612f8c0c
+          returned: '2027-01-02T07:28:13+00:00'
+          outcome: done
+        evidence:
+          review: phase-1-review
+          reviewer: PhaseOneReviewer
+          visual: issue-filters-sides:13:f5860ac4acfa,issue-filters-list:12:541874e9f924,issue-filters-not-done:5:bfb76be68a98,issue-filters-parked-debt-duplicates:9:8f01974dc256,issue-filters-counts:9:1e2e196f6e02,issue-filters-links:8:5dbe21d6a181,issue-filters-offline:4:e70123c79f26
+          findings: p1-f1,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12
+          fix_checks: 1:FixCheckerOne:6a872bb83c87..bc963d209e61;2:FixCheckerTwo:bc963d209e61..a675dc115df6;3:FixCheckerThree:a675dc115df6..67a84d09b4cc;4:FixCheckerFour:67a84d09b4cc..f5b89a775d11
   journal-check:
     state: pending
   lens-review:
