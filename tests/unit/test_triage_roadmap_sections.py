@@ -285,14 +285,20 @@ def test_the_expand_control_is_hidden_until_its_script_runs_and_priority_stays_t
 # ------------------------------------------------------------------- under node (R15, R16)
 
 
-def _run(scenario: str, page: str | None = None) -> None:
+def _run(scenario: str, page: str | None = None, *, inspect: bool = False) -> None:
+    """*scenario* under node on *page* (the scope page): the address, the page's and the tab
+    and fold scripts, in the page's order; with *inspect*, the inspector too."""
     from fr.triage.components import PAGE_SCRIPT
     from fr.triage.filters import FILTER_SCRIPT
-    from fr.triage.inspector import ADDRESS_SCRIPT
+    from fr.triage.inspector import ADDRESS_SCRIPT, INSPECT_SCRIPT
     from fr.triage.roadmap_render import SCRIPT
 
-    script = ADDRESS_SCRIPT + SCRIPT + FILTER_SCRIPT + PAGE_SCRIPT + "frAddress.settle();"
-    main = _main(page or _scope_page())
+    script = ADDRESS_SCRIPT + SCRIPT + FILTER_SCRIPT + PAGE_SCRIPT
+    script += (INSPECT_SCRIPT if inspect else "") + "frAddress.settle();"
+    page = page or _scope_page()
+    main = _main(page)
+    if inspect:  # the records the inspector shows, which the page keeps after `main`
+        main += "".join(re.findall(r"<template data-record.*?</template>", page, re.S))
     helpers = """
 function with_(p) {
   p.panel = (id) => p.body.querySelector("section#" + id);
@@ -386,6 +392,137 @@ assert.strictEqual(p.at(), 0, "closing went back");
 assert.strictEqual(shown(p), {json.dumps(view)}, "the view stays the reader's");
 p.forward();
 assert.strictEqual(shown(p), {json.dumps(view)}, "and Forward to the issue keeps it too");
+"""
+    )
+
+
+# One case of the inspector matrix (p1-r16): a start address, a tab clicked (never, before
+# opening an issue, while it is open, both), a way out (Esc, the Close button, Back), then what
+# follows the close. Everywhere: the view is the one last on screen, focus is on the link that
+# opened the issue when it shows (Back moves it only from the inspector), the filters are the
+# current ones, and only the opening added an entry to the history.
+MATRIX = """
+const view = (p) => p.panel("priority").hidden ? "lifecycle" : "priority";
+const insp = (p) => !p.body.querySelector("aside.inspector").hidden;
+function shows(n) {
+  for (let c = n, a = n.parentElement; a; c = a, a = a.parentElement) {
+    if (a.hidden || c.hidden) { return false; }
+    if (a.tagName === "DETAILS" && !a.open && c.tagName !== "SUMMARY") { return false; }
+  }
+  return true;
+}
+function links(p, not) {
+  const panel = p.panel(view(p));
+  let found = panel.querySelectorAll("a[data-inspect]").filter(shows);
+  if (!found.length) {
+    p.press(panel.querySelector("details.ws").firstElementChild);
+    found = panel.querySelectorAll("a[data-inspect]").filter(shows);
+  }
+  return found.filter((a) => a.getAttribute("data-inspect") !== not);
+}
+function flip(p) {
+  p.press(p.body.querySelector("#tab-" + (view(p) === "priority" ? "lifecycle" : "priority")));
+  p.settle();
+}
+function run(start, tab, out, then) {
+  const tag = [start || "plain", tab, out, then].join(" / ");
+  let p = with_(load(start));
+  if (tab === "before" || tab === "both") { flip(p); }
+  const length = p.history.length;
+  let opener = links(p)[0];
+  p.press(opener);
+  p.settle();
+  assert.ok(insp(p), tag + ": the issue opens");
+  if (tab === "while" || tab === "both") { flip(p); }
+  if (then === "second") {
+    const second = links(p, opener.getAttribute("data-inspect"))[0];
+    if (second) { opener = second; p.press(second); p.settle(); }
+  }
+  if (then === "filter") {
+    const q = p.body.querySelector("input.fbar-q");
+    q.value = "work";
+    q.fire("input", { target: q });
+    p.settle();
+  }
+  const last = view(p), filters = p.context.frAddress.values("q");
+  const focus = p.document.activeElement;
+  if (out === "esc") { p.key(p.document.body, "Escape"); }
+  else if (out === "button") { p.click(p.body.querySelector("button.insp-close")); }
+  else { p.back(); }
+  p.settle();
+  assert.ok(!insp(p), tag + ": it closes");
+  assert.strictEqual(view(p), last, tag + ": the view last on screen stays");
+  assert.deepStrictEqual(p.context.frAddress.values("q"), filters, tag + ": the filters stay");
+  assert.strictEqual(p.history.length, length + 1, tag + ": only the opening added an entry");
+  if (out !== "back" && shows(opener)) {
+    assert.strictEqual(p.document.activeElement, opener, tag + ": focus on the opening link");
+  }
+  if (out === "back") {
+    assert.strictEqual(p.document.activeElement, focus, tag + ": Back leaves the focus");
+  }
+  if (then === "forward" || then === "forward-back") {
+    p.forward();
+    assert.ok(insp(p), tag + ": Forward opens the issue again");
+    assert.strictEqual(view(p), last, tag + ": in the same view");
+  }
+  if (then === "forward-back") {
+    p.back();
+    assert.ok(!insp(p));
+    assert.strictEqual(view(p), last, tag + ": and Back again keeps it");
+  }
+  if (then === "reload") {
+    p = with_(p.reload());
+    assert.strictEqual(view(p), last, tag + ": a reload keeps the view");
+  }
+}
+"""
+
+
+@pytest.mark.parametrize("out", ["esc", "button", "back"])
+@pytest.mark.parametrize("start", ["", "#lifecycle", "#priority", "#initiative-held"])
+@needs_node
+def test_closing_the_inspector_never_changes_the_view(start: str, out: str) -> None:
+    """p1-r16: the whole matrix of tab clicks and what follows the close."""
+    _run(
+        MATRIX
+        + f"""
+const failed = [];
+for (const tab of ["none", "before", "while", "both"]) {{
+  for (const then of ["nothing", "forward", "forward-back", "reload", "second", "filter"]) {{
+    try {{ run({json.dumps(start)}, tab, {json.dumps(out)}, then); }}
+    catch (e) {{ failed.push(e.message); }}
+  }}
+}}
+assert.deepStrictEqual(failed, []);
+""",
+        inspect=True,
+    )
+
+
+@needs_node
+def test_back_and_forward_between_two_cards_restore_the_view_each_was_left_in() -> None:
+    """p1-r16: a step between entries neither of which opened the inspector restores the
+    view stored in the one arrived at."""
+    _run(
+        _SHOWN
+        + """
+const p = with_(load(""));
+const n = p.history.length;
+p.go("#initiative-alpha");
+p.settle();
+p.click(p.body.querySelector("#tab-lifecycle"));
+p.go("#initiative-beta");
+p.settle();
+assert.strictEqual(p.history.length, n + 2, "each link followed adds one entry, a tab none");
+assert.strictEqual(shown(p), "priority");
+p.back();
+assert.strictEqual(shown(p), "lifecycle", "the first card's entry was left in Lifecycle");
+p.back();
+assert.strictEqual(shown(p), "priority");
+p.forward();
+assert.strictEqual(shown(p), "lifecycle");
+p.forward();
+assert.strictEqual(shown(p), "priority");
 """
     )
 
