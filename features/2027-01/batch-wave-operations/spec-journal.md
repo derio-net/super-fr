@@ -444,3 +444,10 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2027-01-batch-wave-operations--operations-p2 created=2027-01-01T21:36:05+00:00 -->
 ### phase-split-2027-01-batch-wave-operations--operations-p2 · decision · review-size: the model with the two views is one large read; the inspector's tabs, the published copy and the docs are another with browser evidence of their own
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2027-01-02T18:33:49+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the pages are files a command writes, and the candidate walk and the browser evidence exercise them before the merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)

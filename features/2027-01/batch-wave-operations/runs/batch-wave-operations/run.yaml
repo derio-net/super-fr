@@ -881,8 +881,10 @@ steps:
           lenses: docs-accuracy=29:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10;security=25:l-security-r1,l-security-r2,l-security-r3,l-security-r4;simplicity=24:l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-simplicity-r9;tests=40:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9,l-tests-r10
           fix_checks: 1:LensFixCheck:d6fdfc02ff20..0ee34a46c639;2:LensFixCheck2:0ee34a46c639..9c8b757913ce
   deliver:
-    state: running
-    at: '2027-01-02T18:03:59+00:00'
+    state: done
+    at: '2027-01-02T18:33:47+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2408
     units:
       step/deliver:
         attempts:
@@ -990,8 +992,19 @@ steps:
             predecessor: 60f3d82b89716755ad46b53cce9ca779cf884f28192149f4f69df7f7ad45e4ef
             revision: f83632d170446d35e3fec7b28363d642a4b788a9e1ec9ec0c3d0bd092cb13cb1
             transitions: []
+            receipt: b2b047284bde47d18848e6c8a7db60883c0c078db1ae76e715d9a43e6a46cd0c
+            results: {}
           harness: omp
           session: 81b76862-3534-4fc4-bf3e-d16dcf834401
+          returned: '2027-01-02T18:27:20+00:00'
+          outcome: done
+        evidence:
+          tests: ci:b62d106057dfb80b755358ead4b499eac23907c2+1e001c8359de05962e75530b10f03f30e9a02930;landing=queue;proof=9fd6029c4bd55ab7dd7dc309bb6a8ffc1f81662d.736393447692fdec52bd544361f1ea0a64c64790a8d8d30ba9e21d83e7fb7c65;tree=3609a1df536a965631042675830c6d177915d6f7d8ab2c85f8c7c1f1126c90b3
+          walk: 20270102T180639Z.log@d076e1d7ce32
+          proportionality: 1e001c8359de05962e75530b10f03f30e9a02930:ad05b42675b6953c20523bda38bfa08590c658995de47cbb11a8e40413ddd928
+          docs: 1e001c8359de05962e75530b10f03f30e9a02930:ffaa3d6a84538e58977c5799a3f05f89c2109bcb7b3a26fdc57bf1c83543accd
+          visual: triage-operations-flow:12:f07e8414dae6,triage-operations-owner:1:88fddebd76a6,triage-operations-ci:1:88fddebd76a6,triage-operations-gates:3:6fe571320902,triage-operations-summaries:4:882e8fa48387,triage-operations-inspect-batch:14:60293b2164dc,triage-operations-links:8:42945d45e431,triage-operations-published:3:d13ca70da910,triage-operations-everywhere:6:0a1567d1f99e
+          settle: managed
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35

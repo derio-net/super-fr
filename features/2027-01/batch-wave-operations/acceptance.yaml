@@ -17,9 +17,17 @@ rows:
     - spec:2027-01-batch-wave-operations#R6
     - spec:2027-01-batch-wave-operations#R7
     - spec:2027-01-batch-wave-operations#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_operations.py#test_the_stage_table_is_the_specs_rows_in_its_order
+      - super-fr:tests/unit/test_triage_operations.py#test_a_wave_in_flight_comes_before_a_higher_one_with_only_gates_left
+      - super-fr:tests/unit/test_triage_operations_render.py#test_a_row_holds_its_name_its_issues_its_strip_what_happens_whom_and_how_long
+      - super-fr:tests/unit/test_triage_operations_render.py#test_the_address_then_what_is_remembered_then_flow
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_operations
+    status: ci
+    notes: Shipped by super-fr#2312. Walked as the installed build, and looked at in
+      a browser on the delivered branch.
     verify: candidate
     visual:
       states:
@@ -47,9 +55,17 @@ rows:
     - spec:2027-01-batch-wave-operations#R11
     - spec:2027-01-batch-wave-operations#R12
     - spec:2027-01-batch-wave-operations#R19
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_operations.py#test_the_party_table_holds_over_every_pair_of_inputs_the_real_builders_take
+      - super-fr:tests/unit/test_triage_operations.py#test_rows_yours_first_longest_on_top_then_by_stage_then_by_name
+      - super-fr:tests/unit/test_triage_operations.py#test_an_unread_session_of_a_dispatched_batch_is_not_known
+      - super-fr:tests/unit/test_triage_operations_inspect.py#test_a_blocked_cloud_sessions_words_stay_on_its_card_alone
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_operations
+    status: ci
+    notes: Shipped by super-fr#2312. Walked as the installed build, and looked at in
+      a browser on the delivered branch.
     verify: candidate
     visual:
       states:
@@ -66,9 +82,16 @@ rows:
       CI, and follow each to its checks on the forge
     origin:
     - spec:2027-01-batch-wave-operations#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_operations_render.py#test_pr_ci_and_queue_ci_are_two_entries_each_with_its_own_checks
+      - super-fr:tests/unit/test_triage_operations_render.py#test_a_combination_links_its_checks_only_on_github_with_a_hex_sha
+      - super-fr:tests/unit/test_triage_operations.py#test_a_queue_build_of_another_head_is_not_the_prs_combination
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_operations
+    status: ci
+    notes: Shipped by super-fr#2312. Walked as the installed build, and looked at in
+      a browser on the delivered branch.
     verify: candidate
     visual:
       states:
@@ -83,9 +106,16 @@ rows:
       row with who must pass it, and a gate fr could not read never looks passed
     origin:
     - spec:2027-01-batch-wave-operations#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_operations.py#test_each_gate_is_named_with_who_passes_it_each_environment_apart
+      - super-fr:tests/unit/test_triage_operations.py#test_a_malformed_hold_is_named_as_the_label_to_fix
+      - super-fr:tests/unit/test_triage_operations.py#test_a_closed_out_batch_whose_gate_is_open_stays_a_row_and_its_pr_is_not_loose
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_operations
+    status: ci
+    notes: Shipped by super-fr#2312. Walked as the installed build, and looked at in
+      a browser on the delivered branch.
     verify: candidate
     visual:
       states:
@@ -102,9 +132,17 @@ rows:
     origin:
     - spec:2027-01-batch-wave-operations#R14
     - spec:2027-01-batch-wave-operations#R15
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_operations_render.py#test_a_halted_or_held_queue_says_so_and_starts_open
+      - super-fr:tests/unit/test_triage_operations_render.py#test_time_per_wave_held_issues_and_activity_are_closed_lines
+      - super-fr:tests/unit/test_triage_drive_log.py#test_every_line_fr_does_not_list_as_routine_is_whole
+      - super-fr:tests/unit/test_triage_drive_log.py#test_no_page_quotes_the_terminal_a_stalled_session_error_holds
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_operations
+    status: ci
+    notes: Shipped by super-fr#2312. Walked as the installed build, and looked at in
+      a browser on the delivered branch.
     verify: candidate
     visual:
       states:
@@ -124,9 +162,17 @@ rows:
     - spec:2027-01-batch-wave-operations#R17
     - spec:2027-01-batch-wave-operations#R18
     - spec:2027-01-batch-wave-operations#R21
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_operations_inspect.py#test_a_batch_has_four_panels_each_naming_its_source_and_its_time
+      - super-fr:tests/unit/test_triage_operations_inspect.py#test_a_batch_opens_from_flow_from_its_card_and_from_an_issues_record
+      - super-fr:tests/unit/test_triage_operations_inspect.py#test_the_tabs_by_mouse_and_by_arrow_keys_home_and_end
+      - super-fr:tests/unit/test_triage_operations_inspect.py#test_j_and_k_walk_the_batches_and_issues_flow_shows
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_operations
+    status: ci
+    notes: Shipped by super-fr#2312. Walked as the installed build, and looked at in
+      a browser on the delivered branch.
     verify: candidate
     visual:
       states:
@@ -154,9 +200,16 @@ rows:
     - spec:2027-01-batch-wave-operations#R1
     - spec:2027-01-batch-wave-operations#R2
     - spec:2027-01-batch-wave-operations#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_nav_pages.py#test_a_render_writes_the_forwarding_page_that_keeps_the_part_after_the_hash
+      - super-fr:tests/unit/test_triage_operations_render.py#test_a_link_to_a_card_shows_the_kanban_before_the_fold_script_scrolls_and_is_not_kept
+      - super-fr:tests/unit/test_triage_operations_render.py#test_a_card_an_address_or_a_flow_row_names_shows_though_the_cutoff_hides_its_wave
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_operations
+    status: ci
+    notes: Shipped by super-fr#2312. Walked as the installed build, and looked at in
+      a browser on the delivered branch.
     verify: candidate
     visual:
       states:
@@ -175,9 +228,17 @@ rows:
       from a session, and keeps the name it is published under
     origin:
     - spec:2027-01-batch-wave-operations#R20
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_operations_copy.py#test_the_copy_holds_nothing_a_session_fills
+      - super-fr:tests/unit/test_triage_operations_copy.py#test_every_row_of_the_copys_party_table_names_its_own_party
+      - super-fr:tests/unit/test_triage_operations_copy.py#test_the_copy_reads_no_forge_git_runner_or_file
+      - super-fr:tests/unit/test_triage_operations_copy.py#test_the_copy_links_no_page_it_is_not_published_with
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_operations
+    status: ci
+    notes: Shipped by super-fr#2312. Walked as the installed build, and looked at in
+      a browser on the delivered branch.
     verify: candidate
     visual:
       states:
@@ -189,9 +250,12 @@ rows:
       link to it, and what a published copy leaves out
     origin:
     - spec:2027-01-batch-wave-operations#R26
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_triage_page_names.py
+    status: ci
+    notes: Shipped by super-fr#2312. The docs gate (fr docs check) runs in CI; the docs
+      lens read every page against the code.
     verify: none
   - id: triage-operations-everywhere
     capability: triage pages
@@ -200,9 +264,16 @@ rows:
     origin:
     - spec:2027-01-batch-wave-operations#R22
     - spec:2027-01-batch-wave-operations#R23
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_operations_render.py#test_the_view_control_the_cutoff_and_the_jump_buttons_are_hidden_until_a_script_runs
+      - super-fr:tests/unit/test_triage_operations_render.py#test_storage_that_throws_changes_nothing
+      - super-fr:tests/unit/test_triage_operations_render.py#test_no_flow_cell_refuses_to_wrap
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_operations
+    status: ci
+    notes: Shipped by super-fr#2312. Walked as the installed build, and looked at in
+      a browser on the delivered branch.
     verify: candidate
     visual:
       states:
@@ -222,8 +293,15 @@ rows:
     origin:
     - spec:2027-01-batch-wave-operations#R24
     - spec:2027-01-batch-wave-operations#R25
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_operations_render.py#test_nothing_is_loaded_from_the_network
+      - super-fr:tests/unit/test_triage_operations_render.py#test_text_from_the_facts_is_escaped_and_reaches_no_script
+      - super-fr:tests/unit/test_triage_operations_render.py#test_the_same_inputs_give_the_same_bytes
+      - super-fr:tests/unit/test_triage_operations.py#test_the_kanban_and_the_stored_ledger_read_nothing_flow_adds
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_operations
+    status: ci
+    notes: Shipped by super-fr#2312. Walked as the installed build.
     verify: candidate
     scenario: tests/scenarios/triage-operations.sh
