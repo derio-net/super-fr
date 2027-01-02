@@ -9,6 +9,11 @@ Only with `--container` does fr stay as the parent: the command's processes in a
 neither the lock nor the id, so fr frees the CPUs when it returns. Until the command has
 started, every way out frees them: an error, a signal, a stderr that is closed.
 
+Just before it becomes the command it starts a helper that measures what the command uses and
+says so when that stays above the grant (spec 2027-01-batch-custom-compute-budget R5): not for a
+`--container` command, and not when a reservation around it is measured already. A helper that
+does not start changes nothing else.
+
 Exit codes before the command runs: 2 a wrong request, a refused one or a file that cannot be
 used; 75 a wait that ran out; 127 a command that cannot be found, 126 one that cannot be run;
 130 a Ctrl-C.
@@ -26,6 +31,7 @@ from typing import Annotated, Any, NoReturn
 
 import typer
 
+from fr.capacity.compute_config import read_budget
 from fr.capacity.host_compute import (
     WAITED_OUT,
     Grant,
@@ -38,8 +44,11 @@ from fr.capacity.host_compute import (
     wait_seconds,
     working_directory,
 )
+from fr.capacity.ledger import ledger_dir
 from fr.capacity.model import CapacityError, ComputeAsk
-from fr.capacity.parallel import Asked, asked, fit, undeclared
+from fr.capacity.parallel import Asked, asked, fit, program, undeclared
+from fr.capacity.use import window_of
+from fr.capacity.watch import measured, start
 
 NOT_FOUND = 127
 CANNOT_RUN = 126
@@ -203,6 +212,23 @@ class _Signals:
             _cannot_start(argv, exc)
 
 
+def _measure(
+    argv: list[str], env: dict[str, str], said: Asked, ask: ComputeAsk, grant: Grant
+) -> None:
+    """Start the helper of *grant*, unless a reservation around it is measured already."""
+    root = ledger_dir()
+    if measured(root, ask.chain):
+        return
+    start(
+        root,
+        grant.hold.id,
+        grant.hold.granted,
+        program(argv, said),
+        read_budget().per_command,
+        window_of(env.get("FR_COMPUTE_OVERUSE_SECONDS")),
+    )
+
+
 def _free(cap: HostCompute, grant: Grant) -> None:
     """Free the CPUs of a command that returned or never started; a ledger fr cannot use is
     said, and changes no exit status."""
@@ -235,6 +261,7 @@ def _run(
             _say(note)
         run_env = {**fitted.env, **grant.env}
         if not container:
+            _measure(argv, env, said, ask, grant)
             signals.become(path, fitted.argv, run_env)
         signals.start(path, fitted.argv, run_env, grant.fd)
     except BaseException:

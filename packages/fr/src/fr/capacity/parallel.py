@@ -363,6 +363,18 @@ def asked(argv: Sequence[str], env: Mapping[str, str], cpus: int | None) -> Aske
     return Asked(count, True, workers, tool.name, command)
 
 
+def program(argv: Sequence[str], said: Asked) -> str:
+    """The program *argv* runs, as a line may name it: the command word's name, never an
+    argument or a directory; for a program that is a URL, which can carry a token, the first
+    word of the line. With the tool fr recognised in it, when that is another name."""
+    word = command_word(argv)
+    if word is not None and "://" not in argv[word.index]:
+        name = word.name
+    else:
+        name = os.path.basename(argv[0]) if argv else ""
+    return name if said.tool in (None, name) else f"{name} ({said.tool})"
+
+
 def undeclared(
     argv: Sequence[str], said: Asked, cpus: tuple[int, int | None] | None, granted: int
 ) -> str | None:
@@ -371,18 +383,15 @@ def undeclared(
     None without the option), *granted* what it got. Without `--cpus` it tells how to declare
     parallel work; with a range granted in part and no `{cpus}` on the line, that nothing on
     the line follows the grant. A known tool, a fixed count, a whole grant and a command behind
-    another `fr hosts run`, which speaks for its own, get none. The line names the program,
-    never an argument or a directory; for a program that is a URL, which can carry a token,
-    it names the first word of the line."""
+    another `fr hosts run`, which speaks for its own, get none. The line names the program as
+    `program` does."""
     word = command_word(argv)
     if said.tool is not None or (word is not None and word.wrapped):
         return None
-    program = said.command
-    if word is not None and "://" not in argv[word.index]:
-        program = word.name
+    name = program(argv, said)
     if cpus is None:  # such a program asks for 1, and is granted it
         return (
-            f"1 CPU is reserved for {program}. If it works in parallel, stop it and declare that: "
+            f"1 CPU is reserved for {name}. If it works in parallel, stop it and declare that: "
             f"`fr hosts run --cpus MIN-MAX -- …`, with `{CPUS_WORD}` where it takes its worker "
             "count"
         )
@@ -390,7 +399,7 @@ def undeclared(
     if least is None or granted >= most or any(CPUS_WORD in a for a in argv):
         return None
     return (
-        f"{program} was granted {granted} of the {most} CPUs asked, and nothing on its command "
+        f"{name} was granted {granted} of the {most} CPUs asked, and nothing on its command "
         "line follows the grant: it must take its worker count from FR_COMPUTE_CPUS, or from "
         f"`{CPUS_WORD}` in an argument"
     )
