@@ -192,22 +192,30 @@ expect_grep '<li id="link-triage-l2-2">' "$(card initiative-shared-group)" \
   "a group that shares an issue with the epic lists its links, under an id of its own"
 
 # --- downstream impact (R12) ------------------------------------------------------------------
-expect_grep '<p class="impact">1 unfinished workstream waits on its work, 1 directly, of <a href="#initiative-widgets-triage">Triage</a>\.</p>' \
-  "$(card initiative-widgets-observe)" "what waits on observe, once"
-expect_grep '<p class="impact">2 unfinished workstreams wait on its work, 1 directly, of <a href="#initiative-widgets-triage">Triage</a>, <a href="#initiative-widgets-observe">Observability</a>\.</p>' \
-  "$(card initiative-widgets-audit)" "an indirect dependent counts too, and names its initiative"
-expect_grep '<details id="initiative-widgets-audit-waiting" class="show-all" data-remember><summary>Workstreams waiting: 2</summary>' \
+unread='not read: chart broken of example-org/widgets \(line 1: [^)]*\)'
+expect_grep '<p class="impact">1 unfinished workstream of another initiative waits on its work, 1 directly, of <a href="#initiative-widgets-triage">Triage</a>, <a href="#initiative-shared-group">Shared group</a>\.</p>' \
+  "$(card initiative-widgets-observe)" "what waits on observe, once, named with each initiative it is a workstream of"
+expect_grep '<p class="impact">2 unfinished workstreams of other initiatives wait on its work, 1 directly, of <a href="#initiative-widgets-triage">Triage</a>, <a href="#initiative-widgets-observe">Observability</a>, <a href="#initiative-shared-group">Shared group</a>\.</p>' \
+  "$(card initiative-widgets-audit)" "an indirect dependent counts too, and names its initiatives"
+expect_grep '<details id="initiative-widgets-audit-waiting" class="show-all" data-remember><summary>Workstreams of other initiatives waiting: 2</summary>' \
   "$(card initiative-widgets-audit)" "the workstreams are listed on request"
-expect_grep '<p class="impact">1 unfinished workstream waits on its work, 1 directly, of <a href="#initiative-widgets-loop-b">Loop B</a>\.</p>' \
+expect_grep '<p class="impact">1 unfinished workstream of another initiative waits on its work, 1 directly, of <a href="#initiative-widgets-loop-b">Loop B</a>\.</p>' \
   "$(card initiative-widgets-loop-a)" "a cycle ends the count and never counts the start"
-expect_grep '<p>Nothing waits on it, and it waits on nothing that is recorded\.</p>' \
-  "$(card initiative-widgets-quiet)" "a card with no link says so"
-expect_grep '<p class="impact">No unfinished workstream waits on its work; 1 more may, through a link of unknown state\.</p>' \
+expect_grep "<p>Nothing waits on it, and it waits on nothing that is recorded in the charts that were read; $unread\\.</p>" \
+  "$(card initiative-widgets-quiet)" "a card with no link says so, naming the chart that was not read"
+expect_grep "<p class=\"impact\">No unfinished workstream of another initiative waits on its work in the charts that were read; 1 more may, through a link of unknown state; $unread\\.</p>" \
   "$(card initiative-widgets-probe)" "what waits only through a link of unknown state is counted apart"
-expect_grep '<p class="impact">No unfinished workstream waits on its work\.</p>' "$triage" \
-  "a card nothing waits on says so"
-expect_grep '<p class="impact">2 unfinished workstreams wait on its work, 1 directly, of <a href="#initiative-widgets-triage">Triage</a>\.</p>' \
+expect_grep "<p class=\"impact\">No unfinished workstream of another initiative waits on its work in the charts that were read; $unread\\. 1 of its own workstreams waits on others of its own\\.</p>" \
+  "$triage" "a card nothing of another initiative waits on says so, and counts its own apart"
+expect_grep '<p class="impact">2 unfinished workstreams of other initiatives wait on its work, 1 directly, of <a href="#initiative-widgets-triage">Triage</a>, <a href="#initiative-shared-group">Shared group</a>\.</p>' \
   "$(card initiative-widgets-"$SECRET")" "the unpublished prerequisite's card says what waits on it, through a Needs too"
+expect_grep '<p class="impact">No unfinished workstream of another initiative waits on its work; 1 more may, through a link of unknown state\.</p>' \
+  "$broken" "the card of a chart that cannot be read counts what waits on it through a link to it"
+legacy="$(card initiative-widgets-legacy)"
+expect_grep '<h5>Of finished work</h5>.*<li id="link-legacy-l1"><span class="tag">its work is finished</span>.*rests on: it is not delivered' \
+  "$legacy" "a link of finished work stands apart with its evidence, never as blocking"
+refuse_grep 'data-f-dependency=|link-blocking' "$legacy" "and sets no filter value"
+refuse_grep 'link-legacy-l1' "$(card initiative-widgets-ops)" "nor waits on its prerequisite"
 
 # --- the dependency filter (R15) --------------------------------------------------------------
 expect_grep 'data-f-dependency="waiting unknown-prerequisite suggested"' "$triage" "triage's values"
