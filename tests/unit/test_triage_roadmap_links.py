@@ -22,6 +22,7 @@ from fr.triage.epics import EpicRelationships, FactStates
 from fr.triage.lifecycle import Lifecycle, workstreams
 from fr.triage.model import (
     Batch,
+    DispatchEvent,
     EpicIndex,
     EpicLink,
     EpicSubFeature,
@@ -54,6 +55,7 @@ OTHER = "team/tools"
 AT = "2027-01-01T10:00:00+00:00"
 BRANCH = "2026-12-30T09:00:00+00:00"
 NOW = datetime(2027, 1, 2, 9, 30, tzinfo=UTC)
+VIEWER = "operator"
 
 
 def chart(
@@ -134,6 +136,7 @@ def scope(
     repos: tuple[str, ...] = (REPO,),
     parked: tuple[int, ...] = (),
     schema: int | None = None,
+    batch_prs: tuple[PullRequest, ...] = (),
     **read: object,
 ) -> Scope:
     """*texts* the charts of REPO at its branch, `None` for a repo with no clone; *issues*
@@ -141,7 +144,8 @@ def scope(
     listed = [_issue(n, s) for n, s in issues.items()] if isinstance(issues, dict) else issues
     facts = Facts(
         scope=REPO, kind="repo" if len(repos) == 1 else "group", collected_at=AT,
-        repos=list(repos), issues=listed, epics=epics or {},
+        repos=list(repos), issues=listed, epics=epics or {}, batch_prs=list(batch_prs),
+        viewer=VIEWER,
     )  # fmt: skip
     if schema is not None:
         facts = facts.model_copy(update={"schema_": schema})
@@ -158,7 +162,8 @@ def scope(
     )  # fmt: skip
     found = initiatives(facts, judged, charts)
     lcs = workstreams(found, facts, charts)
-    return Scope(facts, found, dependencies(found, facts, charts, lcs), charts, judged, lcs)
+    links = dependencies(found, facts, charts, lcs, batches=judged.batches)
+    return Scope(facts, found, links, charts, judged, lcs)
 
 
 TRIAGE = """\
@@ -1364,3 +1369,80 @@ def test_p2_r22_old_facts_hold_no_index_links_so_nothing_is_claimed_absent() -> 
     ) in other
     assert "not collected" not in _text(_card(scope(texts, issues, epics=epics).page(),
                                               "initiative-product-x"))  # fmt: skip
+
+
+OWING = ("held", "walk", "unrecorded", "passed", "none")
+PLACES = ("itself", "child", "grandchild", "index")
+
+
+def _worked(n: int, state: str, merged: str) -> Issue:
+    """Issue *n* in *state* whose merged work is *merged*; its pull request is 100 + n."""
+    pr = PullRequest(
+        repo=REPO if merged != "unrecorded" else OTHER, number=100 + n, title="PR",
+        state="MERGED", is_draft=False, url=f"https://github.com/{REPO}/pull/{100 + n}",
+        labels={"held": ["gate:tester"], "passed": ["gate:tester-passed"]}.get(merged),
+        passes_counted=["gate:tester-passed"] if merged == "passed" else None,
+    )  # fmt: skip
+    prs = (pr,) if merged in ("held", "unrecorded", "passed") else ()
+    labels = ["fr:awaiting-live"] if merged == "walk" else []
+    return _issue(n, state, prs=prs).model_copy(update={"labels": labels})
+
+
+OWED_CASES = [(p, s, m) for p in PLACES for s in ("closed", "open") for m in OWING]
+
+
+@pytest.mark.parametrize(("place", "state", "merged"), OWED_CASES, ids=map("-".join, OWED_CASES))
+def test_p2_r18_a_satisfied_prerequisite_asks_its_work_what_it_still_owes(
+    place: str, state: str, merged: str
+) -> None:
+    """What a satisfied prerequisite still owes is asked of the work: its own issue and every
+    issue nested below it, on a card or not, whatever its stage."""
+    n = {"itself": 20, "child": 21, "grandchild": 22, "index": 22}[place]
+    texts: dict[str, str] | None = {
+        "a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1"), "b": _one(s1="#20"),
+        **({"c": _one(s1="#21", issue="#20")} if place in ("child", "grandchild") else {}),
+        **({"d": _one(s1="#22", issue="#21")} if place == "grandchild" else {}),
+    }  # fmt: skip
+    epics = None
+    if place == "index":  # #20 has no index and no card; the index names its S2, #22
+        texts = None
+        link = _link("L1", "needs", "S1", True, "#20", "S2", "#22")
+        epics = {f"{REPO}#30": _index("i30", [("S1", 31, [])], [link])}
+    plain = [_issue(k, "closed") for k in (20, 21) if k != n]
+    got = scope(texts, [_issue(1), _issue(31), *plain, _worked(n, state, merged)], epics=epics)
+    dep = got.dep("product#30 L1" if place == "index" else "a#L1")
+    if place in ("itself", "index") and state == "open":
+        assert dep.state == "blocking" and dep.owes == ()
+        return
+    assert dep.state == "satisfied"
+    titled = {ini.issue.number: ini.title for ini in got.found if ini.issue is not None}
+    lead = {"child": f"{titled.get(20)}, product#21: ",
+            "grandchild": f"{titled.get(21)}, product#22: "}.get(place, "")  # fmt: skip
+    owes = "its work still owes verification: "
+    want = {
+        "held": (f"{owes}{lead}gate:tester is still owed (#{100 + n})",),
+        "walk": (f"{owes}{lead}it awaits its live walk",),
+        "unrecorded": (f"{lead}whether a post-merge check was asked for is not recorded",),
+    }.get(merged, ())
+    assert dep.owes == want
+
+
+def test_p2_r18_an_issue_on_no_card_owes_what_its_batch_s_pull_request_holds() -> None:
+    link = _link("L1", "needs", "S1", True, "#20", "S2", "#22")
+    epics = {f"{REPO}#30": _index("i30", [("S1", 31, [])], [link])}
+    pr = PullRequest(
+        repo=REPO, number=140, title="PR", state="MERGED", is_draft=False,
+        url=f"https://github.com/{REPO}/pull/140", head_ref="feat/batch-b1",
+        labels=["gate:tester"], author=VIEWER, cross_repo=False,
+        created_at="2026-12-20T10:00:00Z",
+    )  # fmt: skip
+    batch = Batch(
+        id="b1", title="b1", ids=["product#22"],
+        events=[DispatchEvent(kind="dispatch", at=datetime(2026, 12, 19, tzinfo=UTC),
+                              runner="r", handle="h", branch="feat/batch-b1")],
+    )  # fmt: skip
+    got = scope(None, [_issue(31), _issue(22, "closed")], epics=epics, batches=(batch,),
+                batch_prs=(pr,))  # fmt: skip
+    dep = got.dep("product#30 L1")
+    assert dep.state == "satisfied"
+    assert dep.owes == ("its work still owes verification: gate:tester is still owed (#140)",)

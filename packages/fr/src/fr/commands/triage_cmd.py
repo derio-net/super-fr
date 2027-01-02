@@ -1607,7 +1607,8 @@ def write_overview(
     lifecycles = workstreams(found, facts, read)
     roadmap = render_roadmap(
         facts, judgements, found, read, lifecycles=lifecycles,
-        links=dependencies(found, facts, read, lifecycles), present=present, rendered_at=now,
+        links=dependencies(found, facts, read, lifecycles, judgements.batches), present=present,
+        rendered_at=now,
     )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,

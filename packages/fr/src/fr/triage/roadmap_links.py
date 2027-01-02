@@ -47,16 +47,19 @@ from fr.epic.links import SUGGESTION, ReadOnce, delivery, group, holds, prerequi
 from fr.epic.links import End as ChartEnd
 from fr.epic.model import SubFeature
 from fr.issue_relations import QualifiedIssue
+from fr.labels import FR_AWAITING_LIVE
+from fr.triage.batch import PrIndex
 from fr.triage.components import unique_id
 from fr.triage.epics import EpicRelationships, FactStates, issue_ref
-from fr.triage.lifecycle import MERGED, owed_note
+from fr.triage.lifecycle import MERGED, merged_work, owed_note
+from fr.triage.model import issue_key
 
 if TYPE_CHECKING:
     from fr.epic.links import Chart
     from fr.epic.ready import IssueStates
     from fr.triage.charts import RepoCharts
-    from fr.triage.lifecycle import Lifecycle, Workstream
-    from fr.triage.model import EpicIndex, EpicLink, Facts
+    from fr.triage.lifecycle import Lifecycle, MergedWork, Workstream
+    from fr.triage.model import Batch, EpicIndex, EpicLink, Facts, Issue
     from fr.triage.roadmap import Initiative
 
 Group = Literal["waits", "suggested", "overview", "related"]
@@ -352,8 +355,19 @@ class _Builder:
         facts: Facts,
         charts: Mapping[str, RepoCharts],
         lifecycles: Mapping[str, Lifecycle],
+        batches: Iterable[Batch],
     ) -> None:
         self.rel = EpicRelationships(facts, charts)
+        self.facts_issues: dict[QualifiedIssue, Issue] = {
+            QualifiedIssue(i.repo, i.number): i for i in facts.issues
+        }
+        self.batches: dict[str, list[Batch]] = {}
+        for batch in batches:
+            for key in batch.ids:
+                self.batches.setdefault(key, []).append(batch)
+        self._merged: dict[QualifiedIssue, MergedWork] = {}
+        self._prs: PrIndex | None = None
+        self._below: dict[QualifiedIssue, tuple[str, tuple[QualifiedIssue, ...]]] = {}
         self.read = {repo.lower(): r.charts for repo, r in charts.items() if r.charts is not None}
         self.found = found
         self.lifecycles = lifecycles
@@ -599,41 +613,63 @@ class _Builder:
 
     # --- the links ----------------------------------------------------------------------------
 
-    def owes(self, stream: Workstream | None) -> tuple[str, ...]:
-        """What the work of a satisfied prerequisite still owes or does not record of its
-        verification, from its lifecycle: its own, and that of the cards nested in it."""
+    def merged(self, issue: QualifiedIssue) -> MergedWork:
+        """`merged_work` of *issue*, read once, as a card's completion reads it: its linked pull
+        requests and those of the batches that list it, over one `PrIndex` for the page."""
+        if issue not in self._merged:
+            if self._prs is None:
+                self._prs = PrIndex(self.rel.facts)
+            batches = self.batches.get(issue_key(issue.repo, issue.number), ())
+            found = self.facts_issues.get(issue) or issue
+            self._merged[issue] = merged_work(found, self.rel.facts, batches, self._prs)
+        return self._merged[issue]
+
+    def below(self, issue: QualifiedIssue) -> tuple[str, tuple[QualifiedIssue, ...]]:
+        """The issues nested right below *issue*, with what names where they are: the
+        workstreams of the card of the epic it is, else the children of its chart or index."""
+        if issue not in self._below:
+            card = self.by_epic.get(issue)
+            if card is not None:
+                title = self.by_anchor[card].title or card
+                found = [w.issue for w in self.lifecycles[card].workstreams]
+            else:
+                home = self.home_epic(issue)
+                title = self.rel.key(issue)
+                found = [self.sub_key(home, sid)[1] for sid in home.children()]
+            self._below[issue] = (f"{title}, ", tuple(i for i in found if i is not None))
+        return self._below[issue]
+
+    def owes(self, end: End) -> tuple[str, ...]:
+        """What the work of a satisfied prerequisite *end* still owes or does not record of its
+        verification (R11), asked of the work whatever its stage: of its own issue and of every
+        issue nested below it at any depth, on a card (the card of the epic it is) or not (the
+        children of its chart or index), each by its merged work (`merged_work`) and whether
+        it awaits its live walk."""
         owed: list[str] = []
         unrecorded: list[str] = []
+        seen: set[QualifiedIssue] = set()
 
-        def take(w: Workstream, where: str) -> None:
-            if w.merged == "owed":
-                owed.append(f"{where}{w.note}")
-            elif w.merged == "unrecorded":
-                unrecorded.append(f"{where}{w.note}")
+        def ask(issue: QualifiedIssue, where: str) -> None:
+            if issue in seen:
+                return
+            seen.add(issue)
+            key = self.rel.key(issue)
+            lead = f"{where}{key}: " if where else ""
+            found = self.facts_issues.get(issue)
+            if found is not None and FR_AWAITING_LIVE.name in found.labels:
+                owed.append(f"{lead}{MERGED['walk'][1]}")
+            work = self.merged(issue)
+            if work.kind == "owed":
+                owed.append(f"{lead}{owed_note(work, issue.repo)}")
+            elif work.kind == "unrecorded":
+                unrecorded.append(f"{lead}{MERGED['unrecorded'][1]}")
+            inner, below = self.below(issue)
+            for nested in below:
+                ask(nested, inner)
 
-        if stream is None:
-            return ()
-        take(stream, "")
-        todo, seen = ([stream.card] if stream.card is not None else []), set()
-        while todo:
-            anchor = todo.pop()
-            if anchor in seen or anchor not in self.by_anchor:
-                continue
-            seen.add(anchor)
-            ini = self.by_anchor[anchor]
-            where = f"{ini.title or anchor}, "
-            for key, work in ini.merged:
-                if key != ini.key or ini.issue is None:
-                    continue
-                if work.kind == "owed":
-                    owed.append(f"{where}{key}: {owed_note(work, ini.issue.repo)}")
-                elif work.kind == "unrecorded":
-                    unrecorded.append(f"{where}{key}: {MERGED['unrecorded'][1]}")
-            for w in self.lifecycles[anchor].workstreams:
-                if w.card is not None:
-                    todo.append(w.card)
-                else:
-                    take(w, f"{where}{w.key}: ")
+        for k in end.keys:
+            if (issue := self.issue.get(k)) is not None:
+                ask(issue, "")
         out = [f"its work still owes verification: {'; '.join(owed)}"] if owed else []
         return (*out, *unrecorded)
 
@@ -652,7 +688,7 @@ class _Builder:
         decision: tuple[str, str | None] | None = None,
     ) -> None:
         state, cause = state_cause
-        owes = self.owes(prerequisite_.stream) if state == "satisfied" else ()
+        owes = self.owes(prerequisite_) if state == "satisfied" else ()
         self.deps.append(
             Dep(
                 unique_id(f"link-{_slug(base)}", self.used),
@@ -929,13 +965,15 @@ def dependencies(
     facts: Facts,
     charts: Mapping[str, RepoCharts],
     lifecycles: Mapping[str, Lifecycle],
+    batches: Iterable[Batch] = (),
 ) -> Links:
     """The links of the initiatives `roadmap.initiatives` built (*found*, over the same *facts*
     and *charts*), their workstreams at the stages of *lifecycles* (`lifecycle.workstreams`):
     every link once, each card's part of them, and its downstream impact. An epic's published
     index is read only when no chart of it was read: neither the chart it joined, nor one its
-    index names, nor one that names it."""
-    builder = _Builder(found, facts, charts, lifecycles)
+    index names, nor one that names it. *batches*, the ranking's, give the merged work of the
+    issues they list, as a card's completion reads it (`lifecycle.merged_work`)."""
+    builder = _Builder(found, facts, charts, lifecycles, batches)
     builder.from_charts()
     indexes: dict[str, str] = {}
     ambiguous: dict[str, tuple[str, ...]] = {}
