@@ -60,7 +60,60 @@ steps:
           returned: '2027-01-02T08:50:52+00:00'
           outcome: done
   spec-review:
-    state: pending
+    state: running
+    at: '2027-01-02T08:51:51+00:00'
+    units:
+      step/spec-review:
+        attempts:
+        - dispatched: '2027-01-02T08:51:51+00:00'
+          ticket:
+            id: 0d07b48f8518421857a13d9b1bc70652fa9a3c5abe511be0c183421eb9c2bdb1
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-roadmap-lifecycle
+            station: reviewer
+            terms:
+              step: spec-review
+              kind: agent
+              agent: super-fr:fr-spec-reviewer
+              tier: hard
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - journal:spec
+              - acceptance
+              - spec:edit
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-roadmap-lifecycle
+            effect: agent
+            inputs:
+              spec: bd2456ca211bccdef7ec2959e5077de46eedaf6ec3becb2f3d81d6c84640c556
+            product_head: a1fe5917e9c18c82687d43ad0d02f48e66f3a901
+            code_tree: 51f981cbac12bfd055c74c35fc6812f0cd86b34f22c78d1d626d780ebddc1d9a
+            changes: []
+            predecessor: 96361412fd76f0a4fa1519d398b2bf9c713af5e68def2d63654c0ae4302f37ed
+            revision: fe00293595276427e514c338c87da7a10f7539c5350e149c4db716540cb27789
+            transitions: []
+          agent_type: super-fr:fr-spec-reviewer
+          harness: omp
+          tier: hard
+          bound: anthropic/claude-opus-5-5
+          session: 352ea4f5-00fc-4677-8a74-1d890d70b221
   plan:
     state: pending
   plan-review:
