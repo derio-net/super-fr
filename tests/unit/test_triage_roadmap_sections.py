@@ -337,6 +337,57 @@ assert.ok(!p.card("initiative-old").scrolled, "and scrolls to nothing");
 """)
 
 
+_SHOWN = 'const shown = (p) => p.panel("priority").hidden ? "lifecycle" : "priority";\n'
+
+
+@pytest.mark.parametrize(
+    ("address", "tab", "view"),
+    [("#lifecycle", "priority", "priority"), ("#initiative-alpha", "lifecycle", "lifecycle")],
+)
+@needs_node
+def test_closing_the_inspector_keeps_the_view_the_reader_chose_after_the_address(
+    address: str, tab: str, view: str
+) -> None:
+    """p1-r16: the inspector opens by a pushed entry and closes by going back; the entry it
+    returns to keeps the view the reader's tab click showed, whatever its anchor names."""
+    _run(
+        _SHOWN
+        + f"""
+const p = with_(load({json.dumps(address)}));
+p.click(p.body.querySelector("#tab-{tab}"));
+assert.strictEqual(p.entries().length, 1, "selecting a tab adds no entry to the history");
+p.context.frAddress.write({{ inspect: ["product#1"] }}, "push");
+p.settle();
+p.context.frAddress.write({{ inspect: null }}, "close");
+p.settle();
+assert.strictEqual(p.entries().length, 2);
+assert.strictEqual(p.at(), 0, "closing went back");
+assert.strictEqual(shown(p), {json.dumps(view)}, "the view stays the reader's");
+p.forward();
+assert.strictEqual(shown(p), {json.dumps(view)}, "and Forward to the issue keeps it too");
+"""
+    )
+
+
+@needs_node
+def test_back_returns_to_the_view_a_tab_opened() -> None:
+    """p1-r16: Lifecycle opened by its tab, a card followed, Back: Lifecycle again."""
+    _run(
+        _SHOWN
+        + """
+const p = with_(load(""));
+p.click(p.body.querySelector("#tab-lifecycle"));
+p.go("#initiative-alpha");
+p.settle();
+assert.strictEqual(shown(p), "priority", "the card's view");
+p.back();
+assert.strictEqual(shown(p), "lifecycle", "Back returns to the view the tab showed");
+p.forward();
+assert.strictEqual(shown(p), "priority", "Forward to the card's view");
+"""
+    )
+
+
 @needs_node
 def test_a_filter_hides_the_row_and_the_card_together_and_counts_the_initiative_once() -> None:
     _run("""

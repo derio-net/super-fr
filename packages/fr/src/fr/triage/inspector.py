@@ -10,8 +10,10 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   anchor), Back and Forward (a marked entry: only the inspected issue is taken from it, and
   `fr:state` says so) and a change fr makes (`frAddress.write`) apart. On load it announces
   the anchor once the page's scripts ran. The browser restores no scroll position, so a step
-  through the history moves nothing (the inspector closes by going back) but for the view its
-  anchor lies in, which `fr:view` asks the tab sets to show; the position is
+  through the history moves nothing (the inspector closes by going back) but for the view:
+  `fr:view` asks the tab sets to show the panels the entry was left showing (the tab sets
+  report them, `frAddress.view`), or, when it kept none, the one its anchor lies in; the
+  position is
   kept in the entry's state while the page is alive (Chrome drops a write made while the page
   is left), with the sections that differ from the state the page loaded in, and a return to
   the page (a reload, or a step back to it from another page) restores those sections, then
@@ -164,9 +166,13 @@ var frAddress = (function () {
   // address.
   history.scrollRestoration = "manual";
   var timer = 0;
+  // `view`: the ids of the tab panels shown (`frAddress.view`), kept in each entry written
+  // (`v`), so a step through the history shows the view the reader left it in.
+  var view = null;
   function keep(state) {
     state.y = window.scrollY;
     if (loaded) { state.s = differ(); }
+    if (view) { state.v = view; }
     return state;
   }
   function remember() {
@@ -203,10 +209,17 @@ var frAddress = (function () {
       var others = cur.pairs.filter(function (p) { return p[0] !== "inspect"; });
       var inspected = find(next.pairs, "inspect");
       cur = { anchor: next.anchor, pairs: inspected ? [inspected].concat(others) : others };
+      // The view the entry was left in is shown, else the one its anchor lies in (a tab
+      // set's panel); nothing else moves.
+      var shown = Array.isArray(state.v) ? state.v.filter(function (id) {
+        return typeof id === "string";
+      }) : null;
+      if (shown) { view = shown; }
       put(state, false);
       if (first(cur.pairs, "inspect") !== was) { emit("fr:state", { how: "history" }); }
-      // The view its anchor lies in is shown (a tab set's panel); nothing else moves.
-      if (cur.anchor) { emit("fr:view", { id: cur.anchor }); }
+      (shown || (cur.anchor ? [cur.anchor] : [])).forEach(function (id) {
+        emit("fr:view", { id: id });
+      });
       return;
     }
     // An address that names only an issue keeps the other names in force (the filters); one
@@ -268,6 +281,14 @@ var frAddress = (function () {
     setOpen: setOpen,
     loads: function (id, open) { loads[id] = open; },
     anchor: function () { return cur.anchor; },
+    // The tab panels now shown, by id (a tab set's script, at each selection): kept in the
+    // current entry, with what else it keeps, and in each entry written after.
+    view: function (ids) {
+      view = ids.slice();
+      var state = marked(history.state) ? history.state : { fr: 1 };
+      state.v = view;
+      try { history.replaceState(state, "", location.href); } catch (e) { /* none */ }
+    },
     names: function () { return cur.pairs.map(function (p) { return p[0]; }); },
     value: function (name) { return first(cur.pairs, name); },
     values: function (name) {

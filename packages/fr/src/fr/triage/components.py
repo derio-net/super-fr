@@ -281,6 +281,16 @@ fragment's tab set or fold works on any page, and `show_all`'s control."""
 TABS_SCRIPT = """
 (function () {
   var groups = [];
+  // The panels shown, told to the address (when the page has it), so the history entry keeps
+  // the view: a step back to it shows that view again.
+  function note() {
+    if (typeof frAddress === "undefined") { return; }
+    var ids = [];
+    groups.forEach(function (g) {
+      g.panels.forEach(function (p) { if (p && !p.hidden && p.id) { ids.push(p.id); } });
+    });
+    frAddress.view(ids);
+  }
   Array.prototype.forEach.call(document.querySelectorAll("[data-tabs]"), function (root) {
     var list = root.querySelector('[role="tablist"]');
     var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
@@ -306,6 +316,7 @@ TABS_SCRIPT = """
         if (panels[j]) { panels[j].hidden = j !== i; }
       });
       margin();
+      note();
       if (focus) { tabs[i].focus(); }
     }
     window.addEventListener("resize", margin);
@@ -325,7 +336,7 @@ TABS_SCRIPT = """
     list.hidden = false;
     select(start < 0 ? 0 : start, false);
   });
-  // An anchor the address announces (`fr:anchor`), or the one a step through the history
+  // An anchor the address announces (`fr:anchor`), or a view a step through the history
   // arrives at (`fr:view`), that names a tab panel, or an element inside one, selects that
   // panel's tab (an outer group first, so a nested one is reached).
   function show(e) {
