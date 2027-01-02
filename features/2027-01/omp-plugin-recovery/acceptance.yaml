@@ -33,8 +33,9 @@ rows:
     - spec:2027-01-omp-plugin-recovery#R9
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario planned in phase 1
     verify: candidate
+    scenario: tests/scenarios/omp-upgrade-live.sh
   - id: omp-reload-keeps-workspace
     capability: reloading omp keeps the session's workspace
     acceptance: After /reload or /reload keep an omp session is still bound to its fr
