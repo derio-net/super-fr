@@ -521,8 +521,12 @@ steps:
             code_tree: 0780d2aad0cecbcae206c50aecf8b583f15ba09364f63e1254f9d3d0250b7d80
             changes: []
             predecessor: 63f7934f967abdf7b2b2d126ceb75f90fc54e8499e2ffea04443e550eca2430c
-            revision: 7c5ddc1c4fdcb593b20f6c61e3ad033ad6e461359a9343d91ca73f5ad81fe939
-            transitions: []
+            revision: b40676fa8dc70180fbe5e39ab3e661c13de42fb46ea2e1ce430402f13ca56ce2
+            transitions:
+            - predecessor: 7c5ddc1c4fdcb593b20f6c61e3ad033ad6e461359a9343d91ca73f5ad81fe939
+              event: claim
+              results: {}
+          agent: ExecOperationsP2
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
