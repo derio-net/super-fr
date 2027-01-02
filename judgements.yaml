@@ -65667,6 +65667,23 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: audit-usage-keys
+  title: 'October audit: raw ids in archived usage'
+  ids:
+  - super-fr#2422
+  rationale: 'Child of #1193 holding its remaining work. Count the affected archived files first. Correct
+    them through an auditable correction that respects frozen records, and add a check for new ones. usage/backfill.py
+    does not migrate keys today. Recheck each issue on current main first: one that is already fixed gets
+    evidence and no code. Cover every issue on its own, with a test that failed before. Fix findings in
+    scope; do not widen the work. Use targeted tests and the configured fast tier; the full suite runs
+    in CI. Never test against live triage state, real sessions or real waves. The draft PR opens at deliver.
+    Do not approve or merge.'
+  order: 12
+  wave: 41
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Preview triage without publishing or mixing scopes"
