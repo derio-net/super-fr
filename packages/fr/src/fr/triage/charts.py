@@ -18,12 +18,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from fr.artifacts.layout import repo_rels
+from fr.artifacts.view import ArtifactView, _cat, _ls
 from fr.epic.create import check_slug
 from fr.epic.intake import Landed, landed, landed_view
 from fr.epic.links import Charts
 from fr.epic.model import EpicError
 from fr.git import GitUnavailableError
 from fr.placement.merged import default_ref
+from fr.placement.view import PlacementView
 from fr.settings import SettingsError
 from fr.triage.gitseam import Checkout, GitError, NotAClone, git
 from fr.triage.model import Facts
@@ -53,14 +56,39 @@ def forget() -> None:
 def _named(found: Landed) -> Landed:
     """*found* with each chart whose name is no epic slug unread, under a printable name: a git
     path holds any bytes, and no page could be written with them."""
-    texts, unread = {}, dict(found.unread)
-    for slug, text in found.texts.items():
+    texts, unread = dict(found.texts), dict(found.unread)
+    for slug in found.texts.keys() | found.unread.keys():
         try:
             check_slug(slug)
         except EpicError as e:
+            texts.pop(slug, None)
+            unread.pop(slug, None)
             unread[ascii(slug)[1:-1]] = str(e)
-        else:
-            texts[slug] = text
+    return replace(found, texts=texts, unread=unread)
+
+
+def _whole(view: ArtifactView, tip: str, found: Landed) -> Landed:
+    """*found* with each chart the tree at *tip* lists and git gave no text for unread: under
+    `repo` the view leaves such a file out, which would read as no chart. The live file is the
+    chart's, so an archived one of its name never stands in for it."""
+    if isinstance(view, PlacementView):
+        return found  # it refuses the read itself
+    texts, unread = dict(found.texts), dict(found.unread)
+    seen: set[str] = set()
+    for base in (d for kind in ("epic", "epic-archived") for d in repo_rels(kind)):
+        paths = {
+            slug: path
+            for path in _ls(view.repo, tip, base)
+            if path.endswith(".md")
+            and "/" not in (slug := path.removeprefix(f"{base}/").removesuffix(".md"))
+            and slug not in seen
+        }
+        seen |= paths.keys()
+        given = _cat(view.repo, tip, list(paths.values()))
+        for slug, path in paths.items():
+            if path not in given:
+                texts.pop(slug, None)
+                unread[slug] = f"git cannot read {path}"
     return replace(found, texts=texts, unread=unread)
 
 
@@ -76,7 +104,8 @@ def _read(clone: Path) -> RepoCharts:
         key = (clone.resolve(), tip)
         if key not in _READ:
             at = git(["show", "-s", "--format=%cI", tip], view.repo).strip()
-            _READ[key] = RepoCharts(_named(landed(clone, view, at_ref_only=True)).charts([]), at)
+            found = _whole(view, tip, landed(clone, view, at_ref_only=True))
+            _READ[key] = RepoCharts(_named(found).charts([]), at)
         return _READ[key]
     except (EpicError, SettingsError, GitError, GitUnavailableError, OSError, UnicodeError) as e:
         why = str(e).encode("utf-8", "backslashreplace").decode()  # a file's name can be in it

@@ -389,3 +389,38 @@ def test_every_way_the_clone_lookup_fails_is_a_note(
         m.chdir(tmp_path)
     assert got.charts is None
     assert (got.unread or "").startswith("no clone of it here (the clone this command runs in")
+
+
+def test_a_repo_chart_with_a_newline_in_its_name_is_unread(tmp_path: Path) -> None:
+    root, _ = _landed_repo(tmp_path)
+    blob = git(root, "rev-parse", f"origin/main:{EPICS}/live.md").strip()
+    _land_tree(root, b"100644 blob " + blob.encode() + b"\ta\nb.md\0")
+    got = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
+    assert got.charts is not None and sorted(got.charts.charts) == ["live", "old"]
+    assert "epic slug" in got.charts.unread["a\\nb"]
+    _render(_facts(REPO), {REPO: got})
+
+
+@pytest.mark.parametrize("archived", [False, True])
+def test_a_repo_chart_whose_object_is_missing_is_unread_never_absent(
+    tmp_path: Path, archived: bool
+) -> None:
+    root = git_repo(tmp_path / "work")
+    write_epic(root, "live", PUBLISHED)
+    write_epic(root, "gone", EPIC + "\nlost\n", archived=archived)
+    if not archived:
+        write_epic(root, "gone", EPIC, archived=True)  # an older copy never stands in for it
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "charts")
+    git(root, "remote", "add", "origin", f"https://github.com/{REPO}.git")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    rows = git(root, "ls-tree", "-r", "HEAD").splitlines()
+    oid, path = next(
+        (row.split()[2], row.split("\t")[1]) for row in rows
+        if row.endswith("/gone.md") and ("implemented" in row) is archived
+    )  # fmt: skip
+    (root / ".git" / "objects" / oid[:2] / oid[2:]).unlink()
+    got = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
+    assert got.charts is not None and sorted(got.charts.charts) == ["live"]
+    assert path in got.charts.unread["gone"]
