@@ -3,7 +3,7 @@ run: 2027-01-batch-roadmap-lifecycle
 workflow: fr-goal@2
 branch: feat/batch-roadmap-lifecycle
 started: '2027-01-02T08:30:43+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -129,8 +129,10 @@ steps:
           reviewer: RoadmapSpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11
   plan:
-    state: running
-    at: '2027-01-02T09:06:14+00:00'
+    state: done
+    at: '2027-01-02T09:08:23+00:00'
+    emitted:
+      plan: plans/roadmap-lifecycle
     units:
       step/plan:
         attempts:
@@ -179,8 +181,13 @@ steps:
               event: plan-table
               results:
                 spec: 57bc55f05ce1eb1689a7347a1b62782370a7dab19c19dedac7242955d834006e
+            receipt: 68bc6a9c3bca201167279bf0bf393179e2edc11fd218c02318555a23208c9079
+            results:
+              spec: 57bc55f05ce1eb1689a7347a1b62782370a7dab19c19dedac7242955d834006e
           harness: omp
           session: 352ea4f5-00fc-4677-8a74-1d890d70b221
+          returned: '2027-01-02T09:08:23+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
