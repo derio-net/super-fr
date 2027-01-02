@@ -160,9 +160,19 @@ rows:
     origin:
     - spec:2027-01-batch-issue-filters#R9
     - spec:2027-01-batch-issue-filters#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_filters.py#test_every_heading_counts_total_and_matching
+      - super-fr:tests/unit/test_triage_filters.py#test_the_waves_count_waves_and_a_heading_counts_an_item_once
+      - super-fr:tests/unit/test_triage_filters.py#test_a_menu_value_counts_what_choosing_it_would_show
+      - super-fr:tests/unit/test_triage_filters.py#test_a_menu_value_counts_with_the_search_and_the_other_filters_but_not_its_own
+      - super-fr:tests/unit/test_triage_filters.py#test_overview_merge_order_follows_the_cards_and_origins_counts_its_groups
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_issue_filters
+    status: ci
+    notes: Shipped by super-fr#2409. The scripts run under node in CI, and every state
+      was opened in a browser on the fixture and a copy of the live scope at desktop
+      and phone width.
     verify: candidate
     visual:
       states:
