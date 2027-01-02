@@ -243,3 +243,10 @@ amendments:
       older rankings still read, a chart-ranked epic counts as ranked and is still read
       once closed, and a private repo's chart is never pushed to public state
     why: 'spec review s16, s2, s12: R20 was not covered'
+  - row: triage-overview
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_render_command.py#test_fr_triage_overview_writes_its_pages_and_removes_the_old_files
+    why: super-fr#2315 adds the Roadmap page, so fr triage overview writes three pages
+      and the test was renamed to say so
