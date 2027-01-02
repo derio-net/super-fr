@@ -1357,10 +1357,13 @@ def test_host_compute(installed: Path, tmp_path: Path) -> None:
 
 
 def test_host_overuse(installed: Path, tmp_path: Path) -> None:
-    """Row custom-work-declared (spec 2027-01-batch-custom-compute-budget R1, R2): the installed
-    fr's `fr hosts run` with a stand-in sweep that starts as many workers as it is told, elastic
-    and fixed side by side, undeclared, serial, nested and without `fr hosts run`, against a
-    scratch ledger and a budget of 9."""
+    """Rows custom-work-declared, overuse-measured, overuse-unknown, overuse-warned and
+    overuse-shown (spec 2027-01-batch-custom-compute-budget R1, R2, R5-R13): the installed fr's
+    `fr hosts run` with a stand-in sweep that starts as many workers as it is told, elastic and
+    fixed side by side, undeclared, serial, nested and without `fr hosts run`, against a scratch
+    ledger and a budget of 9; then, with a window of 6 seconds, a busy job warned once and
+    cleared, idle ones, a killed helper, a `--container` one, a stub `docker`, nested ones and a
+    piped one, with no helper left at the end."""
     _scenario("host-overuse", installed, tmp_path)
 
 

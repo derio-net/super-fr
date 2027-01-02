@@ -109,7 +109,15 @@ uv workspace monorepo, version lockstepped across every manifest (see
     process has its lock file or its id), `compute_config.py` (`~/.config/fr/compute.yaml`) and
     `host_compute.py` (the `HostCompute` port; `ask_for`, `take` and `granted_env` are the one
     way a caller claims). `fr hosts run` becomes its command; `fr verification walk` and
-    `tests/conftest.py` claim in process and call `end`. Operator doc: `docs/host-capacity.md`.
+    `tests/conftest.py` claim in process and call `end`. Just before the `exec`, `fr hosts run`
+    starts a helper, `watch.py` (a fresh `python -P -m fr.capacity.watch`, no child of the
+    command, holding nothing of fr's but stderr), that measures what the command uses and warns
+    once when that stays above the grant (spec `2027-01-batch-custom-compute-budget`):
+    `cpu_time.py` (one reading of every process: pid, parent, start, CPU time, ids), `use.py`
+    (pure: `Tree` says who belongs, `Usage` when use is over) and `use_file.py`
+    (`compute/<id>.use.json`, written only by the helper while it holds `<id>.use.lock`;
+    `compute.json` does not change). `tests/conftest.py` fails a test that leaves a helper
+    behind. Operator doc: `docs/host-capacity.md`.
   - **`fr models`** (`fr/models.py`, `commands/models_cmd.py`) — `tier → model`
     bindings (`~/.config/fr/models.yaml`, repo override > user) for fr-goal
     subagent dispatch; `PhaseHeader.tier` is the harness-neutral hint.

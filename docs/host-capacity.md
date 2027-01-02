@@ -4,6 +4,7 @@ tldr: |
   One ledger per host counts the agent sessions that reserved a slot in it, so that two drivers cannot each fill the host. No driver reserves yet.
   `fr hosts capacity` shows who holds a slot, who waits and why; `fr hosts release` frees a stuck one.
   A second count shares the host's CPUs between tests and builds. `fr hosts run -- <command>` waits for its CPUs and runs with as many workers as it was granted.
+  A helper beside each such command measures the CPU time it really uses, and warns once on its stderr when that stays above the grant. fr only warns.
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/capacity/**
@@ -390,8 +391,86 @@ CPU waiters, oldest first:
   1. cpu-4c03aeff88bf5c9d  make  /private/tmp/web  asks 4  4s  the CPU budget: 0 of 9 CPUs are free, and it needs 2
 ```
 
-(One line is left out here: it says that this count is apart from the session slots.) `--json` has
-the same under `compute`.
+(Lines are left out here: one says that this count is apart from the session slots, and one below
+each holder says what it uses, as the next section shows.) `--json` has the same under `compute`,
+and each hold there has `use`.
+
+### What a command really uses
+
+fr cannot see how many workers a program starts. So when `fr hosts run` starts a command without
+`--container`, it also starts a small helper beside it. The helper reads the processes of the
+host every 10 seconds, or less often when a reading is slow, and adds up the CPU time that those
+of the command used. It starts in about 0.2 seconds and uses about 25 MB of memory (measured on
+macOS 27). A command inside another one that is measured already gets no helper of its own: the
+outer one counts its processes.
+
+What belongs to the command: its own process, every process that carries its reservation in its
+environment, and every process below one of these, whoever it runs as. A process whose parent
+ended stays part of it. A process that carries only another reservation is not part of it, nor is
+what is below that one. Other processes of the host, the load of the host and the number of
+processes never count.
+
+**When it is over.** The limit is the grant plus a quarter, and at least half a CPU more: 1.5
+for a grant of 1, 10 for a grant of 8. Use is over when, over the last 60 seconds, the average is
+above the limit and it was above the limit for at least three quarters of that time. So a short
+peak is not over, and neither are many processes that wait. Use that is over ends after 60
+seconds at or under the limit without a break.
+
+The first time use is over, the helper writes one line to the command's stderr, and one more when
+it ends. This real output comes from a `node` sweep that starts 3 busy workers on a grant of 1;
+the 60 seconds were shortened to 10 for it:
+
+```console
+$ fr hosts run -- node sweep.cjs pages 3
+fr hosts run: cpu-e3924e81024c9304: asked 1, least 1: granted 1 of 9 CPUs
+fr hosts run: 1 CPU is reserved for node. If it works in parallel, stop it and declare that: `fr hosts run --cpus MIN-MAX -- …`, with `{cpus}` where it takes its worker count
+fr hosts run: cpu-e3924e81024c9304: node is over its grant: uses 2.4 CPUs of 1 granted, for 11s; start it again with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer workers
+fr hosts run: cpu-e3924e81024c9304: node is back within its grant: uses 0.1 CPUs of 1 granted (last 11s)
+```
+
+While it was over, `fr hosts capacity` showed:
+
+```console
+CPU holders:
+  cpu-e3924e81024c9304  node  /private/tmp/app  asked 1, granted 1  21s  running: a process holds its lock (processes 51100, 51240, 51241, 51242)
+      over its grant: uses 2.4 CPUs of 1 granted, for 20s; start it again with `--cpus 1-5` and `{cpus}` where it takes its worker count, or make it run fewer workers
+```
+
+A later overuse of the same command gets a line only when 10 minutes have passed since the last
+warning. No line holds an argument, a directory or a variable of the command. The helper writes
+only while the command's own process runs, and drops a line it cannot write within a second. When
+that process ends, the helper lets go of stderr at once, so `fr hosts run -- … 2>&1 | cat` ends
+with the command. The helper ends once nothing of the command is left, or its reservation is gone.
+
+**What to do.** Start the command again with a range and `{cpus}` where it takes its worker count,
+as in [Custom parallel work](#custom-parallel-work). The range ends at the most one command gets.
+Or make it run fewer workers. fr only warns: it ends no command, changes no grant, frees no CPUs
+and sets no limit.
+
+**`unknown`.** fr says `unknown`, with the reason, when it cannot measure: a reading failed, no
+reading came for six times the usual time, the helper is gone, the command was started with
+`--container`, a client of a container runtime (`docker`, `podman`, `nerdctl`) runs in it, a
+`--container` reservation is inside it, or nothing measures it. After a failed reading or a long
+gap the 60 seconds start again. Use that is over stays over, also when a container takes part. A
+command younger than 60 seconds is `measuring`.
+
+The measures of a reservation are in `compute/<id>.use.json` beside its lock file, private to you.
+Only its helper writes that file, and it goes when its reservation does. `compute.json` does not
+change, so an older fr on the host keeps counting CPUs.
+
+`FR_COMPUTE_OVERUSE_SECONDS` shortens the 60 seconds to a whole number from 6 to 60, for tests.
+Readings then come a sixth of it apart, or less often when a reading is slow: a reading never
+takes more than a twentieth of the helper's time.
+
+**The measure is a lowest value.** fr does not see:
+
+- a command started without `fr hosts run`: it is neither counted nor measured;
+- work in a container;
+- a program that reserves for itself (`fr verification walk`, and this repo's own `pytest`): it is
+  not measured itself, but a command that it starts with `fr hosts run` is;
+- processes that start and end between two readings. Their CPU time is lost on macOS. On Linux it
+  is lost only when no process of the command collects them, because Linux adds the time of a
+  collected child to its parent.
 
 ### A stuck reservation
 
