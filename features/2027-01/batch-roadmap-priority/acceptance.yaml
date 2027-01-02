@@ -264,3 +264,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_fragments.py#test_pages_registry_lists_the_pages_in_nav_order
     why: super-fr#2315 adds a seventh page (Roadmap), and the test was renamed to say
       so
+  - row: triage-page-goals
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_fragments.py#test_pages_registry_lists_the_six_pages
+    why: super-fr#2315 adds a seventh page (Roadmap), and the test was renamed to say
+      so
