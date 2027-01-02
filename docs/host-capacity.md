@@ -400,9 +400,11 @@ and each hold there has `use`.
 fr cannot see how many workers a program starts. So when `fr hosts run` starts a command without
 `--container`, it also starts a small helper beside it. The helper reads the processes of the
 host every 10 seconds, or less often when a reading is slow, and adds up the CPU time that those
-of the command used. It starts in about 0.2 seconds and uses about 25 MB of memory (measured on
-macOS 27). A command inside another one that is measured already gets no helper of its own: the
-outer one counts its processes.
+of the command used. When the command's own process ends, the helper reads once more at once, and
+soon again when it saw nothing left. It starts in about 0.2 seconds and uses about 25 MB of memory
+(measured on macOS 27). A command inside another one that is measured already gets no helper of
+its own: the outer one counts its processes. When the helper cannot start, fr says so in one line,
+`its CPU use is not measured:` and the reason, and the command runs all the same.
 
 What belongs to the command: its own process, every process that carries its reservation in its
 environment, and every process below one of these, whoever it runs as. A process whose parent
@@ -413,9 +415,9 @@ processes never count.
 **When it is over.** The limit is the grant plus a quarter, and at least half a CPU more: 1.5
 for a grant of 1, 10 for a grant of 8. Use is over when, over the last 60 seconds, the average is
 above the limit and it was above the limit for at least three quarters of that time. So a short
-peak is not over, and neither are many processes that wait. Use is over since the first reading
-above the limit in those 60 seconds. Use that is over ends after 60 seconds at or under the limit
-without a break.
+peak is not over, and neither are many processes that wait. Use is over since the start of the
+first time between two readings, in those 60 seconds, in which it was above the limit. Use that is
+over ends after 60 seconds at or under the limit without a break.
 
 The first time use is over, the helper writes one line to the command's stderr, and one more when
 it ends. The CPUs it names are the least the command used over the time named, as the measure is
@@ -443,9 +445,9 @@ under the limit are full. Meanwhile `fr hosts capacity` says so, as in `was over
 5m, and now uses at least 0.8 CPUs of 1 granted (last 1m)`, and `--json` keeps the state `over`
 with `ending` set.
 
-When a container client ran in the command during those 60 seconds, fr cannot say that use is
-back within the grant. The last line then says that use is no longer seen over the grant, and why
-fr cannot see all of it.
+When a container client or a `--container` reservation ran in the command during those 60
+seconds, fr cannot say that use is back within the grant. The last line then says that use is no
+longer seen over the grant, and why fr cannot see all of it.
 
 A later overuse of the same command gets a line once 10 minutes have passed since the last
 warning, also when it began before that, as long as the last 60 seconds still show it. No line
@@ -454,8 +456,9 @@ command's own process runs. A warning it cannot write within a second, because t
 is tried again at the next reading while the last 60 seconds still show the overuse, and the end
 of a warning that was never written gets no line. When the command's own process ends, the
 helper lets go of stderr at once, so `fr hosts run -- … 2>&1 | cat` ends with the command. The
-helper ends once nothing of the command is left, or its reservation is gone. A process that ended
-and was not collected (a zombie) does not count as left.
+helper ends once nothing of the command is left, or its reservation is gone. It also ends when the
+command's own process has ended and three readings in a row fail. A process that ended and was not
+collected (a zombie) does not count as left.
 
 **What to do.** Start the command again with a range and `{cpus}` where it takes its worker count,
 as in [Custom parallel work](#custom-parallel-work). The range ends at the most one command gets.
@@ -463,21 +466,23 @@ Or make it run fewer workers. fr only warns: it ends no command, changes no gran
 and sets no limit.
 
 **`unknown`.** fr says `unknown`, with the reason, when it cannot measure: a reading failed, no
-reading came for six times the usual time, the helper is gone, the command was started with
-`--container`, a client of a container runtime (`docker`, `podman`, `nerdctl`) runs in it, a
-`--container` reservation is inside it, or nothing measures it. It stays `unknown` while any of
-the last 60 seconds had a container client in it. After a failed reading or a long gap the 60
-seconds start again. Use that is over stays over, also when a container takes part. A command
-younger than 60 seconds is `measuring`. A command inside another one is shown as measured in that
-one only while that one's helper runs; when that helper is gone, the inner one is `unknown` too.
+reading was recorded for six times the usual time (as when the disk is full), the helper failed or
+is gone, the command was started with `--container`, a client of a container runtime (`docker`,
+`podman`, `nerdctl`) runs in it, a `--container` reservation is inside it, or nothing measures it.
+It stays `unknown` while any of the last 60 seconds had a container client or a `--container`
+reservation in it, but use that is over stays over. After a failed reading or a long gap the 60
+seconds start again, and the state is `unknown` until they are full, also for use that was over.
+In every other case a command younger than 60 seconds is `measuring`. A command inside another one
+is shown as measured in that one only while that one's helper runs; when that helper is gone, the
+inner one is `unknown` too.
 
 The measures of a reservation are in `compute/<id>.use.json` beside its lock file, private to you.
 Only its helper writes that file, and it goes when its reservation does. `compute.json` does not
 change, so an older fr on the host keeps counting CPUs.
 
 `FR_COMPUTE_OVERUSE_SECONDS` shortens the 60 seconds to a whole number from 6 to 60, for tests.
-Readings then come a sixth of it apart, or less often when a reading is slow: a reading never
-takes more than a twentieth of the helper's time.
+Readings then come a sixth of it apart, or less often when a reading is slow: while something of
+the command runs, readings take at most about a twentieth of the helper's time.
 
 **The measure is a lowest value.** fr does not see:
 
