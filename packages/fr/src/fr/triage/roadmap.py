@@ -23,7 +23,7 @@ from fr.triage.check import recorded_reason
 from fr.triage.components import unique_id
 from fr.triage.epics import ChartRef, EpicRelationships
 from fr.triage.lifecycle import MergedWork, merged_work
-from fr.triage.model import Batch, Facts, Feature, Issue, Judgements, RelatedState
+from fr.triage.model import Batch, Facts, Feature, Issue, Judgements, RelatedState, issue_key
 
 Progress = Literal["open", "awaiting-design", "unknown", "completed"]
 Source = Literal["epic", "chart", "group"]
@@ -174,12 +174,11 @@ class _Builder:
 
     def merged(self, issue: QualifiedIssue) -> MergedWork:
         """`merged_work` of the closed *issue*, read once: an issue outside the issue list is
-        known by its batches alone."""
+        known by its batches alone, its linked pull requests unread."""
         if issue not in self._merged:
-            found = self.issues.get(issue) or Issue(
-                repo=issue.repo, number=issue.number, title="", state="closed", url=""
-            )
-            self._merged[issue] = merged_work(found, self.facts, self.batches.get(found.key, ()))
+            batches = self.batches.get(issue_key(issue.repo, issue.number), ())
+            found = self.issues.get(issue) or issue
+            self._merged[issue] = merged_work(found, self.facts, batches)
         return self._merged[issue]
 
     def drafts(self) -> dict[Key, _Draft]:

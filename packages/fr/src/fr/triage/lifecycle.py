@@ -30,7 +30,7 @@ from fr.labels import (
     passed_gates,
 )
 from fr.triage.batch import batch_pr, batch_repo, pr_gate_labels
-from fr.triage.model import Batch, Facts, Issue, PullRequest
+from fr.triage.model import Batch, Facts, Issue, PullRequest, issue_key
 from fr.triage.stage import derive_stage
 
 if TYPE_CHECKING:
@@ -59,6 +59,9 @@ class MergedWork:
     """Each of them whose gate labels cannot be told."""
     passed: tuple[str, ...] = ()
     """The post-merge gates a counted pass settled."""
+    linked: bool = True
+    """Whether the issue's own linked pull requests were collected: False for an issue the
+    facts do not hold, whose batch's pull request alone is known."""
 
     @property
     def gates(self) -> tuple[str, ...]:
@@ -90,25 +93,27 @@ def _labels(pr: PullRequest, facts: Facts) -> list[str] | None:
     return labels
 
 
-def merged_work(issue: Issue, facts: Facts, batches: Iterable[Batch]) -> MergedWork:
+def merged_work(
+    issue: Issue | QualifiedIssue, facts: Facts, batches: Iterable[Batch]
+) -> MergedWork:
     """What the merged pull requests of *issue* prove: its linked ones and the one of each of
     *batches* that lists it (`batch_pr`), each once. Any held gate is owed; else any pull
     request whose labels cannot be told leaves it unrecorded; else a counted pass is a pass;
-    else nothing was asked for."""
+    else nothing was asked for. An issue the facts do not hold (a `QualifiedIssue`) has its
+    linked pull requests unread: a hold is owed, anything else not recorded."""
     found: dict[tuple[str, int], PullRequest] = {}
-    for pr in issue.prs:
+    linked = isinstance(issue, Issue)
+    key = issue.key if isinstance(issue, Issue) else issue_key(issue.repo, issue.number)
+    for pr in issue.prs if isinstance(issue, Issue) else ():
         if pr.state == "MERGED":
             found.setdefault((pr.repo.lower(), pr.number), pr)
     for batch in batches:
-        if (
-            issue.key in batch.ids
-            and (batch_repo(batch, facts) or "").lower() == issue.repo.lower()
-        ):
+        if key in batch.ids and (batch_repo(batch, facts) or "").lower() == issue.repo.lower():
             got = batch_pr(batch, facts)
             if got is not None and got.state == "MERGED":
                 found.setdefault((got.repo.lower(), got.number), got)
     if not found:
-        return MergedWork("none")
+        return MergedWork("none", linked=linked)
     prs = tuple(pr for _, pr in sorted(found.items()))
     held: list[tuple[PullRequest, tuple[str, ...]]] = []
     unread: list[PullRequest] = []
@@ -122,9 +127,12 @@ def merged_work(issue: Issue, facts: Facts, batches: Iterable[Batch]) -> MergedW
         else:
             passed |= passed_gates(labels)
     kind: MergedKind = (
-        "owed" if held else "unrecorded" if unread else "passed" if passed else "unasked"
-    )
-    return MergedWork(kind, prs, tuple(held), tuple(unread), tuple(sorted(passed)))
+        "owed" if held
+        else "unrecorded" if unread or not linked
+        else "passed" if passed
+        else "unasked"
+    )  # fmt: skip
+    return MergedWork(kind, prs, tuple(held), tuple(unread), tuple(sorted(passed)), linked)
 
 
 # ------------------------------------------------------------------------------ stages
@@ -259,7 +267,12 @@ def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> 
     """A closed issue at what its merged work proves (R2)."""
     repo = issue.repo
     if work.kind == "none":
-        note = "closed, and no merged pull request of it is on record"
+        note = (
+            "closed, and no merged pull request of it is on record"
+            if work.linked
+            else "closed; its pull requests were not collected, so whether merged work of it "
+            "exists is not known"
+        )
         return at(key, issue, "closed", note, parked=parked)
     if work.kind == "passed":
         note = f"{', '.join(GATE_PREFIX + g for g in work.passed)} passed"
@@ -270,8 +283,13 @@ def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> 
             for pr, gates in work.held
         )
     elif work.kind == "unrecorded":
-        told = ", ".join(_ref(pr, repo) for pr in work.unread)
-        note = f"{MERGED['unrecorded'][1]}: the gate labels of {told} cannot be told"
+        said: list[str] = []
+        if work.unread:
+            said.append(f"the gate labels of {', '.join(_ref(p, repo) for p in work.unread)} "
+                       "cannot be told")  # fmt: skip
+        if not work.linked:
+            said.append("its linked pull requests were not collected")
+        note = f"{MERGED['unrecorded'][1]}: {'; '.join(said)}"
     else:
         note = MERGED["unasked"][1]
     why: MergedWhy = work.kind

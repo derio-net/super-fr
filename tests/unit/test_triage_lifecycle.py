@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from fr.epic.links import charts_from
 from fr.epic.speclink import SpecLink, UnreadSpec
+from fr.issue_relations import QualifiedIssue
 from fr.triage.charts import RepoCharts
 from fr.triage.lifecycle import (
     STAGES,
@@ -234,6 +235,38 @@ def test_a_batch_pull_request_that_closes_no_issue_is_the_merged_work_of_each_it
     linked = _issue(12, prs=(pr,))
     again = merged_work(linked, _facts(linked, batch_prs=(pr,)), (_batch("b1", "product#12"),))
     assert [p.number for p in again.prs] == [40], "one pull request, found twice, counts once"
+
+
+@pytest.mark.parametrize(
+    ("labels", "counted", "kind"),
+    [(["gate:tester"], None, "owed"), (["gate:tester-passed"], ["gate:tester-passed"],
+      "unrecorded"), ([], None, "unrecorded"), (None, None, "none")],
+    ids=["held", "passed", "no-gate", "no-batch-pr"],
+)  # fmt: skip
+def test_a_closed_issue_missing_from_the_facts_has_its_linked_pull_requests_unread(
+    labels: list[str] | None, counted: list[str] | None, kind: str
+) -> None:
+    """p1-r4: its linked pull requests were never read, so only its batch's pull request is
+    known: a hold on it is owed, anything else not recorded, never Verified."""
+    missing = QualifiedIssue(REPO, 12)
+    prs = () if labels is None else (_pr(40, labels, counted, head="feat/batch-b1"),)
+    work = merged_work(missing, _facts(_issue(13), batch_prs=prs), (_batch("b1", "product#12"),))
+    assert (work.kind, work.linked) == (kind, False)
+
+
+def test_a_closed_member_missing_from_the_facts_reads_closed_and_says_its_prs_were_not_read() -> (
+    None
+):
+    facts = _facts(_issue(10, "closed")).model_copy(
+        update={"other_parents": {f"{REPO}#10": _native("closed", {12: "closed"})}}
+    )
+    lc = _lifecycles(facts, _judged({"epic": "product#10"}))
+    [w] = next(iter(lc.values())).workstreams
+    assert w.stage == "closed"
+    assert w.note == (
+        "closed; its pull requests were not collected, so whether merged work of it exists "
+        "is not known"
+    )
 
 
 # ----------------------------------------------------------- a stage per workstream (R1)
