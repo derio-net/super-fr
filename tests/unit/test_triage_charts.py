@@ -180,6 +180,39 @@ def test_a_second_read_at_the_same_tip_reads_no_chart_and_a_moved_tip_reads_agai
     assert len(reads) == 2 and moved.charts is not None and "next" in moved.charts.charts
 
 
+def test_the_specs_at_the_charts_tip_are_read_once_and_only_when_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """spec 2027-01-batch-roadmap-lifecycle R1: a sub-feature with no issue is judged by the
+    specs that landed with its chart."""
+    root, _ = _landed_repo(tmp_path)
+    reads: list[object] = []
+    real = charts.landed_specs
+    monkeypatch.setattr(charts, "landed_specs", lambda v: reads.append(v) or real(v))
+    read = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
+    assert read.charts is not None and reads == []
+    assert read.charts.spec_links == () and read.charts.unread_specs == ()
+    assert read.charts.spec_links == ()
+    assert len(reads) == 1
+
+
+def test_specs_that_cannot_be_read_give_one_unread_archived_spec_with_the_cause(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.view import ViewUnreachable
+
+    root, _ = _landed_repo(tmp_path)
+
+    def fail(_view: object) -> None:
+        raise ViewUnreachable("git cannot read the ref")
+
+    monkeypatch.setattr(charts, "landed_specs", fail)
+    read = charts.read_charts(_facts(REPO), {REPO: root})[REPO]
+    assert read.charts is not None and read.charts.spec_links == ()
+    [unread] = read.charts.unread_specs
+    assert unread.archived and "git cannot read the ref" in unread.why
+
+
 @pytest.mark.parametrize(
     ("origin", "read"),
     [

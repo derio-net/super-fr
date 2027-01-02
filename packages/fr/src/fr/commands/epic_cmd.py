@@ -208,7 +208,7 @@ def child_cmd(
     typer.echo(f"before starting: fr epic check {child.slug} --ready {child.sub.id}{offline}")
     named = any(
         k.origin == "relationship" and k.target.epic == child.slug != k.source.epic
-        for k in charts.charts([]).links
+        for k in charts.charts().links
     )
     if child.epic.relationships or named:
         typer.echo(f"relationships: fr epic links {child.slug}")

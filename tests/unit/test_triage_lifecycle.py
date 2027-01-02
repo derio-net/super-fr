@@ -4,18 +4,37 @@ each initiative (spec 2027-01-batch-roadmap-lifecycle R1-R3, R6-R8): `fr.triage.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 import pytest
-from fr.triage.lifecycle import MergedWork, merged_work
+from fr.epic.links import charts_from
+from fr.epic.speclink import SpecLink, UnreadSpec
+from fr.triage.charts import RepoCharts
+from fr.triage.lifecycle import (
+    STAGES,
+    Lifecycle,
+    MergedWork,
+    Workstream,
+    main_stage,
+    merged_work,
+    stage_phase,
+    workstreams,
+)
 from fr.triage.model import (
     Batch,
+    CursorPosition,
     DispatchEvent,
     Facts,
     GatedUnread,
     Issue,
+    Judgements,
     PullRequest,
     Truncation,
 )
+from fr.triage.roadmap import initiatives
+
+from tests.unit.test_triage_roadmap import _chart, _index, _native
 
 REPO = "team/product"
 AT = "2027-01-01T10:00:00+00:00"
@@ -203,3 +222,281 @@ def test_a_batch_pull_request_that_closes_no_issue_is_the_merged_work_of_each_it
     linked = _issue(12, prs=(pr,))
     again = merged_work(linked, _facts(linked, batch_prs=(pr,)), (_batch("b1", "product#12"),))
     assert [p.number for p in again.prs] == [40], "one pull request, found twice, counts once"
+
+
+# ----------------------------------------------------------- a stage per workstream (R1)
+
+
+def _judged(*features: dict[str, Any], parked: tuple[int, ...] = ()) -> Judgements:
+    return Judgements.model_validate({
+        "schema": 23, "tiers": [{"n": 1, "title": "Now"}],
+        "issues": {f"product#{n}": {"tier": 1, "kind": "parked", "detail": "later"}
+                   for n in parked},
+        "features": [{"rank": 1, "title": "G", **f} for f in features],
+    })  # fmt: skip
+
+
+def _lifecycles(
+    facts: Facts, judged: Judgements, charts: dict[str, RepoCharts] | None = None
+) -> dict[str, Lifecycle]:
+    charts = charts or {}
+    return workstreams(initiatives(facts, judged, charts), facts, charts)
+
+
+def _group(*issues: Issue, parked: tuple[int, ...] = (), facts: Facts | None = None) -> Lifecycle:
+    facts = facts or _facts(*issues)
+    ids = [f"product#{i.number}" for i in issues]
+    return _lifecycles(facts, _judged({"ids": ids}, parked=parked))["initiative-g"]
+
+
+def _one(issue: Issue, facts: Facts | None = None) -> Workstream:
+    [only] = _group(issue, facts=facts).workstreams
+    return only
+
+
+def _draft(cursor: str | None, read: str = "read") -> PullRequest:
+    position = CursorPosition(run="r", step="deliver", kind=cursor) if cursor else None  # type: ignore[arg-type]
+    pr = _pr(5, [], state="OPEN", draft=True)
+    return pr.model_copy(update={"cursor": position, "cursor_read": read})
+
+
+@pytest.mark.parametrize(
+    ("labels", "prs", "stage", "merged"),
+    [
+        ((), (), "planned", None),
+        (("blocked",), (), "planned", None),
+        (("fr:in-progress",), (), "building", None),
+        ((), (_draft(None),), "building", None),
+        ((), (_draft("gate"),), "building", None),
+        ((), (_draft("deliver-done"),), "in-review", None),
+        ((), (_pr(5, [], state="OPEN"),), "in-review", None),
+        ((), (_pr(5, ["gate:tester-passed"], ["gate:tester-passed"]),), "merged", "open"),
+        (("fr:awaiting-live",), (), "merged", "walk"),
+    ],
+    ids=["backlog", "blocked", "dispatched", "draft", "draft-at-a-gate", "draft-delivered",
+         "ready", "merged-issue-open", "awaiting-live"],
+)  # fmt: skip
+def test_the_stage_of_an_open_issue(
+    labels: tuple[str, ...], prs: tuple[PullRequest, ...], stage: str, merged: str | None
+) -> None:
+    got = _one(_issue(1, "open", prs, labels))
+    assert (got.stage, got.merged) == (stage, merged)
+
+
+@pytest.mark.parametrize("read", ["unread", "no-clone"])
+def test_a_draft_whose_cursor_was_not_read_is_building_and_says_delivery_was_not_read(
+    read: str,
+) -> None:
+    got = _one(_issue(1, "open", (_draft(None, read),)))
+    assert got.stage == "building" and "whether its run delivered was not read" in got.note
+
+
+@pytest.mark.parametrize(
+    ("prs", "stage", "merged", "said"),
+    [
+        ((), "closed", None, "no merged pull request of it is on record"),
+        ((_pr(5, ["gate:tester"]),), "merged", "owed", "gate:tester"),
+        ((_pr(5, ["gate:tester-passed"]),), "merged", "unrecorded", "not recorded"),
+        ((_pr(5, ["gate:tester-passed"], ["gate:tester-passed"]),), "verified", None,
+         "gate:tester passed"),
+        ((_pr(5, ["ci:run"]),), "merged", "unasked", "no post-merge check was asked for"),
+    ],
+    ids=["none", "owed", "unrecorded", "passed", "unasked"],
+)  # fmt: skip
+def test_the_stage_of_a_closed_issue_is_what_its_merged_work_proves(
+    prs: tuple[PullRequest, ...], stage: str, merged: str | None, said: str
+) -> None:
+    got = _one(_issue(1, "closed", prs))
+    assert (got.stage, got.merged) == (stage, merged)
+    assert said in got.note
+
+
+def test_an_issue_whose_state_is_unknown_is_unknown_with_why() -> None:
+    lc = _lifecycles(_facts(), _judged({"ids": ["product#9"]}))["initiative-g"]
+    [got] = lc.workstreams
+    assert got.stage == "unknown" and "not collected" in got.note
+
+
+def _demo(
+    rows: tuple[tuple[str, int | None], ...],
+    *,
+    closed: bool = False,
+    specs: tuple[SpecLink, ...] = (),
+    unread: tuple[UnreadSpec, ...] = (),
+    reads: list[str] | None = None,
+) -> dict[str, RepoCharts]:
+    def read_specs() -> tuple[SpecLink, ...]:
+        if reads is not None:
+            reads.append("specs")
+        return specs
+
+    files = {"demo": ("epic:demo", _chart(None, rows))}
+    read = charts_from(
+        files, closed=lambda: {"demo"} if closed else set(), specs=read_specs,
+        unread_specs=lambda: unread,
+    )  # fmt: skip
+    return {REPO: RepoCharts(read, "2026-12-30T09:00:00+00:00")}
+
+
+def _sub(charts: dict[str, RepoCharts], facts: Facts | None = None) -> Workstream:
+    facts = facts or _facts(_issue(11, "open"))
+    lc = _lifecycles(facts, _judged({"chart": "product:demo"}), charts)
+    return next(w for w in lc["initiative-product-demo"].workstreams if w.key == "S2")
+
+
+ARCHIVED = SpecLink(Path("2026-12-01-second.md"), "demo", "S2", True)
+
+
+@pytest.mark.parametrize(
+    ("case", "stage", "said"),
+    [
+        ({}, "exploring", ""),
+        ({"specs": (SpecLink(Path("live.md"), "demo", "S2", False),)}, "exploring", ""),
+        ({"specs": (ARCHIVED,)}, "closed", "2026-12-01-second.md"),
+        ({"closed": True}, "closed", "its chart is recorded closed"),
+        ({"unread": (UnreadSpec("old.md", "bad YAML", True, Path("old.md")),)}, "unknown",
+         "old.md (bad YAML)"),
+    ],
+    ids=["nothing-delivered", "a-live-spec", "archived-spec", "closed-chart", "specs-unread"],
+)  # fmt: skip
+def test_a_sub_feature_with_no_issue(case: dict[str, Any], stage: str, said: str) -> None:
+    got = _sub(_demo((("S1", 11), ("S2", None)), **case))
+    assert got.stage == stage and said in got.note and got.issue is None
+
+
+def test_no_spec_is_read_for_a_scope_whose_sub_features_all_have_issues() -> None:
+    reads: list[str] = []
+    charts = _demo((("S1", 11), ("S2", 12)), reads=reads)
+    _lifecycles(_facts(_issue(11, "open"), _issue(12, "closed")),
+                _judged({"chart": "product:demo"}), charts)  # fmt: skip
+    assert reads == []
+    _sub(_demo((("S1", 11), ("S2", None)), reads=reads))
+    assert reads == ["specs"], "read once, when a sub-feature with no issue needs them"
+
+
+def test_a_sub_feature_of_a_chart_that_was_not_read_is_unknown() -> None:
+    facts = Facts.model_validate({
+        **_facts(_issue(10, "open"), _issue(11, "open")).model_dump(by_alias=True),
+        "epics": {f"{REPO}#10": _index("demo", ("S1", 11), ("S2", None)).model_dump()},
+        "other_parents": {f"{REPO}#10": _native("open", {11: "open"}).model_dump()},
+    })  # fmt: skip
+    lc = _lifecycles(facts, _judged({"epic": "product#10"}))
+    [sub] = [w for w in next(iter(lc.values())).workstreams if w.key == "S2"]
+    assert sub.stage == "unknown" and "not read" in sub.note
+
+
+# ------------------------------------------------------------- the main stage (R3)
+
+
+def _ws(stage: str, merged: str | None = None) -> Workstream:
+    return Workstream(f"k-{stage}-{merged}", None, stage, stage_phase(stage, merged),  # type: ignore[arg-type]
+                      merged=merged)  # type: ignore[arg-type]
+
+
+def _main(*streams: Workstream, complete: bool = True, closed: bool = False) -> str:
+    return main_stage(streams, complete=complete, chart_closed=closed)[0]
+
+
+@pytest.mark.parametrize(
+    ("streams", "stage"),
+    [
+        ((("building",), ("unknown",)), "building"),
+        ((("planned",), ("unknown",)), "planned"),
+        ((("verified",), ("unknown",)), "unknown"),
+        ((("in-review",), ("merged", "owed")), "in-review"),
+        ((("verified",), ("merged", "owed")), "merged"),
+        ((("planned",), ("merged", "walk")), "merged"),
+        ((("exploring",), ("merged", "open")), "merged"),
+        ((("verified",), ("merged", "unasked")), "merged"),
+        ((("verified",), ("merged", "unrecorded"), ("closed",)), "merged"),
+        ((("verified",), ("closed",)), "closed"),
+        ((("verified",),), "verified"),
+        ((("planned",), ("exploring",), ("verified",)), "exploring"),
+        ((("planned",), ("verified",)), "planned"),
+        (((("merged", "unasked"),) * 6) + ((("building",),) * 2) + ((("planned",),) * 4),
+         "building"),
+    ],
+    ids=["unknown-beside-building", "unknown-beside-planned", "unknown-beside-finished",
+         "least-advanced-under-way", "merged-gate-owed", "merged-awaiting-walk",
+         "merged-issue-open", "merged-nothing-asked", "merged-not-recorded", "closed",
+         "verified", "exploring-before-planned", "planned", "the-operator-s-example"],
+)  # fmt: skip
+def test_the_main_stage(streams: tuple[tuple[str, ...], ...], stage: str) -> None:
+    assert _main(*(_ws(*s) for s in streams)) == stage
+
+
+def test_the_main_stage_of_an_empty_or_partly_read_list() -> None:
+    assert _main() == "exploring"
+    assert _main(closed=True) == "closed"
+    assert _main(complete=False) == "unknown"
+    assert _main(_ws("verified"), complete=False) == "unknown"
+    assert _main(_ws("building"), complete=False) == "building"
+
+
+def test_the_breakdown_counts_each_stage_in_order_and_says_what_unknown_could_change() -> None:
+    issues = [_issue(n, "closed", (_pr(n + 100, ["ci:run"]),)) for n in range(1, 7)]
+    issues += [_issue(n, "open", labels=("fr:in-progress",)) for n in (7, 8)]
+    issues += [_issue(n, "open") for n in (9, 10, 11, 12)]
+    facts = _facts(*issues)
+    ids = [f"product#{i.number}" for i in issues] + ["product#99"]
+    lc = _lifecycles(facts, _judged({"ids": ids}))["initiative-g"]
+    assert lc.stage == "building" and lc.phase == "under-way"
+    assert lc.breakdown() == (("planned", 4), ("building", 2), ("merged", 6), ("unknown", 1))
+    assert lc.unknown == 1
+    assert [s.id for s in STAGES] == [
+        "exploring", "planned", "building", "in-review", "merged", "verified", "closed", "unknown",
+    ]  # fmt: skip
+
+
+# -------------------------------------------------- nested, parked and shared (R6, R7)
+
+
+def _nested(children: dict[int, dict[int, str]], *issues: Issue) -> dict[str, Lifecycle]:
+    everything = {i.number: i for i in issues}
+    for parent, kids in children.items():
+        everything.setdefault(parent, _issue(parent, "open"))
+        for n in kids:
+            everything.setdefault(n, _issue(n, "open"))
+    facts = Facts.model_validate({
+        **_facts(*everything.values()).model_dump(by_alias=True),
+        "issues": [
+            i.model_copy(update={"native": _native("open", children[i.number])}).model_dump(
+                by_alias=True) if i.number in children else i.model_dump(by_alias=True)
+            for i in everything.values()
+        ],
+        "epics": {f"{REPO}#{p}": _index(f"e{p}").model_dump() for p in children},
+    })  # fmt: skip
+    judged = _judged(*({"epic": f"product#{p}", "title": f"E{p}"} for p in children))
+    return _lifecycles(facts, judged)
+
+
+def test_a_nested_epic_takes_the_main_stage_of_its_own_card_and_links_to_it() -> None:
+    found = _nested({10: {20: "open", 11: "open"}, 20: {21: "open"}},
+                    _issue(21, "open", labels=("fr:in-progress",)))  # fmt: skip
+    inner = found["initiative-product-e20"]
+    [nested] = [w for w in found["initiative-product-e10"].workstreams if w.key == "product#20"]
+    assert inner.stage == "building"
+    assert (nested.stage, nested.card) == ("building", "initiative-product-e20")
+    assert found["initiative-product-e10"].stage == "building"
+
+
+def test_a_loop_of_nested_epics_is_unknown() -> None:
+    found = _nested({10: {20: "open"}, 20: {10: "open"}})
+    for anchor in ("initiative-product-e10", "initiative-product-e20"):
+        [w] = found[anchor].workstreams
+        assert w.stage == "unknown" and "loop" in w.note
+
+
+def test_a_parked_workstream_keeps_its_stage() -> None:
+    lc = _group(_issue(1, "open", labels=("fr:in-progress",)), parked=(1,))
+    [w] = lc.workstreams
+    assert (w.stage, w.parked) == ("building", True)
+
+
+def test_an_issue_two_initiatives_share_is_a_workstream_of_both() -> None:
+    facts = _facts(_issue(1, "open"), _issue(2, "closed"))
+    judged = _judged({"ids": ["product#1", "product#2"], "title": "A"},
+                     {"ids": ["product#1"], "title": "B", "rank": 2})  # fmt: skip
+    found = _lifecycles(facts, judged)
+    assert [w.key for w in found["initiative-a"].workstreams] == ["product#1", "product#2"]
+    assert [w.key for w in found["initiative-b"].workstreams] == ["product#1"]

@@ -8,6 +8,11 @@ nothing is written. A repo with no clone here, a branch that cannot be read and 
 cannot be parsed or whose name is no epic slug each carry their reason, in printable text, so
 no reader takes them for "no chart".
 
+The specs at the same tip (`fr.epic.speclink.landed_specs`), which deliver a sub-feature with no
+issue, are read once and only when a judgement asks for them (spec
+2027-01-batch-roadmap-lifecycle R1). When they cannot be read, the read gives no spec and one
+unread archived spec with the cause, so such a sub-feature is unknown and the page is written.
+
 A read is kept per (clone, tip) for the life of the process: a driver's pass whose branch did
 not move reads no chart again.
 """
@@ -20,6 +25,7 @@ from pathlib import Path
 
 from fr.artifacts.layout import repo_rels
 from fr.artifacts.view import ArtifactView, _cat, _ls
+from fr.epic.speclink import SpecLink, Specs, UnreadSpec, landed_specs
 from fr.epic.create import check_slug
 from fr.epic.intake import Landed, landed, landed_view
 from fr.epic.links import Charts
@@ -92,6 +98,35 @@ def _whole(view: ArtifactView, tip: str, found: Landed) -> Landed:
     return replace(found, texts=texts, unread=unread)
 
 
+class _Specs:
+    """The specs at *view*'s tip (the commit it resolved once, the charts' own), read on the
+    first ask: the links, and the archived specs that cannot be read or whose key is
+    malformed."""
+
+    def __init__(self, view: ArtifactView) -> None:
+        self._view = view
+        self._read: Specs | None = None
+
+    def _specs(self) -> Specs:
+        if self._read is None:
+            try:
+                self._read = landed_specs(self._view)
+            except (
+                EpicError, SettingsError, GitError, GitUnavailableError, OSError, UnicodeError,
+            ) as e:  # fmt: skip
+                why = str(e).encode("utf-8", "backslashreplace").decode()
+                gone = UnreadSpec("the archived specs", f"they cannot be read: {why}", True, Path())
+                self._read = Specs([], [], [gone])
+        return self._read
+
+    def links(self) -> list[SpecLink]:
+        return self._specs().links
+
+    def unread(self) -> list[UnreadSpec]:
+        found = self._specs()
+        return [u for u in (*found.unread, *found.malformed) if u.archived]
+
+
 def _read(clone: Path) -> RepoCharts:
     if not clone.is_dir():
         return RepoCharts(unread=f"its clone {clone} is not there")
@@ -105,7 +140,8 @@ def _read(clone: Path) -> RepoCharts:
         if key not in _READ:
             at = git(["show", "-s", "--format=%cI", tip], view.repo).strip()
             found = _whole(view, tip, landed(clone, view, at_ref_only=True))
-            _READ[key] = RepoCharts(_named(found).charts([]), at)
+            specs = _Specs(view)
+            _READ[key] = RepoCharts(_named(found).charts(specs.links, specs.unread), at)
         return _READ[key]
     except (EpicError, SettingsError, GitError, GitUnavailableError, OSError, UnicodeError) as e:
         why = str(e).encode("utf-8", "backslashreplace").decode()  # a file's name can be in it

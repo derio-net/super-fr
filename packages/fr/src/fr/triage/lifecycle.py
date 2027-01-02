@@ -6,18 +6,36 @@
 gate still owed, labels that cannot be told, a pass that counts, or that nothing was asked for.
 Roadmap's completion (R8) and the stages read it, so they cannot disagree. Merged is never
 Verified without a pass that counts, and what was not read is never read as none.
+
+`workstreams` gives each initiative its `Lifecycle`: every workstream at its stage (`STAGES`, the
+one table of them) with what the stage rests on, and the main stage (`main_stage`, R3).
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
+from fr.epic.links import UNREAD_SPECS
+from fr.epic.ready import OfflineIssues, delivered
 from fr.gates import POST_MERGE_GATES
-from fr.labels import GATE_PREFIX, gate_held, held_gates, malformed_holds, passed_gates
+from fr.issue_relations import QualifiedIssue
+from fr.labels import (
+    FR_AWAITING_LIVE,
+    GATE_PREFIX,
+    gate_held,
+    held_gates,
+    malformed_holds,
+    passed_gates,
+)
 from fr.triage.batch import batch_pr, batch_repo, pr_gate_labels
 from fr.triage.model import Batch, Facts, Issue, PullRequest
+from fr.triage.stage import derive_stage
+
+if TYPE_CHECKING:
+    from fr.triage.charts import RepoCharts
+    from fr.triage.roadmap import Initiative, Member
 
 PASSES_SCHEMA = 27
 """The facts schema from which the merged pull requests with a gate or a pass label are listed
@@ -99,3 +117,261 @@ def merged_work(issue: Issue, facts: Facts, batches: Iterable[Batch]) -> MergedW
         "owed" if held else "unrecorded" if unread else "passed" if passed else "unasked"
     )
     return MergedWork(kind, prs, tuple(held), tuple(unread), tuple(sorted(passed)))
+
+
+# ------------------------------------------------------------------------------ stages
+
+StageId = Literal[
+    "exploring", "planned", "building", "in-review", "merged", "verified", "closed", "unknown"
+]
+Phase = Literal["not-started", "under-way", "finished", "unknown"]
+MergedWhy = Literal["owed", "walk", "open", "unasked", "unrecorded"]
+
+
+@dataclass(frozen=True)
+class Stage:
+    id: StageId
+    name: str
+    phase: Phase
+    """Where it stands in R3's order: not started, under way, finished or unknown. Merged is
+    under way while something is still owed (`MERGED`)."""
+    settles: int = 0
+    """Among the finished: the one that decides when every workstream is finished is the
+    lowest (Merged, then Closed, then Verified)."""
+
+
+STAGES: tuple[Stage, ...] = (
+    Stage("exploring", "Exploring", "not-started"),
+    Stage("planned", "Planned", "not-started"),
+    Stage("building", "Building", "under-way"),
+    Stage("in-review", "In review", "under-way"),
+    Stage("merged", "Merged", "finished", 0),
+    Stage("verified", "Verified", "finished", 2),
+    Stage("closed", "Closed", "finished", 1),
+    Stage("unknown", "Unknown", "unknown"),
+)
+"""The one table of stages, in the order a page shows them: the six stages, then Closed and
+Unknown, which are no stage and say so (R1)."""
+
+STAGE: dict[StageId, Stage] = {s.id: s for s in STAGES}
+ORDER: dict[StageId, int] = {s.id: n for n, s in enumerate(STAGES)}
+
+MERGED: dict[MergedWhy, tuple[bool, str]] = {
+    "owed": (True, "a post-merge gate is still owed"),
+    "walk": (True, "it awaits its live walk"),
+    "open": (True, "its issue is still open"),
+    "unasked": (False, "no post-merge check was asked for"),
+    "unrecorded": (False, "whether a post-merge check was asked for is not recorded"),
+}
+"""What merged work waits for (R2), each with whether it is still under way (R3)."""
+
+
+def stage_phase(stage: StageId, merged: MergedWhy | None = None) -> Phase:
+    """Where *stage* stands in R3's order; Merged is under way while *merged* still owes."""
+    if stage == "merged" and merged is not None and MERGED[merged][0]:
+        return "under-way"
+    return STAGE[stage].phase
+
+
+@dataclass(frozen=True)
+class Workstream:
+    """One issue of an initiative, or one sub-feature of it with no issue (R1)."""
+
+    key: str
+    """Its issue's key, or the sub-feature's id."""
+    issue: QualifiedIssue | None
+    stage: StageId
+    phase: Phase
+    note: str = ""
+    """What the stage rests on when it is not plain: what Merged waits for, why it is Closed
+    or Unknown, that a draft's delivery was not read, which card it takes its stage from."""
+    merged: MergedWhy | None = None
+    parked: bool = False
+    card: str | None = None
+    """The anchor of its own card, for an epic that has one (R6)."""
+
+
+@dataclass(frozen=True)
+class Lifecycle:
+    """How far one initiative is: its workstreams, whether its list of them was read in full,
+    and its main stage (R3) with the step of R3 that decided it."""
+
+    stage: StageId
+    phase: Phase
+    workstreams: tuple[Workstream, ...]
+    complete: bool
+
+    @property
+    def unknown(self) -> int:
+        """How many workstreams are of unknown stage."""
+        return sum(w.stage == "unknown" for w in self.workstreams)
+
+    def breakdown(self) -> tuple[tuple[StageId, int], ...]:
+        """How many workstreams are at each stage, in the order of the stages; none left out
+        but a zero."""
+        held = [w.stage for w in self.workstreams]
+        return tuple((s.id, held.count(s.id)) for s in STAGES if s.id in held)
+
+
+def main_stage(
+    streams: Sequence[Workstream], *, complete: bool, chart_closed: bool
+) -> tuple[StageId, Phase]:
+    """R3, in order: the least advanced workstream under way; else the earlier of Exploring
+    and Planned; else Unknown, when one is unknown or the list was not read in full; else,
+    all finished, Merged before Closed before Verified. An empty list read in full is
+    Exploring, or Closed when its chart is recorded closed."""
+    for phase in ("under-way", "not-started"):
+        held = [w.stage for w in streams if w.phase == phase]
+        if held:
+            return min(held, key=ORDER.__getitem__), phase  # type: ignore[return-value]
+    if not complete or any(w.phase == "unknown" for w in streams):
+        return "unknown", "unknown"
+    if not streams:
+        return ("closed", "finished") if chart_closed else ("exploring", "not-started")
+    return min((w.stage for w in streams), key=lambda s: STAGE[s].settles), "finished"
+
+
+def _ref(pr: PullRequest, repo: str) -> str:
+    return f"#{pr.number}" if pr.repo.lower() == repo.lower() else f"{pr.repo}#{pr.number}"
+
+
+def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> Workstream:
+    """A closed issue at what its merged work proves (R2)."""
+    repo = issue.repo
+    if work.kind == "none":
+        note = "closed, and no merged pull request of it is on record"
+        return Workstream(key, issue, "closed", "finished", note, parked=parked)
+    if work.kind == "passed":
+        note = f"{', '.join(GATE_PREFIX + g for g in work.passed)} passed"
+        return Workstream(key, issue, "verified", "finished", note, parked=parked)
+    if work.kind == "owed":
+        note = "; ".join(
+            f"{', '.join(gates)} {'is' if len(gates) == 1 else 'are'} still owed "
+            f"({_ref(pr, repo)})"
+            for pr, gates in work.held
+        )
+    elif work.kind == "unrecorded":
+        told = ", ".join(_ref(pr, repo) for pr in work.unread)
+        note = f"{MERGED['unrecorded'][1]}: the gate labels of {told} cannot be told"
+    else:
+        note = MERGED["unasked"][1]
+    why: MergedWhy = work.kind  # type: ignore[assignment]
+    return Workstream(key, issue, "merged", stage_phase("merged", why), note, why, parked)
+
+
+def _open(key: str, issue: Issue, parked: bool) -> Workstream:
+    """An open issue at its derived stage (`Issue.stage`), the label `fr:awaiting-live` first."""
+    q = QualifiedIssue(issue.repo, issue.number)
+    if FR_AWAITING_LIVE.name in issue.labels:
+        return Workstream(key, q, "merged", "under-way", MERGED["walk"][1], "walk", parked)
+    stage = derive_stage(issue.model_copy(update={"state": "open"}), issue.prs)
+    if stage == "merged":
+        return Workstream(key, q, "merged", "under-way", MERGED["open"][1], "open", parked)
+    if stage == "pr-ready":
+        return Workstream(key, q, "in-review", "under-way", parked=parked)
+    if stage in ("blocked", "backlog"):
+        return Workstream(key, q, "planned", "not-started", parked=parked)
+    drafts = [p for p in issue.prs if p.state == "OPEN" and p.is_draft]
+    if any(p.cursor is not None and p.cursor.kind == "deliver-done" for p in drafts):
+        note = "its draft's run has delivered"
+        return Workstream(key, q, "in-review", "under-way", note, parked=parked)
+    note = ""
+    if any(p.cursor_read in ("unread", "no-clone") for p in drafts):
+        note = "its pull request is a draft, and whether its run delivered was not read"
+    return Workstream(key, q, "building", "under-way", note, parked=parked)
+
+
+def _unissued(sid: str, ini: Initiative, charts: Mapping[str, RepoCharts]) -> Workstream:
+    """A sub-feature with no issue (R1): Closed when its chart is recorded closed or an
+    archived spec delivered it (`fr.epic.ready.delivered`, the rule its links use), Unknown
+    when its chart or the specs that could have delivered it cannot be read, else Exploring."""
+    if ini.chart_closed:
+        return Workstream(sid, None, "closed", "finished", "its chart is recorded closed")
+    read = charts.get(ini.chart[0]) if ini.chart is not None else None
+    chart = read.charts.charts.get(ini.chart[1]) if read and read.charts and ini.chart else None
+    if read is None or read.charts is None or ini.chart is None or chart is None:
+        note = "its chart was not read, so whether a spec delivered it is not known"
+        return Workstream(sid, None, "unknown", "unknown", note)
+    sub = chart.child(sid)
+    if sub is None:
+        note = f"chart {ini.chart[1]} has no {sid}"
+        return Workstream(sid, None, "unknown", "unknown", note)
+    specs = read.charts.specs_of(ini.chart[1])
+    if delivered(sub, specs, OfflineIssues()):
+        names = ", ".join(
+            sorted(s.path.name for s in specs if s.sub_feature == sid and s.archived)
+        )
+        return Workstream(sid, None, "closed", "finished", f"delivered by archived spec {names}")
+    if read.charts.unread_specs:
+        names = "; ".join(f"{u.name} ({u.why})" for u in read.charts.unread_specs)
+        return Workstream(sid, None, "unknown", "unknown", f"{UNREAD_SPECS}: {names}")
+    return Workstream(sid, None, "exploring", "not-started")
+
+
+def _loops(edges: Mapping[str, set[str]]) -> set[tuple[str, str]]:
+    """The edges of *edges* that close a loop: each whose end reaches back to its start."""
+
+    def reach(start: str) -> set[str]:
+        seen: set[str] = set()
+        todo = list(edges.get(start, ()))
+        while todo:
+            node = todo.pop()
+            if node not in seen:
+                seen.add(node)
+                todo += edges.get(node, ())
+        return seen
+
+    reached = {node: reach(node) for node in edges}
+    return {(a, b) for a, ends in edges.items() for b in ends if a in reached.get(b, {b})}
+
+
+def workstreams(
+    found: Sequence[Initiative], facts: Facts, charts: Mapping[str, RepoCharts]
+) -> dict[str, Lifecycle]:
+    """The lifecycle of each initiative `roadmap.initiatives` built (*found*, over the same
+    *facts* and *charts*), by anchor: its members, then its sub-features with no issue, each
+    at its stage; a member that is another initiative's own issue at that one's main stage,
+    and Unknown in a loop of them. A closed member is read through `Initiative.merged`, the
+    merged work the card's completion read."""
+    issues = {QualifiedIssue(i.repo, i.number): i for i in facts.issues}
+    cards = {ini.issue: ini.anchor for ini in found if ini.issue is not None}
+    by_anchor = {ini.anchor: ini for ini in found}
+    nested = {
+        ini.anchor: {cards[m.issue] for m in ini.members if m.issue in cards} for ini in found
+    }
+    loops = _loops(nested)
+    done: dict[str, Lifecycle] = {}
+
+    def stream(ini: Initiative, m: Member, merged: Mapping[str, MergedWork]) -> Workstream:
+        if m.issue is not None and (card := cards.get(m.issue)) is not None:
+            if (ini.anchor, card) in loops:
+                note = "its card and this one are part of a loop of epics"
+                return Workstream(m.key, m.issue, "unknown", "unknown", note, parked=m.parked)
+            inner = build(by_anchor[card])
+            return Workstream(
+                m.key, m.issue, inner.stage, inner.phase, "the main stage of its own card",
+                parked=m.parked, card=card,
+            )  # fmt: skip
+        if m.state == "unknown" or m.issue is None:
+            note = m.why or "its state is not known"
+            return Workstream(m.key, m.issue, "unknown", "unknown", note, parked=m.parked)
+        if m.state == "closed":
+            return _closed(m.key, m.issue, merged[m.key], m.parked)
+        issue = issues.get(m.issue)
+        if issue is None:
+            note = "its pull requests and labels were not collected"
+            return Workstream(m.key, m.issue, "unknown", "unknown", note, parked=m.parked)
+        return _open(m.key, issue, m.parked)
+
+    def build(ini: Initiative) -> Lifecycle:
+        if ini.anchor not in done:
+            merged = dict(ini.merged)
+            streams = [stream(ini, m, merged) for m in ini.members]
+            streams += [_unissued(sid, ini, charts) for sid in ini.unissued]
+            stage, phase = main_stage(
+                streams, complete=ini.listed_in_full, chart_closed=ini.chart_closed
+            )
+            done[ini.anchor] = Lifecycle(stage, phase, tuple(streams), ini.listed_in_full)
+        return done[ini.anchor]
+
+    return {ini.anchor: build(ini) for ini in found}

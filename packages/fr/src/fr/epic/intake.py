@@ -12,7 +12,7 @@ target of a relationship only (spec 2026-12-batch-epic-relationships R4).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -118,16 +118,21 @@ class Landed:
     closed: frozenset[str]
     unread: dict[str, str]
 
-    def charts(self, specs: list[SpecLink], unread: Sequence[UnreadSpec] = ()) -> Charts:
+    def charts(
+        self,
+        specs: Callable[[], Iterable[SpecLink]] = tuple,
+        unread: Callable[[], Iterable[UnreadSpec]] = tuple,
+    ) -> Charts:
         """The input of `fr.epic.links`, with *specs* proving delivery; *unread*: the archived
-        specs that cannot be read, any of which may deliver a target with no issue."""
+        specs that cannot be read, any of which may deliver a target with no issue. Each is
+        called at most once, when a judgement needs it (`charts_from`)."""
         files = {slug: (f"epic:{slug}", text) for slug, text in self.texts.items()}
         return charts_from(
             files,
             closed=lambda: self.closed,
-            specs=lambda: specs,
+            specs=specs,
             unread=self.unread,
-            unread_specs=lambda: unread,
+            unread_specs=unread,
         )
 
 
@@ -314,7 +319,7 @@ def run_intake(
         work = work_on(root, child, view)
         reasons = ready(child.epic, child.sub.id, work.links, issues)
         reasons += held(
-            charts.charts([*work.others, *work.links], work.unread),
+            charts.charts(lambda: [*work.others, *work.links], lambda: work.unread),
             child.slug,
             child.sub.id,
             issues,

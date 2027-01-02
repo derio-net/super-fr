@@ -105,7 +105,7 @@ class ChartReads:
             if ref is None:
                 self._at[ref] = checkout_charts(self.root)
             else:
-                self._at[ref] = landed(self.root, replace(view_for(self.root), ref=ref)).charts([])
+                self._at[ref] = landed(self.root, replace(view_for(self.root), ref=ref)).charts()
         return self._at[ref]
 
     def disclosure(self, ref: str | None, epic: Epic, repo: str) -> Mapping[str, links.Disclosed]:
