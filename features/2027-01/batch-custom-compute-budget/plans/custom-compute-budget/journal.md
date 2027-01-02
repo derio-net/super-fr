@@ -458,3 +458,323 @@ The thread count is checked too.
 ### p2-f2-resolved-2 · finding [fixed] · resolves p2-f2: A helper killed in the middle of a write leaves its temporary file in compute/ (phase 2)
 
 Caused by this change after all: the sweep removes the temporary file of a hold that is gone (host_compute._sweep, pinned by tests/unit/test_use_file.py).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · docs/host-capacity.md:506-515: the macOS ps/grep for a stuck reservation now also lists fr's own helper, whose arguments hold the id (watch.py:86), and the page says to end what it finds
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · docs/host-capacity.md:456-458 says a zombie does not count as left, but on macOS cpu_time.py:46-53 never marks one as ended, so the helper keeps running
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · docs/host-capacity.md:469-471 says use that is over stays over and omits that after a failed reading or long gap the state is unknown until the window is full (use.py:413-419)
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · docs/host-capacity.md:416-417 says over counts from the first reading above the limit, but use.py:375-380 counts from the reading before it, as the page's own 12s example shows
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · docs/host-capacity.md:401-402 and 479-480 say readings are never closer than 10 s nor above one twentieth, but the helper reads at once when the command ends and sooner after that (watch.py:239-260)
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · docs/host-capacity.md:446-448 and 468-469 name only a container client, but a nested --container reservation also keeps the state unknown and changes the last line (use.py:270-279)
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · A helper that cannot write its use file (full disk) is shown as `measuring: no reading yet` forever instead of `unknown`, and a later write failure is misreported as "gave no reading"
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · Why a helper did not start or crashed is dropped everywhere: fr says nothing at the start and capacity shows only "nothing measures it" or "is gone"
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · On macOS a zombie (`<defunct>` in ps) is never marked ended, so the helper does not end and the page's zombie sentence is false there
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · `start` uses select.select and catches only OSError, so a pipe descriptor of 1024 or more raises ValueError and the command never runs
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · Once the command ended, readings that keep failing (ps refused in a sandbox) never end the helper, which stays until the reservation is released
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · A clustered env option (env -iS '…', env -iu NAME, env -iC DIR) makes fr print the command's arguments, a variable's name or a directory as the program, in the R1/R2 line and the overuse warning
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · The helper carries the reservation's id in its arguments, against R5: every local user can read it, and on macOS can use it to fake use and keep the reservation from ever being freed
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2027-01-02T07:29:29+00:00 state=open review_scope=out -->
+### l-security-r3 · finding [open] (reviewer: out of scope) · On macOS alive.parse_ps takes FR_COMPUTE_HOLD=<id> in the arguments of any user's process as proof that the reservation still runs
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · The rule that a container hides use is in both Usage and host_compute._use, and they disagree: a young command running docker shows measuring, one with a nested --container shows unknown
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · cpus_filled, _end and _fills are another hand-written shell reader for one config key, beside fr.ops.lint.simple_commands, and misread backquotes; the mark default is unused
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-simplicity-r3 · finding [open] (reviewer: in scope) · UseRecord.window and the write_use parameter for it are written and never read by fr; drop them before the closed-world format ships
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-simplicity-r4 · finding [open] (reviewer: in scope) · EndOf.wait keeps a timeout and a cached _ended that production never uses since the second thread; it calls wait(None) once
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-simplicity-r5 · finding [open] (reviewer: in scope) · Redundant guard and state: _no repeats the ended check in say, and Usage._failing repeats _broken but for a text suffix
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-simplicity-r6 · finding [open] (reviewer: in scope) · Misleading names: Tree is both a dict and a class, imported as Processes which is a third type, and Seen.members counts running processes, not members
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-simplicity-r7 · finding [open] (reviewer: in scope) · The filter that drops FR_COMPUTE_* from the environment is copied into cpu_time.py and watch.py instead of sharing alive._without_variables
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-simplicity-r8 · finding [open] (reviewer: in scope) · host-overuse.py copies about 100 lines of host-compute.py, and rewrites its own _until loop in wait_text and lock_state in _held
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · No test proves the helper goes on measuring without a voice after the command's process ends (R11): the loop test ends before its window is full, so its "no line" cannot fail, and the piped tests never check that a helper still lives
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · The likeliest not-ready path, a first process still importing (TimeoutExpired in watch.start), has no test, nor does `fr hosts run` with a helper that fails to start; a break there would stop the user's command from running
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · The helper's own use of a nested --container reservation (watch.py:257) is untested: passing no holds to blind survives every test, and fr would say within about a window it could not see
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · test_the_reservation_gone_or_its_lock_file_missing_ends_it only echoes a fake; the real _holds is never run for a missing lock file or an unreadable ledger
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · The only real-process test of collected CPU time has no lower bound, so a measure of 0 or one that loses collected children's time passes
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-tests-r6 · finding [open] (reviewer: in scope) · No test holds that the helper is in a session of its own, so losing start_new_session, and with it the measure after a handled Ctrl-C, goes unseen
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-tests-r7 · finding [open] (reviewer: in scope) · The recognised tool in the warning's name (`gmake (make)`, R10) is built by parallel.program and no test covers it
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · A helper that ends after three failed readings hides why: run returns "nothing readable" with no FAILED record (watch.py:256-259), so read_use (use_file.py:137-139) replaces the recorded reason, such as ps refused, with "the helper that measured it is gone"
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2027-01-02T07:29:29+00:00 state=open review_scope=in -->
+### l-errors-r7 · finding [open] (reviewer: in scope) · watch.py:256-259: the new exit after three failed readings records no reason, so capacity shows only "the helper that measured it is gone" and the cause (e.g. ps refused) is lost
+
+See the lens review (LensDocs, LensErrors, LensSecurity, LensSimplicity, LensTests, CheckLens).
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2027-01-02T07:29:29+00:00 -->
+### lens-review · review · lens review: 31 findings through 5 lenses, 30 in scope and fixed, 1 out of scope
+
+docs-accuracy LensDocs, errors LensErrors, security LensSecurity, simplicity LensSimplicity, tests LensTests; fixes checked by CheckLens, CheckLensR3 and CheckLensFinal, the last round clean. Findings: l-docs-accuracy-r1, l-docs-accuracy-r2, l-docs-accuracy-r3, l-docs-accuracy-r4, l-docs-accuracy-r5, l-docs-accuracy-r6, l-errors-r1, l-errors-r2, l-errors-r3, l-errors-r4, l-errors-r5, l-security-r1, l-security-r2, l-security-r3, l-simplicity-r1, l-simplicity-r2, l-simplicity-r3, l-simplicity-r4, l-simplicity-r5, l-simplicity-r6, l-simplicity-r7, l-simplicity-r8, l-tests-r1, l-tests-r2, l-tests-r3, l-tests-r4, l-tests-r5, l-tests-r6, l-tests-r7, l-errors-r6, l-errors-r7.
+
+<!-- fr:journal kind=discovery scope=plan id=lens-limit-answer created=2027-01-02T07:29:29+00:00 -->
+### lens-limit-answer · discovery · The review limit question was answered by the wave 40 orchestrator under delegation, not typed by the operator
+
+Request review-rounds-feat-batch-custom-compute-budget-a6cc17fc8218, answer: One more round. The orchestrator wrote that it submitted the answer under the operator's delegation for wave 40 review rounds. The form was put twice, as the first one had extra words in the option text; only the first answer has such a message, and fr's record cannot show who gave the second. The round was for l-errors-r7, a duplicate of l-errors-r6 that came from a checker started before its brief was written.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: docs/host-capacity.md:506-515: the macOS ps/grep for a stuck reservation now also lists fr's own helper, whose arguments hold the id (watch.py:86), and the page says to end what it finds
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: docs/host-capacity.md:456-458 says a zombie does not count as left, but on macOS cpu_time.py:46-53 never marks one as ended, so the helper keeps running
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: docs/host-capacity.md:469-471 says use that is over stays over and omits that after a failed reading or long gap the state is unknown until the window is full (use.py:413-419)
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: docs/host-capacity.md:416-417 says over counts from the first reading above the limit, but use.py:375-380 counts from the reading before it, as the page's own 12s example shows
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: docs/host-capacity.md:401-402 and 479-480 say readings are never closer than 10 s nor above one twentieth, but the helper reads at once when the command ends and sooner after that (watch.py:239-260)
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: docs/host-capacity.md:446-448 and 468-469 name only a container client, but a nested --container reservation also keeps the state unknown and changes the last line (use.py:270-279)
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: A helper that cannot write its use file (full disk) is shown as `measuring: no reading yet` forever instead of `unknown`, and a later write failure is misreported as "gave no reading"
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: Why a helper did not start or crashed is dropped everywhere: fr says nothing at the start and capacity shows only "nothing measures it" or "is gone"
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: On macOS a zombie (`<defunct>` in ps) is never marked ended, so the helper does not end and the page's zombie sentence is false there
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: `start` uses select.select and catches only OSError, so a pipe descriptor of 1024 or more raises ValueError and the command never runs
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: Once the command ended, readings that keep failing (ps refused in a sandbox) never end the helper, which stays until the reservation is released
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: A clustered env option (env -iS '…', env -iu NAME, env -iC DIR) makes fr print the command's arguments, a variable's name or a directory as the program, in the R1/R2 line and the overuse warning
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: The helper carries the reservation's id in its arguments, against R5: every local user can read it, and on macOS can use it to fake use and keep the reservation from ever being freed
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2027-01-02T07:29:29+00:00 state=open resolves=l-security-r3 out_of_scope=true -->
+### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: On macOS alive.parse_ps takes FR_COMPUTE_HOLD=<id> in the arguments of any user's process as proof that the reservation still runs
+
+The matching in alive.parse_ps is older than this change; the new reader checks the user.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: The rule that a container hides use is in both Usage and host_compute._use, and they disagree: a young command running docker shows measuring, one with a nested --container shows unknown
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: cpus_filled, _end and _fills are another hand-written shell reader for one config key, beside fr.ops.lint.simple_commands, and misread backquotes; the mark default is unused
+
+The unused default is gone, backquotes are read like $( ), and the docstring says why fr.ops.lint.simple_commands does not fit.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r3-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-simplicity-r3 -->
+### l-simplicity-r3-resolved · finding [fixed] · resolves l-simplicity-r3: UseRecord.window and the write_use parameter for it are written and never read by fr; drop them before the closed-world format ships
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r4-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-simplicity-r4 -->
+### l-simplicity-r4-resolved · finding [fixed] · resolves l-simplicity-r4: EndOf.wait keeps a timeout and a cached _ended that production never uses since the second thread; it calls wait(None) once
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r5-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-simplicity-r5 -->
+### l-simplicity-r5-resolved · finding [fixed] · resolves l-simplicity-r5: Redundant guard and state: _no repeats the ended check in say, and Usage._failing repeats _broken but for a text suffix
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r6-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-simplicity-r6 -->
+### l-simplicity-r6-resolved · finding [fixed] · resolves l-simplicity-r6: Misleading names: Tree is both a dict and a class, imported as Processes which is a third type, and Seen.members counts running processes, not members
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r7-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-simplicity-r7 -->
+### l-simplicity-r7-resolved · finding [fixed] · resolves l-simplicity-r7: The filter that drops FR_COMPUTE_* from the environment is copied into cpu_time.py and watch.py instead of sharing alive._without_variables
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r8-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-simplicity-r8 -->
+### l-simplicity-r8-resolved · finding [fixed] · resolves l-simplicity-r8: host-overuse.py copies about 100 lines of host-compute.py, and rewrites its own _until loop in wait_text and lock_state in _held
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: No test proves the helper goes on measuring without a voice after the command's process ends (R11): the loop test ends before its window is full, so its "no line" cannot fail, and the piped tests never check that a helper still lives
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: The likeliest not-ready path, a first process still importing (TimeoutExpired in watch.start), has no test, nor does `fr hosts run` with a helper that fails to start; a break there would stop the user's command from running
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: The helper's own use of a nested --container reservation (watch.py:257) is untested: passing no holds to blind survives every test, and fr would say within about a window it could not see
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: test_the_reservation_gone_or_its_lock_file_missing_ends_it only echoes a fake; the real _holds is never run for a missing lock file or an unreadable ledger
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: The only real-process test of collected CPU time has no lower bound, so a measure of 0 or one that loses collected children's time passes
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r6-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-tests-r6 -->
+### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: No test holds that the helper is in a session of its own, so losing start_new_session, and with it the measure after a handled Ctrl-C, goes unseen
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r7-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-tests-r7 -->
+### l-tests-r7-resolved · finding [fixed] · resolves l-tests-r7: The recognised tool in the warning's name (`gmake (make)`, R10) is built by parallel.program and no test covers it
+
+Fixed in 659dcf89bb..43da965d23, checked by CheckLens.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: A helper that ends after three failed readings hides why: run returns "nothing readable" with no FAILED record (watch.py:256-259), so read_use (use_file.py:137-139) replaces the recorded reason, such as ps refused, with "the helper that measured it is gone"
+
+The reason is recorded before the helper ends.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2027-01-02T07:29:29+00:00 state=fixed resolves=l-errors-r7 -->
+### l-errors-r7-resolved · finding [fixed] · resolves l-errors-r7: watch.py:256-259: the new exit after three failed readings records no reason, so capacity shows only "the helper that measured it is gone" and the cause (e.g. ps refused) is lost
+
+The same defect as l-errors-r6, raised by a second checker of the round before the fix; CheckLensR3 checked the fix.

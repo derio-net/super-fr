@@ -3,7 +3,7 @@ run: 2027-01-batch-custom-compute-budget
 workflow: fr-goal@2
 branch: feat/batch-custom-compute-budget
 started: '2027-01-01T08:16:18+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -720,8 +720,8 @@ steps:
           returned: '2027-01-02T02:06:16+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2027-01-02T02:06:41+00:00'
+    state: done
+    at: '2027-01-02T07:29:41+00:00'
     units:
       step/lens-review:
         attempts:
@@ -824,7 +824,7 @@ steps:
             code_tree: e5f6a77a4d7b1824be233d86c6ce04ea9c473127e8cd0fd79a5ad9f05a105195
             changes: []
             predecessor: 1c71c8dce2c92a1d6d2e93a13dfc754163c2f06aa5d9147dfdd8823b121b2439
-            revision: f6757ee420f090b139e741921b413b7c60e385b482b8135ef699718a4c04a334
+            revision: ceabf5ae4106e616d814718903a233a7bbed96fa9a1967f7364b0249d7f965f5
             transitions:
             - predecessor: 6c06cf117ee9ee5dde0efc7ca11e8f4dd8cf647a2a007d9efac77f731315da22
               event: fix-check
@@ -871,9 +871,25 @@ steps:
                 session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
                 request: review-rounds-feat-batch-custom-compute-budget-a6cc17fc8218
                 allowed: One more round
+            - predecessor: f6757ee420f090b139e741921b413b7c60e385b482b8135ef699718a4c04a334
+              event: fix-checked
+              results:
+                round: '4'
+                checker: CheckLensFinal
+                answers: l-docs-accuracy-r1=fixed,l-docs-accuracy-r2=fixed,l-docs-accuracy-r3=fixed,l-docs-accuracy-r4=fixed,l-docs-accuracy-r5=fixed,l-docs-accuracy-r6=fixed,l-errors-r1=fixed,l-errors-r2=fixed,l-errors-r3=fixed,l-errors-r4=fixed,l-errors-r5=fixed,l-security-r1=fixed,l-security-r2=fixed,l-simplicity-r1=fixed,l-simplicity-r2=fixed,l-simplicity-r3=fixed,l-simplicity-r4=fixed,l-simplicity-r5=fixed,l-simplicity-r6=fixed,l-simplicity-r7=fixed,l-simplicity-r8=fixed,l-tests-r1=fixed,l-tests-r2=fixed,l-tests-r3=fixed,l-tests-r4=fixed,l-tests-r5=fixed,l-tests-r6=fixed,l-tests-r7=fixed,l-errors-r6=fixed,l-errors-r7=fixed
+            receipt: a979180eff1fd09062b00f565d2ae5c56b1b0e209172f8160ad52683db34a4af
+            results: {}
             journaled: 81
           harness: omp
           session: b22682d1-8ab6-405b-bb1a-c3e1d8262519
+          returned: '2027-01-02T07:29:40+00:00'
+          outcome: done
+        evidence:
+          review: lens-review
+          reviewer: docs-accuracy=LensDocs,errors=LensErrors,security=LensSecurity,simplicity=LensSimplicity,tests=LensTests
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-security-r1,l-security-r2,l-security-r3,l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-errors-r6,l-errors-r7
+          lenses: docs-accuracy=17:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6;errors=17:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5;security=14:l-security-r1,l-security-r2,l-security-r3;simplicity=21:l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8;tests=29:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7
+          fix_checks: 2:CheckLens:b412edf4ce2e..43da965d2301;3:CheckLensR3:43da965d2301..85a5b2ffc175;4:CheckLensFinal:b412edf4ce2e..85a5b2ffc175
   deliver:
     state: pending
 execution:
