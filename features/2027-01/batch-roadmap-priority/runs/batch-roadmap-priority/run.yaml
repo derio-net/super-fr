@@ -668,7 +668,7 @@ steps:
             code_tree: 8c3dc82edeb8cdb848d0c7b46390d368951b20fcc273e28554574d4c835ef65f
             changes: []
             predecessor: 3159bf24c85c65ac3322756868047bc47bd5dedaa9f9db7790a2eba512b22771
-            revision: 9e2f835e4884a8e111b522153452575816dc1944309e31ba021b3d4f80c7b68e
+            revision: 50284099660123f96d9fb2a5a03602493408dd8c8461626647a86c86cdc89f48
             transitions:
             - predecessor: c3a38347a3958c856d44296f0cf29142795df38d013b71725e64468f23a31531
               event: fix-check
@@ -696,6 +696,23 @@ steps:
                 tree: 890dc7f7667d3c54835b9b2e1613ad7eac2474475e8ba4a1c0832a21e176b5a2
                 findings: l-errors-r6,l-errors-r7,l-errors-r8,l-security-r4
                 opened: '2027-01-02T03:11:59.434844+00:00'
+                session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
+            - predecessor: 9e2f835e4884a8e111b522153452575816dc1944309e31ba021b3d4f80c7b68e
+              event: fix-checked
+              results:
+                round: '2'
+                checker: LensFixCheck2
+                answers: l-errors-r6=fixed,l-errors-r7=fixed,l-errors-r8=fixed,l-security-r4=fixed
+                raised: l-errors-r9:in
+            - predecessor: 9e2f835e4884a8e111b522153452575816dc1944309e31ba021b3d4f80c7b68e
+              event: fix-check
+              results:
+                round: '3'
+                from: 3e3c0d25818ebeb8384f6196ad30e3027ef4b5c3
+                to: d9c5a8e0bc0c2f9c86b3194851e57ff1bb6bbc79
+                tree: 3c7ae12365c20d21338e174887479d1914e032829b8da7fc1890de8f091a846a
+                findings: l-errors-r9
+                opened: '2027-01-02T03:15:50.338080+00:00'
                 session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
             journaled: 77
           harness: omp
