@@ -18,11 +18,13 @@
 ```
 
 ```text
-address -> side that opens                 issue -> group (the first that applies)
-  show=prs                 Pull requests     see issue_list.issue_group
-  only #inspect=<item>     the item's side   an issue has one row, whatever the grouping
-  only pull request filters  Pull requests
-  an anchor                the side with it
-  anything else            Issues
-then the address gets show=prs while Pull requests shows
+address -> side that opens (filters.py)        issue -> group (issue_list.issue_group,
+  show=prs                   Pull requests       the first that applies; one row per issue)
+  only #inspect=<item>       the item's side     Awaiting live
+  only pull request filters  Pull requests       Debt
+  an anchor                  the side with it    Duplicates
+  anything else              Issues              Parked
+                                                 its tier
+while Pull requests shows, the address           Unranked
+says show=prs, however it was chosen             Other
 ```
