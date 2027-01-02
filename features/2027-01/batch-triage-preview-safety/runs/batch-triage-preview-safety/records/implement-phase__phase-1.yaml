@@ -6,8 +6,8 @@ run: 2027-01-batch-triage-preview-safety
 step: implement-phase
 item: phase/1
 ticket: 0e9a6f1b6929fb7cf68fefb314330a80ec5a3abe29e2f7d8174da217f847c060
-outcome: failed
-ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T1.S4, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T2.S5, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T3.S4, P1.T4.S1, P1.T4.S2, P1.T5.S1]
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T1.S4, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T2.S4, P1.T2.S5, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T3.S4, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2, P1.T5.S3]
 refactor:
   P1.T4: "the scenario is new test code only; its one shared piece, confirm_writer in _common.sh, was added as it was written"
   P1.T5: "docs, skill, fragment and checks only: no code to clean"
@@ -18,6 +18,6 @@ journal:
   - {kind: decision, phase: 1, id: drive-pass-makes-empty-dir, title: "drive pass creates a missing --dir before confirming it", body: "A missing directory is empty; the fetch would create it anyway. writer_refusal itself never creates one."}
   - {kind: discovery, phase: 1, id: acting-list-complete, title: "every command reaching resolve_state_dir was read; the spec's acting list is complete", body: "admit writes the forge but has no state directory; waive, export, collect, origins, overview, batches edit or read local files only. No acting command added or dropped."}
   - {kind: discovery, phase: 1, id: skill-line-budget, title: "the fr-triage skill has a 120-line budget (test_triage_skill_docs)", body: "The writer note was folded into an existing paragraph to stay within it."}
-  - {kind: finding, phase: 1, id: tests-not-all-migrated, review_scope: in, title: "some existing unit tests still need their custom --dir confirmed", body: "After the helper migration the last run still failed in test_triage_state_repo.py, test_triage_state_repo_s1.py, test_triage_state_lock_writers.py (end-push lock tests), test_triage_quota_passes.py, test_triage_quota_loop.py, test_triage_batch_drive_restart.py (3) and possibly test_triage_login_sites.py / test_triage_claim_*.py / test_triage_driver_failures.py / test_triage_prerequisite_dispatch.py (helpers changed, not yet re-run). Non-triage-named test files were not run. The fast tier was not run."}
+  - {kind: finding, phase: 1, id: tests-not-all-migrated, review_scope: in, state: fixed, title: "some existing unit tests still need their custom --dir confirmed", body: "After the helper migration the last run still failed in test_triage_state_repo.py, test_triage_state_repo_s1.py, test_triage_state_lock_writers.py (end-push lock tests), test_triage_quota_passes.py, test_triage_quota_loop.py, test_triage_batch_drive_restart.py (3) and possibly test_triage_login_sites.py / test_triage_claim_*.py / test_triage_driver_failures.py / test_triage_prerequisite_dispatch.py (helpers changed, not yet re-run). Non-triage-named test files were not run. The fast tier was not run. Fixed in the continuation: every listed file now confirms its directory through tests/unit/triage_writer.confirm_writer; tests/unit/test_triage*.py, test_queue*, test_release_train*, test_reconcile_closeout.py, test_debug_cutover.py and test_placement_move_blockers.py pass, as do the 20 touched scenarios; the fast tier passed."}
 resolves: []
 evidence: {}
