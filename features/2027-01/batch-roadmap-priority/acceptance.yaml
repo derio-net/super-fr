@@ -213,9 +213,13 @@ rows:
       an assessment and park an initiative
     origin:
     - spec:2027-01-batch-roadmap-priority#R21
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_opencode_skills_sync.py
+      - super-fr:tests/unit/test_triage_skill_docs.py#test_fr_triage_skill_documents_pages_and_history
+    status: ci
+    notes: fr docs check runs in CI on the guides, the mirror tripwires pin the skill's
+      copies, and the docs-accuracy lens reviewed the pages.
     verify: none
 amendments:
   - row: triage-roadmap-one-card
