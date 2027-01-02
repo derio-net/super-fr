@@ -288,7 +288,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2027-01-02T01:02:56+00:00'
+    at: '2027-01-02T02:52:04+00:00'
     members:
     - implement-phase
     - review-phase
@@ -540,6 +540,63 @@ steps:
           outcome: done
         evidence:
           visual: triage-operations-inspect-batch:15:db5639426ca2,triage-operations-links:7:6746bfd855c5,triage-operations-published:2:f5a63fb08f54
+      phase/2/review-phase:
+        state: running
+        attempts:
+        - dispatched: '2027-01-02T02:52:04+00:00'
+          ticket:
+            id: d8206dc6e47a6350f0571103f5102e731c723cb97595caa76784fd2e000cbfa3
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-wave-operations
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-wave-operations
+              plan: plan:2027-01-batch-wave-operations--operations
+              journal:plan: journal:plan:2027-01-batch-wave-operations--operations
+            effect: agent
+            inputs:
+              spec: 6475ca6ce9f9b2a31cfb42437170a0d99e8007cb886374aff8321483b7b63fb2
+              plan: 7765f8170497596f32e2b9f1c2427a4adae748d4821889ffeade6a8be4a8d9d4
+              journal:plan: 4509df23858b629768ff40813e42b6b12b437346063db786073a505d90ff5ce8
+            product_head: ad8c12dd7b14f16ef96b41ba5844becb783d5116
+            code_tree: d692a1ff1e2dae62b7b68bc94f7161004905f47b2663291108f01a4e0525d08c
+            changes: []
+            predecessor: 63562e2dfe39c82be9b3810269c8e0e4ff82fdce8a5318730595f6a235a07ccf
+            revision: 3fd8b0daf2a29fe63815daf34d67ab2926066a642afc3f252cb4e86379796a17
+            transitions: []
+            journaled: 61
+          harness: omp
+          session: 81b76862-3534-4fc4-bf3e-d16dcf834401
   journal-check:
     state: pending
   lens-review:
