@@ -383,13 +383,15 @@ def workstreams(
 
     def stream(ini: Initiative, m: Member, merged: Mapping[str, MergedWork]) -> Workstream:
         if m.issue is not None and (card := cards.get(m.issue)) is not None:
+            # R7: a nested card is parked as its own card is, whatever its issue is judged
+            parked = by_anchor[card].parking is not None
             if card in part_of[ini.anchor]:
                 note = "its card and this one are part of a loop of epics"
-                return at(m.key, m.issue, "unknown", note, parked=m.parked)
+                return at(m.key, m.issue, "unknown", note, parked=parked)
             inner = done[card]
             return Workstream(
                 m.key, m.issue, inner.stage, inner.phase, "the main stage of its own card",
-                parked=m.parked, card=card,
+                parked=parked, card=card,
             )  # fmt: skip
         if m.state == "unknown" or m.issue is None:
             note = m.why or "its state is not known"

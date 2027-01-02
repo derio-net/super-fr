@@ -520,7 +520,14 @@ def test_the_breakdown_counts_each_stage_in_order_and_says_what_unknown_could_ch
 # -------------------------------------------------- nested, parked and shared (R6, R7)
 
 
-def _nested(children: dict[int, dict[int, str]], *issues: Issue) -> dict[str, Lifecycle]:
+def _nested(
+    children: dict[int, dict[int, str]],
+    *issues: Issue,
+    reasons: tuple[int, ...] = (),
+    parked: tuple[int, ...] = (),
+) -> dict[str, Lifecycle]:
+    """Open epics nesting each other, each ranked (parked by reason when in *reasons*), the
+    issues in *parked* judged parked."""
     everything = {i.number: i for i in issues}
     for parent, kids in children.items():
         everything.setdefault(parent, _issue(parent, "open"))
@@ -535,7 +542,11 @@ def _nested(children: dict[int, dict[int, str]], *issues: Issue) -> dict[str, Li
         ],
         "epics": {f"{REPO}#{p}": _index(f"e{p}").model_dump() for p in children},
     })  # fmt: skip
-    judged = _judged(*({"epic": f"product#{p}", "title": f"E{p}"} for p in children))
+    entries = [{"epic": f"product#{p}", "title": f"E{p}"} for p in children]
+    for entry, p in zip(entries, children, strict=True):
+        if p in reasons:
+            entry["parked"] = "later"
+    judged = _judged(*entries, parked=parked)
     return _lifecycles(facts, judged)
 
 
@@ -556,6 +567,19 @@ def test_a_chain_of_two_thousand_nested_epics_takes_the_innermost_stage() -> Non
                     _issue(depth + 1, "open", labels=("fr:in-progress",)))  # fmt: skip
     assert len(found) == depth
     assert {lc.stage for lc in found.values()} == {"building"}
+
+
+@pytest.mark.parametrize(
+    ("reasons", "parked", "mark"), [((20,), (), True), ((), (20,), False)],
+    ids=["inner-parked-by-its-ranking", "inner-issue-judged-parked-for-tracking"],
+)  # fmt: skip
+def test_a_nested_epic_is_marked_parked_by_its_own_card_s_parking(
+    reasons: tuple[int, ...], parked: tuple[int, ...], mark: bool
+) -> None:
+    """p1-r9."""
+    found = _nested({10: {20: "open"}, 20: {21: "open"}}, reasons=reasons, parked=parked)
+    [nested] = found["initiative-product-e10"].workstreams
+    assert nested.parked is mark
 
 
 def test_a_loop_of_nested_epics_is_unknown() -> None:
