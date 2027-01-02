@@ -290,3 +290,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2027-01-batch-roadmap-lifecycle--roadmap-lifecycle-p2 created=2027-01-02T09:07:59+00:00 -->
 ### phase-split-2027-01-batch-roadmap-lifecycle--roadmap-lifecycle-p2 · decision · ask: dependencies and downstream impact are super-fr#2317, an issue of its own that the brief asks to verify independently
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2027-01-batch-roadmap-lifecycle--roadmap-lifecycle-p3 created=2027-01-02T14:11:37+00:00 -->
+### phase-split-2027-01-batch-roadmap-lifecycle--roadmap-lifecycle-p3 · decision · review-size: the drawing and its view are reviewed apart from the link rules they draw
