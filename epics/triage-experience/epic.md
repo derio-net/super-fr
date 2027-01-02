@@ -19,6 +19,10 @@ Use the evidence already available. Name the source, age, next actor and reason 
 waiting. A live session does not prove progress. An unreadable source does not prove
 absence, completion or a stall. Keep private observations out of shared reports.
 
+The page mockups are in `mockups/` beside this file, with an index of which ones to build
+from. They show the intended density, hierarchy and layout. A later operator decision in a
+sub-feature's spec wins over a mockup.
+
 
 
 ## Vocabulary
@@ -58,6 +62,7 @@ absence, completion or a stall. Keep private observations out of shared reports.
 | S10 | history-comparison | #2319 | S9 | Compare waves or periods using measured values and coverage. Search the Archive and return to the same historical context without treating missing measures as zero. |
 | S11 | origins-freshness | #2320 | S1 | Separate collection, classification coverage and render dates. Expose unclassified work and the refresh path without suggesting that rendering reclassifies defects. |
 | S12 | architecture-coverage | #2321 | S1 | Break down Other by observed paths or components and expose residual coverage. Date authored narratives and separate taxonomy changes from measured growth without rewriting history. |
+| S13 | mockup-alignment | | S3, S4, S5, S7, S8 | Bring Overview, Roadmap, Issues and Operations in line with the mockups: summary tiles and a wave progress bar, one-line attention rows with an action, compact tables instead of tall cards, and routine warnings folded out of the first screen. Keep every later operator decision. Compare each page with its mockup at desktop and phone width and ask the operator about real conflicts. |
 
 ## Open questions
 | ID | Question | Blocks |
