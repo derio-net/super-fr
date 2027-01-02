@@ -296,7 +296,8 @@ def _impact(
             text += esc(f"; {m} more may, through a link of unknown state")
         text += "."
     else:
-        more = f"; {m} more may, through a link of unknown state" if m else ""
+        more = f"; {m}{'' if card.unknown else ' more'} may, through a link of unknown state"
+        more = more if m else ""
         text = esc(claim("No unfinished workstream of another initiative waits on its work", card,
                          more))  # fmt: skip
     own, may = impact.own, impact.own_unknown

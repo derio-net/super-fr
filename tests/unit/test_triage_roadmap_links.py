@@ -133,6 +133,7 @@ def scope(
     epics: dict[str, EpicIndex] | None = None,
     repos: tuple[str, ...] = (REPO,),
     parked: tuple[int, ...] = (),
+    schema: int | None = None,
     **read: object,
 ) -> Scope:
     """*texts* the charts of REPO at its branch, `None` for a repo with no clone; *issues*
@@ -142,6 +143,8 @@ def scope(
         scope=REPO, kind="repo" if len(repos) == 1 else "group", collected_at=AT,
         repos=list(repos), issues=listed, epics=epics or {},
     )  # fmt: skip
+    if schema is not None:
+        facts = facts.model_copy(update={"schema_": schema})
     charts = {repo: RepoCharts(unread=NO_CLONE) for repo in repos}
     if texts is not None:
         charts[REPO] = RepoCharts(_read(texts, **read), BRANCH)  # type: ignore[arg-type]
@@ -1332,3 +1335,32 @@ def test_p2_r19_an_entry_fr_cannot_identify_knows_nothing_of_its_links() -> None
     said = _text(_card(page, "initiative-h"))
     assert f"not identified: product#1 ({why})." in said
     assert got.links.cards["initiative-h"].unknown == ()
+
+
+OLD = (
+    "its index's relationships were not collected: the facts are at schema 27, and an index's "
+    "relationships are collected from schema 28"
+)
+
+
+def test_p2_r22_old_facts_hold_no_index_links_so_nothing_is_claimed_absent() -> None:
+    """Facts at schema 27 hold an index's sub-features and their Needs, never its
+    relationships: the card read from it says so and claims nothing absent, and a claim of
+    another card names what was not collected."""
+    texts = {"t": "no front matter\n", "x": _one(s1="#21")}
+    epics = {f"{REPO}#10": _index("t", [("S1", 11, []), ("S2", 12, ["S1"])], [])}
+    issues = {10: "open", 11: "open", 12: "open", 21: "open"}
+    got = scope(texts, issues, epics=epics, schema=27)
+    page = got.page()
+    said = _text(_card(page, "initiative-product-t"))
+    assert f"Its links are not known: {OLD}." in said
+    assert [d.link for _, d in got.card("t").waits_on] == ["product#10 S2>S1"], "its Needs stay"
+    assert "nothing that is recorded" not in said and "No unfinished workstream" not in said
+    other = _text(_card(page, "initiative-product-x"))
+    assert (
+        "not read: chart t of team/product (line 1: an epic starts with a `---` front matter "
+        "block); the relationships of the published index on product#10 (not collected: the "
+        "facts are at schema 27, below 28)."
+    ) in other
+    assert "not collected" not in _text(_card(scope(texts, issues, epics=epics).page(),
+                                              "initiative-product-x"))  # fmt: skip

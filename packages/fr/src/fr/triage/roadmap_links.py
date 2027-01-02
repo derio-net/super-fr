@@ -72,6 +72,11 @@ NO_ISSUE = "has no issue in the published index, so whether it is delivered is n
 INDEX_ONLY = "links from charts that are not published may be missing"
 """What a card whose links were read from its published index says (R13)."""
 
+INDEX_LINKS_SCHEMA = 28
+"""The facts schema from which a published index's relationships are collected
+(`EpicIndex.links`): below it they read as none, so a card read from an index knows nothing of
+its links but the Needs of its sub-features."""
+
 FILTER: tuple[tuple[str, str], ...] = (
     ("waiting", "waiting on a prerequisite"),
     ("unknown-prerequisite", "unknown prerequisite"),
@@ -198,7 +203,8 @@ class Card:
     nothing is linked names them."""
     unknown: tuple[str, ...] = ()
     """Why no claim that nothing is linked can be made of it: its ranked entry identifies
-    nothing, no epic, chart or member (R13)."""
+    nothing, no epic, chart or member, or the relationships of the index its links are read
+    from were not collected (`INDEX_LINKS_SCHEMA`) (R13)."""
     unidentified: tuple[str, ...] = ()
     """The members of its group that cannot be identified, with why: any could hold a link
     of it, so a claim that nothing is linked names them."""
@@ -836,6 +842,18 @@ class _Builder:
                     parts[anchor].suggested.append(("", dep))
         starts = {a: tuple(keys) for a, keys in self.owned.items()}
         unread = self.scope_unread()
+        schema = self.rel.facts.schema_
+        old = schema < INDEX_LINKS_SCHEMA
+        uncollected = (
+            f"its index's relationships were not collected: the facts are at schema {schema}, "
+            f"and an index's relationships are collected from schema {INDEX_LINKS_SCHEMA}"
+        )
+        # below the schema, what each index read for its card would say of links is not known
+        not_collected = [
+            (a, f"the relationships of the published index on {name} (not collected: the facts "
+                f"are at schema {schema}, below {INDEX_LINKS_SCHEMA})")
+            for a, name in indexes.items() if old
+        ]  # fmt: skip
         out = {}
         for ini in self.found:
             got = parts[ini.anchor]
@@ -848,11 +866,16 @@ class _Builder:
                 )  # fmt: skip
                 if missing is not None and (ini.chart is not None or missing[0] == "branch"):
                     own = (missing[1],)
-            elsewhere = tuple(said for r, slug, said in unread if (r, slug) != ini.chart)
+            elsewhere = (
+                *(said for r, slug, said in unread if (r, slug) != ini.chart),
+                *(said for a, said in not_collected if a != ini.anchor),
+            )
             lost = tuple(f"{m.key} ({m.why})" for m in ini.members if m.issue is None)
             seen = ini.issue is not None or ini.chart is not None
             seen = seen or any(m.issue is not None for m in ini.members)
             unknown = () if seen else (lost or ini.problems or ini.unknown)
+            if old and ini.anchor in indexes:
+                unknown = (*unknown, uncollected)
             out[ini.anchor] = Card(
                 tuple(sorted(got.waits_on, key=lambda r: STATE_ORDER[r[1].state])),
                 tuple(got.suggested), tuple(got.finished),
