@@ -46,16 +46,36 @@ EXPAND_SCRIPT = """
   var button = document.querySelector("button.lc-expand");
   if (!button) { return; }
   var panel = document.getElementById("lifecycle");
-  button.hidden = false;
+  var done = document.getElementById("lc-completed");
+  var all = Array.prototype.slice.call(panel.querySelectorAll("details.ws"));
+  // The lists it acts on: those outside a closed section; with none (every initiative
+  // completed, their section closed), the completed ones, whose section a click opens.
+  function lists() {
+    var seen = all.filter(function (d) { return !done || done.open || !done.contains(d); });
+    return seen.length ? seen : all;
+  }
+  function expands() { return !lists().every(function (d) { return d.open; }); }
+  function label() {
+    button.textContent = expands() ? "Expand all workstreams" : "Collapse all workstreams";
+  }
+  button.hidden = !all.length;
   button.addEventListener("click", function () {
-    var all = Array.prototype.slice.call(panel.querySelectorAll("details.ws"));
-    var open = !all.every(function (d) { return d.open; });
-    all.forEach(function (d) { d.open = open; });
-    button.textContent = open ? "Collapse all workstreams" : "Expand all workstreams";
+    var open = expands(), these = lists();
+    if (open && done && !done.open && these.some(function (d) { return done.contains(d); })) {
+      done.open = true;
+    }
+    these.forEach(function (d) { d.open = open; });
+    label();
   });
+  // The lists' state as the reader and the page's memory leave it: at load, once the
+  // remembered folds are applied, and on every toggle.
+  document.addEventListener("toggle", label, true);
+  document.addEventListener("DOMContentLoaded", label);
+  label();
 })();
 """
-"""The expand control's script, a constant: it sets `open`, which `FOLD_SCRIPT` never stores."""
+"""The expand control's script, a constant: its label says what a click does, from the lists'
+real state; it sets `open`, which `FOLD_SCRIPT` never stores."""
 
 NONE_SHOWN = '<p class="quiet" data-f-empty hidden>No initiative here matches the filters.</p>'
 """What a section says when the filter bar hides each of its items."""

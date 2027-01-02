@@ -254,14 +254,14 @@ def test_the_expand_control_is_hidden_until_its_script_runs_and_priority_stays_t
 # ------------------------------------------------------------------- under node (R15, R16)
 
 
-def _run(scenario: str) -> None:
+def _run(scenario: str, page: str | None = None) -> None:
     from fr.triage.components import PAGE_SCRIPT
     from fr.triage.filters import FILTER_SCRIPT
     from fr.triage.inspector import ADDRESS_SCRIPT
     from fr.triage.roadmap_render import SCRIPT
 
     script = ADDRESS_SCRIPT + SCRIPT + FILTER_SCRIPT + PAGE_SCRIPT + "frAddress.settle();"
-    main = _main(_scope_page())
+    main = _main(page or _scope_page())
     helpers = """
 function with_(p) {
   p.panel = (id) => p.body.querySelector("section#" + id);
@@ -320,15 +320,87 @@ def test_the_expand_control_opens_every_initiative_s_workstreams_and_stores_noth
 const p = with_(load("#lifecycle"));
 const button = p.body.querySelector("button.lc-expand");
 assert.ok(!button.hidden, "the script shows it");
-const all = p.panel("lifecycle").querySelectorAll("details.ws");
-assert.ok(all.length === 4 && all.every((d) => !d.open));
+const done = p.body.querySelector("details#lc-completed");
+const all = p.panel("lifecycle").querySelectorAll("details.ws")
+  .filter((d) => !done.contains(d));
+assert.ok(all.length === 3 && all.every((d) => !d.open));
 const before = JSON.stringify(p.store.data);
 p.click(button);
 assert.ok(all.every((d) => d.open), "every initiative's workstreams open");
+assert.ok(!done.open, "a closed section's lists are left as they are");
 assert.strictEqual(JSON.stringify(p.store.data), before, "and nothing is stored");
 p.click(button);
 assert.ok(all.every((d) => !d.open), "and close again");
 """)
+
+
+EXPAND_STATE = """
+const label = (p) => p.body.querySelector("button.lc-expand").textContent;
+const lists = (p) => p.panel("lifecycle").querySelectorAll("details.ws")
+  .filter((d) => !p.body.querySelector("details#lc-completed").contains(d));
+const by_hand = (p, d) => {  // a click on its summary, and the toggle the browser fires
+  p.click(d.firstElementChild);
+  p.document.dispatchEvent({ type: "toggle", target: d });
+};
+"""
+
+
+@needs_node
+def test_the_expand_control_says_and_does_what_the_lists_need_from_a_mixed_start() -> None:
+    """p1-r11: the label follows the lists' real state, and a click does what it says."""
+    _run(
+        EXPAND_STATE
+        + """
+const p = with_(load("#lifecycle"));
+assert.strictEqual(label(p), "Expand all workstreams");
+by_hand(p, lists(p)[0]);
+assert.strictEqual(label(p), "Expand all workstreams", "one open of three");
+p.click(p.body.querySelector("button.lc-expand"));
+assert.ok(lists(p).every((d) => d.open), "the click expands");
+assert.strictEqual(label(p), "Collapse all workstreams");
+by_hand(p, lists(p)[1]);
+assert.strictEqual(label(p), "Expand all workstreams", "one closed by hand");
+p.click(p.body.querySelector("button.lc-expand"));
+assert.ok(lists(p).every((d) => d.open), "the click still expands");
+"""
+    )
+
+
+@needs_node
+def test_the_expand_control_reads_the_lists_a_reload_remembered_open() -> None:
+    _run(
+        EXPAND_STATE
+        + """
+const store = { data: {}, getItem(k) { return k in this.data ? this.data[k] : null; },
+                setItem(k, v) { this.data[k] = String(v); } };
+const first = with_(load("#lifecycle", { store: store }));
+lists(first).forEach((d) => first.click(d.firstElementChild));
+const p = with_(load("#lifecycle", { store: store, navigation: "reload" }));
+assert.ok(lists(p).every((d) => d.open), "the reload keeps them open");
+assert.strictEqual(label(p), "Collapse all workstreams");
+p.click(p.body.querySelector("button.lc-expand"));
+assert.ok(lists(p).every((d) => !d.open), "and the click collapses them");
+"""
+    )
+
+
+@needs_node
+def test_with_every_initiative_completed_the_expand_control_opens_their_section() -> None:
+    facts = _facts(_closed(6, _merged(60, ["ci:run"])))
+    page = _page(facts, _judged({"ids": ["product#6"], "title": "Old"}))
+    _run(
+        EXPAND_STATE
+        + """
+const p = with_(load("#lifecycle"));
+const done = p.body.querySelector("details#lc-completed");
+assert.strictEqual(label(p), "Expand all workstreams");
+p.click(p.body.querySelector("button.lc-expand"));
+assert.ok(done.open, "the click opens the completed section");
+assert.ok(done.querySelectorAll("details.ws").every((d) => d.open), "and its lists");
+assert.strictEqual(label(p), "Collapse all workstreams");
+""",
+        page,
+    )
 
 
 @needs_node
