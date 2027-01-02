@@ -402,3 +402,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2431.
 ### l-docs-accuracy-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2432] · resolves l-docs-accuracy-r5: docs/omp.md and an install.sh comment say omp exits 0 on a refused marketplace add or plugin install; omp 19.9.2 exits 1
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2432.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved-2 created=2027-01-02T18:03:40+00:00 state=open resolves=l-docs-accuracy-r6 tracked_by=https://github.com/derio-net/super-fr/issues/2434 -->
+### l-docs-accuracy-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2434] · resolves l-docs-accuracy-r6: docs/reference/install.md leaves out the OpenCode agents that install.sh installs
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2434.
