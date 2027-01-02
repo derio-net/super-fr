@@ -65209,6 +65209,15 @@ batches:
     head: c60bf6f4ff9d2a7f27991eaa9e0e0d1a58920acc
     patch_id: 10e9a4756f258fe4906695734b79807f01c1dbdb
     fragment: 01eb92285e068a377283ad4029a1bcf45a4cfd8edcd729401c87e13dfad7cbe5
+  - kind: closeout
+    at: '2027-01-02T09:21:45.485661Z'
+    runner: hand
+    handle: fr closeout feature 2027-01-batch-custom-compute-budget
+    archived: 0
+  - kind: claims_released
+    at: '2027-01-02T09:21:59.420758Z'
+    keys:
+    - super-fr#2395
 - id: ci-month-rollover
   title: 'Priority: remove calendar assumptions from converted feature and queue scenario tests'
   ids:
@@ -71335,6 +71344,9 @@ queues:
   - kind: train_end
     at: '2027-01-02T09:14:43.987722Z'
     detail: 'the train ends: landed custom-compute-budget'
+  - kind: queue_merged
+    at: '2027-01-02T09:20:54.582883Z'
+    main: d8a9fba5b3625ea3e6b8f76ca4d70451070ef912
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
