@@ -69,7 +69,7 @@ scope's state directory (`~/.cache/fr/triage/example-org--example-repo/`; `colle
 the path), and you create it on the first run:
 
 ```yaml
-schema: 22
+schema: 23
 ranked_at: 2026-11-11
 tiers:
   - {n: 1, title: "Data loss", description: "Work destroyed with no prompt or salvage."}
@@ -99,7 +99,7 @@ Then draw the pages:
 fr triage overview --repo example-org/example-repo --open
 ```
 
-You get two pages. `overview.html`, the Overview, holds the decisions. Three sections start
+You get three pages. `overview.html`, the Overview, holds the decisions. Three sections start
 open: what needs you right now, grouped by the kind of need (failing CI, a stale dispatch, an
 unplaced issue, and so on); the active waves, each with how many of its batches are merged,
 merged with issues still open, in flight, waiting or ended without merging, and how many need
@@ -107,10 +107,27 @@ you; and the driver's order for what is next. Three start closed: the other unfi
 what changed since the last report, and all the batches. The page remembers in your browser each
 section you open or close, and marks a closed one `changed` when its contents differ from what
 you last saw. A long group or list shows its first rows and keeps the rest behind "Show all".
-`issues.html` holds the lists: the backlog by tier, ranked features,
-parked issues, debt and open pull requests. (`fr triage backlog` and `fr triage render` are old
-names of this command; each says so, then does the same, and a render deletes the old
-`backlog.html`.)
+`roadmap.html`, the Roadmap, answers "What matters most, and why?", and `issues.html` holds the
+lists, on two sides: **Issues**, with the one list of every issue, the possible duplicates,
+patterns and debt, and **Pull requests**, with the open pull requests. (`fr triage backlog` and
+`fr triage render` are old names of this command; each says so, then does the same, and a
+render deletes the old `backlog.html`.)
+
+### What does the issue list hold?
+
+Every issue of the forge facts is in the list exactly once, as a row that opens in the
+inspector, closed issues included. Grouped by tier, the default, its groups are Unranked, each
+tier, Parked, Awaiting live, Duplicates, Debt and Other, and an issue is in the first of these
+that applies: awaiting its live walk; debt (owed, `fr:owed`, or a debt report); judged a
+duplicate (the row names its original); parked while open; its tier; unranked while open and
+admitted; anything else. Unranked and every tier are listed, even when empty, while nothing
+filters the list; another group only when it holds an issue.
+
+A parked row says why in the ranking's own words: its note, else its detail, named as the
+ranking's note or detail, at most two lines in the row and whole in the inspector. With
+neither, the row says that no reason was recorded; fr never words or guesses one, and the
+search finds the reason's words. An issue has one state: Awaiting live, else Done (its stage is
+closed or merged), else Not done.
 
 ### How do you read an issue and filter a list?
 
@@ -139,51 +156,92 @@ Back control returns to the list.
 
 The address names the issue: `issues.html#inspect=super-fr%232311`, the `#` of the key
 written `%23`; a key names one issue, as a group may not hold two repos of one name. Open
-that address and the page opens the issue and brings it into view. The browser's Back closes
-an inspector you opened with a click or a key, and Forward opens it again; one its address
-opened closes with **Close** or `Esc`. A reload keeps the issue, the page's position and the
-sections you opened.
+that address and the page opens the issue in the inspector, and brings its row into view when
+the side's filters show it. A row they hide stays hidden, and the position reads "not in the
+list": on a first visit the starting filter, State: Not done or Awaiting live, hides every
+done issue. The browser's Back closes an inspector you opened with a click or a key, and
+Forward opens it again; one its address opened closes with **Close** or `Esc`. A reload keeps
+the issue, the page's position and the sections you opened.
 
 | Key | What it does |
 |-----|--------------|
 | `j`, `k` | the next or previous issue the page shows; in the inspector while it is open |
 | `Enter` | open the issue in focus; again, move into the inspector |
 | `Esc` | close an open menu or the key list, then the inspector |
-| `/` | go to the search field |
+| `/` | go to the search field of the side or page that shows |
 | `?` | list the keys |
 
 The keys do nothing while you type in a field or hold a modifier key. The Keys button opens
 the same list, which can turn the letter and symbol keys off for every page.
 
-Issues, Overview and Origins have one filter bar: a search field, **Add filter**, a chip for
-each filter in use, **Views**, the sort on Issues, **Clear** and how many items it shows of
-how many. Where the bar is narrow, on a phone or beside the open inspector, the sort is in
-the Views menu. Values of one filter are alternatives; different filters all have to match. An
-item with no value for a filter matches none of its values, except "not set", which size,
-severity and theme offer. Issues filters the issues of the backlog and of Awaiting live by
-stage, tier, size, severity, theme and whether they were verified, and the pull requests by CI
-and merge conflicts; its other lists are neither filtered nor counted. Overview filters
-the batches of its two wave sections and of All batches by the kinds of their issues and by
-their stage; the planned merge order follows the cards. Origins filters "Every issue" by
-state and category. Each item counts once, however often the page shows it.
+Overview, Roadmap, Issues and Origins each have a filter bar: a search field, **Add filter**, a
+chip for each filter in use, **Views**, on Issues **Group by** and the sort, **Clear** and how
+many items it shows of how many. Where the bar is narrow, on a phone or beside the open
+inspector, the grouping and the sort are in the Views menu. Values of one filter are
+alternatives; different filters all have to match. An item with no value for a filter matches
+none of its values, except "not set", which size, severity, theme, kind and tier offer.
+Overview filters the batches of its two wave sections and of All batches by the kinds of their
+issues and by their stage; the planned merge order follows the cards. Origins filters "Every
+issue" by state and category. Roadmap filters its initiatives by progress (open, awaiting
+design, unknown or completed), ranking, parking and source (an epic, a chart or a group; one
+that is both an epic and a chart matches either), and its search finds the titles of their
+issues too. While a filter or the search is in use, a section of Roadmap you have closed opens
+when it holds a match, and closes again after.
 
-Once you change a filter, the address carries the filters, the search and the sort, so a
-copied address shows the same list: `issues.html#stage=pr-ready,in-progress&sort=cheap`, or
-`filter=none` when you cleared them. A filter or value the bar does not know is left out, and
-the bar says so; a value it knows that no item on the page holds selects nothing. The
-filters and the sort you used last come back on your next visit, per scope and page; the
-search does not. An address that carries filters wins for that visit and is not remembered
-until you change something. A link to a section, wave, batch or card that the filters hide
-clears them first, and the bar says so; a link that opens an issue in the inspector keeps
-them.
+Issues has two sides, and a switch above all its sections names both with their counts. One
+side shows at a time, each with its own bar: nothing set on one changes what the other shows,
+and each remembers its own filters, grouping and sort. The **Issues** side filters the list by
+state, stage, tier, size, severity, theme, kind, parked (with a reason, no reason recorded, not
+parked), duplicates (judged a duplicate, has judged duplicates, possible duplicate, none), debt
+(owed, debt report, none), whether it was verified and, in a scope of several repos, repo. The
+tier "unranked" is the Unranked group; an issue with no judgement in any other group has the
+tier "not set". It groups by tier, state, stage, theme, severity, size, kind, repo (in a scope
+of several repos) or not at all, every issue in one group, "not set" last, and sorts by
+priority, cheapest first, oldest, number, most severe or newest inside each group. It starts
+with the filter State: Not done or Awaiting live, a chip like any other, used only while
+neither the address nor your browser holds a choice: clear it and it stays cleared. Under a
+filter or a search, a group no issue matches is left out, and the list says how many of the
+groups that hold issues were. The **Pull requests** side filters the open pull requests by CI
+and merge conflicts and groups them by either, in a scope of several repos by repo too, and
+sorts them as listed, oldest first or by number. The Debt section keeps its figures per repo,
+and each repo with an owed issue or a debt report has a link that shows exactly those in the
+list.
 
-**Views** saves the current filters, search and sort under a name, and applies, replaces or
-deletes a saved view. Views are kept in your browser per scope and page. Issues has built-in
-views that cannot be deleted: In flight, Untouched, Verified, XS and S, Done, Red CI and
-Conflicts. Where the browser keeps nothing, the inspector, the keys and the filters still
-work, nothing is remembered, and saving a view says why it cannot. With scripts off every
-page but History's Replay is complete: Issues rows open in place, keys are links to the forge,
-and there is no bar.
+On Issues, Overview and Origins every count reads `total (matching)`, `147 (33)`: the total is
+every item, the number in brackets those that pass the search and the filters now, and while
+nothing filters a count is the total alone. It stands on the two sides of the switch, on the
+issue list and the pull requests, on each group, on Overview's Active waves and Other
+unfinished waves (which count waves, one matching when one of its batches does), each wave and
+All batches, and on Origins' groups. Each value in a filter's menu shows its own count the same
+way: how many items have it, and how many of those pass the search and the other filters, so
+you see what choosing it would show. Each item counts once per heading, however often the page
+shows it. Roadmap's section counts stay the number of initiatives each holds.
+
+Once you change a filter, the address carries the side (`show=prs` for the pull requests),
+the grouping (`group=theme`), the filters, the search and the sort, so a copied address shows
+the same list: `issues.html#stage=pr-ready,in-progress&sort=cheap`, or `filter=none` when you
+cleared them. A filter or value the bar does not know is left out, and the bar says so; a value
+it knows that no item on the page holds selects nothing. The filters, grouping and sort you
+used last come back on your next visit, per scope, page and side; the search does not. An
+address that carries a filter, a search or a sort wins for that visit, without the starting
+filter, and is not remembered until you change something; one that carries only a grouping
+takes that grouping and keeps your last filters, or the starting one. Addresses, views and
+remembered filters from before the two sides still work: one whose filters are all pull
+request filters opens, or is listed, on the Pull requests side, and one with no grouping groups
+by tier. A link to a section, tier, group, wave, batch or card turns to the side and the
+grouping that hold it and, when the filters hide it, clears them first, and the bar says so. A
+link that names only an issue or pull request to open in the inspector turns to the side that
+lists it, which keeps its own filters, search and grouping.
+
+**Views** saves the current filters, search, sort and grouping under a name, and applies,
+replaces or deletes a saved view. Views are kept in your browser per scope, page and side. The
+Issues side has built-in views that cannot be deleted: Not done, Awaiting live, Parked,
+Duplicates, Debt, Done, In flight, Untouched, Verified and XS and S; the Pull requests side has
+Red CI and Conflicts; Roadmap has two, Parked and Unranked. Where the browser keeps nothing,
+the inspector, the keys and the filters still work, nothing is remembered, and saving a view
+says why it cannot. With scripts off every page but History's Replay is complete: Issues shows
+both sides one under the other, grouped by tier, with the totals, its rows open in place, keys
+are links to the forge, and there is no switch, bar or Group by.
 
 When several judged issues share a subsystem, propose them as a batch:
 
@@ -268,7 +326,7 @@ The setting `triage.state_repo` still needs real protection.
 |---|---|---|
 | `facts.json` | `fr triage collect` | forge data: issues, labels, PRs (it only reads the forge) |
 | `judgements.yaml` | **you**, plus the `batch` verbs | tiers, rankings, kinds, patterns, batches |
-| `overview.html`, `issues.html`, `operations.html` | `overview`, `operations` | the pages (`batches.html` forwards to `operations.html`) |
+| `overview.html`, `roadmap.html`, `issues.html`, `operations.html` | `overview`, `operations` | the pages (`batches.html` forwards to `operations.html`) |
 | `dwell.json` | the Operations page's render (one writer, below) | how long each batch has been in its column and its wait |
 
 Never write the facts yourself. fr does not commit the state by default; its durable copy
@@ -396,19 +454,62 @@ inputs: no `facts.json` yet (run `fr triage collect` first), facts of another sc
   that went quiet, issues waiting on a post-merge walk, and pairs the
   engine proposes as duplicates. A proposal is not a verdict: you judge every group.
 
+### Roadmap
+
+Roadmap has one card for each initiative: a ranked entry under `features:`, a tracked epic (a
+published index, or an issue an entry or a chart names as its epic) or a chart on the chart
+branch. Whatever names it, and however often, an initiative has one card, and its address stays
+the same when its chart is published (collect again then: until you do, its progress is
+unknown). The cards come in three sections: the ranked ones,
+grouped by rank, then the ones nobody has ranked, then, folded, the completed ones. A rank held by
+more than one says how many tie: they are equally important, and their order is by title only.
+Rank is importance: not readiness, and not the order of work. fr never computes a rank.
+
+A card shows the entry's `why` and `start`, when the entry was assessed and, on a line of its own,
+when the issue states were collected and the chart branch was committed. It counts the issues as
+closed, open and unknown, says what is unknown and why (with the reason collect recorded),
+names the issues it shares with another card and the epic it is part of, and lists its open issues first. An initiative is completed only
+on evidence: nothing of it open or unknown, and no sub-feature without an issue unless its chart
+is recorded closed. An epic's own issue must be closed too, and a chart with no issue must be
+recorded closed. One whose progress is unknown stays in the open sections.
+
+Charts are read from the clone the command runs in (or the driver's), at the last fetched commit
+of the branch that holds them. A repo whose charts were not read is a note at the top, never an
+empty list, and its published epics that would read as completed or as `awaiting design` are
+unknown, because only the chart can confirm it: run the command in a clone of that repo. In a
+stealth repo run it in the stealth workspace. An ordinary clone is read as `repo`: its charts are missing and no note says
+so. A file whose name is no epic slug is a note too. Like Overview and Issues, Roadmap says at
+the top which repos were skipped and which lists may have been cut. A chart nobody ranked or
+published shows on Roadmap only.
+
+Overview's Next up offers the ranked initiatives that are not parked and have an open issue to
+start (for an epic, an open native child), and links each to its card. It leaves out an epic
+whose child list was not read in full. The old address of the ranked
+features, `issues.html#ranked-features`, lands on a line that links to Roadmap.
+
 For a ranked feature backed by a [GitHub epic](../epics.md#read-relationships-on-the-triage-board),
-use `epic: "example-repo#1189"` in `features`, instead of `ids`. Keep the rank, title,
-why and start. Membership comes from native children when the board is read, including
-children not listed in the epic index. A missing parent or an incomplete child list says
-`epic not collected`, not zero children. An open epic whose child list was read in full and
-is empty, and whose index lists no sub-features, shows `awaiting design`. Recollect if your
-facts predate schema 26.
+use `epic: "example-repo#1189"` in `features`, instead of `ids`, and for a chart, published or
+not, `chart: "example-repo:<slug>"`: an entry names one of the three. Keep the rank, title, why
+and start. Membership comes from native children when the board is read. A Roadmap card also
+lists and counts the issues its index or chart names. An incomplete child list says `child
+list not collected`, not zero children. An open epic whose child list was read in full and is
+empty shows `awaiting design`, ranked or not, unless its index or its chart lists a sub-feature. Recollect if your facts
+predate schema 26.
+
+Two more keys of an entry need judgements schema 23. `assessed_at: 2026-12-30` is the day you
+last weighed its rank and `why`: set it whenever you do, and the card shows it and its age;
+without it the card names the whole ranking's `ranked_at`. `parked: "waits for the Q3 budget"`
+puts the whole initiative aside: its card and counts stay, and it leaves Next up. An initiative
+whose open issues are all judged `kind: parked` is parked too, unless something of it is unknown
+or a sub-feature has no issue yet; the judgement of an epic's own
+issue never parks it.
 
 `check` reports a closed parent with open children, a parent whose complete nonempty child list
 is all closed, and an open trusted epic without a ranked feature. Old merged PRs stay in the
 history but do not settle an open parent whose children are outstanding or unread.
 
-An index from an identified, trusted author supplies order, not membership.
+For `check`, Next up and the order of batches, an index from an identified, trusted author
+supplies order, not membership.
 If only a local owner grant qualifies the author, the index lasts for that pass.
 Neither saved facts nor a partial refresh carries it forward. Native children and
 their states remain, even for parents outside the issue list. An index from the
@@ -823,7 +924,8 @@ Collect refuses a window wider than one page, and names a `--since` that the pag
 that date, so the page can show each one's title and merge date. Collect keeps a title only
 when the author is trusted. For any other author the page shows "title withheld". The "Every issue" section
 has one fold for each category below, each with its count, under the filter bar (by state
-and category); the filters update the counts. In the list of pull requests that left work
+and category); while a filter or the search is in use a count reads `total (matching)`. In the
+list of pull requests that left work
 behind, each row opens to the issues that name it. The PR list is read once per repo,
 newest created first. When it comes back full, collect warns: a PR created before the
 oldest one read but merged inside the window can lie beyond it, and then shows
@@ -847,8 +949,9 @@ each linked to the batch that addresses it and a one-line process change.
 - The engine ranks nothing. Every tier is your judgement.
 - `check` is as current as the last `collect`.
 - Each render rewrites the pages; hand-written analysis goes in the fragments listed in
-  each page's `manifest.yaml`, never in an edited page. Give a fragment the day you wrote
-  it, `{fragment: <file>, authored: YYYY-MM-DD}`, and the page shows it; fr never guesses it.
+  each page's `manifest.yaml` (Roadmap and Operations take none), never in an edited page. Give
+  a fragment the day you wrote it, `{fragment: <file>, authored: YYYY-MM-DD}`, and the page
+  shows it; fr never guesses it.
   On Architecture a fragment without one says `Authorship date not recorded`.
 - Architecture keeps one record of its own: `definitions/`, one file for each change of
   `subsystems.yaml`, so a redefinition is never shown as growth. A render never changes or

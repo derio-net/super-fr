@@ -51,7 +51,9 @@ from fr.triage.components import (
     REPORT_CSS,
     Linker,
     fold,
+    noun,
     page,
+    plural,
     show_all,
     stamp_text,
 )
@@ -80,7 +82,7 @@ from fr.triage.model import (
     normalize_key,
 )
 from fr.triage.records import Records, esc, forge_records, issue_title, record
-from fr.triage.render import noun, plural, share
+from fr.triage.render import share
 from fr.triage.shell import Source as PageSource
 from fr.triage.shell import page_shell
 from fr.triage.timestamps import parse_aware, parse_day
@@ -734,24 +736,6 @@ td.wrap, th.wrap { overflow-wrap: break-word; min-width: 180px; }
     + FILTER_CSS
 )
 
-# Origins' own listener (spec 2026-12-batch-triage-interactions R15): each group fold of "Every
-# issue" counts the rows the filter bar shows. A constant: no page text reaches it.
-GROUP_COUNT_SCRIPT = """
-(function () {
-  document.addEventListener("fr:filtered", function () {
-    Array.prototype.forEach.call(document.querySelectorAll("#issue-table details.fold"),
-      function (fold) {
-        var shown = 0;
-        Array.prototype.forEach.call(fold.querySelectorAll("tr[data-item]"), function (row) {
-          if (!row.hidden) { shown += 1; }
-        });
-        var count = fold.querySelector("summary .count");
-        if (count) { count.textContent = String(shown); }
-      });
-  });
-})();
-"""
-
 ORIGINS_DIMS = (
     Dimension("state", "State", (("open", "open"), ("closed", "closed"))),
     Dimension("category", "Category", tuple((c, c) for c in (*CATEGORIES, "unclassified"))),
@@ -1093,6 +1077,7 @@ def _issue_table(facts: OriginsFacts, origins: Origins, linker: Linker) -> str:
                 else '<p class="lede">No issue.</p>'
             ),
             items=keys[cat],
+            counts="items",
         )
         for cat, rows in groups.items()
     )
@@ -1323,6 +1308,6 @@ def render_origins(
         ],
         notes=[*facts.warnings, *notes],
         css=CSS,
-        script=(GROUP_COUNT_SCRIPT + FILTER_SCRIPT) if bar else "",
+        script=FILTER_SCRIPT if bar else "",
         records=records,
     )

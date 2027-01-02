@@ -18,6 +18,8 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.batch_drive import drive_pass
 from fr.triage.model import Facts, Judgements
 from fr.triage.render import render_issues, render_overview, wave_table
+from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_render import render_roadmap
 from fr.triage.snapshot import diff_snapshots, take_snapshot
 from fr.triage.views import (
     batch_stages,
@@ -87,16 +89,16 @@ def test_overview_is_ordered_needs_waves_next_then_the_closed_folds() -> None:
     assert at == sorted(at) and len(set(at)) == len(at)
 
 
-def test_the_issues_page_is_ordered_tiers_features_parked_patterns_then_prs() -> None:
+def test_the_issues_page_is_the_list_parked_in_it_patterns_prs_then_the_roadmap_line() -> None:
     page = render_issues(*_with_pattern())
     at = _order(
         page,
         'class="mast"',
         'id="backlog-by-tier"',
-        'id="ranked-features"',
         'id="parked"',
         'id="patterns"',
         'id="prs"',
+        'id="ranked-features"',
     )
     assert at == sorted(at) and len(set(at)) == len(at)
 
@@ -104,7 +106,7 @@ def test_the_issues_page_is_ordered_tiers_features_parked_patterns_then_prs() ->
 @pytest.mark.parametrize(
     ("render_page", "sids"),
     [
-        (render_issues, ("backlog-by-tier", "ranked-features", "parked", "patterns", "prs")),
+        (render_issues, ("parked", "patterns")),
     ],
 )
 def test_the_issues_page_sections_are_closed_folds_with_their_count(
@@ -115,7 +117,11 @@ def test_the_issues_page_sections_are_closed_folds_with_their_count(
         m = re.search(rf'<details id="{sid}" class="fold"([^>]*)>(.*?)</summary>', page, re.S)
         assert m, sid
         assert "open" not in m.group(1), sid
-        assert re.search(r'<span class="count">\d+</span>', m.group(2)), sid
+        assert re.search(r'<span class="count"[^>]*>\d+</span>', m.group(2)), sid
+    for sid, title in (("backlog-by-tier", "Issues"), ("prs", "PRs")):
+        listed = re.search(rf'<details id="{sid}" class="fold"([^>]*)>(.*?)</summary>', page)
+        assert listed and listed.group(1).endswith(" open"), f"{sid}: a side's list starts open"
+        assert f'<h2>{title}</h2> <span class="count" data-f-count="items">' in listed.group(2)
 
 
 def test_overview_opens_needs_waves_and_next_up_and_closes_the_rest() -> None:
@@ -147,9 +153,11 @@ def test_the_backlog_has_one_nested_fold_per_tier_and_unranked_with_the_filter_b
 ):
     page = render_issues(*busy())
     start = page.index('<details id="backlog-by-tier"')
-    end = page.index('id="ranked-features"')
+    end = page.index('<details id="parked"')
     backlog = page[start:end]
-    assert page.count('class="fbar-q"') == 1 and page.index('class="fbar-q"') < start
+    assert page.count('class="fbar-q"') == 2, "a bar for each side"
+    bar = page[page.rindex('<div class="fbar"', 0, start) : start]
+    assert 'data-side="issues"' in bar and 'class="fbar-q"' in bar, "the issues' bar before it"
     ids = re.findall(r'<details id="(backlog-tier-[^"]+)" class="fold"', backlog)
     assert ids == ["backlog-tier-unranked", "backlog-tier-1", "backlog-tier-2"]
     assert '<details id="backlog-tier-1" class="fold" open' not in backlog
@@ -504,13 +512,15 @@ def test_the_closing_order_counts_kinds_and_draws_waves_features_and_parked() ->
     for header in ("Batch", "Skill", "Issues", "Why", "Size", "Depends on", "Stage"):
         assert f"<th>{header}</th>" in sect, header
     assert "needs z" in sect and "z-cancelled" in sect
-    # the ranked features and the parked list are their own folds, on the Issues page
-    issues = render_issues(*busy())
-    features = re.search(r'<details id="ranked-features".*?</details>', issues, re.S)
-    assert features and features.group(0).index("First feature") < features.group(0).index(
+    # the ranked features are on Roadmap, the parked list its own fold on the Issues page
+    f, jd = busy()
+    roadmap = render_roadmap(f, jd, initiatives(f, jd, {}), {})
+    ranked = re.search(r'<details id="ranked".*?</details>', roadmap, re.S)
+    assert ranked and ranked.group(0).index("First feature") < ranked.group(0).index(
         "Second feature"
     )
     assert "First feature" not in sect
+    issues = render_issues(f, jd)
     parked = re.search(r'<details id="parked".*?</details>', issues, re.S)
     assert parked and "widgets#10" in parked.group(0)
 
@@ -558,18 +568,22 @@ def test_a_wave_with_a_dispatched_batch_is_active_and_a_finished_one_is_in_neith
     assert _blocks(_section(page, "waves")) == ["4", "2"]
     assert _blocks(_section(page, "other-waves")) == ["3", "none"]
     assert 'id="wave-panel-1"' not in page
-    assert re.search(r'<h2>Active waves</h2> <span class="count">2</span>', page)
-    assert re.search(r'<h2>Other unfinished waves</h2> <span class="count">2</span>', page)
+    assert re.search(
+        r'<h2>Active waves</h2> <span class="count" data-f-count="waves">2</span>', page
+    )
+    assert re.search(
+        r'<h2>Other unfinished waves</h2> <span class="count" data-f-count="waves">2</span>', page
+    )
 
 
 def test_each_wave_block_has_its_heading_its_summary_and_its_table() -> None:
     page = render_overview(*_spread())
     block = re.search(r'<div class="wave" id="wave-panel-2" data-wave="2">.*?</table>', page, re.S)
     assert block
-    assert "<h3>Wave 2</h3>" in block.group(0)
+    assert '<h3>Wave 2 <span class="count" data-f-count="items">2</span></h3>' in block.group(0)
     assert '<p class="wave-sum">1 in flight, 1 waiting</p>' in block.group(0)
     assert block.group(0).count("<tr data-batch=") == 2
-    assert "<h3>No wave</h3>" in _section(page, "other-waves")
+    assert "<h3>No wave " in _section(page, "other-waves")
 
 
 def test_wave_counts_put_every_stage_in_one_group() -> None:

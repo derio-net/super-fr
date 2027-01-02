@@ -7,6 +7,9 @@ A tool is recognised only as the command word behind the prefixes (`uv run`, `py
 number becomes it, and nothing else on the line changes. `{cpus}` in any argument is the grant.
 A spelling fr cannot read for sure (a cluster with an option that takes a value, a count that
 is no number) is left as it is. The option grammars are those of each tool's `--help`.
+
+Any other program runs on what it asked, and `undeclared` gives the line that tells how to
+declare its workers (spec 2027-01-batch-custom-compute-budget R1, R2).
 """
 
 from __future__ import annotations
@@ -84,6 +87,9 @@ TOOLS = (
 _BY_PROGRAM = {p: t for t in TOOLS for p in t.programs}
 
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_ENV_UNREAD = re.compile(r"-[i0v]*S|--split-string|-[i0v]+[uCP]\Z")
+"""An option of `env` after which fr does not look for the command: one that holds it in its
+value, or a cluster whose last option takes the next word, as `-iu NAME`."""
 _PYTHON = re.compile(r"python[0-9.]*")
 _PY_VALUED = frozenset({"-X", "-W", "-Q"})
 
@@ -149,8 +155,11 @@ def command_word(argv: Sequence[str]) -> Word | None:
         elif base == "env":
             after = skip_options(argv, i + 1, ENV_VALUED)
             after += argv[after : after + 1] == ["-"]  # `env -` is `env -i`
-            if any(a.startswith(("-S", "--split-string")) for a in argv[i + 1 : after]):
-                return None  # its command is inside that one word
+            if any(_ENV_UNREAD.match(a) for a in argv[i + 1 : after]):
+                return found(i, base)
+            while after < len(argv) and "=" in argv[after]:  # env sets every such word
+                assigned[argv[after].partition("=")[0]] = after
+                after += 1
             i = after
         elif base == "nice":
             i = skip_options(argv, i + 1, NICE_VALUED)
@@ -355,6 +364,118 @@ def asked(argv: Sequence[str], env: Mapping[str, str], cpus: int | None) -> Aske
     count = every if value is None else value
     workers = 1 if wrapped else (None if value is None else value)
     return Asked(count, True, workers, tool.name, command)
+
+
+def program(argv: Sequence[str], said: Asked) -> str:
+    """The program *argv* runs, as a line may name it: the command word's name, never an
+    argument or a directory; for a program that is a URL, which can carry a token, the first
+    word of the line. With the tool fr recognised in it, when that is another name."""
+    word = command_word(argv)
+    if word is not None and "://" not in argv[word.index]:
+        name = word.name
+    else:
+        name = os.path.basename(argv[0]) if argv else ""
+    return name if said.tool in (None, name) else f"{name} ({said.tool})"
+
+
+def undeclared(
+    argv: Sequence[str], said: Asked, cpus: tuple[int, int | None] | None, granted: int
+) -> str | None:
+    """The line for a program whose workers fr does not read, or None. *said* is what *argv*
+    asks for, *cpus* the most and the least of `--cpus` (the least None for `--cpus N`, all
+    None without the option), *granted* what it got. Without `--cpus` it tells how to declare
+    parallel work; with a range granted in part and no `{cpus}` on the line, that nothing on
+    the line follows the grant. A known tool, a fixed count, a whole grant and a command behind
+    another `fr hosts run`, which speaks for its own, get none. The line names the program as
+    `program` does."""
+    word = command_word(argv)
+    if said.tool is not None or (word is not None and word.wrapped):
+        return None
+    name = program(argv, said)
+    if cpus is None:  # such a program asks for 1, and is granted it
+        return (
+            f"1 CPU is reserved for {name}. If it works in parallel, stop it and declare that: "
+            f"`fr hosts run --cpus MIN-MAX -- …`, with `{CPUS_WORD}` where it takes its worker "
+            "count"
+        )
+    most, least = cpus
+    if least is None or granted >= most or any(CPUS_WORD in a for a in argv):
+        return None
+    return (
+        f"{name} was granted {granted} of the {most} CPUs asked, and nothing on its command "
+        "line follows the grant: it must take its worker count from FR_COMPUTE_CPUS, or from "
+        f"`{CPUS_WORD}` in an argument"
+    )
+
+
+def cpus_filled(command: str, mark: str) -> bool:
+    """Whether a `fr hosts run` with `--cpus` fills in every *mark* (where `{cpus}` stands) of
+    the shell line *command* (spec 2027-01-batch-custom-compute-budget R4): the nearest one
+    before it in its own simple command. A quoted text is one argument of the command around it,
+    or a command itself (`sh -c '…'`). A `$( )` and a text in backquotes are commands of their
+    own, except in double quotes, where they are read as part of the argument. `${ }` and
+    comments are read as plain text. `fr.ops.lint.simple_commands` does not fit: it reads a
+    quoted operator that stands alone, as in `find … -exec … ';'`, as a real one, which ends
+    the command."""
+    said, i = "", 0  # the simple command so far, with "x" for what was quoted or substituted
+    while i < len(command):
+        char, pair = command[i], command[i : i + 2]
+        if command.startswith(mark, i):
+            if not _fills(said):
+                return False
+            said, i = said + "x", i + len(mark)
+        elif char == "\\":
+            said, i = said + ("" if pair == "\\\n" else "x"), i + 2
+        elif char in "'\"":
+            end = _end(command, i + 1, char)
+            inner = command[i + 1 : end]
+            if mark in inner and not (_fills(said) or cpus_filled(inner, mark)):
+                return False
+            said, i = said + "x", end + 1
+        elif char in "(`" or pair in ("$(", "<(", ">("):
+            start = i + (1 if char in "(`" else 2)
+            end = _end(command, start, "`" if char == "`" else ")")
+            if not cpus_filled(command[start:end], mark):
+                return False
+            said, i = "" if char == "(" else said + "x", end + 1
+        elif char in ";|\n" or (char == "&" and pair != "&>" and said[-1:] not in ("<", ">")):
+            said, i = "", i + 1
+        else:
+            said, i = said + char, i + 1
+    return True
+
+
+def _end(text: str, i: int, closer: str) -> int:
+    """The index of the *closer* (a quote, a backquote or `)`) of what was opened just before
+    *i*, the end of *text* without one."""
+    while i < len(text) and text[i] != closer:
+        if closer == "'":
+            i += 1
+        elif text[i] == "\\":
+            i += 2
+        elif text.startswith("$(", i):
+            i = _end(text, i + 2, ")") + 1
+        elif closer == ")" and text[i] in "'\"(":
+            i = _end(text, i + 1, ")" if text[i] == "(" else text[i]) + 1
+        else:
+            i += 1
+    return min(i, len(text))
+
+
+def _fills(said: str) -> bool:
+    """Whether the last `fr hosts run` of the simple command *said* has `--cpus` and ends its
+    options before the next word."""
+    words = f"{said}x".split()  # the word that holds the mark comes last
+    runs = [
+        n
+        for n in range(len(words) - 2)
+        if os.path.basename(words[n]) == "fr" and words[n + 1 : n + 3] == ["hosts", "run"]
+    ]
+    if not runs:
+        return False
+    end = skip_options(words, runs[-1] + 3, HOSTS_RUN_VALUED)
+    options = words[runs[-1] + 3 : end]
+    return end < len(words) and any(w == "--cpus" or w.startswith("--cpus=") for w in options)
 
 
 def _set(count: _Count, line: list[str], cpus: int) -> str:

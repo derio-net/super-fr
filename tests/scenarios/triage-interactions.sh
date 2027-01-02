@@ -2,11 +2,11 @@
 # Rows triage-inspect-issue, triage-inspect-content, triage-inspect-keys,
 # triage-inspect-phone, triage-filter-bar and triage-interactions-offline (spec
 # 2026-12-batch-triage-interactions R1-R15, R20-R22), the files their pages carry: the
-# installed fr writes the six pages from one
+# installed fr writes the seven pages from one
 # fixture state of two repositories of different names that share an issue number, with a
 # withheld title, an unranked issue, a duplicate, a parked issue, an open pull request and a
 # published Batches copy. Checked here: which keys are marked, one template per marked key (on
-# Issues one per issue of the facts with no row), the records' text, a batch's stage worded as
+# Issues none: every issue has a row), the records' text, a batch's stage worded as
 # the batch's, the link to Issues only where it can open, the kept anchors, the address script
 # first on every page, nothing from the network, no template or marker in the published copy,
 # the filter bar of Issues, Overview and Origins with the values each item carries and the
@@ -80,7 +80,7 @@ run_fr out triage operations --publish "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage origins render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage architecture render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage history render "${scope[@]}"; require_exit 0 "$out"
-pages=(overview issues operations origins architecture history)
+pages=(overview roadmap issues operations origins architecture history)
 
 # The keys a page's body marks, in order of first use, each once; the templates after main.
 marked() { sed -n '1,/<\/main>/p' "$1" | grep -o ' data-inspect="[^"]*"' | sed 's/.*="//; s/"$//' | awk '!seen[$0]++'; }
@@ -100,7 +100,8 @@ for p in "${pages[@]}"; do
 done
 
 # triage-inspect-issue: Overview embeds one template per key its body marks, in order of first
-# use; Issues one per issue of the facts that has no row, its rows carrying their own records.
+# use; Issues one per issue of the facts that has no row (none: every issue has one, spec
+# 2027-01-batch-issue-filters R2), its rows carrying their own records.
 overview="$(cat "$state/overview.html")"
 [ -n "$(marked "$state/overview.html")" ] || fail "Overview marks no key"
 [ "$(templates "$state/overview.html")" = "$(marked "$state/overview.html")" ] \
@@ -141,8 +142,9 @@ expect_grep '<div class="body">an unranked body</div>' "$unranked" "an unranked 
 refuse_grep '<dt>Tier</dt>|ranking of' "$unranked" "an unranked issue holds nothing the ranking does not"
 original="$(grep -o '<details class="row" data-key="widgets#2".*' "$state/issues.html" | sed 's/<\/details>.*//')"
 expect_grep '<ul class="dupes"><li><a href="https://github.com/example-org/widgets/issues/7" rel="noopener noreferrer" data-inspect="widgets#7">widgets#7</a> a duplicate' "$original" "an original lists its duplicate"
-parked="$(grep -o '<details id="parked".*' "$state/issues.html" | sed 's/<\/details>.*//')"
-expect_grep 'data-inspect="widgets#8">widgets#8</a> a parked one' "$parked" "a parked issue is a marked key"
+parked="$(grep -o '<details class="row" data-key="widgets#8".*' "$state/issues.html" | sed 's/<\/summary>.*//')"
+expect_grep 'data-list="parked"' "$parked" "a parked issue is a row of the Parked group"
+expect_grep 'data-inspect="widgets#8">widgets#8</a><span class="title">a parked one' "$parked" "a parked issue is a marked key"
 origins="$(cat "$state/origins.html")"
 expect_grep '<td><a href="https://github.com/example-org/widgets/issues/1" rel="noopener noreferrer" data-inspect="widgets#1">widgets#1</a></td>' "$origins" "an Origins row's key is marked"
 expect_grep 'Read from the defect facts of 2026-10-11 23:30 UTC\.' "$(record "$state/origins.html" 'widgets#1')" "an Origins record names the defect facts"
@@ -155,11 +157,13 @@ expect_grep '<details class="batch" data-batch="live-one" id="batch-live-one"' "
 expect_grep 'id="wave-panel-2"' "$overview" "the wave block keeps its anchor"
 expect_grep 'href="overview.html#batch-live-one"' "$overview" "links to the card are kept"
 
-# triage-filter-bar: one bar on Issues, Overview and Origins, hidden until its script shows it,
-# before the first section it acts on and outside every fold; none on the other pages.
+# triage-filter-bar: one bar on Overview and Origins, one per side on Issues (spec
+# 2027-01-batch-issue-filters R1), hidden until its script shows it, before the first section it
+# acts on and outside every fold; none on the other pages.
 for p in issues overview origins; do
-  [ "$(grep -o '<div class="fbar"' "$state/$p.html" | wc -l | tr -d ' ')" = 1 ] || fail "$p.html has not one filter bar"
-  expect_grep '<div class="fbar" role="search" aria-label="Filter the [a-z]+" data-noun="[a-z]+" hidden>' "$(cat "$state/$p.html")" "$p.html's bar is hidden until its script runs"
+  want=1; [ "$p" = issues ] && want=2
+  [ "$(grep -o '<div class="fbar"' "$state/$p.html" | wc -l | tr -d ' ')" = "$want" ] || fail "$p.html has not $want filter bars"
+  expect_grep '<div class="fbar" role="search" aria-label="Filter the [a-z ]+" data-noun="[a-z ]+"( data-side="[a-z]+" data-store="[a-z:]*")? hidden>' "$(cat "$state/$p.html")" "$p.html's bar is hidden until its script runs"
 done
 for p in operations architecture history; do
   refuse_grep 'class="fbar"' "$(cat "$state/$p.html")" "$p.html has no filter bar"
@@ -173,16 +177,16 @@ opened="$(before_bar "$state/issues.html" | grep -o '<details' | wc -l | tr -d '
 closed="$(before_bar "$state/issues.html" | grep -o '</details>' | wc -l | tr -d ' ')"
 [ "$opened" = "$closed" ] || fail "Issues' bar is inside a fold ($opened open, $closed closed)"
 # the values each item carries
-expect_grep 'data-key="widgets#1"[^>]* data-item="widgets#1" data-search="[^"]*" data-f-stage="backlog" data-f-tier="1" data-f-size="S" data-f-severity="high" data-f-theme="core" data-f-verified="no"' "$issues" "a ranked row carries its values"
-expect_grep 'data-key="widgets#6"[^>]* data-f-tier="unranked" data-f-size="not-set" data-f-severity="not-set" data-f-theme="not-set" data-f-verified="no"' "$issues" "an unranked row carries not set"
-expect_grep 'data-item="widgets#30" data-search="example-org/widgets 30 pull 30" data-f-ci="pass" data-f-conflicts="no">' "$issues" "a pull request row carries its CI and conflicts, and no issue value"
+expect_grep 'data-key="widgets#1"[^>]* data-item="widgets#1" data-search="[^"]*" data-f-state="not-done" data-f-stage="backlog" data-f-tier="1" data-f-size="S" data-f-severity="high" data-f-theme="core" data-f-kind="defect" data-f-parked="no" data-f-duplicates="[a-z ]+" data-f-debt="none" data-f-verified="no" data-f-repo="example-org/widgets"' "$issues" "a ranked row carries its values"
+expect_grep 'data-key="widgets#6"[^>]* data-f-tier="unranked" data-f-size="not-set" data-f-severity="not-set" data-f-theme="not-set" data-f-kind="not-set" [^>]*data-f-verified="no"' "$issues" "an unranked row carries not set"
+expect_grep 'data-item="widgets#30" data-search="example-org/widgets 30 pull 30" data-f-ci="pass" data-f-conflicts="no" data-f-repo="example-org/widgets">' "$issues" "a pull request row carries its CI, conflicts and repo, and no issue value"
 expect_grep '<details class="batch" data-batch="live-one" id="batch-live-one" data-item="live-one" data-search="[^"]*" data-f-kind="defect" data-f-stage="dispatched">' "$overview" "a batch card carries its kinds and stage"
 expect_grep '<tr data-batch="live-one" data-item="live-one" data-search="[^"]*" data-f-kind="defect" data-f-stage="dispatched">' "$overview" "and so does its wave row"
 expect_grep 'id="origin-widgets#1" data-item="widgets#1" data-search="[^"]*" data-f-state="open" data-f-category="unclassified">' "$origins" "an Origins row carries its state and category"
 # the values the bar offers are the ones the page holds, with their names
-expect_grep '<li data-dim="tier" data-name="Tier"><ul><li data-value="unranked" data-held>unranked</li><li data-value="1" data-held>Tier 1 · Now</li><li data-value="2" data-held>Tier 2 · Later</li></ul></li>' "$issues" "Issues' tiers, each named"
+expect_grep '<li data-dim="tier" data-name="Tier"><ul><li data-value="unranked" data-held>unranked</li><li data-value="1" data-held>Tier 1 · Now</li><li data-value="2" data-held>Tier 2 · Later</li>' "$issues" "Issues' tiers, each named"
 expect_grep '<li data-view data-f-stage="pr-ready pr-draft in-progress">In flight</li>' "$issues" "Issues' built-in views"
-expect_grep '<option value="priority">priority</option><option value="cheap">cheapest first</option><option value="oldest">oldest</option><option value="number">number</option>' "$issues" "Issues keeps its four sort orders"
+expect_grep '<option value="priority">priority</option><option value="cheap">cheapest first</option><option value="oldest">oldest</option><option value="number">number</option>' "$issues" "Issues keeps its four sort orders, the first of its six"
 expect_grep '<li data-dim="kind" data-name="Issue kind"><ul><li data-value="defect" data-held>defect</li><li data-value="feature">feature</li>' "$overview" "Overview's kinds"
 expect_grep '<li data-dim="state" data-name="State"><ul><li data-value="open" data-held>open</li><li data-value="closed">closed</li></ul></li>' "$origins" "Origins' states"
 expect_grep '<p class="tier-desc kind-counts">Open issues by kind: ' "$overview" "the open issues of each kind stay readable"

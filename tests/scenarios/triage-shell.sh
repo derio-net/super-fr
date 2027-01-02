@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rows triage-shell-one-frame, triage-shell-offline, triage-shell-source-dates,
-# triage-folds-remembered and triage-overview (spec 2026-12-batch-triage-shell R1-R16): the six
+# triage-folds-remembered and triage-overview (spec 2026-12-batch-triage-shell R1-R16): the seven
 # commands of the installed fr write their pages from one fixture state, and every page has one
 # top bar in one form, its source dates by their fixed names, the embedded fonts, nothing that
 # loads from the network, and the fold attributes the remembering script keys on. Overview has
@@ -81,7 +81,7 @@ run_fr out triage origins render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage architecture render "${scope[@]}"; require_exit 0 "$out"
 run_fr out triage history render "${scope[@]}"; require_exit 0 "$out"
 
-pages=(overview issues operations origins architecture history)
+pages=(overview roadmap issues operations origins architecture history)
 bar() { grep -o '<div class="topbar">.*</nav></div></div>' "$state/$1.html" | sed 's/ aria-current="page"//'; }
 sources() {
   grep -o '<p class="sources">.*</p>' "$state/$1.html" | grep -o '<span class="source">[a-z ]*' \
@@ -90,6 +90,7 @@ sources() {
 want_sources() {
   case "$1" in
     overview | issues) echo "forge facts,ranking,rendered" ;;
+    roadmap) echo "forge facts,chart branch not read,ranking,rendered" ;;
     operations) echo "forge facts,rendered" ;;
     architecture) echo "forge facts,code measured never,definitions none,rendered" ;;
     origins) echo "defect facts,classification never,forge facts,rendered" ;;
@@ -98,7 +99,7 @@ want_sources() {
 }
 
 # triage-shell-one-frame: one bar, the same on every page but for the current link, which
-# heads the body before the masthead; the scope first, then the six links in registry order.
+# heads the body before the masthead; the scope first, then the seven links in registry order.
 first="$(bar overview)"
 for p in "${pages[@]}"; do
   html="$(cat "$state/$p.html")"
@@ -109,7 +110,7 @@ for p in "${pages[@]}"; do
   [ "$(grep -o '<h1>' "$state/$p.html" | wc -l | tr -d ' ')" -eq 1 ] || fail "$p.html has not one h1"
   expect_grep '<footer class="foot">.*<p>Rendered by <code>fr triage [a-z ]+</code>\.</p></footer>' "$html" "$p.html names its command in the footer"
 done
-expect_grep '<span class="scope">example-org--widgets</span><nav class="pages" aria-label="Triage pages"><a href="overview.html">Overview</a><a href="issues.html">Issues</a><a href="operations.html">Operations</a><a href="origins.html">Origins</a><a href="architecture.html">Architecture</a><a href="history.html">History</a></nav>' \
+expect_grep '<span class="scope">example-org--widgets</span><nav class="pages" aria-label="Triage pages"><a href="overview.html">Overview</a><a href="roadmap.html">Roadmap</a><a href="issues.html">Issues</a><a href="operations.html">Operations</a><a href="origins.html">Origins</a><a href="architecture.html">Architecture</a><a href="history.html">History</a></nav>' \
   "$first" "the bar holds the scope, then every page in registry order"
 
 # triage-shell-source-dates: the names in order, each readable time exact and in UTC.
@@ -135,7 +136,7 @@ done
 # triage-folds-remembered: the folds that hold items carry their set, the Time per wave blocks
 # are remembered by their wave, and the script that keeps them is on every page.
 issues="$(cat "$state/issues.html")"
-expect_grep '<details id="backlog-by-tier" class="fold" data-rev="[0-9a-f]{12}">' "$issues" "an Issues fold carries its items' set"
+expect_grep '<details id="backlog-by-tier" class="fold" data-rev="[0-9a-f]{12}" open>' "$issues" "an Issues fold carries its items' set"
 expect_grep '<details id="debt" class="fold"><summary>' "$issues" "Debt is remembered but never marked"
 expect_grep '<details id="issue-group-unclassified" class="fold" data-rev="[0-9a-f]{12}">' "$(cat "$state/origins.html")" "an origin group carries its items' set"
 expect_grep '<details class="wave-time-block" id="wave-time-2" data-remember ' "$(cat "$state/operations.html")" "a Time per wave block is remembered by its wave"
@@ -160,9 +161,9 @@ expect_grep 'data-need="blocked-batch" data-ref="held"' "$overview" "a need name
 expect_grep 'data-need="needs-tester" data-ref="example-org/widgets#30"' "$overview" "a need names its PR"
 expect_grep 'data-need="unplaced" data-ref="widgets#12"' "$overview" "a need names its issue"
 # the waves: wave 2 has a dispatched batch, wave 3 none; each counts its stages and its needs
-expect_grep '<details id="waves" class="fold" data-rev="[0-9a-f]+" open><summary><h2>Active waves</h2> <span class="count">1</span></summary><div class="decide waves"><p class="tier-desc kind-counts">Open issues by kind: ' "$overview" "Active waves holds one wave under the open issues of each kind"
-expect_grep '<div class="wave" id="wave-panel-2" data-wave="2"><h3>Wave 2</h3><p class="wave-sum">1 in flight</p>' "$overview" "the active wave counts its batches"
-expect_grep '<div class="wave" id="wave-panel-3" data-wave="3"><h3>Wave 3</h3><p class="wave-sum">1 waiting, 1 ended without merging .+ 2 need you</p>' "$overview" "the other wave counts its batches and the two that need you: the held one, and the cancelled one whose issue is unplaced again"
+expect_grep '<details id="waves" class="fold" data-rev="[0-9a-f]+" open><summary><h2>Active waves</h2> <span class="count" data-f-count="waves">1</span></summary><div class="decide waves"><p class="tier-desc kind-counts">Open issues by kind: ' "$overview" "Active waves holds one wave under the open issues of each kind"
+expect_grep '<div class="wave" id="wave-panel-2" data-wave="2"><h3>Wave 2 <span class="count" data-f-count="items">1</span></h3><p class="wave-sum">1 in flight</p>' "$overview" "the active wave counts its batches"
+expect_grep '<div class="wave" id="wave-panel-3" data-wave="3"><h3>Wave 3 <span class="count" data-f-count="items">2</span></h3><p class="wave-sum">1 waiting, 1 ended without merging .+ 2 need you</p>' "$overview" "the other wave counts its batches and the two that need you: the held one, and the cancelled one whose issue is unplaced again"
 other="$(grep -o '<details id="other-waves".*' "$state/overview.html")"
 expect_grep 'id="wave-panel-3"' "$other" "the wave with no dispatched batch is an other unfinished wave"
 refuse_grep 'id="wave-panel-2"' "$other" "the active wave is not among the others"

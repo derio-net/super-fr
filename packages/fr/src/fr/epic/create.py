@@ -27,10 +27,10 @@ def check_slug(slug: str) -> None:
     """An epic's slug names a design that lives for months and is typed often, so it has no
     date and no path part. `EpicError` when *slug* is not one."""
     if _DATED_RE.match(slug):
-        raise EpicError(f"an epic slug has no date prefix (got {slug!r}): name the design")
-    if not _SLUG_RE.match(slug):
+        raise EpicError(f"an epic slug has no date prefix (got {ascii(slug)}): name the design")
+    if not _SLUG_RE.fullmatch(slug):
         raise EpicError(
-            f"an epic slug is lowercase words joined by `-`, no path separator (got {slug!r})"
+            f"an epic slug is lowercase words joined by `-`, no path separator (got {ascii(slug)})"
         )
 
 

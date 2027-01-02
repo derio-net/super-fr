@@ -44,6 +44,10 @@ def test_no_capacity_module_imports_a_console_a_command_triage_or_a_runner() -> 
         "parallel",
         "alive",
         "host_compute",
+        "cpu_time",
+        "use",
+        "use_file",
+        "watch",
     }
     bad = [
         f"{m.name}: {name}"

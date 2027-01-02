@@ -1,0 +1,9 @@
+    1     0     0 Sat Dec 26 20:05:23 2026     134:40.16 /sbin/launchd
+  433     1    88 Sat Dec 26 20:09:28 2026     1009:12.04 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer -daemon
+  544     1   308 Sat Dec 26 20:09:29 2026     1822:20.40 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+ 1570     1   308 Sat Dec 26 20:10:00 2026       1:07.35 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+90203 90200   502 Sat Jan  2 02:20:08 2027       0:01.52 /opt/fr/venv/bin/python -c import subprocess,time,os; p=subprocess.Popen(["/bin/sleep","6"]); q=subprocess.Popen(["/bin/sh","-c","sleep 6; echo \"a b  c\""], env={"PATH":"/usr/bin:/bin","FR_COMPUTE_HOLD":"cpu-1111111111111111,cpu-2222222222222222"}); z=subprocess.Popen(["/usr/bin/true"]); t=time.time(); \012while time.time()-t<1.5: pass\012time.sleep(4.5) FR_COMPUTE_HOLD=cpu-1111111111111111 LC_ALL=C PATH=/usr/bin:/bin
+90204 90203   502 Sat Jan  2 02:20:08 2027       0:00.00 /bin/sleep 6
+90205 90203   502 Sat Jan  2 02:20:08 2027       0:00.00 /bin/sh -c sleep 6; echo "a b  c"
+90206 90203   502 Sat Jan  2 02:20:08 2027       0:00.00 <defunct>
+90207 90205   502 Sat Jan  2 02:20:08 2027       0:00.00 sleep 6

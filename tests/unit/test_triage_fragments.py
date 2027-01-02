@@ -11,9 +11,10 @@ from fr.triage.errors import TriageError
 from fr.triage.fragments import Entry, Resolved, resolve_manifest, splice
 
 
-def test_pages_registry_lists_the_six_pages() -> None:
+def test_pages_registry_lists_the_pages_in_nav_order() -> None:
     assert tuple(p.key for p in PAGES) == (
         "overview",
+        "roadmap",
         "issues",
         "operations",
         "origins",
@@ -22,6 +23,7 @@ def test_pages_registry_lists_the_six_pages() -> None:
     )
     assert tuple(p.title for p in PAGES) == (
         "Overview",
+        "Roadmap",
         "Issues",
         "Operations",
         "Origins",
@@ -30,6 +32,7 @@ def test_pages_registry_lists_the_six_pages() -> None:
     )
     assert tuple(p.file for p in PAGES) == (
         "overview.html",
+        "roadmap.html",
         "issues.html",
         "operations.html",
         "origins.html",

@@ -89,7 +89,7 @@ from fr.triage.model import (
     issue_key,
     normalize_key,
 )
-from fr.triage.sets import is_awaiting_live, is_debt_digest, is_owed, is_set_apart
+from fr.triage.sets import is_awaiting_live, is_debt_digest, is_owed, is_set_apart, is_unranked
 from fr.triage.timestamps import parse_aware
 
 SETTLED_STAGES = frozenset({"closed", "merged"})
@@ -356,16 +356,26 @@ def skew_entries(
     return ignored, skipped
 
 
-def _unreachable_reason(key: str, facts: Facts) -> str | None:
-    """Why *key*'s issue could not be reached, or None if nothing explains it."""
+def recorded_reason(key: str, facts: Facts) -> str | None:
+    """Why collect did not read the issue *key* names (a judgement key, or `owner/repo#n`):
+    the failed view's reason, else the skipped repo's; None when the facts record none."""
     for u in facts.unviewed:
         if normalize_key(u.key) == key:
             return u.reason
-    _, _, number = key.rpartition("#")
+    repo, _, number = key.rpartition("#")
     if number.isdigit():
         for s in facts.skipped:
-            if issue_key(s.repo, int(number)) == key:
+            if s.repo.lower() == repo or issue_key(s.repo, int(number)) == key:
                 return s.reason
+    return None
+
+
+def _unreachable_reason(key: str, facts: Facts) -> str | None:
+    """Why *key*'s issue could not be reached, or None if nothing explains it."""
+    if (reason := recorded_reason(key, facts)) is not None:
+        return reason
+    _, _, number = key.rpartition("#")
+    if number.isdigit():
         for repo in facts.collected:
             if issue_key(repo, int(number)) == key:
                 return JUDGED_AFTER_COLLECT
@@ -381,14 +391,10 @@ def _missing_reason(key: str, facts: Facts) -> str:
     prs = facts.collected_prs()
     if any(issue_key(p.repo, p.number) == key for p in prs):
         return "a pull request, not an issue"
-    for u in facts.unviewed:
-        if normalize_key(u.key) == key:
-            return u.reason
+    if (reason := recorded_reason(key, facts)) is not None:
+        return reason
     _, _, number = key.rpartition("#")
     if number.isdigit():
-        for s in facts.skipped:
-            if issue_key(s.repo, int(number)) == key:
-                return s.reason
         for repo in facts.collected:
             if issue_key(repo, int(number)) == key:
                 return "added since the last collect; run `fr triage collect` again"
@@ -511,12 +517,12 @@ def unplaced_issues(
             placed.update(batch.ids)
     native: set[str] = set()
     if judgements.features:
-        relationships = relationships or EpicRelationships(facts)
+        relationships = relationships or EpicRelationships(facts, features=judgements.features)
         for feature in judgements.features:
+            placed.update(feature.ids)
             if (members := relationships.members(feature)) is not None:
-                if members.native is None:
-                    placed.update(members.keys)
-                else:
+                placed.update(members.keys)
+                if members.native is not None:
                     native.update(members.native.children)
     placed.update(k for k, j in judgements.issues.items() if j.kind == "parked" or j.duplicate_of)
     return [
@@ -565,11 +571,7 @@ def classify(
     state repo the scope records, the state-repo mismatch set (spec 2026-11-19 R20)."""
     judged = {normalize_key(k) for k in judgements.issues}
     found = {i.key: i for i in facts.issues}
-    unranked = [
-        i
-        for i in facts.issues
-        if i.state == "open" and i.key not in judged and not is_set_apart(i, facts)
-    ]
+    unranked = [i for i in facts.issues if is_unranked(i, i.key in judged, facts)]
     unranked_prs = [
         pr for pr in facts.prs if pr.state == "OPEN" and issue_key(pr.repo, pr.number) not in judged
     ]
@@ -595,7 +597,7 @@ def classify(
         else:
             unreachable.append(Unreachable(key=key, reason=reason))
     ignored_keys, skipped_repos = skew_entries(facts)
-    relationships = EpicRelationships(facts)
+    relationships = EpicRelationships(facts, features=judgements.features)
     epic_checks = relationships.checks(judgements)
     return CheckResult(
         closed_parents_with_open_children=epic_checks.closed_parents_with_open_children,

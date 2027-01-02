@@ -171,6 +171,7 @@ from fr.triage.ci_none import ci_none_at as ci_none_at
 from fr.triage.claim_sync import ClaimEnv, ClaimOp, SyncResult, checkout_policy, execute
 from fr.triage.claims import Claim, expired, held_line, held_map, held_members, taken_keys
 from fr.triage.claims import stale as claim_stale
+from fr.triage.components import plural
 from fr.triage.drive_errors import (
     DriverRefusal,
     TransientPassFailure,
@@ -206,7 +207,6 @@ from fr.triage.privacy import VisibilityUnreadable, guard_write
 from fr.triage.queue_authority import ForgeLoginAuthority, no_requester
 from fr.triage.queue_record import queue_writer  # noqa: F401  (a driver port)
 from fr.triage.readiness import merge_refusal
-from fr.triage.render import plural
 from fr.triage.replace_runner import continued_move, moved, replaced_sessions, runners_for
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
 from fr.triage.session_tabs import show_batch
@@ -1970,6 +1970,7 @@ def recollect(
     after_write: Callable[[Facts, frozenset[str]], None] | None = None,
     cursor_at: CursorReader | None = None,
     anchor_views: Callable[[str], Any] | None = None,
+    checkouts: Mapping[str, Path] | None = None,
 ) -> Mapping[str, tuple[str, ...]]:
     """Re-collect facts.json through the `Forge` seam, as `fr triage collect` does:
     every stage is derived from facts, so each pass starts here (wave-driver §B).
@@ -1983,14 +1984,15 @@ def recollect(
     A paced pass (spec 2026-10-12-quota-pacing R10, R11) reads *only* those repos,
     carrying the rest, and stores its probes' ETags in *after_write*, once facts.json is
     written. Without either, the collect is exactly the unpaced one. *cursor_at* reads
-    the run cursor's position at each open batch PR's head (exit-gates R18)."""
+    the run cursor's position at each open batch PR's head (exit-gates R18); *checkouts* are
+    the drive's clones, whose landed charts resolve a ranked chart (roadmap-priority R20)."""
     paced: dict[str, Any] = (
         {"only": only, "after_write": after_write}
         if only is not None or after_write is not None
         else {}
     )
     # the drive's own `gitseam` reader (exit-gates R18) and its clones' views (R4)
-    reads = {"cursor_at": cursor_at, "anchor_views": anchor_views}
+    reads = {"cursor_at": cursor_at, "anchor_views": anchor_views, "checkouts": checkouts}
     paced.update({k: v for k, v in reads.items() if v is not None})
     try:
         facts, _, stats = collect_into(scope, target, carry=True, **paced)

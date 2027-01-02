@@ -260,7 +260,7 @@ def _invoke(state: Path, *words: str) -> tuple[int, str]:
     return result.exit_code, result.output
 
 
-def test_fr_triage_overview_writes_both_pages_and_removes_the_old_files(tmp_path: Path) -> None:
+def test_fr_triage_overview_writes_its_pages_and_removes_the_old_files(tmp_path: Path) -> None:
     """spec 2026-12-batch-triage-shell R10: both old files go, and nothing says a new name."""
     state = _state(tmp_path)
     for old in ("triage.html", "backlog.html"):
@@ -268,10 +268,12 @@ def test_fr_triage_overview_writes_both_pages_and_removes_the_old_files(tmp_path
     code, out = _invoke(state, "overview")
     assert code == 0, out
     assert (state / "overview.html").is_file() and (state / "issues.html").is_file()
+    assert (state / "roadmap.html").is_file()
     assert not (state / "triage.html").exists(), "the old-named copy stays behind"
     assert not (state / "backlog.html").exists(), "the Backlog's copy stays behind"
     assert "is now" not in out
-    assert f"wrote {state / 'overview.html'} and issues.html" in " ".join(out.split())
+    written = f"wrote {state / 'overview.html'}, roadmap.html and issues.html"
+    assert written in " ".join(out.split())
 
 
 @pytest.mark.parametrize("old", ["backlog", "render"])
@@ -312,7 +314,10 @@ def test_the_aliases_are_hidden_from_help() -> None:
 
 def test_the_help_and_open_name_overview(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     out = " ".join(CliRunner().invoke(app, ["triage", "overview", "--help"]).output.split())
-    assert "Write the Overview and Issues pages" in out and "Open Overview in a browser" in out
+    assert (
+        "Write the Overview, Roadmap and Issues pages" in out
+        and "Open Overview in a browser" in out
+    )
     opened: list[str] = []
     monkeypatch.setattr("webbrowser.open", opened.append)
     state = _state(tmp_path)

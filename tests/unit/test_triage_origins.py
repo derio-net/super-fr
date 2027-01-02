@@ -514,7 +514,7 @@ def _details_without_id(page: str) -> list[str]:
     return out
 
 
-def test_every_details_holding_an_inspectable_link_has_a_stable_unique_id_on_all_six_pages(
+def test_every_details_holding_an_inspectable_link_has_a_stable_unique_id_on_every_page(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Review p1-r23 (spec 2026-12-batch-triage-interactions R9): the history entry keeps a
@@ -522,11 +522,13 @@ def test_every_details_holding_an_inspectable_link_has_a_stable_unique_id_on_all
     inspected issue only when each has one. Origins here holds its PR leaderboards' lists."""
     from tests.unit.test_triage_history import _finished
     from tests.unit.test_triage_history import _page as history
+    from tests.unit.test_triage_roadmap_render import _filterable
     from tests.unit.test_triage_shell import six
 
     pages = six()
     pages["origins"] = _page_with_prs(monkeypatch, tmp_path)
     pages["history"] = history(*_finished())
+    pages["roadmap"] = _filterable()
     assert '<details id="named-new-feature-' in pages["origins"]
     for key, page in pages.items():
         assert _details_without_id(page) == [], key
@@ -545,7 +547,7 @@ def _folds(section: str) -> list[tuple[str, str, str]]:
     """(category, count, body) of each group fold in the "Every issue" section."""
     return re.findall(
         r'<details id="issue-group-([a-z-]+)" class="fold"[^>]*><summary>[^<]*'
-        r'<span class="count">(\d+)</span></summary>(.*?)</details>',
+        r'<span class="count" data-f-count="items">(\d+)</span></summary>(.*?)</details>',
         section,
         re.S,
     )
@@ -624,9 +626,11 @@ def test_each_row_carries_its_state_for_the_filter_to_read(
     }  # fmt: skip
 
 
-def test_the_group_counts_and_the_bar_are_the_one_script_beside_the_shared_page_script(
+def test_the_bar_counts_the_groups_as_the_one_script_beside_the_shared_page_script(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """The shared bar's script writes the groups' counts (spec 2027-01-batch-issue-filters R9):
+    Origins has no counting script of its own."""
     from fr.triage import origins
     from fr.triage.components import PAGE_SCRIPT
     from fr.triage.filters import FILTER_SCRIPT
@@ -634,7 +638,8 @@ def test_the_group_counts_and_the_bar_are_the_one_script_beside_the_shared_page_
     page = _page(monkeypatch, tmp_path)
     assert page.count("<script") == 3, "the address script, the page's own, then the shell's"
     assert not hasattr(origins, "STATE_FILTER_SCRIPT")
-    assert f"<script>{origins.GROUP_COUNT_SCRIPT}{FILTER_SCRIPT}</script>" in page
+    assert not hasattr(origins, "GROUP_COUNT_SCRIPT")
+    assert f"<script>{FILTER_SCRIPT}</script>" in page
     assert PAGE_SCRIPT in page
 
 

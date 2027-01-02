@@ -33,6 +33,8 @@ from fr.triage.operations_render import render_operations
 from fr.triage.origins import ForgeGap, Origins, OriginsFacts, render_origins
 from fr.triage.records import inline
 from fr.triage.render import render_issues, render_overview
+from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_render import render_roadmap
 
 from tests.unit.node_dom import DOM, needs_node, run_node
 from tests.unit.triage_board_fixtures import busy, facts, issue, j, judgements
@@ -450,8 +452,8 @@ def test_the_lists_that_name_issues_link_them() -> None:
     assert row and href in row.group(0)  # the wave table's Issues column
     card = re.search(r'<details class="batch" data-batch="e-next".*?</details>', waves, re.S)
     assert card and 'issues/13"' in card.group(0)  # the batch card's members
-    issues = render_issues(f, jd, rendered_at=AT)
-    feature = re.search(r'<tr data-feature="First feature".*?</tr>', issues, re.S)
+    roadmap = render_roadmap(f, jd, initiatives(f, jd, {}), {}, rendered_at=AT)
+    feature = re.search(r'<article [^>]*id="initiative-first-feature".*?</article>', roadmap, re.S)
     assert feature and ">widgets#11</a>" in feature.group(0)  # the feature's ids
 
 

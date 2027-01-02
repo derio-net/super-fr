@@ -59,6 +59,7 @@ def test_the_registry_names_every_page_once_in_nav_order() -> None:
 
     assert [(p.key, p.file, p.title) for p in PAGES] == [
         ("overview", "overview.html", "Overview"),
+        ("roadmap", "roadmap.html", "Roadmap"),
         ("issues", "issues.html", "Issues"),
         ("operations", "operations.html", "Operations"),
         ("origins", "origins.html", "Origins"),
@@ -67,6 +68,7 @@ def test_the_registry_names_every_page_once_in_nav_order() -> None:
     ]
     assert [p.dir for p in PAGES] == [
         "overview",
+        None,
         "issues",
         None,
         "origins",
@@ -149,7 +151,7 @@ def test_rendering_the_board_updates_the_other_pages_navs(
     assert _cli(tmp_path, "overview")[0] == 0
     assert _cli(tmp_path, "history", "render")[0] == 0
     history = (tmp_path / "history.html").read_text(encoding="utf-8")
-    assert _links(history) == ["overview.html", "issues.html", "history.html"]
+    assert _links(history) == ["overview.html", "roadmap.html", "issues.html", "history.html"]
 
     assert _cli(tmp_path, "operations")[0] == 0
     history = (tmp_path / "history.html").read_text(encoding="utf-8")
@@ -157,7 +159,9 @@ def test_rendering_the_board_updates_the_other_pages_navs(
     issues = (tmp_path / "issues.html").read_text(encoding="utf-8")
     board = (tmp_path / "operations.html").read_text(encoding="utf-8")
     for page in (history, overview, issues, board):
-        assert _links(page) == ["overview.html", "issues.html", "operations.html", "history.html"]
+        assert _links(page) == [
+            "overview.html", "roadmap.html", "issues.html", "operations.html", "history.html",
+        ]  # fmt: skip
     assert "batches.html" not in NAV_BLOCK.search(board).group(0)  # type: ignore[union-attr]
     assert re.search(r'<a href="history.html" aria-current="page">', history)
     assert re.search(r'<a href="overview.html" aria-current="page">', overview)
@@ -170,7 +174,7 @@ def test_rendering_a_page_adds_it_to_the_pages_already_there(tmp_path: Path) -> 
     assert _cli(tmp_path, "history", "render")[0] == 0
     assert _cli(tmp_path, "overview")[0] == 0
     history = (tmp_path / "history.html").read_text(encoding="utf-8")
-    assert _links(history) == ["overview.html", "issues.html", "history.html"]
+    assert _links(history) == ["overview.html", "roadmap.html", "issues.html", "history.html"]
 
 
 def _seed(tmp_path: Path, **pages: str) -> None:
@@ -252,7 +256,7 @@ def test_the_publish_command_gets_a_copy_without_the_nav_and_the_local_board_kee
     copy = sent.read_text(encoding="utf-8")
     assert '<nav class="pages"' not in copy and "<h1>Operations</h1>" in copy
     local = (tmp_path / "operations.html").read_text(encoding="utf-8")
-    assert _links(local) == ["overview.html", "issues.html", "operations.html"]
+    assert _links(local) == ["overview.html", "roadmap.html", "issues.html", "operations.html"]
     assert Path(cwd.read_text(encoding="utf-8")).resolve() == tmp_path.resolve()
 
 
@@ -457,7 +461,7 @@ def test_an_older_frs_batches_page_is_left_alone_until_operations_is_rendered(
     assert _cli(tmp_path, "overview")[0] == 0
     assert (tmp_path / "batches.html").read_text(encoding="utf-8") == f"<html>{old}</html>\n"
     overview = (tmp_path / "overview.html").read_text(encoding="utf-8")
-    assert _links(overview) == ["overview.html", "issues.html"]
+    assert _links(overview) == ["overview.html", "roadmap.html", "issues.html"]
     assert 'href="operations.html"' not in overview
 
 

@@ -36,7 +36,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
 )
 from tests.unit.triage_driver_helpers import make_driver
 
-PAGES = ("overview", "issues", "history")
+PAGES = ("overview", "roadmap", "issues", "history")
 BOARD = ("operations", "batches")  # Operations, and the page that forwards its old name
 SUBSYSTEMS = {"subsystems": [{"name": "src", "path": ["src/**"], "then_ref": "HEAD", "themes": []}]}
 CANCEL = "      - {kind: cancel, at: 2026-10-01T12:00:00Z}\n"

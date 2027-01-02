@@ -68,7 +68,7 @@ cheap session. Never drop it from the comparison silently or count it as zero.
 
 ## Pages
 
-Six triage pages answer: "What do I do next?" (Overview), "What is open, and how is it ranked?" (Issues), "What is running, and what needs me?" (Operations), "Where do defects come from?" (Origins), "What is the system?" (Architecture), "How did we get here?" (History). Every page but Operations takes hand-written analysis in fragments: renders rebuild sections, erasing hand edits.
+Seven triage pages answer: "What do I do next?" (Overview), "What matters most, and why?" (Roadmap), "What is open, and how is it ranked?" (Issues), "What is running, and what needs me?" (Operations), "Where do defects come from?" (Origins), "What is the system?" (Architecture), "How did we get here?" (History). Every page but Roadmap and Operations takes hand-written analysis in fragments: renders rebuild sections, erasing hand edits.
 **Audit page (measured).** `fr usage report --session <id>… --format html -o
 $HOME/.cache/fr/usage/<name>.html`. Report the pooled shares and the per-session
 range, name the sessions, and state what was unavailable.

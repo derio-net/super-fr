@@ -90,6 +90,7 @@ PAGES = (
         "overview",
         Legacy(("backlog.html", "triage.html"), ("backlog", "board")),
     ),
+    Page("roadmap", "roadmap.html", "Roadmap", "What matters most, and why?"),
     Page(
         "issues",
         "issues.html",
@@ -122,7 +123,7 @@ PAGES = (
     ),
     Page("history", "history.html", "History", "How did we get here?", "history"),
 )
-"""The six pages the triage engine writes, in nav order: one goal each (spec §A). This is
+"""The seven pages the triage engine writes, in nav order: one goal each (spec §A). This is
 the registry (board-truth R9): a page is shown in a nav only when it is present, and every
 file, directory and title a page is known by is read from here (triage-pages-ux R1)."""
 
@@ -151,12 +152,22 @@ TOKENS_CSS = f"""
 :root[data-theme="dark"] {{ {_vars(DARK)} color-scheme: dark; }}
 """
 
-FOLD_CSS = """
+COUNT_PILL = """font: 500 .8rem var(--mono); color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px;
+  white-space: nowrap;"""
+"""A count drawn as a pill, never broken over two lines: the declarations of every rule that
+draws one."""
+
+FOLD_CSS = (
+    """
 details.fold { margin-top: 20px; background: var(--surface); border: 1px solid var(--line);
   border-radius: 8px; padding: 0 14px; }
 details.fold > summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 1.05rem; }
-details.fold > summary .count { font: 500 .8rem var(--mono); color: var(--muted);
-  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px; }
+"""
+    + "details.fold > summary .count { "
+    + COUNT_PILL
+    + " }"
+    + """
 details.fold[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 
 details.fold > summary > h2, details.fold > summary > h3 { display: inline; margin: 0;
@@ -165,6 +176,7 @@ details.fold > summary > .count { margin-left: 8px; }
 details.fold > summary > .fold-line { margin-left: 8px; font-weight: 400; font-size: .88rem;
   color: var(--muted); overflow-wrap: anywhere; }
 """
+)
 """The shared fold: a section-level `details` with a title and an optional count on its
 summary line (triage-pages-ux R8)."""
 
@@ -224,6 +236,12 @@ phone width (a 390px page never scrolls as a whole) instead of wrapping letter b
 `.narrow` is for a table of short columns that fits. `.stack` goes further for a table
 whose rows read as records (the wave table, gh#1001): under 480px each row is a card and
 each cell is labelled from its `data-label`, so nothing scrolls at all."""
+
+TAG_CSS = """
+.tag { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px;
+  padding: 0 6px; }
+"""
+"""A small bordered label: an issue row's facts on Issues, a card's rank on Roadmap."""
 
 PILL_CSS = """
 .pill { font-size: .75rem; border-radius: 999px; padding: 1px 9px; color: var(--surface);
@@ -330,8 +348,11 @@ TABS_SCRIPT = """
 # applied, then a closed section whose `data-rev` differs from `seen` is marked `changed`,
 # then the element an anchor the address announces (`fr:anchor`, spec
 # 2026-12-batch-triage-interactions R8, R19) names is revealed: every `details` around it
-# opens and it is scrolled to, without touching storage. Every storage access is guarded. A
-# constant: no page text reaches it.
+# opens and it is scrolled to, without touching storage. A closed section with `data-f-open`
+# opens while the filter bar is in use (its `data-on`) and shows an item in it, and closes
+# again after, without touching storage; once the reader clicks its summary or follows a link
+# into it, it is left as that leaves it until no filter is in use. Every storage access is
+# guarded. A constant: no page text reaches it.
 FOLD_SCRIPT = """
 (function () {
   var body = document.body;
@@ -351,9 +372,11 @@ FOLD_SCRIPT = """
       (d.classList.contains("fold") || d.hasAttribute("data-remember"));
   }
   var folds = Array.prototype.filter.call(document.querySelectorAll("details[id]"), kept);
+  // Read only while it and every `details` around it are open, and nothing around it is
+  // hidden (a grouping or a side that does not show).
   function shown(d) {
     for (var n = d; n; n = n.parentElement) {
-      if (n.tagName === "DETAILS" && !n.open) { return false; }
+      if ((n.tagName === "DETAILS" && !n.open) || n.hidden) { return false; }
     }
     return true;
   }
@@ -393,6 +416,33 @@ FOLD_SCRIPT = """
     } else if (shown(d)) { see(d); }
     else if (entry.seen !== rev) { mark(d, true); }
   });
+  // Who holds each `data-f-open` section while a filter is in use: "filter", which opened it,
+  // or "reader".
+  var follows = folds.filter(function (d) { return d.hasAttribute("data-f-open"); });
+  var own = Object.create(null), holds = Object.create(null);
+  follows.forEach(function (d) { own[d.id] = d.open; });
+  function filtering() { return !!document.querySelector("div.fbar[data-on]"); }
+  function take(d) {
+    if (follows.indexOf(d) >= 0 && filtering()) { holds[d.id] = "reader"; }
+  }
+  function follow() {
+    var on = filtering();
+    follows.forEach(function (d) {
+      var match = on && Array.prototype.some.call(d.querySelectorAll("[data-item]"),
+        function (n) { return !n.hidden; });
+      // Closed by a return to the page, which gives back what the reader had closed.
+      if (holds[d.id] === "filter" && !d.open) { holds[d.id] = "reader"; }
+      if (holds[d.id] === "reader") {
+        if (!on) { holds[d.id] = ""; }
+      } else if (holds[d.id] === "filter" ? !match : match && !d.open) {
+        holds[d.id] = match ? "filter" : "";
+        d.open = match;
+      }
+      frAddress.loads(d.id, match || own[d.id]);
+    });
+  }
+  follow();
+  document.addEventListener("fr:filtered", follow);
   document.addEventListener("click", function (e) {
     if (e.defaultPrevented || !e.target || !e.target.closest) { return; }
     var s = e.target.closest("summary");
@@ -408,12 +458,13 @@ FOLD_SCRIPT = """
     entry.open = d.open;
     write(d.id, entry);
     seeInside(d);
+    take(d);
   });
   document.addEventListener("fr:anchor", function (e) {
     var target = document.getElementById(e.detail.id);
     if (!target) { return; }
     for (var n = target; n; n = n.parentElement) {
-      if (n.tagName === "DETAILS") { n.open = true; }
+      if (n.tagName === "DETAILS") { n.open = true; take(n); }
     }
     target.scrollIntoView();
   });
@@ -725,6 +776,18 @@ def rev(items: Iterable[str]) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
+def noun(n: int, word: str) -> str:
+    """*word* as a count of *n* needs it: `repo` for one, `repos` otherwise."""
+    if n == 1:
+        return word
+    return f"{word}es" if word.endswith(("ch", "sh", "s", "x")) else f"{word}s"
+
+
+def plural(n: int, word: str) -> str:
+    """`1 repo`, `2 repos` (review r-p3-copy)."""
+    return f"{n} {noun(n, word)}"
+
+
 def fold(
     id_: str,
     title: str,
@@ -735,6 +798,8 @@ def fold(
     heading: str | None = None,
     items: Iterable[str] | None = None,
     line: str = "",
+    counts: str | None = None,
+    filtered: bool = False,
 ) -> str:
     """A section-level collapsible (triage-pages-ux R8): the title and, when known, an item
     count show on the summary line, then *line*, what the section holds in one line, readable
@@ -744,17 +809,29 @@ def fold(
     *id_* a link target. *items* are the identities of what the section holds: `data-rev`
     is their `rev`, which `FOLD_SCRIPT` compares with the set the reader last saw (spec
     2026-12-batch-triage-shell R8); None, a fold that is remembered but never marked.
+    *counts* is what the filter bar's script counts in it, `items` or `waves`, as `total
+    (matching)` (spec 2027-01-batch-issue-filters R9); None, a count it leaves as written.
+    *filtered*: closed, it opens while the page's filter bar shows an item in it
+    (`data-f-open`, roadmap-priority R15).
     *title* and *line* are escaped here; *body* is the caller's and must be safe."""
     if heading is not None and heading not in ("h2", "h3", "h4"):
         raise ValueError(f"a fold heading is h2, h3 or h4, not {heading!r}")
     label = _esc(title) if heading is None else f"<{heading}>{_esc(title)}</{heading}>"
-    n = "" if count is None else f' <span class="count">{count}</span>'
+    n = "" if count is None else f" {count_span(count, counts)}"
     said = f' <span class="fold-line">{_esc(line)}</span>' if line else ""
     mark = "" if items is None else f' data-rev="{rev(items)}"'
+    follows = " data-f-open" if filtered else ""
     return (
-        f'<details id="{_esc(id_)}" class="fold"{mark}{" open" if open_ else ""}>'
+        f'<details id="{_esc(id_)}" class="fold"{mark}{follows}{" open" if open_ else ""}>'
         f"<summary>{label}{n}{said}</summary>{body}</details>"
     )
+
+
+def count_span(count: int, counts: str | None = None) -> str:
+    """A heading's count: *count*, and, with *counts* (`items`, `waves`), the kind the filter
+    bar's script counts again as `total (matching)` (spec 2027-01-batch-issue-filters R9)."""
+    kind = "" if counts is None else f' data-f-count="{_esc(counts)}"'
+    return f'<span class="count"{kind}>{count}</span>'
 
 
 def unique_id(base: str, used: set[str]) -> str:

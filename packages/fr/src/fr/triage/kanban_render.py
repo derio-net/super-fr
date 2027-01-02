@@ -29,6 +29,7 @@ from fr.triage.components import (
     batch_key,
     board_column,
     fold,
+    noun,
     stamp_text,
     when,
 )
@@ -66,7 +67,7 @@ from fr.triage.operations import (
 )
 from fr.triage.readiness import Readiness
 from fr.triage.records import esc, issue_title, safe_url
-from fr.triage.render import epic_order_warning, noun
+from fr.triage.render import epic_order_warning
 from fr.triage.views import UNWAVED
 from fr.triage.waits import Role, Wait
 from fr.triage.wave_queue import STATE_KINDS, QueueView, state_kind

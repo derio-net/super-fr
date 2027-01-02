@@ -22,7 +22,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from fr.triage.activity import fact_line
-from fr.triage.components import GRID_CSS, Linker, batch_key, fold, page, when
+from fr.triage.components import GRID_CSS, Linker, batch_key, fold, noun, page, when
 from fr.triage.kanban import Board, Card, GatedCard, cutoff_hidden_waves
 from fr.triage.kanban_render import CSS as KANBAN_CSS
 from fr.triage.kanban_render import SCRIPT as KANBAN_SCRIPT
@@ -54,7 +54,6 @@ from fr.triage.operations import (
     since_words,
 )
 from fr.triage.records import Records, esc, issue_title, record_values, safe_url, source_line
-from fr.triage.render import noun
 from fr.triage.shell import Source, page_shell
 from fr.triage.wave_queue import state_kind
 

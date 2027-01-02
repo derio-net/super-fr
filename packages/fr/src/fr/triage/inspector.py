@@ -147,11 +147,14 @@ var frAddress = (function () {
   // Batches' cards) and before any reveal (`settle`). The entry keeps the ones that differ
   // now: `o` opened, `c` closed; an id the page no longer has is ignored, a new one keeps the
   // state the page gives it.
-  var loaded = null;
+  // `loads`: the sections the filters open, as a load at the current address gives them: a
+  // filter that opens or closes one is no difference, the reader closing it is.
+  var loaded = null, loads = Object.create(null);
   function differ() {
     var now = sections(), o = [], c = [];
     Object.keys(now).forEach(function (id) {
-      if (id in loaded && now[id] !== loaded[id]) { (now[id] ? o : c).push(id); }
+      var was = id in loads ? loads[id] : loaded[id];
+      if (id in loaded && now[id] !== was) { (now[id] ? o : c).push(id); }
     });
     return { o: o, c: c };
   }
@@ -259,9 +262,10 @@ var frAddress = (function () {
         function (p) { return ITEM.indexOf(p[0]) < 0; })) }
       : next;
     put({ fr: 1 }, false);
-    // Its own state, when it carries one, wins: the filter bar takes it too.
+    // Its own state, when it carries one, wins: the filter bar takes it too. `only`: the link
+    // named nothing but the inspected item.
     if (next.pairs.length || first(cur.pairs, "inspect") !== was) {
-      emit("fr:state", { how: "link" });
+      emit("fr:state", { how: "link", only: !!only });
     }
     if (cur.anchor) { emit("fr:anchor", { id: cur.anchor }); }
   }
@@ -311,6 +315,7 @@ var frAddress = (function () {
     kept: kept,
     settle: settle,
     setOpen: setOpen,
+    loads: function (id, open) { loads[id] = open; },
     anchor: function () { return cur.anchor; },
     held: function () { return held(history.state); },
     // The page shows *id* for the link its entry followed; only ever looked up by id.
@@ -510,12 +515,19 @@ INSPECT_SCRIPT = """
     });
     return found;
   }
-  // The bottom of what sticks at the top of the window: the top bar, and the filter bar while
-  // it is stuck below it. Measured each time, so a bar that grew or wrapped counts.
+  // The first of *list* that shows, or null: a page of two sides shows one side's bar and
+  // search field at a time.
+  function showing(list) {
+    var found = null;
+    each(list, function (n) { if (!found && !n.hidden && shown(n)) { found = n; } });
+    return found;
+  }
+  // The bottom of what sticks at the top of the window: the top bar, and the filter bar that
+  // shows while it is stuck below it. Measured each time, so a bar that grew or wrapped counts.
   function barHeight() {
     var bottom = top ? top.getBoundingClientRect().height : 0;
-    var f = document.querySelector("div.fbar");
-    if (f && !f.hidden) {
+    var f = showing(document.querySelectorAll("div.fbar"));
+    if (f) {
       var r = f.getBoundingClientRect();
       if (r.top <= bottom + 1 && r.top + r.height > bottom) { bottom = r.top + r.height; }
     }
@@ -862,7 +874,7 @@ INSPECT_SCRIPT = """
   keyList.hidden = true;
   var opener = null;
   function off() { return read(KEYS_KEY) === "off"; }
-  function search() { return document.querySelector('input[type="search"]'); }
+  function search() { return showing(document.querySelectorAll('input[type="search"]')); }
   var KEYS = [
     { keys: ["j"], shown: "j", what: "Next " + ITEM, letter: true,
       run: function () { step(1); } },

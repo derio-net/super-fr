@@ -910,7 +910,7 @@ def test_watch_resumes_when_the_drive_lock_goes_and_re_arms_the_skip_message(
 
 
 def test_a_count_of_batches_is_spelled_batches(tmp_path: Path) -> None:
-    from fr.triage.render import plural
+    from fr.triage.components import plural
 
     assert plural(2, "batch") == "2 batches" and plural(1, "batch") == "1 batch"
     assert plural(2, "repo") == "2 repos"

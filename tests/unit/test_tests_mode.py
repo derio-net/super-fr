@@ -7,6 +7,7 @@ does, the `deliver` brief and each phase executor's brief carry
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -113,6 +114,123 @@ def test_a_fast_tier_that_is_not_a_command_with_only_base_is_refused(
     root = _with_ci_yaml(tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {value}\n")
     with pytest.raises(CiEvidenceRefused, match="fast_tier"):
         declared_fast_tier(root)
+
+
+CPUS_TIER = "fr hosts run --cpus 1-6 -- npx playwright test --since {base} --workers='{cpus}'"
+UNFILLED = "fills in {cpus}. Fix: start the command that takes it as `fr hosts run --cpus MIN-MAX"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        CPUS_TIER,
+        "uv run fr hosts run --cpus=2 -- ./sweep.sh {cpus}",
+        "cd web && fr hosts run --wait 60 --cpus 2-6 -- sh -c 'node sweep.cjs {cpus}' | tee log",
+        # the nearest `fr hosts run` fills it in
+        "fr hosts run -- fr hosts run --cpus 1-4 -- ./sweep.sh {cpus}",
+        # review p1-r2: a `$( )`, a quoted or escaped operator and a redirect start no command
+        "fr hosts run --cpus 1-6 -- npx playwright test $(git diff --name-only {base}) "
+        "--workers='{cpus}'",
+        "fr hosts run --cpus 2 -- ./sweep.sh ';' \\; {cpus}",
+        "fr hosts run --cpus 2 -- sh -c 'cd web; ./sweep.sh {cpus}'",
+        "fr hosts run --cpus 2 -- ./sweep.sh 2>&1 {cpus}",
+        # review p1-r9: a `$( )` in another one, and a quote in a quote
+        'fr hosts run --cpus 1-6 -- ./sweep.sh $(cd "$(git rev-parse --show-toplevel)" && ls) '
+        "{cpus}",
+        """sh -c "cd web && fr hosts run --cpus 2 -- sh -c 'true; ./sweep.sh {cpus}'\"""",
+        "fr hosts run --cpus 2 ./sweep.sh {cpus}",  # `--` may be left out
+        # review p1-r11: a parenthesis in quotes groups nothing
+        "fr hosts run --cpus 2 -- sh -c '(cd web && ./sweep.sh {cpus})'",
+        "fr hosts run --cpus 2 -- node -e 'run({cpus})'",
+        "fr hosts run --cpus 2 -- ./sweep.sh --grep '(' {cpus}",
+        'fr hosts run --cpus 2 -- ./sweep.sh --grep "it\'s (" {cpus}',
+        "fr hosts run --cpus 2 -- ./sweep.sh `git diff | head` {cpus}",  # l-simplicity-r2
+        # review p1-r13: a line that goes on
+        "fr hosts run \\\n  --cpus 2-6 -- ./sweep.sh {cpus}",
+        "fr hosts run --cpus 2 -- diff <(ls a) <(ls b) {cpus}",
+        # review p1-r3: an escaped `{{cpus}}` is no placeholder, as before
+        "fr hosts run -- uv run pytest -n '{{cpus}}'",
+        "./tool --format '{{cpus}}'",
+    ],
+)
+def test_cpus_behind_fr_hosts_run_with_cpus_is_kept(tmp_path: Path, value: str) -> None:
+    """Spec 2027-01-batch-custom-compute-budget R4."""
+    root = _with_ci_yaml(
+        tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {json.dumps(value)}\n"
+    )
+    assert declared_fast_tier(root) == value
+
+
+@pytest.mark.parametrize(
+    ("value", "fix"),
+    [
+        ("./sweep.sh {cpus}", UNFILLED),
+        ("./sweep.sh --grep=a#b {cpus}", UNFILLED),  # review p1-r2: `#` in a word is no comment
+        ("./sweep.sh {cpus} && fr hosts run --cpus 2 -- true", UNFILLED),
+        ("fr hosts run -- ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus {cpus} -- ./sweep.sh", UNFILLED),
+        # a later command of the same line: nothing fills it in
+        ("fr hosts run --cpus 2 -- true; ./sweep.sh {cpus}", UNFILLED),
+        ("(fr hosts run --cpus 2 -- true); ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- true && ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- true | ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- true & ./sweep.sh {cpus}", UNFILLED),
+        # review p1-r9: it stands in quotes or in a `$( )` of its own
+        ("sh -c 'fr hosts run --cpus 2 -- true' && ./sweep.sh {cpus}", UNFILLED),
+        ("sh -c 'fr hosts run --cpus 2 -- true' {cpus}", UNFILLED),
+        ("echo $(fr hosts run --cpus 2 -- true) {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- ./sweep.sh $(echo {cpus})", UNFILLED),
+        ("fr hosts run --cpus 2 -- ./sweep.sh `echo {cpus}`", UNFILLED),  # l-simplicity-r2
+        ("` fr hosts run --cpus 2 -- true ` {cpus}", UNFILLED),
+        ("(fr hosts run --cpus 2 -- true) {cpus}", UNFILLED),
+        # review p1-r12: a backslash in single quotes escapes nothing
+        ("fr hosts run --cpus 2 -- tr '\\' / && ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- true\n./sweep.sh {cpus}", UNFILLED),
+        # review p1-r10: the ` -- ` of another command
+        ("fr hosts run --cpus 2 ./build.sh && npm run sweep -- --workers={cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- fr hosts run -- ./sweep.sh {cpus}", UNFILLED),
+        ("fr hosts run --cpus 2 -- ./sweep.sh {cpus!r}", "names 'cpus'. Fix: remove it"),
+        ("fr hosts run --cpus 2 -- ./sweep.sh {cpus:>3}", "names 'cpus'. Fix: remove it"),
+        ("fr hosts run --cpus 2 -- ./sweep.sh {workers}", "names 'workers'. Fix: remove it"),
+    ],
+)
+def test_cpus_anywhere_else_and_any_other_placeholder_are_refused_naming_the_fix(
+    tmp_path: Path, value: str, fix: str
+) -> None:
+    root = _with_ci_yaml(
+        tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {json.dumps(value)}\n"
+    )
+    with pytest.raises(CiEvidenceRefused, match="fast_tier") as e:
+        declared_fast_tier(root)
+    assert fix in str(e.value)
+
+
+def test_the_briefs_keep_cpus_and_fill_in_base(tmp_path: Path) -> None:
+    from fr.run.brief import tests_brief
+
+    root = _with_ci_yaml(tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {CPUS_TIER!r}\n")
+    want = CPUS_TIER.replace("{base}", "origin/main")
+    assert "'{cpus}'" in want
+    assert tests_brief(root, _executor_step()) == {"tests": {"mode": "ci", "fast_tier": want}}
+    assert tests_brief(root, _deliver_step()) == {"tests": {"mode": "ci", "fast_tier": want}}
+
+
+def test_a_fast_tier_with_cpus_and_no_base_keeps_it(tmp_path: Path) -> None:
+    from fr.run.brief import tests_brief
+
+    value = "fr hosts run --cpus 1-6 -- ./sweep.sh {cpus}"
+    root = _with_ci_yaml(tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {value!r}\n")
+    assert tests_brief(root, _executor_step()) == {"tests": {"mode": "ci", "fast_tier": value}}
+
+
+def test_an_escaped_cpus_reaches_the_brief_as_before(tmp_path: Path) -> None:
+    """Review p1-r3: `{{cpus}}` is the text `{cpus}`, which `fr hosts run` fills in."""
+    from fr.run.brief import tests_brief
+
+    value = "fr hosts run -- uv run pytest -n '{{cpus}}' --since {base}"
+    root = _with_ci_yaml(tmp_path, f"gate_checks: [ci-ok]\ntests: ci\nfast_tier: {value!r}\n")
+    want = "fr hosts run -- uv run pytest -n '{cpus}' --since origin/main"
+    assert tests_brief(root, _executor_step()) == {"tests": {"mode": "ci", "fast_tier": want}}
 
 
 def test_a_fast_tier_without_tests_ci_is_refused(tmp_path: Path) -> None:

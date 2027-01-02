@@ -25,7 +25,8 @@ from fr.file_lock import FileLockUnsafe, open_existing_lock_file
 HOLD_VARIABLE = "FR_COMPUTE_HOLD"
 PS = ("ps", "-Eww", "-axo", "pid=,command=")
 PS_TIMEOUT = 10.0
-_CARRIED = re.compile(rf"(?:^|\s){HOLD_VARIABLE}=(\S*)")
+CARRIED = re.compile(rf"(?:^|\s){HOLD_VARIABLE}=(\S*)")
+"""`FR_COMPUTE_HOLD=<chain>` in a `ps -E` line, the environment after the arguments."""
 
 LockState = Literal["held", "free"] | Unread
 Processes = Mapping[int, tuple[str, ...]]
@@ -66,7 +67,8 @@ def lock_state(path: Path) -> LockState:
     return "free"
 
 
-def _ids(chain: str) -> tuple[str, ...]:
+def chain_ids(chain: str) -> tuple[str, ...]:
+    """The ids of an `FR_COMPUTE_HOLD` value, outermost first."""
     return tuple(i for i in chain.split(",") if i)
 
 
@@ -78,14 +80,15 @@ def parse_ps(text: str) -> Processes | Unread:
     found: dict[int, tuple[str, ...]] = {}
     for line in lines:
         pid, _, rest = line.strip().partition(" ")
-        carried = _CARRIED.findall(rest)
+        carried = CARRIED.findall(rest)
         if pid.isdigit() and carried:
-            found[int(pid)] = tuple(i for chain in carried for i in _ids(chain))
+            found[int(pid)] = tuple(i for chain in carried for i in chain_ids(chain))
     return found
 
 
-def _without_variables() -> dict[str, str]:
-    """This environment without fr's own variables, so the reader never finds itself."""
+def without_variables() -> dict[str, str]:
+    """This environment without fr's own variables, so that no process of fr's own which is
+    started with it is taken for a part of a reservation."""
     return {k: v for k, v in os.environ.items() if not k.startswith("FR_COMPUTE_")}
 
 
@@ -110,7 +113,7 @@ def read_linux(proc: Path = Path("/proc")) -> Processes | Unread:
         prefix = f"{HOLD_VARIABLE}=".encode()
         for entry in data.split(b"\0"):
             if entry.startswith(prefix):
-                found[int(name)] = _ids(entry[len(prefix) :].decode("utf-8", "replace"))
+                found[int(name)] = chain_ids(entry[len(prefix) :].decode("utf-8", "replace"))
     if not read:
         return Unread(reason=f"no process environment in {proc} could be read")
     return found
@@ -122,7 +125,7 @@ def read_processes(platform: str = sys.platform, run: RunPs = run_bounded) -> Pr
         return read_linux()
     if platform == "darwin":
         try:
-            return parse_ps(run(PS, PS_TIMEOUT, _without_variables()))
+            return parse_ps(run(PS, PS_TIMEOUT, without_variables()))
         except SampleFailed as exc:
             return Unread(reason=str(exc))
     return Unread(reason=f"processes cannot be read on {platform}")

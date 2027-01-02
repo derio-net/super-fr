@@ -336,14 +336,16 @@ def test_issues_embeds_a_template_for_every_issue_of_its_facts_without_a_row() -
     assert pr_row and 'data-inspect="widgets#11"' in pr_row[0], "a PR row carries its own marker"
 
 
-def test_the_hand_written_issue_links_of_issues_are_marked() -> None:
+def test_no_link_inside_a_row_summary_is_a_stop_of_its_own() -> None:
+    """Every issue is a row (spec 2027-01-batch-issue-filters R2): a parked or duplicate row's
+    summary names its reason and its original as plain text, its number the one marked link, so
+    `j` and `k` stop once per row."""
     f, jd = _scope()
     page = render_issues(f, jd, present=ALL, rendered_at=AT)  # type: ignore[arg-type]
-    parked = page.split('id="parked"', 1)[1].split("</details>", 1)[0]
-    assert 'data-inspect="widgets#7">widgets#7</a> issue 7' in parked
-    assert 'data-inspect="widgets#5">widgets#5</a>' in parked
-    assert 'duplicate of <a href="https://github.com/example-org/widgets/issues/4" ' in parked
-    assert parked.count("data-inspect=") == 3
+    for summary in re.findall(r'<details class="row"[^>]*>(<summary>.*?</summary>)', page, re.S):
+        assert summary.count("<a ") <= 1 and summary.count("data-inspect=") <= 1, summary
+    dupe = re.search(r'<details class="row"[^>]*data-key="widgets#5".*?</summary>', page, re.S)
+    assert dupe and "duplicate of widgets#4" in dupe.group(0)
 
 
 def _marks(page: str, section: str) -> list[str]:

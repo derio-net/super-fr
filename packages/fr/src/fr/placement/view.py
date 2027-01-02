@@ -504,7 +504,8 @@ class PlacementView(ArtifactView):
         return self._epic_files("closed.yaml")
 
     def _epic_files(self, name: str) -> dict[str, str]:
-        """Epic slug -> the text of its file *name* at the ref."""
+        """Epic slug -> the text of its file *name* at the ref; empty for a directory with a
+        newline in its name, which git's batch cannot be asked for and is no epic slug."""
         sha = self._clean(None)
         top = f"{self.prefix}/{EPICS}" if self.prefix else EPICS
         with self._reading():
@@ -513,7 +514,10 @@ class PlacementView(ArtifactView):
                 if (parts := n.removeprefix(f"{top}/").split("/"))[1:] == [name]
             }  # fmt: skip
             texts = _cat(self.repo, sha, list(names.values()))
-        return {slug: texts[name] for slug, name in names.items()}
+        for path in names.values():
+            if path not in texts and "\n" not in path:
+                raise ViewUnreachable(f"cannot read {path} at {self.ref}")
+        return {slug: texts.get(path, "") for slug, path in names.items()}
 
     def holds(self, rel: str) -> bool:
         layout = self.layout()

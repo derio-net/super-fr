@@ -6,7 +6,7 @@ from __future__ import annotations
 import shlex
 
 import pytest
-from fr.capacity.parallel import TOOL_VARIABLES, asked, fit
+from fr.capacity.parallel import TOOL_VARIABLES, asked, fit, program, undeclared
 
 CPUS = 12
 
@@ -267,3 +267,132 @@ def test_the_variables_carry_the_grant_never_above_a_lower_value_of_the_caller()
         "GOMAXPROCS",
     }
     assert set(fit(["true"], {}, 3).env) == set(TOOL_VARIABLES)
+
+
+# -- a program whose workers fr does not read (spec 2027-01-batch-custom-compute-budget R1, R2) --
+
+R1_LINE = (
+    "1 CPU is reserved for node. If it works in parallel, stop it and declare that: "
+    "`fr hosts run --cpus MIN-MAX -- …`, with `{cpus}` where it takes its worker count"
+)
+
+
+def _note(line: str, cpus: tuple[int, int | None] | None, granted: int) -> str | None:
+    argv = shlex.split(line)
+    return undeclared(argv, asked(argv, {}, CPUS), cpus, granted)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "node sweep.cjs",
+        "node sweep.cjs pages 6",  # a number on the line is no worker count
+        "node sweep.cjs --workers=6 -j 6 -n 6",
+        "/usr/local/bin/node sweep.cjs",
+        "uv run node sweep.cjs",
+        "fr isolation exec -- node sweep.cjs",
+        "env A=1 nice -n 5 node sweep.cjs",
+        "node sweep.cjs pages {cpus}",  # `{cpus}` without `--cpus` is still 1
+    ],
+)
+def test_a_program_fr_does_not_know_without_cpus_is_told_how_to_declare(line: str) -> None:
+    assert _note(line, None, 1) == R1_LINE
+
+
+def test_a_range_granted_in_part_without_cpus_on_the_line_says_nothing_follows_it() -> None:
+    note = _note("node sweep.cjs pages 6", (6, 1), 4)
+    assert note is not None
+    assert note.startswith("node was granted 4 of the 6 CPUs asked")
+    assert "FR_COMPUTE_CPUS" in note and "`{cpus}`" in note
+
+
+@pytest.mark.parametrize(
+    ("line", "cpus", "granted"),
+    [
+        ("pytest -n 8", None, 1),
+        ("make -j4", None, 1),
+        ("ninja", None, 1),
+        ("cargo build", None, 1),
+        ("uv run pytest", None, 1),
+        ("python -m pytest -n 3", (6, 1), 3),
+        ("node sweep.cjs pages 6", (6, None), 5),  # `--cpus N`: a fixed count, waited for whole
+        ("node sweep.cjs pages 6", (6, 1), 6),  # a range granted whole
+        ("node sweep.cjs pages {cpus}", (6, 1), 4),  # the line follows the grant
+        ("node sweep.cjs --pages={cpus}", (6, 1), 4),
+        # the inner `fr hosts run` speaks for its own command
+        ("fr hosts run -- node sweep.cjs", None, 1),
+        ("fr hosts run --cpus 1-6 -- node sweep.cjs", (6, 1), 2),
+        ("fr isolation exec -- fr hosts run -- node sweep.cjs", None, 1),
+    ],
+)
+def test_a_known_tool_a_fixed_count_a_whole_grant_or_an_inner_run_gets_no_line(
+    line: str, cpus: tuple[int, int | None] | None, granted: int
+) -> None:
+    assert _note(line, cpus, granted) is None
+
+
+@pytest.mark.parametrize(
+    "line", ["env -i pytest -n 8", "env -iuHOME pytest -n 8", "env -iu HOME pytest -n 8"]
+)
+def test_env_with_clustered_options_is_read_only_when_its_command_is_sure(line: str) -> None:
+    """l-security-r1: a value joined to its cluster hides nothing, so that line is still read."""
+    argv = shlex.split(line)
+    sure = "-iu " not in line
+    said = asked(argv, {}, CPUS)
+    assert (said.tool, said.count) == (("pytest", 8) if sure else (None, 1))
+    assert fit(argv, {}, 3).argv[-1] == ("3" if sure else "8")
+
+
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        ("gmake -j4", "gmake (make)"),
+        ("uv run pytest -n 4", "pytest"),
+        ("python -m pytest", "pytest"),
+        ("py.test", "py.test (pytest)"),
+    ],
+)
+def test_a_known_tool_is_named_with_the_program_it_was_started_as(line: str, name: str) -> None:
+    """The name the helper's warning carries (R10)."""
+    argv = shlex.split(line)
+    assert program(argv, asked(argv, {}, CPUS)) == name
+
+
+@pytest.mark.parametrize("cpus", [None, (6, 1)])
+@pytest.mark.parametrize(
+    ("line", "program", "secrets"),
+    [
+        (
+            "/home/me/secret-dir/sweep --token=hunter2 /srv/private/pages 6",
+            "sweep",
+            ("hunter2", "token", "/home/me", "secret-dir", "/srv/private", "pages"),
+        ),
+        # review p1-r1: env takes any word with `=` as an assignment, not only a NAME=value
+        (
+            "env 'npm_config_//registry.npmjs.org/:_authToken=S3CRET' npm run sweep",
+            "npm",
+            ("S3CRET", "_authToken", "registry"),
+        ),
+        ("env -i MY-TOKEN=abc node x", "node", ("MY-TOKEN", "abc")),
+        # l-security-r1: in a cluster these options take the next word as alone
+        ("env -iS 'node sweep.cjs --token hunter2'", "env", ("sweep", "token", "hunter2")),
+        ("env -iS'node sweep.cjs --token hunter2'", "env", ("sweep", "token", "hunter2")),
+        ("env -iu GH_TOKEN node x", "env", ("GH_TOKEN",)),
+        ("env -0iC /srv/private node x", "env", ("srv", "private")),
+        ("env -vP /srv/private node x", "env", ("srv", "private")),
+        # a program that is a URL: its query and fragment are never printed
+        (
+            "uv run 'https://raw.githubusercontent.com/o/r/main/sweep.py?token=T#frag'",
+            "uv",
+            ("token", "?", "#frag", "githubusercontent"),
+        ),
+    ],
+)
+def test_the_line_names_the_program_and_nothing_else_of_the_command(
+    cpus: tuple[int, int | None] | None, line: str, program: str, secrets: tuple[str, ...]
+) -> None:
+    note = _note(line, cpus, 1)
+    assert note is not None
+    assert f"reserved for {program}." in note or note.startswith(f"{program} was granted")
+    for word in secrets:
+        assert word not in note

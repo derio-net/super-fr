@@ -22,6 +22,8 @@ from fr.triage.origins import (
     render_origins,
 )
 from fr.triage.render import _needs_section, render_issues, render_overview
+from fr.triage.roadmap import initiatives
+from fr.triage.roadmap_render import render_roadmap
 from fr.triage.snapshot import SnapshotDiff, Transition
 from fr.triage.views import Need
 from fr.triage.wave_report import PrReport, WaveReport
@@ -79,6 +81,16 @@ def _next(*, feature: bool) -> str:
     return render_overview(facts([issue(1)]), judgements({"widgets#1": j()}, [batch("x", [1])]))
 
 
+def _roadmap(*, feature: str = "a feature", rank: int = 1, text: str = "alpha") -> str:
+    """One ranked initiative, whose *text* is its reason: no identity."""
+    f = facts([issue(6, title="six")])
+    jd = judgements(
+        {"widgets#6": j(2)},
+        features=[{"rank": rank, "title": feature, "ids": ["widgets#6"], "why": text}],
+    )
+    return render_roadmap(f, jd, initiatives(f, jd, {}), {})
+
+
 def _issues(
     *,
     tiered: int = 1,
@@ -88,7 +100,6 @@ def _issues(
     twin: int = 5,
     pull: int = 20,
     stale: int = 30,
-    feature: str = "a feature",
     pattern: str = "a pattern",
     text: str = "alpha",
 ) -> str:
@@ -114,7 +125,6 @@ def _issues(
             "widgets#6": j(2),
             f"widgets#{twin}": j(2),
         },
-        features=[{"rank": 1, "title": feature, "ids": ["widgets#6"], "why": text}],
         patterns=[{"title": pattern, "ids": ["widgets#6"], "body": text}],
     )
     return render_issues(f, jd)
@@ -190,7 +200,8 @@ NEWS: dict[str, tuple[str, Page, Page]] = {
     "duplicates": ("possible-duplicates", _issues, lambda: _issues(twin=15)),
     "PRs": ("prs", _issues, lambda: _issues(pull=21)),
     "closed in progress": ("closed-in-progress", _issues, lambda: _issues(stale=31)),
-    "features": ("ranked-features", _issues, lambda: _issues(feature="another")),
+    "roadmap: title": ("ranked", _roadmap, lambda: _roadmap(feature="another")),
+    "roadmap: rank": ("ranked", _roadmap, lambda: _roadmap(rank=2)),
     "patterns": ("patterns", _issues, lambda: _issues(pattern="another")),
     "reports: repo": ("between-waves", _reports, lambda: _reports(repo="b/two")),
     "reports: batch": ("between-waves", _reports, lambda: _reports(key="other")),
@@ -204,6 +215,7 @@ TEXT_ONLY: dict[str, tuple[str, Page, Page]] = {
     "needs": ("needs-you-now", _needs, lambda: _needs(text="other words")),
     "since": ("since-last-report", _since, lambda: _since(batch="a-link")),
     "reports": ("between-waves", _reports, lambda: _reports(detail="other words")),
+    "roadmap": ("ranked", _roadmap, lambda: _roadmap(text="beta")),
     **{
         fold: (fold, _overview, lambda: _overview(title="other words"))
         for fold in ("next-up", "waves", "other-waves", "batches")
@@ -212,7 +224,7 @@ TEXT_ONLY: dict[str, tuple[str, Page, Page]] = {
         fold: (fold, _issues, lambda: _issues(text="beta"))
         for fold in ("backlog-by-tier", "backlog-tier-1", "backlog-tier-unranked", "parked",
                      "awaiting-live", "possible-duplicates", "prs", "closed-in-progress",
-                     "ranked-features", "patterns")
+                     "patterns")
     },
     **{
         f"origins: {c}": (

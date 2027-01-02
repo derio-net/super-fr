@@ -1,0 +1,4 @@
+reviewed: 2027-01-01
+pages:
+  docs/reference/cli.md: "still true after fr hosts run tells a program it does not know how to declare its workers: the command, its options and its help line are unchanged"
+  docs/reference/workflow-shapes.md: "still true after fast_tier may hold {cpus} behind fr hosts run --cpus: the page does not describe fast_tier, and shapes and their evidence are unchanged"

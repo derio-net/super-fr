@@ -9,6 +9,11 @@ Only with `--container` does fr stay as the parent: the command's processes in a
 neither the lock nor the id, so fr frees the CPUs when it returns. Until the command has
 started, every way out frees them: an error, a signal, a stderr that is closed.
 
+Just before it becomes the command it starts a helper that measures what the command uses and
+says so when that stays above the grant (spec 2027-01-batch-custom-compute-budget R5): not for a
+`--container` command, and not when a reservation around it is measured already. When the helper
+does not start, one line says why, and the command runs all the same.
+
 Exit codes before the command runs: 2 a wrong request, a refused one or a file that cannot be
 used; 75 a wait that ran out; 127 a command that cannot be found, 126 one that cannot be run;
 130 a Ctrl-C.
@@ -26,6 +31,7 @@ from typing import Annotated, Any, NoReturn
 
 import typer
 
+from fr.capacity.compute_config import read_budget
 from fr.capacity.host_compute import (
     WAITED_OUT,
     Grant,
@@ -38,8 +44,11 @@ from fr.capacity.host_compute import (
     wait_seconds,
     working_directory,
 )
+from fr.capacity.ledger import ledger_dir
 from fr.capacity.model import CapacityError, ComputeAsk
-from fr.capacity.parallel import asked, fit
+from fr.capacity.parallel import Asked, asked, fit, program, undeclared
+from fr.capacity.use import window_of
+from fr.capacity.watch import measured, start
 
 NOT_FOUND = 127
 CANNOT_RUN = 126
@@ -90,9 +99,14 @@ def _found(argv: list[str], env: dict[str, str]) -> str:
     return path
 
 
-def _ask(argv: list[str], env: dict[str, str], cpus: str | None, container: bool) -> ComputeAsk:
-    said = asked(argv, env, os.cpu_count())
-    count, least = (said.count, None) if cpus is None else _cpus(cpus)
+def _ask(
+    argv: list[str],
+    env: dict[str, str],
+    said: Asked,
+    cpus: tuple[int, int | None] | None,
+    container: bool,
+) -> ComputeAsk:
+    count, least = (said.count, None) if cpus is None else cpus
     return ask_for(
         argv,
         env,
@@ -198,6 +212,28 @@ class _Signals:
             _cannot_start(argv, exc)
 
 
+def _measure(
+    argv: list[str], env: dict[str, str], said: Asked, ask: ComputeAsk, grant: Grant
+) -> str | None:
+    """Start the helper of *grant*, unless a reservation around it is measured already; why it
+    did not start, if so."""
+    root = ledger_dir()
+    if measured(root, ask.chain):
+        return None
+    try:
+        most = read_budget().per_command
+    except CapacityError as exc:  # `compute.yaml` was broken since the grant
+        return str(exc)
+    return start(
+        root,
+        grant.hold.id,
+        grant.hold.granted,
+        program(argv, said),
+        most,
+        window_of(env.get("FR_COMPUTE_OVERUSE_SECONDS")),
+    )
+
+
 def _free(cap: HostCompute, grant: Grant) -> None:
     """Free the CPUs of a command that returned or never started; a ledger fr cannot use is
     said, and changes no exit status."""
@@ -217,14 +253,22 @@ def _run(
     cap = host_compute()
     try:
         seconds = wait_seconds(wait, env)
-        ask = _ask(argv, env, cpus, container)
+        said = asked(argv, env, os.cpu_count())
+        limits = None if cpus is None else _cpus(cpus)
+        ask = _ask(argv, env, said, limits, container)
         path = _found(argv, env)
         grant, granted = take(cap, ask, seconds, _say)
         fitted = fit(argv, env, grant.hold.granted)
         lowered = f"; lowered: {', '.join(fitted.lowered)}" if fitted.lowered else ""
         _say(f"{granted}{lowered}")
+        note = undeclared(argv, said, limits, grant.hold.granted)
+        if note is not None:
+            _say(note)
         run_env = {**fitted.env, **grant.env}
         if not container:
+            unmeasured = _measure(argv, env, said, ask, grant)
+            if unmeasured is not None:
+                _say(f"its CPU use is not measured: {unmeasured}")
             signals.become(path, fitted.argv, run_env)
         signals.start(path, fitted.argv, run_env, grant.fd)
     except BaseException:
