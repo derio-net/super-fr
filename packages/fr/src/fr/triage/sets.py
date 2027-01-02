@@ -32,6 +32,11 @@ def is_owed(issue: Issue) -> bool:
     return issue.state == "open" and FR_OWED.name in issue.labels
 
 
+def is_unranked(issue: Issue, judged: bool, facts: Facts) -> bool:
+    """Whether `issue` is unranked: open, with no judgement (*judged*), and in no set apart."""
+    return not judged and issue.state == "open" and not is_set_apart(issue, facts)
+
+
 def is_set_apart(issue: Issue, facts: Facts) -> bool:
     """Whether `issue` is in a set of its own that is never ranked or proposed as work:
     awaiting live, a debt digest, owed, or an open issue intake finds untrusted."""

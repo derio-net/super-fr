@@ -18,7 +18,7 @@ from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING
 
 from fr.triage.filters import NOT_SET, Dimension, View, value_id
-from fr.triage.sets import is_awaiting_live, is_debt_digest, is_owed, is_set_apart
+from fr.triage.sets import is_awaiting_live, is_debt_digest, is_owed, is_unranked
 from fr.triage.stage import IN_FLIGHT, STAGES
 from fr.triage.views import CX_RANK, SEVERITY_RANK
 
@@ -87,16 +87,16 @@ def issue_group(
         return DUPLICATES
     if is_parked(issue, judgement):
         return PARKED
-    if judgement is not None:
-        return tier_list(judgement.tier) if judgement.tier in tiers else OTHER
-    if issue.state == "open" and not is_set_apart(issue, facts):
+    if is_unranked(issue, judgement is not None, facts):
         return UNRANKED
+    if judgement is not None and judgement.tier in tiers:
+        return tier_list(judgement.tier)
     return OTHER
 
 
-def repo_value(repo: str) -> str:
-    """A repository as a value id."""
-    return repo.lower()
+def several(repos: Sequence[str]) -> bool:
+    """Whether a scope holds several repos: only then do the sides filter and group by repo."""
+    return len(set(repos)) > 1
 
 
 def issue_values(
@@ -107,11 +107,11 @@ def issue_values(
     group: str,
     duplicates: bool,
     possible: bool,
-    several: bool,
+    by_repo: bool,
 ) -> dict[str, list[str]]:
     """The values an issue's row carries for each filter of the Issues side (R7). *group* is its
     `issue_group`; *duplicates*: other issues are judged duplicates of it; *possible*: the
-    engine proposes it as a possible duplicate; *several*: the scope has several repos."""
+    engine proposes it as a possible duplicate; *by_repo*: the scope has several repos."""
     j = judgement
     reason = parking_reason(issue, j)
     dupes = [
@@ -140,8 +140,8 @@ def issue_values(
         "debt": debt or ["none"],
         "verified": ["yes" if j and j.verified else "no"],
     }
-    if several:
-        values["repo"] = [repo_value(issue.repo)]
+    if by_repo:
+        values["repo"] = [value_id(issue.repo)]
     return values
 
 
@@ -165,7 +165,7 @@ STATES = (("not-done", "not done"), ("awaiting-live", "awaiting live"), ("done",
 def repo_dim(repos: Sequence[str]) -> Dimension:
     """The repo filter of a scope of several repos."""
     return Dimension(
-        "repo", "Repo", tuple((repo_value(r), r) for r in sorted(set(repos), key=str.lower))
+        "repo", "Repo", tuple((value_id(r), r) for r in sorted(set(repos), key=str.lower))
     )
 
 
@@ -196,7 +196,7 @@ def issue_dims(judgements: Judgements, repos: Sequence[str]) -> tuple[Dimension,
         Dimension("debt", "Debt", (("owed", "owed"), ("report", "debt report"), ("none", "none"))),
         Dimension("verified", "Verified", (("yes", "verified in code"), ("no", "not verified"))),
     ]  # fmt: skip
-    if len(set(repos)) > 1:
+    if several(repos):
         dims.append(repo_dim(repos))
     return tuple(dims)
 
@@ -208,24 +208,24 @@ def pr_dims(repos: Sequence[str]) -> tuple[Dimension, ...]:
         Dimension("ci", "CI", CI_VALUES),
         Dimension("conflicts", "Merge conflicts", (("yes", "conflicts"), ("no", "no conflicts"))),
     ]
-    if len(set(repos)) > 1:
+    if several(repos):
         dims.append(repo_dim(repos))
     return tuple(dims)
 
 
-def issue_groups(repos: Sequence[str]) -> tuple[tuple[str, str], ...]:
-    """The Issues side's groupings (R3), the first the default: `tier` is the list itself."""
-    several = (("repo", "Repo"),) if len(set(repos)) > 1 else ()
-    return (
-        ("tier", "Tier"), ("state", "State"), ("stage", "Stage"), ("theme", "Theme"),
-        ("severity", "Severity"), ("size", "Size"), ("kind", "Kind"), *several, ("none", "None"),
-    )  # fmt: skip
+ISSUE_GROUPINGS = ("tier", "state", "stage", "theme", "severity", "size", "kind", "repo", "none")
+"""The Issues side's groupings (R3), the first the default: `tier` is the list itself."""
+
+PR_GROUPINGS = ("none", "ci", "conflicts", "repo")
+"""The Pull requests side's groupings (R3), the first the default."""
 
 
-def pr_groups(repos: Sequence[str]) -> tuple[tuple[str, str], ...]:
-    """The Pull requests side's groupings (R3), the first the default."""
-    several = (("repo", "Repo"),) if len(set(repos)) > 1 else ()
-    return (("none", "None"), ("ci", "CI"), ("conflicts", "Merge conflicts"), *several)
+def groupings(ids: Sequence[str], dims: Sequence[Dimension]) -> tuple[tuple[str, str], ...]:
+    """The groupings of *ids* a side with the filters *dims* has, each named as its filter, and
+    `none`, in the order of *ids*."""
+    names = {d.id: d.name for d in dims}
+    names["none"] = "None"
+    return tuple((g, names[g]) for g in ids if g in names)
 
 
 ISSUE_SORTS = (

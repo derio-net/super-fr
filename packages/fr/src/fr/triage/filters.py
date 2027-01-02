@@ -157,7 +157,7 @@ def filter_bar(
         else ""
     )
     group_html = (
-        '<select class="fbar-group" aria-label="Group by">'
+        '<select class="fbar-grouper" aria-label="Group by">'
         + "".join(
             f'<option value="{esc(g)}" data-name="{esc(name)}">Group: {esc(name)}</option>'
             for g, name in groups
@@ -201,29 +201,24 @@ def side_switch(sides: Sequence[tuple[str, str]]) -> str:
 
 
 def group_boxes(
-    groups: Sequence[tuple[str, str]],
-    dims: Sequence[Dimension],
-    body: str,
-    side: str = "",
-    taken: Collection[str] = (),
+    groups: Sequence[tuple[str, str]], dims: Sequence[Dimension], body: str, side: str = ""
 ) -> str:
     """The hidden container of each grouping but the default one (spec 2027-01-batch-issue-filters
     R3), which `FILTER_SCRIPT` moves the items of *body* into: `none`, one list; any other, one
     closed fold per value an item holds, `group-<grouping>-<value>`, in the order of its
-    filter's values. A grouping of *taken*, which the page's other side also has, carries
-    *side* in its ids, `group-<side>-<grouping>-<value>`, so no id is on the page twice; the
-    container names what its ids start with (`data-ids`). Each list is empty: an item is never
-    copied."""
+    filter's values, or `group-<side>-<grouping>-<value>` for a side other than the first, so
+    no id is on the page twice; the container names what its ids start with (`data-ids`).
+    Each list is empty: an item is never copied."""
     on_page = held(body)
     by_id = {d.id: d for d in dims}
     out = []
     for g, _ in groups[1:]:
         if g == "none":
-            out.append(f'<div data-group="none" hidden>{ROWS_BOX}</div>')
+            out.append(f'<div data-group="none" hidden>{rows_box()}</div>')
             continue
-        ids = f"group-{side}-{g}-" if g in taken else f"group-{g}-"
+        ids = f"group-{side}-{g}-" if side else f"group-{g}-"
         folds = "".join(
-            fold(f"{ids}{v}", name, 0, ROWS_BOX, counts="items")
+            fold(f"{ids}{v}", name, 0, rows_box(), counts="items")
             for v, name in _unique(by_id[g].values)
             if v in on_page.get(g, ())
         )
@@ -231,8 +226,11 @@ def group_boxes(
     return "".join(out)
 
 
-ROWS_BOX = '<div class="rows" data-f-sort></div>'
-"""An empty list of items, in the order of the bar's sort."""
+def rows_box(rows: Sequence[str] = ()) -> str:
+    """A list of items the bar's sort orders and its groupings move (`data-f-sort`): *rows*,
+    or none."""
+    return f'<div class="rows" data-f-sort>{"".join(rows)}</div>'
+
 
 LEFT_LINE = '<p class="quiet fbar-left" data-f-left hidden></p>'
 """Where a list says how many of its groups no item matches, or that nothing does (R11)."""
@@ -349,7 +347,7 @@ main .fbar-left { max-width: none; margin: 10px 0 4px; font-size: .9rem; }
   .fbar-in::after { content: ""; order: 5; flex: 0 0 100%; height: 0; }
   .fbar input.fbar-q { flex: 1 1 0; width: auto; min-width: 70px; }
   .fbar button.fbar-views { margin-left: 0; }
-  .fbar-noun, .fbar select.fbar-sort, .fbar select.fbar-group { display: none; }
+  .fbar-noun, .fbar select.fbar-sort, .fbar select.fbar-grouper { display: none; }
   .fbar-chips { order: 10; flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
 """
@@ -390,12 +388,19 @@ FILTER_SCRIPT = """
   // The side an element is on: the `data-side` of the nearest element around it that has one;
   // "" on a page of no sides.
   function sideOf(n) {
-    for (; n && n.getAttribute; n = n.parentElement) {
-      var s = n.getAttribute("data-side");
-      if (s !== null) { return s; }
-    }
-    return "";
+    var s = n && n.closest ? n.closest("[data-side]") : null;
+    return s ? s.getAttribute("data-side") : "";
   }
+  // How many items *list* holds, and how many of them *ok* passes, each item once (R9).
+  function tally(list, ok) {
+    var all = Object.create(null), good = Object.create(null), t = { total: 0, match: 0 };
+    list.forEach(function (it) {
+      if (!(it.id in all)) { all[it.id] = true; t.total += 1; }
+      if (!(it.id in good) && ok(it)) { good[it.id] = true; t.match += 1; }
+    });
+    return t;
+  }
+  function isOk(it) { return it.ok; }
   // Every count in one form (R9, R10): the total alone while nothing filters, else
   // `total (matching)`, which a screen reader hears named.
   function counted(total, match, filtering) {
@@ -417,7 +422,6 @@ FILTER_SCRIPT = """
   });
   var ORDERS = {
     priority: function (a, b) { return a.dataset.order - b.dataset.order; },
-    listed: function (a, b) { return a.dataset.order - b.dataset.order; },
     cheap: function (a, b) {
       return (a.dataset.cxrank - b.dataset.cxrank) || (a.dataset.order - b.dataset.order);
     },
@@ -434,6 +438,8 @@ FILTER_SCRIPT = """
     },
     number: function (a, b) { return a.dataset.num - b.dataset.num; }
   };
+  // The pull requests as listed: the order they are written in.
+  ORDERS.listed = ORDERS.priority;
 
   // One bar: its side's items, state, memory, address and counts.
   function Bar(bar, done) {
@@ -447,7 +453,7 @@ FILTER_SCRIPT = """
     var chipBox = bar.querySelector("span.fbar-chips");
     var viewsButton = bar.querySelector("button.fbar-views");
     var sorter = bar.querySelector("select.fbar-sort");
-    var grouper = bar.querySelector("select.fbar-group");
+    var grouper = bar.querySelector("select.fbar-grouper");
     var clear = bar.querySelector("button.fbar-clear");
     var count = bar.querySelector("span.fbar-count"), note = bar.querySelector("p.fbar-note");
     var inner = bar.querySelector("div.fbar-in"), more = bar.querySelector("span.fbar-more");
@@ -656,13 +662,11 @@ FILTER_SCRIPT = """
     api.tally = { total: 0, seen: 0, filtering: false };
     function apply() {
       var on = active(), n = needle(), filtering = on.length > 0 || n !== "";
-      var all = Object.create(null), shown = Object.create(null), total = 0, seen = 0;
       items.forEach(function (it) {
         it.ok = matches(it, on, n);
         it.n.hidden = !it.ok;
-        if (!(it.id in all)) { all[it.id] = true; total += 1; }
-        if (it.ok && !(it.id in shown)) { shown[it.id] = true; seen += 1; }
       });
+      var whole = tally(items, isOk), total = whole.total, seen = whole.match;
       api.tally = { total: total, seen: seen, filtering: filtering };
       // A group whose items all fail the filters is left out, and the list says how many were
       // (R11); one with no item shows while nothing filters.
@@ -687,12 +691,8 @@ FILTER_SCRIPT = """
           }).length, filtering);
           return;
         }
-        var ids = Object.create(null), okIds = Object.create(null), tn = 0, tm = 0;
-        t.items.forEach(function (it) {
-          if (!(it.id in ids)) { ids[it.id] = true; tn += 1; }
-          if (it.ok && !(it.id in okIds)) { okIds[it.id] = true; tm += 1; }
-        });
-        writeCount(t.n, tn, tm, filtering);
+        var c = tally(t.items, isOk);
+        writeCount(t.n, c.total, c.match, filtering);
       });
       count.textContent = "";
       if (total && !seen) { count.appendChild(el("span", "fbar-noun", "Nothing matches: ")); }
@@ -883,15 +883,12 @@ FILTER_SCRIPT = """
     function valueCounts(d, list) {
       var on = active(), n = needle(), filtering = on.length > 0 || n !== "";
       list.forEach(function (x) {
-        var ids = Object.create(null), okIds = Object.create(null), tn = 0, tm = 0;
-        items.forEach(function (it) {
-          if ((it.f[d.id] || []).indexOf(x.v) < 0) { return; }
-          if (!(it.id in ids)) { ids[it.id] = true; tn += 1; }
-          if (!(it.id in okIds) && matches(it, on, n, d)) { okIds[it.id] = true; tm += 1; }
-        });
-        x.b.setAttribute("data-n", counted(tn, tm, filtering));
+        var c = tally(items.filter(function (it) {
+          return (it.f[d.id] || []).indexOf(x.v) >= 0;
+        }), function (it) { return matches(it, on, n, d); });
+        x.b.setAttribute("data-n", counted(c.total, c.match, filtering));
         x.b.setAttribute("aria-label", d.names[x.v] + ", " + (filtering
-          ? tn + " in all, " + tm + " with the other filters" : tn + " in all"));
+          ? c.total + " in all, " + c.match + " with the other filters" : c.total + " in all"));
       });
     }
     function valueMenu(m, d) {
@@ -1170,7 +1167,6 @@ FILTER_SCRIPT = """
     api.apply = apply;
     // The side shows or goes: its bar and every section of it.
     api.display = function (on) {
-      if (!on) { cancelTyping(); closeMenu(false); }
       bar.hidden = !on;
       if (id) {
         each(document.querySelectorAll("[data-side]"), function (n) {
@@ -1200,9 +1196,7 @@ FILTER_SCRIPT = """
       closeMenu(false);
       var moved = !!turned;
       if (t) {
-        for (var g = t; g; g = g.parentElement) {
-          if (g.hasAttribute && g.hasAttribute("data-group")) { break; }
-        }
+        var g = t.closest("[data-group]");
         if (g && g.hidden && grouping(g.getAttribute("data-group"))) {
           st.group = g.getAttribute("data-group");
           if (grouper) { grouper.value = st.group; }
@@ -1232,6 +1226,7 @@ FILTER_SCRIPT = """
       arrange();
       apply();
     };
+    // The side goes: a search still to be written and an open menu go with it.
     api.leave = function () { cancelTyping(); closeMenu(false); };
     // A width change from outside lays the bar out again; its own changes already did.
     var wide = -1;
@@ -1261,6 +1256,7 @@ FILTER_SCRIPT = """
   sides.forEach(function (s) { s.first = s === first; });
   function nodeSide(n) { return side(sideOf(n)); }
   function show(s) {
+    if (showing && showing !== s) { showing.leave(); }
     showing = s;
     sides.forEach(function (x) { x.display(x === s); });
     switches.forEach(function (b) {
@@ -1290,10 +1286,10 @@ FILTER_SCRIPT = """
   // The side an address opens (R12): the one `show` names, else the one its filters are all
   // of; one that names only an inspected item, the side that lists it; else the one its
   // anchor is in. What an address derives from goes once the inspector shows another item or
-  // the anchor is dropped, so the side that shows, when not the first, is named (`named`).
+  // the anchor is dropped, so the side that shows, when not the first, is named (`nameSide`).
   function addressed() {
-    var named = side(A.value("show") || "");
-    if (named) { return named; }
+    var asked = side(A.value("show") || "");
+    if (asked) { return asked; }
     var names = A.names();
     var filters = names.filter(function (n) { return OWN.indexOf(n) < 0; });
     if (filters.length) { return onlyOf(filters) || first; }
@@ -1341,7 +1337,7 @@ FILTER_SCRIPT = """
   // The side that shows, when not the first, is named in the address, however it was chosen:
   // the entry is replaced, nothing is remembered, the anchor and everything else stay but a
   // sort of the other side, which the address was read without (`quiet`).
-  function named() {
+  function nameSide() {
     if (showing !== first && !A.value("show")) {
       var sort = A.value("sort"), changes = { show: [showing.id] };
       if (sort && !showing.hasSort(sort)) { changes.sort = null; }
@@ -1352,7 +1348,6 @@ FILTER_SCRIPT = """
     b.addEventListener("click", function () {
       var s = side(b.getAttribute("data-show"));
       if (!s || s === showing) { return; }
-      showing.leave();
       show(s);
       s.address();
     });
@@ -1361,9 +1356,9 @@ FILTER_SCRIPT = """
     var t = document.getElementById(e.detail.id), s = t ? nodeSide(t) : null;
     if (!s) { showing.anchored(null, false); return; }
     var turned = s !== showing;
-    if (turned) { showing.leave(); show(s); }
+    if (turned) { show(s); }
     s.anchored(t, turned);
-    named();
+    nameSide();
   });
   // An address followed or typed over that carries a state brings it; Back and Forward keep
   // the current one (R8).
@@ -1373,12 +1368,12 @@ FILTER_SCRIPT = """
     if (e.detail.how !== "link") { return; }
     if (e.detail.only) {
       var to = lister(A.value("inspect"));
-      if (to && to !== showing) { showing.leave(); show(to); to.address(true); }
-      named();
+      if (to && to !== showing) { show(to); to.address(true); }
+      nameSide();
       return;
     }
     var s = addressed();
-    if (s !== showing) { showing.leave(); show(s); }
+    if (s !== showing) { show(s); }
     if (stated()) { s.follow(quiet(s)); }
     else if (A.value("group")) {
       s.regroup(A.value("group"));
@@ -1386,7 +1381,7 @@ FILTER_SCRIPT = """
       s.apply();
       s.address(true);
     }
-    named();
+    nameSide();
   });
 
   // On load the address wins for the side it opens when it carries a state, and is not
@@ -1405,7 +1400,7 @@ FILTER_SCRIPT = """
   show(at);
   if (switcher) { switcher.hidden = false; }
   sides.forEach(function (s) { s.arrange(); s.apply(); });
-  named();
+  nameSide();
 })();
 """
 """The filter bars' one script (R13-R19; spec 2027-01-batch-issue-filters R1-R16), the same on

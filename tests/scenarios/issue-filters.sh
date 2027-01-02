@@ -97,10 +97,9 @@ for g in state stage theme severity size kind repo; do
 done
 expect_grep '<div data-group="none" hidden>' "$issues" "the none grouping waits hidden"
 prs="$(sed -n '/<div data-side="prs">/,$p' <<< "$main")"
-for g in ci conflicts; do
-  expect_grep "<div data-group=\"$g\" data-ids=\"group-$g-\" hidden>" "$prs" "the pull requests' $g grouping"
+for g in ci conflicts repo; do
+  expect_grep "<div data-group=\"$g\" data-ids=\"group-prs-$g-\" hidden>" "$prs" "the pull requests' $g grouping, its ids their own"
 done
-expect_grep '<div data-group="repo" data-ids="group-prs-repo-" hidden>' "$prs" "the pull requests' repo folds have ids of their own"
 refuse_grep '<template data-record="' "$issues" "every issue has a row: no template"
 
 # issue-filters-not-done and -parked-debt-duplicates: the values each row carries
@@ -143,7 +142,7 @@ expect_grep '<div class="fbar" role="search" aria-label="Filter the pull request
 expect_grep '</div><div data-side="issues"><details id="backlog-by-tier"' "$issues" "the issues' bar stands directly before the list"
 expect_grep '</div><div data-side="prs"><details id="prs"' "$issues" "and the pull requests' before theirs"
 expect_grep '<div data-side="issues"><details id="debt"' "$issues" "the other sections are on the issues' side"
-expect_grep '<select class="fbar-group" aria-label="Group by"><option value="tier" data-name="Tier">Group: Tier</option>' "$issues" "the issues group by tier"
+expect_grep '<select class="fbar-grouper" aria-label="Group by"><option value="tier" data-name="Tier">Group: Tier</option>' "$issues" "the issues group by tier"
 expect_grep '<option value="severity">most severe</option><option value="newest">newest</option>' "$issues" "their six sorts"
 expect_grep '<select class="fbar-sort" aria-label="Sort"><option value="listed">as listed</option><option value="oldest">oldest</option><option value="number">number</option></select>' "$issues" "the pull requests' three"
 

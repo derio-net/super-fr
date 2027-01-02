@@ -304,7 +304,7 @@ function load(opts) {
     s.fire("change", { target: s });
   };
   p.groupBy = (v) => {
-    const s = p.bar.querySelector("select.fbar-group");
+    const s = p.bar.querySelector("select.fbar-grouper");
     s.value = v;
     s.fire("change", { target: s });
   };
@@ -1135,7 +1135,7 @@ same(none.on("issues").chips(), [], "an address with a state has exactly it");
 same(shownKeys(none), EVERY);
 const copied = load({ hash: "#show=prs&ci=fail&sort=number&group=ci" });
 same(shownKeys(copied), ["widgets#21"], "a copied address shows the same list");
-assert.strictEqual(copied.on("prs").bar.querySelector("select.fbar-group").value, "ci");
+assert.strictEqual(copied.on("prs").bar.querySelector("select.fbar-grouper").value, "ci");
 """)
 
 
@@ -1157,7 +1157,7 @@ same(p.chips(), [], "and after Clear");
 const kept = load({ storage: memory({ [ISSUES_KEY]: JSON.stringify(
   { f: { stage: ["backlog"] }, sort: "number" }) }) });
 same(kept.chips(), ["Stage: backlog"], "a memory, of before too, wins over the start");
-assert.strictEqual(kept.bar.querySelector("select.fbar-group").value, "tier",
+assert.strictEqual(kept.bar.querySelector("select.fbar-grouper").value, "tier",
   "one with no grouping groups by tier");
 const addressed = load({ hash: "#q=alpha&sort=priority" });
 same(addressed.chips(), [], "an address with a search has exactly that");
@@ -1190,7 +1190,7 @@ same(p.chips(), ["Stage: backlog"]);
 assert.ok(p.note().indexOf("from the view mixed: ci") > 0, "its unknown filters: " + p.note());
 p.views();
 p.pick("mine");
-assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "tier", "a view of before");
+assert.strictEqual(p.bar.querySelector("select.fbar-grouper").value, "tier", "a view of before");
 """)
 
 
@@ -1287,11 +1287,11 @@ same(shownKeys(p), EVERY, "as it was");
 showSide(p, "prs");
 p.on("prs").groupBy("ci");
 same(p.document.body.querySelector('div[data-group="ci"]').children.map((f) => f.id),
-  ["group-ci-pass", "group-ci-fail"]);
+  ["group-prs-ci-pass", "group-prs-ci-fail"]);
 same(shownKeys(p), PULLS);
 p.on("prs").groupBy("conflicts");
 same([rowBox(p, "widgets#20"), rowBox(p, "widgets#21")],
-  ["group-conflicts-yes", "group-conflicts-no"], "each pull request in the fold it holds");
+  ["group-prs-conflicts-yes", "group-prs-conflicts-no"], "each pull request in the fold it holds");
 """)
 
 
@@ -1372,7 +1372,7 @@ const p = load({ storage: storage });
 p.groupBy("theme");
 const kept = p.kept(ISSUES_KEY);
 p.go("#parked");
-assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "tier", "back to tier");
+assert.strictEqual(p.bar.querySelector("select.fbar-grouper").value, "tier", "back to tier");
 assert.ok(!p.document.body.querySelector('div[data-group="tier"]').hidden);
 same(p.kept(ISSUES_KEY), kept, "without changing what is remembered");
 same(p.chips(), ["State: not done, awaiting live"], "a target that shows clears nothing");
@@ -1424,15 +1424,15 @@ p.groupBy("tier");
 assert.ok(pairs(p).every((x) => x.indexOf("group=") !== 0), "the default is not written");
 p.views();
 p.pick("by kind");
-assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "kind", "a saved view's");
+assert.strictEqual(p.bar.querySelector("select.fbar-grouper").value, "kind", "a saved view's");
 assert.strictEqual(rowBox(p, "widgets#1"), "group-kind-not-set", "and the rows in its folds");
 p.views();
 p.pick("Done");
-assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "kind",
+assert.strictEqual(p.bar.querySelector("select.fbar-grouper").value, "kind",
   "a built-in view selects nothing else");
 same(p.chips(), ["State: done"]);
 const again = load({ storage: storage });
-assert.strictEqual(again.bar.querySelector("select.fbar-group").value, "kind", "and a reload");
+assert.strictEqual(again.bar.querySelector("select.fbar-grouper").value, "kind", "and a reload");
 const linked = load({ hash: "#group=size" });
 assert.ok(!linked.get("group-size-M").parentElement.hidden);
 """)
@@ -1575,7 +1575,7 @@ let p = load();
 p.groupBy("theme");
 p.search("zeta");
 p.go("#parked");
-assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "tier");
+assert.strictEqual(p.bar.querySelector("select.fbar-grouper").value, "tier");
 assert.ok(!hidden(p, "parked"), "the search hid Parked: it is cleared");
 same(p.chips(), []);
 assert.ok(p.note().indexOf("cleared to show the link's target") >= 0, p.note());
@@ -1590,7 +1590,7 @@ same(p.bar.querySelector("input.fbar-q").value, "core");
 same(p.note(), "");
 p = load({ hash: "#parked", storage: memory({ [ISSUES_KEY]: JSON.stringify(
   { f: { state: ["done"] }, sort: "priority", group: "theme" }) }) });
-assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "tier", "on load too");
+assert.strictEqual(p.bar.querySelector("select.fbar-grouper").value, "tier", "on load too");
 assert.ok(!hidden(p, "parked"));
 same(p.chips(), []);
 """)
@@ -1655,15 +1655,15 @@ def test_an_address_with_only_a_grouping_keeps_the_remembered_or_starting_filter
     _sided("""
 let p = load({ hash: "#group=theme" });
 same(p.chips(), ["State: not done, awaiting live"], "the starting filter");
-assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "theme");
+assert.strictEqual(p.bar.querySelector("select.fbar-grouper").value, "theme");
 p = load({ hash: "#group=theme", storage: memory({ [ISSUES_KEY]: JSON.stringify(
   { f: { stage: ["backlog"] }, sort: "number", group: "kind" }) }) });
 same(p.chips(), ["Stage: backlog"], "what is remembered");
 assert.strictEqual(p.bar.querySelector("select.fbar-sort").value, "number");
-assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "theme", "the address's");
+assert.strictEqual(p.bar.querySelector("select.fbar-grouper").value, "theme", "the address's");
 p.go("#group=size");
 same(p.chips(), ["Stage: backlog"], "a link too");
-assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "size");
+assert.strictEqual(p.bar.querySelector("select.fbar-grouper").value, "size");
 assert.strictEqual(rowBox(p, "widgets#2"), "group-size-M", "its rows in its folds");
 """)
 
@@ -1922,7 +1922,7 @@ for (const [on, off] of [["issues", "prs"], ["prs", "issues"], ["issues", "prs"]
 def test_at_a_phone_the_views_menu_groups_the_list() -> None:
     _sided("""
 const p = load();
-const grouper = p.bar.querySelector("select.fbar-group");
+const grouper = p.bar.querySelector("select.fbar-grouper");
 grouper.getClientRects = () => [];
 p.views();
 const radios = () => p.menu().querySelectorAll('[role="menuitemradio"]')
@@ -1943,7 +1943,7 @@ def test_an_unknown_grouping_is_named_and_a_search_typed_on_a_side_left_writes_n
 for (const hash of ["#group=zzz", "#filter=none&group=zzz"]) {
   const p = load({ hash: hash });
   assert.ok(p.note().indexOf("group zzz") > 0, hash + ": " + p.note());
-  assert.strictEqual(p.bar.querySelector("select.fbar-group").value, "tier", hash);
+  assert.strictEqual(p.bar.querySelector("select.fbar-grouper").value, "tier", hash);
 }
 const p = load();
 const q = p.on("issues").bar.querySelector("input.fbar-q");

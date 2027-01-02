@@ -33,6 +33,7 @@ from fr.triage.batch import batch_pr as find_batch_pr
 from fr.triage.batch_drive import finished_waves
 from fr.triage.check import CLEARING_RULE, CheckResult, classify
 from fr.triage.components import (
+    COUNT_PILL,
     GRID_CSS,
     PILL_CSS,
     Linker,
@@ -59,7 +60,9 @@ from fr.triage.filters import (
     item_attrs,
     noting,
     place,
+    rows_box,
     side_switch,
+    value_id,
 )
 from fr.triage.fragments import Entry, Resolved, moved_notes, renamed_notes, splice
 from fr.triage.issue_list import (
@@ -67,26 +70,27 @@ from fr.triage.issue_list import (
     DEBT,
     DONE,
     DUPLICATES,
+    ISSUE_GROUPINGS,
     ISSUE_SORTS,
     ISSUE_VIEWS,
     LIST,
     OTHER,
     PARKED,
+    PR_GROUPINGS,
     PR_SORTS,
     PR_STORE,
     PR_VIEWS,
     SIDES,
     START,
     UNRANKED,
+    groupings,
     issue_dims,
     issue_group,
-    issue_groups,
     issue_values,
     order_attrs,
     parking_reason,
     pr_dims,
-    pr_groups,
-    repo_value,
+    several,
     tier_list,
 )
 from fr.triage.merge_stops import MergeStop
@@ -239,11 +243,11 @@ details.batch > .detail { padding: 4px 12px 10px; }
 .need .text, .next .why { display: block; max-width: 55ch; }
 .decide .wave { margin: 14px 0 0; }
 .decide .wave > h3 { margin: 0 0 2px; color: var(--ink); }
-.decide .wave > h3 .count { font: 500 .8rem var(--mono); color: var(--muted);
-  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px;
-  white-space: nowrap; }
 .decide .wave-sum { margin: 0 0 6px; color: var(--muted); font-size: .9rem; }
 """
+    + ".decide .wave > h3 .count { "
+    + COUNT_PILL
+    + " }\n"
     + GRID_CSS
     + PILL_CSS
     + FILTER_CSS
@@ -486,23 +490,18 @@ def _num(label: str, url: str, key: str | None) -> str:
 
 
 def _group(
-    id_: str, sev: str, title: str, desc: str, rows: Sequence[str], keys: Sequence[str]
+    id_: str, name: str, sev: str, title: str, desc: str, rows: Sequence[str], keys: Sequence[str]
 ) -> str:
     """One group of the issue list as a nested closed fold (spec 2026-10-05-triage-pages-goal
-    R2, 2027-01-batch-issue-filters R2), its count the bar's; *keys* are its issues'."""
-    name = id_.removeprefix("backlog-tier-")
+    R2, 2027-01-batch-issue-filters R2), its count the bar's; *name* is its section's
+    `data-tier`, *keys* its issues'."""
     extra = " unranked" if id_ == UNRANKED else ""
-    body = _rows(rows) if rows else '<p class="empty">No issues in this tier.</p>'
+    body = rows_box(rows) if rows else '<p class="empty">No issues in this tier.</p>'
     inner = (
         f'<section class="tier {sev}{extra}" data-tier="{esc(name)}">'
         f'<p class="tier-desc">{desc}</p>{body}</section>'
     )
     return fold(id_, title, len(rows), inner, items=keys, counts="items")
-
-
-def _rows(rows: Sequence[str]) -> str:
-    """A list of rows the bar's sort orders and its groupings move (`data-f-sort`)."""
-    return f'<div class="rows" data-f-sort>{"".join(rows)}</div>'
 
 
 GROUPS = (
@@ -550,12 +549,12 @@ def _pr_row(
     order: int,
     collected_at: str,
     linker: Linker,
-    several: bool = False,
+    by_repo: bool = False,
 ) -> str:
     """Render an open PR with the forge's status, never an inferred status; the row opens in
     the inspector (spec 2026-12-batch-triage-interactions R2), marked on the row itself. It
-    is an item of the Pull requests side's bar with its CI, whether it conflicts and, in a
-    scope of *several* repos, its repo (spec 2027-01-batch-issue-filters R7)."""
+    is an item of the Pull requests side's bar with its CI, whether it conflicts and, *by_repo*
+    in a scope of several repos, its repo (spec 2027-01-batch-issue-filters R7)."""
     ci_class, ci_symbol, ci_label = ci_of(pr)
     merge = pr.merge_state or "UNKNOWN"
     conflict = conflicting(pr.mergeable, merge)  # BLOCKED is branch protection (gh#1197)
@@ -571,8 +570,8 @@ def _pr_row(
     }
     attr_s = " ".join(f'{k}="{esc(v)}"' for k, v in attrs.items())
     values = {"ci": [ci_class], "conflicts": ["yes" if conflict else "no"]}
-    if several:
-        values["repo"] = [repo_value(pr.repo)]
+    if by_repo:
+        values["repo"] = [value_id(pr.repo)]
     search = f"{pr.repo} {pr.number} {pr.title}"
     return (
         f'<details class="row" {attr_s} {item_attrs(key, search, values)}>'
@@ -589,21 +588,15 @@ def _pr_row(
 def _prs_section(facts: Facts, judgements: Judgements, collected_at: str, linker: Linker) -> str:
     """The open pull requests, the list of the Pull requests side (spec
     2027-01-batch-issue-filters R1, R3): as listed, then the hidden lists of its groupings."""
-    several = len(set(facts.repos)) > 1
     rows = [
         _pr_row(pr, judgements.issues.get(issue_key(pr.repo, pr.number)), n, collected_at,
-                linker, several)
+                linker, several(facts.repos))
         for n, pr in enumerate(facts.prs, start=1)
     ]  # fmt: skip
+    dims = pr_dims(facts.repos)
     body = (
-        f'<div data-group="none" data-home>{_rows(rows)}</div>'
-        + group_boxes(
-            pr_groups(facts.repos),
-            pr_dims(facts.repos),
-            "".join(rows),
-            side="prs",
-            taken={g for g, _ in issue_groups(facts.repos)},
-        )
+        f'<div data-group="none" data-home>{rows_box(rows)}</div>'
+        + group_boxes(groupings(PR_GROUPINGS, dims), dims, "".join(rows), side="prs")
         + LEFT_LINE
         if rows
         else '<p class="empty">No open pull requests.</p>'
@@ -1183,11 +1176,11 @@ def _moved(name: str, now: int, before: dict[str, int] | None) -> str:
     return f"{esc(name)} {was} → {now}" if was is not None and was != now else f"{esc(name)} {now}"
 
 
-def debt_href(repo: str, several: bool) -> str:
+def debt_href(repo: str, by_repo: bool) -> str:
     """The address that shows a repo's owed issues and debt report in the issue list (spec
-    2027-01-batch-issue-filters R8): the list, filtered by debt and, in a scope of *several*
-    repos, by the repo, with no grouping, so no closed group hides them."""
-    only = f"&repo={urllib.parse.quote(repo_value(repo), safe='')}" if several else ""
+    2027-01-batch-issue-filters R8): the list, filtered by debt and, *by_repo* in a scope of
+    several repos, by the repo, with no grouping, so no closed group hides them."""
+    only = f"&repo={urllib.parse.quote(value_id(repo), safe='')}" if by_repo else ""
     return f"#{LIST}&debt=owed,report{only}&group=none"
 
 
@@ -1196,7 +1189,7 @@ def _debt_list(facts: Facts, repo: str) -> str:
     n = sum(1 for i in facts.issues if i.repo == repo and (is_owed(i) or is_debt_digest(i, facts)))
     if not n:
         return ""
-    href = esc(debt_href(repo, len(set(facts.repos)) > 1))
+    href = esc(debt_href(repo, several(facts.repos)))
     what = "owed issue or debt report" if n == 1 else "owed issues and debt reports"
     return f'<p class="debt-list"><a href="{href}">Show the {n} {what} in the list</a></p>'
 
@@ -1368,64 +1361,54 @@ def _sections(
                 batches_by_key.setdefault(key, []).append(b.id)
     duplicates = duplicates_of(facts, judgements)
     possible = {k for g in result.candidates for k in g.keys}
-    several = len(set(facts.repos)) > 1
+    by_repo = several(facts.repos)
 
     def backlog() -> str:
         """The issue list (spec 2027-01-batch-issue-filters R2): every issue of the facts once,
         in its group, the groups in R2's order, a tier's rows in the ranking's order; then the
         hidden lists of its other groupings (R3)."""
         tiers = sorted(judgements.tiers, key=lambda t: t.n)
-        held = {t.n for t in tiers}
         grouped: dict[str, list[Issue]] = {}
         for i in facts.issues:
-            grouped.setdefault(
-                issue_group(i, judgements.issues.get(i.key), facts, held), []
-            ).append(i)
+            group = issue_group(i, judgements.issues.get(i.key), facts, {t.n for t in tiers})
+            grouped.setdefault(group, []).append(i)
         ranked = {k: n for n, k in enumerate(judgements.issues)}
+        for t in tiers:  # a tier's rows in the ranking's order
+            grouped.get(tier_list(t.n), []).sort(key=lambda i: ranked.get(i.key, 0))
+        # Unranked and every tier always; a group other than those only when it holds an issue.
         plan = [
-            (UNRANKED, "sev-u", UNRANKED_TITLE, UNRANKED_DESC),
+            (UNRANKED, "unranked", "sev-u", UNRANKED_TITLE, UNRANKED_DESC),
             *(
-                (tier_list(t.n), f"sev-{min(pos + 1, SEVERITIES)}", f"Tier {t.n} · {t.title}",
-                 inline(t.description, linker))
+                (tier_list(t.n), str(t.n), f"sev-{min(pos + 1, SEVERITIES)}",
+                 f"Tier {t.n} · {t.title}", inline(t.description, linker))
                 for pos, t in enumerate(tiers)
             ),
-            *GROUPS,
+            *((g, g, *rest) for g, *rest in GROUPS if g in grouped),
         ]  # fmt: skip
+
+        def row(i: Issue, group: str, order: int) -> str:
+            j = judgements.issues.get(i.key)
+            values = issue_values(
+                i, j, facts, group=group, duplicates=i.key in duplicates,
+                possible=i.key in possible, by_repo=by_repo,
+            )  # fmt: skip
+            return _row(
+                i, judgement=j, order=order, show_repo=show_repo, record=records.row(i.key),
+                values=values, group=group, batches=batches_by_key.get(i.key, []),
+                duplicates=len(duplicates.get(i.key, ())),
+            )  # fmt: skip
+
         folds: list[str] = []
         rows: list[str] = []
         keys: list[str] = []
-        for group, sev, title, desc in plan:
+        for group, name, sev, title, desc in plan:
             members = grouped.get(group, [])
-            if group != UNRANKED and group.startswith("backlog-tier-"):
-                members = sorted(members, key=lambda i: ranked.get(i.key, 0))
-            elif group != UNRANKED and not members:
-                continue  # a group other than a tier and Unranked only when it holds an issue
-            made: list[str] = []
-            for i in members:
-                j = judgements.issues.get(i.key)
-                values = issue_values(
-                    i, j, facts, group=group, duplicates=i.key in duplicates,
-                    possible=i.key in possible, several=several,
-                )  # fmt: skip
-                made.append(
-                    _row(
-                        i,
-                        judgement=j,
-                        order=len(rows) + len(made) + 1,
-                        show_repo=show_repo,
-                        record=records.row(i.key),
-                        values=values,
-                        group=group,
-                        batches=batches_by_key.get(i.key, []),
-                        duplicates=len(duplicates.get(i.key, ())),
-                    )  # fmt: skip
-                )
-            folds.append(_group(group, sev, title, desc, made, [i.key for i in members]))
+            made = [row(i, group, len(rows) + n) for n, i in enumerate(members, start=1)]
+            folds.append(_group(group, name, sev, title, desc, made, [i.key for i in members]))
             rows += made
             keys += [i.key for i in members]
-        others = group_boxes(
-            issue_groups(facts.repos), issue_dims(judgements, facts.repos), "".join(rows)
-        )
+        dims = issue_dims(judgements, facts.repos)
+        others = group_boxes(groupings(ISSUE_GROUPINGS, dims), dims, "".join(rows))
         none = "" if keys else '<p class="empty">No issues.</p>'
         return fold(
             LIST, "Issues", len(keys),
@@ -1477,14 +1460,16 @@ def _sided(facts: Facts, judgements: Judgements, name: str, build: Callable[[], 
     side = "prs" if name == "prs" else "issues"
     bar = ""
     if name == "backlog":
+        dims = issue_dims(judgements, facts.repos)
         bar = filter_bar(
-            issue_dims(judgements, facts.repos), body=out, noun="issues", sorts=ISSUE_SORTS,
-            views=ISSUE_VIEWS, side=side, groups=issue_groups(facts.repos), start=START,
+            dims, body=out, noun="issues", sorts=ISSUE_SORTS, views=ISSUE_VIEWS, side=side,
+            groups=groupings(ISSUE_GROUPINGS, dims), start=START,
         )  # fmt: skip
     elif name == "prs":
+        dims = pr_dims(facts.repos)
         bar = filter_bar(
-            pr_dims(facts.repos), body=out, noun="pull requests", sorts=PR_SORTS,
-            views=PR_VIEWS, side=side, store=PR_STORE, groups=pr_groups(facts.repos),
+            dims, body=out, noun="pull requests", sorts=PR_SORTS, views=PR_VIEWS, side=side,
+            store=PR_STORE, groups=groupings(PR_GROUPINGS, dims),
         )  # fmt: skip
     return f'{bar}<div data-side="{side}">{out}</div>'
 
@@ -1501,6 +1486,10 @@ def _page(
     rendered_at: Moment | None,
 ) -> str:
     overview = key == "overview"
+    # Issues holds every issue of the facts in a row (R5), its record without the heading and
+    # the source line, which the page holds once. Overview embeds the issues its links mark.
+    records = sections.records
+    record_keys: list[str] | None = None
     if overview:
         builders, acted = noting(
             {n: sections.builders[n] for n in OVERVIEW_GENERATED}, OVERVIEW_ACTS
@@ -1510,6 +1499,7 @@ def _page(
         # the sections it acts on, before the first of them the page shows.
         bar = filter_bar(OVERVIEW_DIMS, body="".join(acted), noun="batches")
         body = place(body, acted, bar)
+        filtered = bool(bar)
         moved = moved_notes(resolved)
     else:
         # Two sides, each section in its own, the switch before every one of them (spec
@@ -1518,19 +1508,14 @@ def _page(
             n: partial(_sided, facts, judgements, n, sections.builders[n]) for n in ISSUES_GENERATED
         }
         body = [s for s in splice(resolved, sided) if s]
-        filtered = {e.name for e in resolved.order} & {"backlog", "prs"}
-        bar = "bar" if filtered else ""
-        if len(filtered) == len(SIDES):
+        shown = {e.name for e in resolved.order} & {"backlog", "prs"}
+        filtered = bool(shown)
+        if len(shown) == len(SIDES):
             body = [side_switch(SIDES), *body]
         moved = [*moved_notes(resolved), *renamed_notes(resolved, ISSUES_RENAMED_AS)]
-    counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved])
-    # Issues holds every issue of the facts in a row (R5), its record without the heading and
-    # the source line, which the page holds once. Overview embeds the issues its links mark.
-    records = sections.records
-    record_keys: list[str] | None = None
-    if key == "issues":
         records = replace(records, lines=forge_sources(facts, judgements))
         record_keys = []
+    counts, lines = _masthead(facts, judgements, sections.result, [*notes, *moved])
     return page_shell(
         key,
         scope=facts.scope,
@@ -1546,7 +1531,7 @@ def _page(
         notes=lines,
         banner=skew_banner(facts),
         css=CSS,
-        script=((MERGE_ORDER_SCRIPT if overview else "") + FILTER_SCRIPT) if bar else "",
+        script=((MERGE_ORDER_SCRIPT if overview else "") + FILTER_SCRIPT) if filtered else "",
         footer="<p>Stages are derived from the forge; re-run <code>fr triage collect</code> "
         "to refresh.</p>",
         records=records,

@@ -148,19 +148,29 @@ TOKENS_CSS = f"""
 :root[data-theme="dark"] {{ {_vars(DARK)} color-scheme: dark; }}
 """
 
-FOLD_CSS = """
+COUNT_PILL = """font: 500 .8rem var(--mono); color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px;
+  white-space: nowrap;"""
+"""A count drawn as a pill, never broken over two lines: the declarations of every rule that
+draws one."""
+
+FOLD_CSS = (
+    """
 details.fold { margin-top: 20px; background: var(--surface); border: 1px solid var(--line);
   border-radius: 8px; padding: 0 14px; }
 details.fold > summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 1.05rem; }
-details.fold > summary .count { font: 500 .8rem var(--mono); color: var(--muted);
-  border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; margin-left: 6px;
-  white-space: nowrap; }
+"""
+    + "details.fold > summary .count { "
+    + COUNT_PILL
+    + " }"
+    + """
 details.fold[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 
 details.fold > summary > h2, details.fold > summary > h3 { display: inline; margin: 0;
   font-weight: 600; }
 details.fold > summary > .count { margin-left: 8px; }
 """
+)
 """The shared fold: a section-level `details` with a title and an optional count on its
 summary line (triage-pages-ux R8)."""
 
