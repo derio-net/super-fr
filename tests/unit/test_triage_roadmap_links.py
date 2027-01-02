@@ -1130,6 +1130,8 @@ def test_p2_r15_an_ambiguous_card_never_says_it_waits_on_nothing() -> None:
     assert "Related" in said, "a card with a link, whose own waits are not known"
     assert "Not known here: which chart is its own is ambiguous." in said
     assert "waits on nothing" not in said
+    assert "No unfinished workstream of another initiative waits on its work in the charts that " \
+        "were read; which chart is its own is ambiguous." in said  # fmt: skip
 
 
 def test_p2_r16_an_end_belongs_to_the_chart_that_names_it() -> None:
