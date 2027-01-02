@@ -1,0 +1,106 @@
+schema_version: 2
+phase:
+  number: 3
+  title: The Dependencies view and its graph (#2317)
+  tag: agentic
+  depends_on:
+  - 2
+  tracking_issue: null
+  acceptance:
+  - roadmap-dependencies-view
+  - roadmap-lifecycle-docs
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/epic/*.py
+  - packages/fr/src/fr/commands/*.py
+  - tests/unit/*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/scenarios/fixtures/*
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - docs/**
+  - AGENTS.md
+  - .docs-reviews/*
+  estimate_lines: 1300
+tasks:
+- number: 1
+  title: The drawing (R19, R20, R21)
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      Red, tests/unit/test_triage_roadmap_graph.py, over nodes and links alone: each node one column right of its furthest prerequisite; a diamond, a chain, two parts with no link between them, a cycle on one column and named, a link of a node to itself; a suggested link that decides a column only when nothing else does; several links between two nodes as one arrow with their number at the worst state, the suggested ones apart; every link once in the text list; the order within a column settled by neighbours, then title, then anchor, for shuffled input; hostile and very long titles; no node overlaps another and no arrow starts or ends off its nodes, checked from the drawn coordinates; a chain of 2,000 and a fan of 2,000 drawn without recursion, with steps counted to pin linear work.
+  - id: P3.T1.S2
+    text: |-
+      Green: packages/fr/src/fr/triage/roadmap_graph.py, pure, over `fr.epic.links.components`, giving the SVG string and its text list.
+  - id: P3.T1.S3
+    text: |-
+      Refactor: it judges no link and words no state of its own; both come from roadmap_links.py.
+- number: 2
+  title: The view and its lists (R5, R15, R16, R19, R20, R22)
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      Red: the third view of the one tab set, with its address; initiatives with a link to another drawn, completed ones included; the sentence for a scope with none; each initiative's own drawing behind a control, the outside ends marked, the completed ones apart; bottlenecks equal to the impact the cards give, a tie by title, and the words that a count is no rank; links that need review with why; the initiatives with no link, folded with their number; each list row with its card's `item_attrs`; initiative counts unchanged; ids unique over the three views; equal bytes twice. Under node: a filter hides the rows and dims the nodes, says how many, and comes back; a node's link switches the view and shows its card; the view, Back, Forward and the inspector keep the rule phase 1 settled, with three views in the random walk.
+  - id: P3.T2.S2
+    text: |-
+      Green: the view in roadmap_sections.py and roadmap_render.py; `write_overview` draws from the links it already built.
+  - id: P3.T2.S3
+    text: |-
+      Refactor: one list row for the three lists; no second copy of a style another view has.
+- number: 3
+  title: The installed build, a browser and the docs (R16, R18, R21)
+  steps:
+  - id: P3.T3.S1
+    text: |-
+      The drawing's part of tests/scenarios/roadmap-dependencies.sh as the spec's Verification says; show that it fails on a planted defect (a suggested link drawn as blocking), then passes. Name it as evidence of the linked row.
+  - id: P3.T3.S2
+    text: |-
+      Look at epics/triage-experience/mockups/24.svg first, then drive the view in a real browser at 1440px and 390px wide, light and dark, with a mouse, with the keyboard alone and with scripts off, over the fixture and a scratch copy of the live scope made of the input files alone: every state and interaction the linked row names. Compare the links drawn with `fr epic links --json`. Record the page's size and write time before and after. Open every screenshot, redact what is kept, and add a test for each defect a test can catch.
+  - id: P3.T3.S3
+    text: |-
+      The skill and its mirrors, docs/explainers/fr-triage.md and docs/epics.md: the third view, how to read its arrows, what a bottleneck and a link that needs review are. Bring the change fragment up to date. Run the docs check and the tripwires.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
