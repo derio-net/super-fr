@@ -55,8 +55,9 @@ rows:
     - spec:2027-01-omp-plugin-recovery#R6
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: scenario planned in phase 1
     verify: candidate
+    scenario: tests/scenarios/omp-upgrade-live.sh
   - id: omp-stale-guard-notice
     capability: omp shows when its guards are from another release
     acceptance: After an upgrade an open omp session keeps working and its status line
