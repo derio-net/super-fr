@@ -397,3 +397,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2430.
 ### status-needs-gh-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2431] · resolves status-needs-gh: fr isolation status crashes with a traceback when gh is not on PATH (phase 1)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2431.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved-2 created=2027-01-02T18:03:21+00:00 state=open resolves=l-docs-accuracy-r5 tracked_by=https://github.com/derio-net/super-fr/issues/2432 -->
+### l-docs-accuracy-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2432] · resolves l-docs-accuracy-r5: docs/omp.md and an install.sh comment say omp exits 0 on a refused marketplace add or plugin install; omp 19.9.2 exits 1
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2432.
