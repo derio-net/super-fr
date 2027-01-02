@@ -43,8 +43,14 @@ rows:
     - spec:2027-01-batch-triage-preview-safety#R2
     - spec:2027-01-batch-triage-preview-safety#R3
     - spec:2027-01-batch-triage-preview-safety#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_state_ref_sync.py#test_a_confirmed_custom_directory_still_syncs_and_evicts_on_the_branch
+      - super-fr:tests/unit/test_triage_state_ref_sync.py#test_the_default_directory_syncs_with_no_confirmation
+      - super-fr:tests/unit/test_triage_writer_acts.py#test_the_default_directory_publishes_with_no_confirmation
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_preview_copy
+    status: ci
+    notes: unit tests and the triage-preview-copy scenario over the installed build
     verify: candidate
     scenario: tests/scenarios/triage-preview-copy.sh
