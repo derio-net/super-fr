@@ -1,0 +1,184 @@
+---
+fr_schema: 4
+epic: triage-experience#S7
+---
+# Roadmap shows how far each initiative is, and what it waits on
+
+Two children of the triage-experience epic in one pull request: S7 `roadmap-lifecycle`
+(super-fr#2316) and S8 `roadmap-dependencies` (super-fr#2317). The front matter can name one
+child, so it names `epic:triage-experience#S7`; this spec delivers `epic:triage-experience#S8`
+as well. It implements `epic:triage-experience#D4` (one card per initiative, its workstreams on
+request) and `epic:triage-experience#D3` (suggested links apart, only confirmed ones constrain),
+and keeps to `epic:triage-experience#D1` (lifecycle is not rank) and
+`epic:triage-experience#D5` (pages work offline).
+
+## Background
+
+What the code does today, read on `a1fe5917e9` and on a live scope with 944 issues:
+
+- A Roadmap card gives an initiative's progress as `open`, `awaiting design`, `unknown` or
+  `completed`, from issue states alone. Work nobody started and work in review both read `open`.
+- An initiative is completed when its issues are closed (`roadmap._progress`), also while a
+  merged pull request of it still holds `gate:tester`.
+- Each issue has a derived stage (`fr.triage.stage.derive_stage`). A batch pull request stays a
+  draft until the operator marks it ready, so a delivered one reads `pr-draft`.
+- `batch.dependency_labels` tells which post-merge gates a batch's merged pull request holds or
+  passed, and when that cannot be told. Nothing tells it for an issue.
+- An issue labelled `fr:awaiting-live` is merged and not yet walked. Most have no linked pull
+  request, because theirs says `Refs`, not `Closes`. 456 of the 689 closed issues have no merged
+  pull request in the facts.
+- The charts Roadmap reads (`charts.read_charts`) already hold every relationship
+  (`fr.epic.links`, super-fr#2322). No triage page shows them. They are read without the specs,
+  so a prerequisite with no issue would read as not delivered even when its spec is archived.
+
+A **workstream** is one issue of an initiative, or one sub-feature of it that has no issue yet.
+
+## Requirements
+
+| ID | Requirement |
+|----|-------------|
+| R1 | Each workstream is at one stage: Exploring (a sub-feature with no issue), Planned (an open issue nobody has started), Building (dispatched, or its pull request is a draft), In review (its pull request is ready for review, or is a draft whose run has delivered), Merged or Verified. Two readings are no stage and say so: Closed (closed, and no merged pull request of it is on record, or a sub-feature with no issue in a chart recorded closed) and Unknown (its state is not known, with why). |
+| R2 | Merged and Verified are told apart by evidence alone. Work is Verified only when its issue is closed, a post-merge gate of its merged pull request has a recorded pass that counts, and no such gate is held. All other merged work is Merged and says which it is: the named gate is still owed, it awaits its live walk, its issue is still open, no post-merge check was asked for, or whether one was is not recorded. A closed issue, a merge, or labels that were not read never read as Verified. |
+| R3 | An initiative has one main stage: the least advanced of its workstreams that are under way (Building, In review, or Merged with something still owed); with none under way, the earliest that is not started; with all finished, Merged if any is Merged, else Closed if any is Closed, else Verified. One with no workstream yet is Exploring. When only workstreams of unknown stage are left to decide it, or its list was not read in full, it is Unknown. |
+| R4 | Each card shows its main stage and how many workstreams are at each stage. Expanding its workstreams lists each one under its own stage, with its issue, what Merged is waiting for, and whether it is parked. |
+| R5 | Roadmap has two views of the same initiatives: Priority, the default, as today, and Lifecycle, which lists each initiative that is not completed once under its main stage, with its rank, its breakdown and its expandable workstreams, and a link to its card. Completed ones are in a closed section of their own. A control expands the workstreams of every initiative at once. `roadmap.html#lifecycle` opens that view. |
+| R6 | Counts of initiatives stay counts of initiatives: no view, filter or expansion counts one twice, and workstreams are never added to them. An issue two initiatives share shows on both and is not summed across them. A workstream that is an epic with a card of its own links to that card and takes its main stage. |
+| R7 | Parking hides no stage: a parked initiative or workstream keeps the stage it is at and is marked as parked beside it, in both views. |
+| R8 | An initiative whose merged work still holds a known post-merge gate is not completed, and its card names the gate and the work. Verification that is merely not recorded does not hold it open; the card then says how many of its workstreams that concerns. |
+| R9 | A card lists what its workstreams wait on and what waits on them, from the relationships of the charts: the workstream at each end, its stage, and a link to the other initiative's card. Each prerequisite is satisfied, blocking or unknown, by the same rule `fr epic check --ready` uses. |
+| R10 | Suggested links stand in a group of their own, marked as suggestions. They never count as blocking or as waiting. A shared wave, a batch order, a common overview, related work and an imported decision are never shown as a prerequisite. |
+| R11 | Each link shows its evidence: its reason and the decision that confirmed it, or that it is a suggestion, or that the chart's own Needs column declares it; where it was read (the chart and the commit date of its branch, or the published index); and what its state rests on. A satisfied prerequisite whose work still owes verification says so. |
+| R12 | A card says how many unfinished workstreams wait on its unfinished work, directly and indirectly, counts each once, names the initiatives they belong to, and lists them on request. Only confirmed prerequisites that are not satisfied carry this; what waits only through a link of unknown state is counted apart as unknown. A cycle ends the count and is counted once. |
+| R13 | What cannot be read is unknown, never satisfied and never absent. A prerequisite aimed at a chart or a child that cannot be read, an undisclosed one in a published index, and an issue whose state was not collected are each unknown with the reason. Where a repository's charts were not read, the links of its published indexes are shown instead, and the card says that links from charts that are not published may be missing. |
+| R14 | The overview a chart belongs to and its related work show on the card under their own names, apart from dependencies. |
+| R15 | The filter bar also filters by stage and by dependency (waiting on a prerequisite, unknown prerequisite, has others waiting, has a suggested link), in both views, with saved views and addresses as today. |
+| R16 | Both views and every expansion work with the keyboard and with scripts off, where both views show one after the other. At 390px wide nothing scrolls sideways as a whole. The same inputs give the same page. |
+| R17 | A chart that neither the ranking nor the forge names is still named on Roadmap only, also as the other end of a link. Roadmap reads and writes nothing on the forge, fetches nothing, and neither view starts, orders or holds any work. |
+| R18 | The fr-triage skill and its mirrors, the triage page and the epics page of the docs describe the stages, what proves each, the two views and how to read a dependency. |
+
+## Non-goals
+
+- New facts from the forge, a new facts or judgements schema, or a change to what collect reads.
+- A stage for a written spec, a graph drawing, or batch order on a card.
+- Judging whether a child may start: an open question that blocks one is `fr epic check`'s to say.
+- Changing relationships, readiness, dispatch, the merge queue or Next up. Following an item (S5),
+  history of stages over time (S9).
+
+## Design
+
+### Stages (`fr/triage/lifecycle.py`, new)
+
+Pure. `workstreams(found, facts, judgements)` takes the initiatives `roadmap.initiatives` built
+and gives, by anchor, a `Lifecycle`: its workstreams, each with its stage and a note, the
+breakdown, and the main stage (R3).
+
+For an open issue the label `fr:awaiting-live` gives Merged; else `Issue.stage` decides, with
+`in-progress` and `pr-draft` as Building, `blocked` and `backlog` as Planned, and a draft whose
+`CursorPosition.kind` is `deliver-done` as In review. For a closed one the merged pull requests are
+its linked ones and the one of each batch that lists it (`batch.batch_pr`). Their gate labels come
+from `pr_gate_labels(pr, facts)`, the part of `batch.dependency_labels` that does not need a batch,
+moved out of it and used by both. Any held gate (`fr.labels.gate_held`) is owed; else any pull
+request whose labels cannot be told is not recorded; else a pass (`passed_gates`) is Verified; else
+nothing was asked for. Facts older than the schema that lists gated and passed pull requests (27)
+prove no absence, so they read as not recorded.
+
+A workstream that is another initiative's own issue takes that one's main stage. A loop of such
+epics is Unknown.
+
+`roadmap._progress` takes the held gates of its closed members, so R8 is decided in one place and
+Overview, Roadmap and the filters agree.
+
+### Dependencies (`fr/triage/roadmap_links.py`, new)
+
+Pure. `dependencies(found, facts, charts)` gives, by anchor, the links of each initiative and its
+downstream impact.
+
+- From charts: `fr.epic.links.view(charts, None, issues)`, with an `IssueStates` port over the
+  facts. `Shown` gains the cause `_state` already computes, so the page words no rule of its own.
+- From indexes, for an epic whose chart was not read: its `needs` and `links`, as
+  `epics._prerequisites` reads them, with suggestions kept apart.
+
+The state of an issue in the facts is one function for both and for `batch_warnings`, which holds
+it today. `charts.read_charts` also gives the specs at the same tip (`speclink.landed_specs`), read
+only when a target with no issue needs them; when they cannot be read, that target is unknown.
+
+Ends are `(repo, slug, sub-feature)`, or the issue when only an index names them, joined to the
+workstreams of R1. Impact is a walk over the confirmed links that are not satisfied, from the
+initiative's unfinished workstreams to unfinished dependents, each visited once; what is reached
+only through an unknown link is kept apart.
+
+The page reads the contract of super-fr#2322 through `fr.epic.links`, not through its JSON, so both
+have one rule. A page of one scope stays local: Roadmap is not published, exported or carried by
+the state branch, which the existing leak check of the `triage-roadmap` scenario pins.
+
+### The page (`fr/triage/roadmap_render.py`)
+
+The two views are one `data-tabs` set, `priority` and `lifecycle`, so an address selects one and
+both show with scripts off. The card markup stays in Priority. Lifecycle rows are compact and
+carry the card's `data-item`, which the filter bar already counts once. Workstreams are
+`details[data-remember]`; the control that expands all opens those and stores nothing.
+
+The new sections of a card, and the Lifecycle view, are `fr/triage/roadmap_sections.py`, so the
+renderer stays readable. Every text is escaped, chart text included.
+
+## Design shape
+
+```diff
+  packages/fr/src/fr/
+    epic/links.py            # Shown carries the cause of its state
+    triage/
++     lifecycle.py           # a stage per workstream, the main stage per initiative
++     roadmap_links.py       # links with evidence, downstream impact
++     roadmap_sections.py    # stage, workstream and dependency markup; the Lifecycle view
+      roadmap.py             # a held gate keeps an initiative from completed
+      roadmap_render.py      # Priority and Lifecycle views, two more filters
+      charts.py              # the specs at the charts' own tip, read when needed
+      batch.py               # pr_gate_labels, out of dependency_labels
+      epics.py               # one reading of an issue's state in the facts
+    commands/triage_cmd.py   # write_overview hands both to the page
+  plugins/super-fr/skills/fr-triage/SKILL.md   # + .opencode/ and .hermes/ mirrors
+  docs/explainers/fr-triage.md, docs/epics.md
++ tests/scenarios/roadmap-lifecycle.sh
++ tests/scenarios/roadmap-dependencies.sh
+```
+
+```text
+issue, its PRs, gates ─→ workstream stage ─┐
+chart sub-feature, no issue ───────────────┼─→ breakdown ─→ main stage ─→ Lifecycle view
+                                           │
+chart links ─ or published index ─→ state ─┴─→ waits on · suggested · waiting on this
+```
+
+```text
+| Roadmap        [ Priority | Lifecycle ]                                       |
+| v Building 2                                                                  |
+|   | Triage experience  rank 1   6 merged · 2 building · 4 planned   -> card   |
+|   | v Workstreams                                                             |
+|   |   Planned   super-fr#2314 follow-delivery                                 |
+|   |   Merged    super-fr#2310 triage-shell   no post-merge check was asked for |
+| card:  Waits on   S5 needs S3 (#2312, Building)   blocking                    |
+|                   declared in the chart's Needs · chart branch 2027-01-02     |
+|        Waiting on this   3 workstreams, 2 directly                            |
+```
+
+## Verification
+
+strategy: candidate
+gate: developer
+- roadmap-lifecycle-docs: none — `fr docs check` in CI, the mirror tripwires and the docs-accuracy lens verify the pages
+
+`tests/scenarios/roadmap-lifecycle.sh` and `tests/scenarios/roadmap-dependencies.sh` run the
+installed candidate on fictional charts and facts, one for each issue, so each is verified on its
+own. The first holds work at every stage, a held gate, a counted pass, a pass that does not count,
+labels not read, an issue awaiting its walk, a parked initiative at Building, a shared issue and a
+nested epic. The second holds a satisfied, a blocking, an unknown and a suggested link across
+charts, a shared overview and wave with no link, an indirect dependent, a cycle, an unreadable
+chart, a target delivered by an archived spec, and a scope with no clone that falls back to indexes.
+
+A real browser walks both views on a copy of a realistic scope at 1440px and 390px wide, in light
+and dark, with a mouse, with the keyboard alone and with scripts off, for the rows' `visual`
+states. Kept evidence is redacted.
+
+## Test Plan
+
+Nothing to walk: the page is a file a command writes, and the candidate walk and the browser evidence exercise it before the merge.

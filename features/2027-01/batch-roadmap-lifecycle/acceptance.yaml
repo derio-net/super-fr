@@ -1,0 +1,170 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2027-01-batch-roadmap-lifecycle
+repo: derio-net/super-fr
+rows:
+  - id: roadmap-lifecycle-stages
+    capability: triage pages
+    acceptance: Roadmap shows how far each initiative is, from exploring to verified,
+      and lists its workstreams at their own stages on request
+    origin:
+    - spec:2027-01-batch-roadmap-lifecycle#R1
+    - spec:2027-01-batch-roadmap-lifecycle#R3
+    - spec:2027-01-batch-roadmap-lifecycle#R4
+    - spec:2027-01-batch-roadmap-lifecycle#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - priority-view
+      - lifecycle-view
+      - lifecycle-dark
+      - lifecycle-phone
+      - lifecycle-scripts-off
+      - each-stage
+      - closed-no-merged-pr
+      - unknown-stage
+      - lifecycle-empty
+      interactions:
+      - switch-view
+      - expand-one-initiative
+      - expand-all-workstreams
+      - lifecycle-address-opens-view
+      - link-to-card-from-lifecycle
+      - lifecycle-keyboard-only
+    scenario: tests/scenarios/roadmap-lifecycle.sh
+  - id: roadmap-merged-not-verified
+    capability: triage pages
+    acceptance: Merged work is never shown as verified without a recorded pass, says
+      what it still waits for, and keeps its initiative out of Completed while a gate
+      is held
+    origin:
+    - spec:2027-01-batch-roadmap-lifecycle#R2
+    - spec:2027-01-batch-roadmap-lifecycle#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - merged-gate-held
+      - merged-awaiting-walk
+      - merged-no-check-asked
+      - merged-not-recorded
+      - verified
+      - all-closed-gate-held
+    scenario: tests/scenarios/roadmap-lifecycle.sh
+  - id: roadmap-counts-once
+    capability: triage pages
+    acceptance: Expanding workstreams or switching the view never changes how many initiatives
+      are counted, and a parked one keeps its stage
+    origin:
+    - spec:2027-01-batch-roadmap-lifecycle#R6
+    - spec:2027-01-batch-roadmap-lifecycle#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - parked-with-stage
+      - parked-workstream
+      - shared-workstream
+      - nested-epic
+      interactions:
+      - counts-same-after-expand
+      - counts-same-after-switch
+    scenario: tests/scenarios/roadmap-lifecycle.sh
+  - id: roadmap-dependency-states
+    capability: triage pages
+    acceptance: Each initiative shows what it waits on as satisfied, blocking or unknown,
+      with suggestions apart, and says what each rests on
+    origin:
+    - spec:2027-01-batch-roadmap-lifecycle#R9
+    - spec:2027-01-batch-roadmap-lifecycle#R10
+    - spec:2027-01-batch-roadmap-lifecycle#R11
+    - spec:2027-01-batch-roadmap-lifecycle#R13
+    - spec:2027-01-batch-roadmap-lifecycle#R14
+    - spec:2027-01-batch-roadmap-lifecycle#R17
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - link-satisfied
+      - link-blocking
+      - link-unknown
+      - link-suggested
+      - satisfied-not-verified
+      - links-from-index
+      - overview-and-related
+      - no-links
+      - dependencies-dark
+      - dependencies-phone
+      - dependencies-scripts-off
+      interactions:
+      - follow-link-to-other-card
+      - dependencies-keyboard-only
+    scenario: tests/scenarios/roadmap-dependencies.sh
+  - id: roadmap-downstream-impact
+    capability: triage pages
+    acceptance: Each initiative shows how many unfinished workstreams wait on it, directly
+      and indirectly, and which initiatives they belong to, each counted once
+    origin:
+    - spec:2027-01-batch-roadmap-lifecycle#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - impact-direct-and-indirect
+      - impact-unknown
+      - impact-none
+      interactions:
+      - expand-waiting-workstreams
+    scenario: tests/scenarios/roadmap-dependencies.sh
+  - id: roadmap-stage-dependency-filter
+    capability: triage pages
+    acceptance: Roadmap can be filtered by stage and by dependency in both views
+    origin:
+    - spec:2027-01-batch-roadmap-lifecycle#R15
+    - spec:2027-01-batch-roadmap-lifecycle#R16
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    visual:
+      states:
+      - filtered-by-stage
+      - filtered-by-blocked
+      - lifecycle-nothing-matches
+      interactions:
+      - filter-kept-across-views
+    scenario: tests/scenarios/roadmap-dependencies.sh
+  - id: roadmap-lifecycle-docs
+    capability: triage pages
+    acceptance: The triage skill and docs explain the stages, what proves each, the
+      two views and how to read a dependency
+    origin:
+    - spec:2027-01-batch-roadmap-lifecycle#R18
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+amendments:
+  - row: triage-roadmap-completed-unknown
+    op: reword
+    base: 0
+    acceptance: Completed initiatives are folded away by default, one whose merged work
+      still holds a gate is not completed, and one whose state is not known stays visible
+      and says what is missing
+    why: 'super-fr#2316 R8: the operator decided that a known held gate keeps an initiative
+      out of Completed'

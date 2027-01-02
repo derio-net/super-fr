@@ -1,0 +1,12 @@
+schema_version: 3
+run: 2027-01-batch-roadmap-lifecycle
+captures:
+- host: h-1cb7d3a7
+  harness: omp
+  mode: devcontainer
+  captured_at: '2027-01-02T08:50:55+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 352ea4f5-00fc-4677-8a74-1d890d70b221
+    unavailable: reader failed
