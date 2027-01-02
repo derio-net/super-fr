@@ -63,12 +63,22 @@
       "intervals": [],
       "truncated": false
     },
+    "mockup-alignment": {
+      "column": "waiting",
+      "column_since": "2027-01-02T13:37:39.523866Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2027-01-02T13:37:39.523866Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "roadmap-lifecycle": {
       "column": "running",
       "column_since": "2027-01-02T08:23:39.592711Z",
       "column_first_seen": false,
-      "wait": "you",
-      "wait_since": "2027-01-02T13:27:31.169255Z",
+      "wait": "agent",
+      "wait_since": "2027-01-02T13:37:39.523866Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -97,6 +107,13 @@
           "wait": "agent",
           "start": "2027-01-02T08:53:54.643435Z",
           "end": "2027-01-02T13:27:31.169255Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2027-01-02T13:27:31.169255Z",
+          "end": "2027-01-02T13:37:39.523866Z",
           "first_seen": false
         }
       ],
