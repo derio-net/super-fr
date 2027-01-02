@@ -531,8 +531,8 @@ def writer_verb(
     A copy of a state directory is not one. With --yes, confirm this directory. Confirm only
     the scope's live state, never a preview copy. Reads and writes no remote.
 
-    Exit codes: 0 a confirmed writer (or confirmed now); 1 not a confirmed writer; 2 a
-    directory that does not exist."""
+    Exit codes: 0 a confirmed writer, one confirmed now, or the default directory that will
+    confirm itself; 1 not a confirmed writer; 2 a directory that does not exist."""
     from fr.triage import state_writer
 
     scope = triage_cmd._scope(repo, org)
