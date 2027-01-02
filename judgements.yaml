@@ -64657,6 +64657,15 @@ batches:
     head: b62d106057dfb80b755358ead4b499eac23907c2
     patch_id: 9729aa503c240c8ef1e5950af963457ebc707ed3
     fragment: c9e25b63251a4cd077d6b62fe513cb5ee7fe93b4e7324d62971aab4a1b47a74f
+  - kind: closeout
+    at: '2027-01-02T19:49:03.496475Z'
+    runner: hand
+    handle: fr closeout feature 2027-01-batch-wave-operations
+    archived: 0
+  - kind: claims_released
+    at: '2027-01-02T19:50:46.667463Z'
+    keys:
+    - super-fr#2312
 - id: issue-filters
   title: 'Triage experience S4: Separate issue and PR searches with explicit counts'
   ids:
@@ -64718,6 +64727,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2027-01-02T19:49:25.764087Z'
+    runner: herdr-core
+    handle: t1tp
+    branch: feat/batch-follow-delivery
 - id: roadmap-priority
   title: 'Triage experience S6: Explain roadmap priorities and evidence'
   ids:
@@ -64839,6 +64854,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2027-01-02T19:50:04.875429Z'
+    runner: herdr-core
+    handle: t1tq
+    branch: feat/batch-history-timeline
 - id: history-comparison
   title: 'Triage experience S10: Compare waves and search the archive'
   ids:
@@ -65430,6 +65451,13 @@ batches:
     runner: herdr-core
     handle: t1tg
     branch: feat/batch-triage-preview-safety
+  - kind: conflict
+    at: '2027-01-02T19:49:12.496540Z'
+    head: f1b16baa49021d6ffc11502a47207f95b2a155d8
+    paths:
+    - packages/fr/src/fr/commands/triage_kanban_cmd.py
+    delivered: session
+    handle: derio-net/super-fr/run/batch-triage-preview-safety
 - id: mockup-alignment
   title: 'Triage experience S13: Bring the pages in line with the mockups'
   ids:
@@ -72002,6 +72030,38 @@ queues:
   - kind: train_end
     at: '2027-01-02T19:41:49.882496Z'
     detail: 'the train ends: landed wave-operations'
+  - kind: approval
+    at: '2027-01-02T19:46:14.264829Z'
+    entry:
+      pr: 2429
+      kind: operator
+    head: 11115358b85332a2c9210f7ab7f6bc3655ccffa3
+    patch_id: cdbbaf61f7c6fe5ec8fbd7555c985e85522887c5
+    fragment: 3923df91c295565b605948cada785954e2d7cc8d7645b2e1f1ec434a29f87806
+  - kind: queue_merged
+    at: '2027-01-02T19:47:00.930717Z'
+    main: 0532345de25ff00b494bdb120093b3fe7deffc21
+  - kind: train_open
+    at: '2027-01-02T19:47:08.400727Z'
+    base: 0532345de25ff00b494bdb120093b3fe7deffc21
+    members:
+    - pr: 2429
+      kind: operator
+  - kind: queue_built
+    at: '2027-01-02T19:48:10.694486Z'
+    slot: 1
+    sha: d920d44832289edb84c9b934d833f70abae36ac1
+    entry:
+      pr: 2429
+      kind: operator
+    head: 11115358b85332a2c9210f7ab7f6bc3655ccffa3
+    patch_id: cdbbaf61f7c6fe5ec8fbd7555c985e85522887c5
+    base: 0532345de25ff00b494bdb120093b3fe7deffc21
+    parent: 0532345de25ff00b494bdb120093b3fe7deffc21
+    release:
+      sha: 048786bba11437124e5ba1e966b79d986b532654
+      kind: final
+      version: 11.25.1
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
