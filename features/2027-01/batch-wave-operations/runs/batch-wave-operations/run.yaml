@@ -3,7 +3,7 @@ run: 2027-01-batch-wave-operations
 workflow: fr-goal@2
 branch: feat/batch-wave-operations
 started: '2027-01-01T18:04:42+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -728,8 +728,10 @@ steps:
           findings: column-test-red-at-head,kanban-pill-overflow,queue-ci-words-closed-pr,flow-hint-runner-words,p2-r1,p2-r10,p2-r11,p2-r12,p2-r13,p2-r14,p2-r15,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r9,p2-r16,p2-r17,p2-r18,p2-r19,p2-r20,p2-r21,p2-r22,p2-r23,p2-r24,p2-r25,p2-r26,p2-r27,p2-r28,p2-r29,p2-r30,p2-r31
           fix_checks: 2:FixCheckP2b:cb297b07d3f9..5f115271c947;3:FixCheckP2c:5f115271c947..8a08ae7e4a0f;4:FixCheckP2d:8a08ae7e4a0f..d6fdfc02ff20
   journal-check:
-    state: running
-    at: '2027-01-02T09:32:09+00:00'
+    state: done
+    at: '2027-01-02T09:32:20+00:00'
+    exit: 0
+    stdout: ''
     units:
       step/journal-check:
         attempts:
@@ -774,6 +776,10 @@ steps:
             predecessor: f4e0b42d37ad3bd77b64f6499bfe63343a29f74dbb37c7857f47999bea1d97b2
             revision: cbe7d0a033e3ca914a58d3f8ee7eaf2408d7bdb2516be46c477d9c5b6338a7b1
             transitions: []
+            receipt: f2247a7f71501b037442e5365a3e9df1dfd54dc5dbcf2896f9235bbc5e9aa71e
+            results: {}
+          returned: '2027-01-02T09:32:20+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
