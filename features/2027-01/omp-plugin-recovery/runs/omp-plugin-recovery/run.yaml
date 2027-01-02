@@ -458,7 +458,52 @@ steps:
           findings: stand-in-fr-binding,recovery-message-on-refused-move,docs-mcp-claim,concurrent-unbind-loses-one,status-needs-gh,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
           fix_checks: 1:FixCheckP1R1:e1941744d53f..a1c46c8ff91c
   journal-check:
-    state: pending
+    state: running
+    at: '2027-01-02T17:00:51+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2027-01-02T17:00:51+00:00'
+          ticket:
+            id: 7c77e23dd00f097e4babe7e5fcef38a6090730569ddf4cfad43ed9ef1a3ad6a2
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-omp-plugin-recovery
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2027-01-omp-plugin-recovery--omp-upgrade
+              journal:plan: journal:plan:2027-01-omp-plugin-recovery--omp-upgrade
+            effect: command
+            inputs:
+              plan: 2f208775d6cea3a13aca32661eb49ace18e4b4894e5588391d7d71258922cf5b
+              journal:plan: d87744a0636abd5f214cd10f55b06dc280b99aed6e5ed262cec4f33b0dc00c05
+            product_head: a1c46c8ff91cc1c5d950376748421ce9f939663d
+            code_tree: 2b9b94ef36f2bca6dce7466eb8116d91d99dcd8c9f5c54fd96f48ac9dae798db
+            changes: []
+            predecessor: 25c967909a36f16ce9066098d752c97f9e280bc31b6c75fe9e78b480a9c001ba
+            revision: b8b38ad22e00d73e01f71cae7412d61729c01b377350a68c7080dfbf4e96cd38
+            transitions: []
   lens-review:
     state: pending
   deliver:
