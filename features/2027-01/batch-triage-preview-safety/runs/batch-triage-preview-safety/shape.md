@@ -19,10 +19,10 @@ One question now stands between a triage directory and everything it can change 
 ```text
 fr triage <command> --dir X
   writer_refusal(scope, X)
-    default directory, no record  -> confirms itself
+    default directory, no record, its .state-ref readable and of no other scope -> confirms itself
     record names X and the scope  -> writer: fetch, run, push if changed
     anything else
       command acts                -> exit 2, names `fr triage state writer`
-      command reads or edits      -> one notice, local files only
+      command reads or edits      -> local files only; one notice where it would have synced
   push_state / release_lease_ref  -> ask again, whoever calls
 ```
