@@ -311,9 +311,10 @@ TABS_SCRIPT = """
     list.hidden = false;
     select(start < 0 ? 0 : start, false);
   });
-  // An anchor the address announces (`fr:anchor`) that names a tab panel, or an element
-  // inside one, selects that panel's tab (an outer group first, so a nested one is reached).
-  document.addEventListener("fr:anchor", function (e) {
+  // An anchor the address announces (`fr:anchor`), or the one a step through the history
+  // arrives at (`fr:view`), that names a tab panel, or an element inside one, selects that
+  // panel's tab (an outer group first, so a nested one is reached).
+  function show(e) {
     var target = document.getElementById(e.detail.id);
     if (!target) { return; }
     groups.forEach(function (g) {
@@ -321,7 +322,9 @@ TABS_SCRIPT = """
         if (p && (p === target || p.contains(target))) { g.select(i, false); }
       });
     });
-  });
+  }
+  document.addEventListener("fr:anchor", show);
+  document.addEventListener("fr:view", show);
 })();
 """
 

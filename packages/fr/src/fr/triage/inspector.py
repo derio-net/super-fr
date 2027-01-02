@@ -10,7 +10,8 @@ Constants only: this module imports nothing from the renderers, so the shell imp
   anchor), Back and Forward (a marked entry: only the inspected issue is taken from it, and
   `fr:state` says so) and a change fr makes (`frAddress.write`) apart. On load it announces
   the anchor once the page's scripts ran. The browser restores no scroll position, so a step
-  through the history moves nothing (the inspector closes by going back); the position is
+  through the history moves nothing (the inspector closes by going back) but for the view its
+  anchor lies in, which `fr:view` asks the tab sets to show; the position is
   kept in the entry's state while the page is alive (Chrome drops a write made while the page
   is left), with the sections that differ from the state the page loaded in, and a return to
   the page (a reload, or a step back to it from another page) restores those sections, then
@@ -204,6 +205,8 @@ var frAddress = (function () {
       cur = { anchor: next.anchor, pairs: inspected ? [inspected].concat(others) : others };
       put(state, false);
       if (first(cur.pairs, "inspect") !== was) { emit("fr:state", { how: "history" }); }
+      // The view its anchor lies in is shown (a tab set's panel); nothing else moves.
+      if (cur.anchor) { emit("fr:view", { id: cur.anchor }); }
       return;
     }
     // An address that names only an issue keeps the other names in force (the filters); one

@@ -297,6 +297,34 @@ assert.ok(q.card("initiative-alpha").scrolled, "a card is still scrolled to itse
 
 
 @needs_node
+def test_back_and_forward_select_the_view_the_address_names_and_move_nothing_else() -> None:
+    """p1-r13: a step through the history selects the view the address names; as for the
+    inspector, it scrolls to nothing and opens nothing."""
+    _run("""
+const p = with_(load("#lifecycle"));
+p.go("#initiative-old");
+p.settle();
+const shown = () => p.panel("priority").hidden ? "lifecycle" : "priority";
+assert.strictEqual(shown(), "priority");
+const done = p.body.querySelector("details#completed");
+assert.ok(done.open, "the link opened the card's section");
+p.body.querySelector("div.tabs").scrolled = false;
+p.card("initiative-old").scrolled = false;
+p.window.scrollY = 500;
+p.back();
+p.settle();
+assert.strictEqual(p.location.hash, "#lifecycle");
+assert.strictEqual(shown(), "lifecycle", "Back selects the view the address names");
+assert.ok(!p.body.querySelector("div.tabs").scrolled, "and scrolls to nothing");
+assert.strictEqual(p.window.scrollY, 500, "the page stays where it was");
+p.forward();
+p.settle();
+assert.strictEqual(shown(), "priority", "Forward selects the card's view");
+assert.ok(!p.card("initiative-old").scrolled, "and scrolls to nothing");
+""")
+
+
+@needs_node
 def test_a_filter_hides_the_row_and_the_card_together_and_counts_the_initiative_once() -> None:
     _run("""
 const p = with_(load("#parking=parked"));
