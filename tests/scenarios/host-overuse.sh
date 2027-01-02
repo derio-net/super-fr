@@ -199,7 +199,7 @@ start "$STATE/box.err" env TAG=box fr hosts run --container -- sweep pages 1; BO
 helper wait-live k 1
 helper wait-live box 1
 KH="$(hold_in "$STATE/k.err")"
-kill -KILL "$(helper helper-of "$KH")"
+kill -KILL "$(helper helper-of "$K")"  # fr became the command, so its pid is still K
 read -r state _ _ reason <<< "$(use_of "$KH")"
 [ "$state" = unknown ] && [[ "$reason" == *"is gone"* ]] || fail "a killed helper reads $state $reason"
 run_fr out hosts capacity
@@ -241,6 +241,13 @@ helper wait-text "$STATE/piped.done" '^done$' 20
 expect_grep '^piped$' "$(cat "$STATE/piped.out")" "the piped command ran"
 kill -0 "$(cat "$STATE/left.pid")" || fail "what the piped command left behind is gone"
 kill -KILL "$(cat "$STATE/left.pid")"
+
+# what a command left behind is measured on, and nothing more is written to its stderr
+run_left() { TAG=left fr hosts run -- sh -c 'busy-job </dev/null >/dev/null 2>&1 &' 2>"$STATE/left.err"; }
+run_left || fail "the command that leaves a busy job behind exited $?"
+helper wait-use "$(hold_in "$STATE/left.err")" over
+refuse_grep 'is over its grant' "$(cat "$STATE/left.err")" "a line came after the command had ended"
+release left
 
 helper wait-no-helper
 echo 'ok: host-overuse'
