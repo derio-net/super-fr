@@ -1,0 +1,9 @@
+<!-- fr:journal-schema=8 -->
+# Journal: 2027-01-omp-plugin-recovery
+
+<!-- fr:journal kind=discovery scope=spec id=brief created=2027-01-02T09:33:10+00:00 input=true -->
+### brief · discovery · Operator brief
+
+hmm, isn't a check of all running sessions in a system during installation a bit too invasive? What does omp do when that happens? In claude code, a `/refresh-plugins` fixes it or a restart of the harness. We need a recovery path I think, that each session can do itself. What are our options here? Start a new omp/Opus 5.6 session to brainstorm it please
+
+Context: super-fr upgraded 11.21.1 to 11.22.0 via bootstrap while wave workers were running. omp removed the old versioned marketplace plugin directory. One existing session's task tool said Unknown agent "fr-spec-reviewer" after fr had issued a spec-review ticket but before any dispatch. Restoring the original pinned plugin files from the exact old release worked; same ticket, same reviewer. This was an emergency workaround, not a desired requirement. The operator challenges my earlier suggestion of scanning sessions to retain versions. Start with omp://marketplace.md on /reload keep vs /reload and restart, task-agent discovery, extension/hook behavior and cache. Check which apply after an EXTERNAL upgrade vs TUI change, what an agent can initiate itself vs an operator, how to preserve worktree, held tickets, answers, and avoid duplicate dispatch or mixing incompatible guards/agents. Separate supported facts from what needs a disposable test. Compare session-local detection + recovery, operator fallback, and whether anything belongs upstream vs in fr. Give the operator a concrete recommendation and discuss in your own tab before settling any decisions. No need to report back to the orchestrator unless blocked on launch.
