@@ -563,12 +563,13 @@ links` use, so a link reads the same on the page as in a terminal:
 Each link names the workstream at both ends, with its issue, its stage and whether it is parked,
 and links to the card of the chart or index that names that end: one issue is one workstream,
 counted once, on every card that holds it, but an end a chart names belongs to that chart's
-initiative. Under it is its evidence: the row's reason and the
+initiative. A chart's card holds every child of the chart, whether or not it joins an epic. Under it is its evidence: the row's reason and the
 decision that confirmed it, or that no decision confirms it, or that the chart's `Needs` column
 declares it; where it was read, the chart and the commit date of its branch; what its state
 rests on, in the words of the rule; and, for a satisfied prerequisite, what its work still owes
-of its verification: each post-merge gate still held, those of the epics nested in it included,
-and whether one was asked for when that is not recorded. Each link's row on the card of the workstream that
+of its verification, asked of the work whatever its stage: each post-merge gate still held and
+each live walk still awaited, of its own issue and of every issue nested below it at any depth,
+and whether a check was asked for when that is not recorded. Each link's row on the card of the workstream that
 needs it has an address of its own, such as `roadmap.html#link-triage-l2` for row `L2` of chart
 `triage`, which opens whatever folds it.
 
@@ -580,10 +581,16 @@ there is one, so what waits on it counts on its card. A card whose chart was not
 links were not read. When any chart that could hold a link was not read, its own chart file
 apart, a whole branch of its own repo or another included, or which chart is its own is
 ambiguous, every sentence that says nothing waits, or nothing is linked, says it of the charts
-that were read and names what was not. For an epic whose chart was not read but whose index is published, the card reads
+that were read and names what was not. A card whose ranked entry identifies nothing (its repo
+is ambiguous or names none of the scope, for the epic, the chart or every id) says its links are
+not known and claims nothing absent; a group that identifies only some of its ids names the
+others in each such sentence. For an epic whose chart was not read but whose index is published, the card reads
 the index instead and says so: an index gives no reason, does not name a target chart that has
 no issue (that prerequisite is unknown) and cannot list what charts that are not published need
-of it, so links may be missing. An index is never read when a chart of its epic was: when two
+of it, so links may be missing. Facts older than schema 28 do not hold an index's relationships:
+a card read from an index then says they were not collected and claims nothing absent, keeping
+the Needs of its sub-features, and every other card names them among what was not read. An
+index is never read when a chart of its epic was: when two
 charts name one epic, or its index names a chart that does not name it, the card says which
 chart is its own is ambiguous, so its links are not known here: they stand on the charts'
 cards. A chart nobody ranked
