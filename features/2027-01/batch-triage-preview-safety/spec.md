@@ -113,7 +113,7 @@ and the unpushed-changes rule of `fetch_state` protect the branch, as between tw
 
 ```diff
   packages/fr/src/fr/triage/
-+   state_writer.py     # .state-writer: the record, settle, refusal, confirm, the error
++   state_writer.py     # .state-writer: the record, refusal, writer_refusal, confirm, the error
     state_ref.py        # push_state and release_lease_ref refuse an unconfirmed directory
     state_home.py       # the move of an older copy does not see .state-writer
     drive_errors.py     # the error is a driver refusal, never a retry
