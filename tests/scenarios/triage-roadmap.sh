@@ -89,6 +89,7 @@ issues:
   "widgets#3": {tier: 1}
   "widgets#4": {tier: 1, kind: parked, detail: blocked upstream}
   "widgets#5": {tier: 1}
+  "widgets#10": {tier: 1, kind: parked, detail: tracking only}
   "widgets#11": {tier: 1}
   "widgets#12": {tier: 1}
   "widgets#21": {tier: 1}
@@ -185,9 +186,10 @@ expect_grep 'every open issue is judged parked' "$parked" "parked through its is
 expect_grep 'blocked upstream' "$parked" "with the issue's recorded detail"
 expect_grep 'data-f-parking="parked"' "$parked" "a parked card stays, marked"
 expect_grep '<span class="counts">1 closed, 2 open</span>' "$published" "counts in closed and open"
+expect_grep 'data-f-parking="not-parked"' "$published" "an epic's own parked issue never parks it"
 expect_grep 'Not completed: its epic issue .*widgets#60.* is still open' \
   "$(card initiative-widgets-wrapped)" "an epic with every child closed but itself open"
-expect_grep '<span class="counts">awaiting design</span>' "$(card initiative-widgets-empty)" \
+expect_grep '<span class="pill prog-awaiting-design">awaiting design</span>' "$(card initiative-widgets-empty)" \
   "an open epic with nothing yet awaits design"
 refuse_grep '(^|[^a-z])(done|verified)([^a-z]|$)' "$(sed -n '/<main>/,/<\/main>/p' "$state/roadmap.html" \
   | sed -e 's/<[^>]*>/ /g')" "closed, never done or verified"

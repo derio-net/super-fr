@@ -952,7 +952,7 @@ def test_ranked_groups_share_membership_and_open_batch_warnings():
     assert "product#15" in cards["Native <epic>"]
     assert _count_line(cards["Native <epic>"]) == "1 closed, 4 open"
     assert _count_line(cards["Unavailable"]) == "child list not collected"
-    assert _count_line(cards["Empty"]) == "awaiting design"
+    assert 'class="pill prog-awaiting-design"' in cards["Empty"]
     assert "team/product#12 needs team/product#11, team/product#13 still open" in overview
     board = build_board(facts, judgements, {})
     assert (
@@ -1107,7 +1107,7 @@ def test_a_parent_published_before_the_split_awaits_design():
     cards = _counts(facts, _judged(features=features))
     # its index lists a child whose link is gone and nobody collected: not awaiting design
     assert _count_line(cards["Split"]) == "1 unknown"
-    assert _count_line(cards["Empty"]) == "awaiting design"
+    assert 'class="pill prog-awaiting-design"' in cards["Empty"]
     assert _count_line(cards["Unread"]) == "child list not collected"
 
 
@@ -1146,7 +1146,7 @@ def test_a_closed_epic_with_no_child_does_not_await_design():
         {"rank": 2, "title": "Closed", "epic": "product#34"},
     ]
     cards = _counts(facts, _judged(features=features))
-    assert _count_line(cards["Open"]) == "awaiting design"
+    assert 'class="pill prog-awaiting-design"' in cards["Open"]
     assert _count_line(cards["Closed"]) == "no issue and no sub-feature"
     assert 'data-f-progress="completed"' in cards["Closed"]
 

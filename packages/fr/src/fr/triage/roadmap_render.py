@@ -61,11 +61,17 @@ article.init[data-f-progress="awaiting-design"] { border-left-color: var(--line)
 article.init[data-f-progress="unknown"] { border-left-color: var(--sev-2); }
 article.init[data-f-progress="completed"] { border-left-color: var(--accent); }
 article.init[data-f-parking="parked"] { border-left-color: var(--muted); }
+article.init:target { outline: 2px solid var(--accent); outline-offset: 2px; }
 .init-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
-.init-head h4 { margin: 0; font-size: 1rem; font-weight: 600; flex: 1 1 260px; min-width: 0;
+.init-head h4 { margin: 0; font-size: 1rem; font-weight: 600; flex: 0 1 auto; min-width: 0;
   overflow-wrap: anywhere; }
 .init-head .counts { color: var(--muted); font-size: .85rem; }
 .init p { margin: 4px 0; overflow-wrap: anywhere; }
+.init p.when { max-width: none; }
+@media (min-width: 900px) {
+  .init-body { display: grid; grid-template-columns: minmax(0, 62ch) minmax(0, 1fr);
+    column-gap: 32px; }
+}
 .init .of, .init .when { color: var(--muted); font-size: .85rem; }
 .init ul, .init ol { margin: 4px 0; padding-left: 1.2em; max-width: 55ch; }
 .init li { overflow-wrap: anywhere; }
@@ -91,6 +97,9 @@ SCRIPT = """
   });
 })();
 """
+
+NONE_SHOWN = '<p class="quiet" data-f-empty hidden>No initiative here matches the filters.</p>'
+"""What a section says when the filter bar hides each of its cards."""
 
 EMPTY = (
     '<p class="empty">No initiative yet. An initiative is an entry under <code>features:</code> '
@@ -139,11 +148,14 @@ class _Card:
         return f"<li>{key}{f' {issue_title(title)}' if title is not None else ''}{tags}</li>"
 
     def __call__(self, ini: Initiative) -> str:
+        why = [
+            self.of(ini), self.not_completed(ini), self.entries(ini), self.parking(ini),
+            self.unknown(ini), *(f'<p class="quiet">{esc(n)}</p>' for n in ini.notes),
+        ]  # fmt: skip
+        facts = [self.evidence(ini), self.related(ini), self.issues(ini)]
         parts = [
-            self.head(ini), self.of(ini), self.not_completed(ini), self.entries(ini),
-            self.parking(ini), self.unknown(ini),
-            *(f'<p class="quiet">{esc(n)}</p>' for n in ini.notes),
-            self.evidence(ini), self.related(ini), self.issues(ini),
+            self.head(ini), f'<div class="init-body"><div class="init-why">{"".join(why)}</div>',
+            f'<div class="init-facts">{"".join(facts)}</div></div>',
         ]  # fmt: skip
         search = [ini.title, *(f"{e.title} {e.why} {e.start}" for e in ini.entries)]
         search += [m.key for m in ini.members]
@@ -173,7 +185,7 @@ class _Card:
     @staticmethod
     def counts(ini: Initiative) -> str:
         """R11: closed, open, unknown and unissued, a zero left out; never a number for a list
-        that was not read in full."""
+        that was not read in full. The progress pill says when it awaits design."""
         states: Counter[str] = Counter(m.state for m in ini.members)
         parts = [f"{states[s]} {s}" for s in ("closed", "open", "unknown") if states[s]]
         if ini.unissued:
@@ -183,13 +195,7 @@ class _Card:
         if not ini.listed_in_full and (ini.issue is not None or ini.progress == "unknown"):
             what = "child list" if ini.issue is not None else "sub-features"
             return f"{what} not collected" + (f"; listed: {text}" if text else "")
-        if text:
-            return text
-        return (
-            "awaiting design"
-            if ini.progress == "awaiting-design"
-            else ("no issue and no sub-feature")
-        )
+        return text or "no issue and no sub-feature"
 
     def of(self, ini: Initiative) -> str:
         parts = []
@@ -351,8 +357,8 @@ def _ranked(group: Sequence[Initiative], card: _Card) -> str:
         "not the order of work.</p>"
     )
     return fold(
-        "ranked", "Ranked", len(group), lede + "".join(blocks), open_=True, heading="h2",
-        items=_items(group),
+        "ranked", "Ranked", len(group), lede + NONE_SHOWN + "".join(blocks), open_=True,
+        heading="h2", items=_items(group),
     )  # fmt: skip
 
 
@@ -417,13 +423,14 @@ def render_roadmap(
     if unranked:
         sections.append(fold(
             "unranked", "Unranked", len(unranked),
-            '<p class="lede">Nobody has ranked these yet.</p>' + "".join(map(card, unranked)),
+            '<p class="lede">Nobody has ranked these yet.</p>' + NONE_SHOWN
+            + "".join(map(card, unranked)),
             open_=True, heading="h2", items=_items(unranked),
         ))  # fmt: skip
     if completed:
         sections.append(fold(
             "completed", "Completed", len(completed),
-            '<p class="lede">Nothing of these is open or unknown.</p>'
+            '<p class="lede">Nothing of these is open or unknown.</p>' + NONE_SHOWN
             + "".join(map(card, completed)),
             heading="h2", items=_items(completed),
         ))  # fmt: skip

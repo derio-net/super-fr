@@ -257,6 +257,7 @@ def test_an_epic_with_nothing_yet_awaits_design_and_an_empty_group_says_so() -> 
                                 {"title": "Nothing"}))  # fmt: skip
     epic = _card(page, "initiative-product-demo")
     assert 'data-f-progress="awaiting-design"' in epic and "awaiting design" in _text(epic)
+    assert _counts(epic) == "no issue and no sub-feature", "the pill alone says it awaits design"
     assert "no issue and no sub-feature" in _text(_card(page, "initiative-nothing"))
 
 
@@ -556,8 +557,12 @@ const p = load("#parking=parked");
 assert.ok(p.card("initiative-alpha").hidden, "the filter hides Alpha");
 assert.ok(p.group(1).hidden, "and rank 1 with it");
 assert.ok(!p.group(2).hidden && !p.card("initiative-beta").hidden);
+const none = (id) => p.body.querySelector("details#" + id + " p[data-f-empty]");
+assert.ok(!none("unranked").hidden, "a section whose every card is hidden says so");
+assert.ok(none("ranked").hidden, "one that still shows a card does not");
 p.click(p.body.querySelector("button.fbar-clear"));
 assert.ok(!p.group(1).hidden && !p.card("initiative-alpha").hidden, "back once cleared");
+assert.ok(none("unranked").hidden);
 """)
 
 

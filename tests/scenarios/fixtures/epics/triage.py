@@ -236,7 +236,7 @@ def main(root):
         assert "payments#1193" in native_group and counts == "1 closed, 3 open"
         assert card(roadmap, "Unavailable group")[1] == "child list not collected"
         # an open epic with no children
-        assert card(roadmap, "Known empty group")[1] == "awaiting design"
+        assert 'class="pill prog-awaiting-design"' in card(roadmap, "Known empty group")[0]
         unknown, counts = card(roadmap, "Unknown state group")
         assert "payments#1306" in unknown and counts == "1 unknown"
         for page in (overview, batches):
