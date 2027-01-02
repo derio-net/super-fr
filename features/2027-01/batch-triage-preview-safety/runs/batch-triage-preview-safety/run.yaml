@@ -3,7 +3,7 @@ run: 2027-01-batch-triage-preview-safety
 workflow: fr-goal-light@2
 branch: feat/batch-triage-preview-safety
 started: '2027-01-02T12:31:24+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -192,8 +192,12 @@ steps:
           reviewer: SpecPlanReviewer
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11
   plan-review:
-    state: running
-    at: '2027-01-02T13:10:06+00:00'
+    state: done
+    at: '2027-01-02T13:14:13+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2027-01-batch-triage-preview-safety--triage-preview-safety'\
+      \ is 63 chars \n(>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug (rework\nsuffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -238,6 +242,10 @@ steps:
             predecessor: b10f81ad7380f59f64a018fad83b1657cd29b16e89ad5966e8c34a708edf88b8
             revision: 3acf4c8f5f6b079d4ad7c545669f46059cb15d55099bdb06ae93a46000ea0a59
             transitions: []
+            receipt: 216b959e5b534cd47cec7e75ea343e402511b0b65ba9d08e9c6428636d3fa5b5
+            results: {}
+          returned: '2027-01-02T13:14:13+00:00'
+          outcome: done
   implement:
     state: pending
     members:
