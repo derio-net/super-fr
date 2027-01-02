@@ -71327,6 +71327,14 @@ queues:
       sha: d8a9fba5b3625ea3e6b8f76ca4d70451070ef912
       kind: final
       version: 11.23.0
+  - kind: queue_land
+    at: '2027-01-02T09:14:37.907110Z'
+    main: d8a9fba5b3625ea3e6b8f76ca4d70451070ef912
+    entries:
+    - batch: custom-compute-budget
+  - kind: train_end
+    at: '2027-01-02T09:14:43.987722Z'
+    detail: 'the train ends: landed custom-compute-budget'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
