@@ -652,3 +652,197 @@ Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); k
 ### p2-r9 · finding [fixed] (reviewer: in scope) · The new fold ids -waiting, -satisfied and -waiting-satisfied can equal another card's anchor, so its link opens the wrong element (phase 2)
 
 Returned by Phase2Review to a review that was abandoned (ticket d8987edaaef7); kept by fr at the abandon.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r18 created=2027-01-02T19:55:18+00:00 phase=2 state=open review_scope=in same-as=p2-r7 -->
+### p2-r18 · finding [open] (reviewer: in scope) (same as p2-r7) · A satisfied prerequisite does not say that verification is still owed when the nested epic's child is open (a held gate or a live walk) or when the index target is on no card (same as p2-r7) (phase 2)
+
+Raised by Phase2WholeReview.
+
+**p2-r18 · medium · `roadmap_links.py:575-608` (`owes`): a satisfied prerequisite hides verification that is still owed (same rule as p2-r7)**
+- **Nested epic, open child:** `a#S1` needs `b#S1` (#20), a closed epic. Its chart lists #21, which is open, with merged PR #141 still holding `gate:tester`. The row says only "rests on: it is delivered".
+- **Live walk:** the same happens when #21 carries `fr:awaiting-live`.
+- **Published index:** an index gives `#20 S2 #22`, and #20 has no index or card. #22 is closed and its PR #122 holds `gate:tester`. The row is satisfied and says nothing about the gate.
+- **Cause:** `take` reads only `merged == "owed"` or `"unrecorded"`. An open child's value is `open` or `walk`, and the gate is only in its note. An end with no workstream returns nothing.
+- **Why it matters:** R11 says a satisfied prerequisite whose work still owes verification says so. The docs promise every held gate, nested epics included.
+- **Fix:** in a nested card, report every workstream whose merged reason is still owing (`MERGED[...][0]`), with its note. For an end with no workstream, ask `merged_work` of its issue.
+- **Scope:** `owes` is new here.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r19 created=2027-01-02T19:55:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r19 · finding [open] (reviewer: in scope) · A card whose ranked entry names an ambiguous or unknown repo says nothing waits on it and it waits on nothing recorded, although its links are not known (phase 2)
+
+Raised by Phase2WholeReview.
+
+**p2-r19 · medium · `roadmap_links.py:821-829`, `roadmap_sections.py:352`: a card whose entry names nothing fr can identify says nothing is linked**
+- **Reproduced:** two repos are both named `core`, and the ranking names `epic: core#10`, `chart: core:b` and `ids: [core#1]`. All three cards say "Nothing waits on it, and it waits on nothing that is recorded." Yet `one/core#1` is blocked by `b#S1`, as the other card shows. `epic: nowhere#5` gives the same sentence (`cus-unresolved-1440.png`).
+- **Why it matters:** the page does not know which work is meant, so unknown reads as none, against R13. The docs say every such sentence names what was not read.
+- **Fix:** give `Card.unread` the initiative's own problem when it has neither an issue nor a chart. Do the same for each member with no issue identity. Every claim then says "not known".
+- **Scope:** the sentences are new here.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r20 created=2027-01-02T19:55:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r20 · finding [open] (reviewer: in scope) · The card of a chart that joins no epic because the join is ambiguous does not hold its own sub-features, so it says nothing waits on it while work waits on an issue it lists (phase 2)
+
+Raised by Phase2WholeReview.
+
+**p2-r20 · low · `roadmap_links.py:362-367`, `:518-545`: a chart that joins no epic does not hold its own sub-features**
+- **Reproduced:** charts `a` and `b` both name #10. `a#S1` is #5, and chart `c` also lists #5, which its S2 needs. Card `a` says "Nothing waits on it". With only `a` naming #10, the same card says one workstream waits.
+- **Cause:** an ambiguous chart's card has no workstreams, and a key joins a card only when some link names it through that chart.
+- **Why it matters:** the docs say one issue is counted on every card that holds it. 4,844 of the 131,723 random cards were affected.
+- **Fix:** when the homes are built, register every child of a chart with the card that owns it, whether or not a link names it.
+- **Scope:** the key ownership is new here.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r21 created=2027-01-02T19:55:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r21 · finding [open] (reviewer: in scope) · Two published indexes that carry one slug share keys for sub-features with no issue, so each card shows and counts the other's links (phase 2)
+
+Raised by Phase2WholeReview.
+
+**p2-r21 · low · `roadmap_links.py:375`, `:422`, `:703`: two published indexes with one slug merge their sub-features**
+- **Reproduced:** there is no clone, and the indexes on #10 and #20 both carry slug `same`, each with an S1 that has no issue. #31 needs S1 of #10, and #41 needs S1 of #20. Both cards say "2 more may" and list both rows. Each should say 1.
+- **Cause:** both use the key `team/product:same#S1`. fr already treats such a slug as ambiguous elsewhere.
+- **Fix:** when more than one index carries the slug, key its sub-features by the epic's issue.
+- **Scope:** the keys are new here.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r22 created=2027-01-02T19:55:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r22 · finding [open] (reviewer: in scope) · With facts older than schema 28 an epic read from its index says it waits on nothing recorded, although its index links were never collected (phase 2)
+
+Raised by Phase2WholeReview.
+
+**p2-r22 · low · `roadmap_links.py:890-909`: facts older than schema 28 hold no index links, and the card says there are none**
+- **Reproduced:** facts at schema 27, chart `t` cannot be read, and its index is on #10. The card says "Nothing waits on it, and it waits on nothing that is recorded." At schema 29, with the index's link collected, it says blocking.
+- **Why it matters:** `model.py` says a file below 28 reads the links as `[]` until the next collect, so this is unread shown as none. Phase 1 handles the same gap for gate labels (`PASSES_SCHEMA`).
+- **Fix:** below schema 28, have a card read from an index say that its relationships were not collected, and make no claim of none. Keep the Needs it does hold.
+- **Scope:** Roadmap first reads index links here.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r23 created=2027-01-02T19:55:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r23 · finding [open] (reviewer: in scope) · Closed work listed by a chart that joins no epic because the join is ambiguous counts as unfinished: another card says an unfinished workstream waits on it, and the chart's own card shows the link as blocking (phase 2)
+
+Raised by Phase2FixCheck3.
+
+**p2-r23 · low · in · `roadmap_links.py:833`: closed work on an ambiguous chart's card counts as unfinished.**
+- **Reproduced:** charts `a` and `b` both name #10. `a#S1` is #9, which is closed, and it needs open `c#S1`.
+  - Card `c` says "1 unfinished workstream of another initiative waits on its work" and matches the waited-on filter.
+  - Card `a` lists the link as blocking and matches the waiting filter.
+  - When only `a` names #10, the link correctly stands under "Of finished work".
+- **Cause:** `finished` is read from workstreams only, and an ambiguous chart's card has none.
+- **Fix:** for a key with an issue but no workstream, decide whether it is finished from the issue's own state and merged work, as `_closed` does.
+- **Scope:** it already happened at `184fe8919b`, but the branch's new code causes it.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r24 created=2027-01-02T19:55:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r24 · finding [open] (reviewer: in scope) · On a card whose index relationships were not collected, the impact sentence ends "; 1 may, through a link of unknown state" with no subject, so a reader cannot tell what may wait (phase 2)
+
+Raised by Phase2FixCheck3.
+
+**p2-r24 · low · in · `roadmap_sections.py:299`: on old facts, the impact sentence loses its subject.**
+- **Reproduced:** at schema 27, with chart `u` needing `t#S1`, card `t` reads "Not known: its index's relationships were not collected: … from schema 28; 1 may, through a link of unknown state." A reader cannot tell what the 1 is or what it may do.
+- **Cause:** the "Not known" wording replaces the sentence that named the workstreams, but the ending still relies on it.
+- **Fix:** when the card's links are not known, write a full sentence, such as "1 unfinished workstream of another initiative may wait on its work, through a link of unknown state."
+
+<!-- fr:journal kind=finding scope=plan id=p2-r25 created=2027-01-02T19:55:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r25 · finding [open] (reviewer: in scope) · A closed epic that has its own card with open work, listed by a chart whose join is ambiguous, is called finished: its blocking link stands under Of finished work, and the card it needs says nothing waits on it (phase 2)
+
+Raised by Phase2FixCheck4.
+
+**p2-r25 · medium · in · `roadmap_links.py:616-623`: a closed epic with open work is called finished, which hides a real block.**
+- **Case run:** charts `a` and `b` both name #10. `a#S1` is #9, a closed epic with its own card `n`, whose child #21 is open. `a#S1` needs open `c#S1`.
+- **Wrong result:** cards `a` and `n` both say "its work is finished", although `n` lists #21 as Planned. Card `c` says "Nothing waits on it", and no card matches the waiting filters.
+- **What is right:** when only `a` names #10, the same work is Exploring and the link blocks. Before this change it also showed as blocking here.
+- **Cause:** `done` applies the rule for a plain closed issue. A workstream that is another card's epic takes that card's main stage instead (`lifecycle.workstreams`).
+- **Fix:** in `done`, when `self.by_epic` has a card for the issue, return whether `self.lifecycles[card].phase` is `"finished"`, before looking at the issue's state.
+
+I tried both fixes together in a scratch copy. Every card in the two cases above came out right, and no impact or filter mismatch was left over 1,500 random scopes.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-2 created=2027-01-02T19:55:18+00:00 phase=2 -->
+### review-phase-2 · review · Phase 2 review: 25 findings, 23 fixed and checked, p2-r23 (in part) and p2-r25 left as known defects (phase 2)
+
+Two reviews. The first (Phase2Review over 77b5d4cad9..f1ebc732e3, with the hand-made part of merge 77b5d4cad9, which it found correct) raised p2-r1 to p2-r12; Phase2FixCheck raised p2-r13 to p2-r16 and Phase2FixCheck2 p2-r17. It was abandoned because a speed-up of fr.epic.links that the orchestrator asked for belonged to no finding; the change was taken back.
+
+Phase2WholeReview then reviewed 77b5d4cad9..184fe8919b whole, confirmed 16 of the 17 and raised p2-r18 to p2-r22. Phase2FixCheck3 confirmed p2-r19 to p2-r22 and raised p2-r23 and p2-r24. The limit question (request review-rounds-feat-batch-roadmap-lifecycle-3c5679ab080a) was answered `One more round`. Phase2FixCheck4 confirmed p2-r18 and p2-r24 at de7ae1de95, found p2-r23 fixed for the reported case but open where an issue's state is known only from a native child list, and raised p2-r25.
+
+Both open findings need a chart whose join to its epic is ambiguous; no card of the live scope has one. The checker's two fixes, tried together in a scratch copy, left no mismatch over 1,500 random scopes: in `done`, a workstream that is another card's epic takes that card's phase, and the state comes from the relationships' states.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: Cards state that nothing waits on them although other charts of the scope were not read (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2WholeReview.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: Links of finished workstreams count as waiting, so completed initiatives match the waiting and unknown-prerequisite filters (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2WholeReview.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r12 -->
+### p2-r12-resolved · finding [fixed] · resolves p2-r12: Tests do not pin the whole-chart expansion, the waited-on filter without unknown waiters, unplaced target keys, the parked tag, label escaping or the impact line of an unread chart (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2WholeReview.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r13 -->
+### p2-r13-resolved · finding [fixed] · resolves p2-r13: The new sentence on a card's own waiting workstreams counts finished ones, and counts links of unknown state as waiting (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2WholeReview.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r14-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r14 -->
+### p2-r14-resolved · finding [fixed] · resolves p2-r14: A chart's Overview and Related rows now show on every card that shares one of its issues and on the card of an epic nested in it (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2WholeReview.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r15-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r15 -->
+### p2-r15-resolved · finding [fixed] · resolves p2-r15: A card whose chart is ambiguous says it waits on nothing that is recorded although its unread index and the chart record a prerequisite (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2WholeReview.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r16-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r16 -->
+### p2-r16-resolved · finding [fixed] · resolves p2-r16: When two charts list one issue, an end named by one chart is shown as the other initiative's and links to that card, against the spec (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2WholeReview.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r17-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r17 -->
+### p2-r17-resolved · finding [fixed] · resolves p2-r17: A card that holds a finished workstream of a whole-chart row and also the work that row needs lists the link only as finished work that holds nothing, although it still holds another card's workstream (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2WholeReview.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r19-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r19 -->
+### p2-r19-resolved · finding [fixed] · resolves p2-r19: A card whose ranked entry names an ambiguous or unknown repo says nothing waits on it and it waits on nothing recorded, although its links are not known (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2FixCheck3.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r20-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r20 -->
+### p2-r20-resolved · finding [fixed] · resolves p2-r20: The card of a chart that joins no epic because the join is ambiguous does not hold its own sub-features, so it says nothing waits on it while work waits on an issue it lists (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2FixCheck3.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r21-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r21 -->
+### p2-r21-resolved · finding [fixed] · resolves p2-r21: Two published indexes that carry one slug share keys for sub-features with no issue, so each card shows and counts the other's links (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2FixCheck3.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r22-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r22 -->
+### p2-r22-resolved · finding [fixed] · resolves p2-r22: With facts older than schema 28 an epic read from its index says it waits on nothing recorded, although its index links were never collected (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2FixCheck3.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r18-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r18 -->
+### p2-r18-resolved · finding [fixed] · resolves p2-r18: A satisfied prerequisite does not say that verification is still owed when the nested epic's child is open (a held gate or a live walk) or when the index target is on no card (same as p2-r7) (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2FixCheck4.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r24-resolved created=2027-01-02T19:55:18+00:00 phase=2 state=fixed resolves=p2-r24 -->
+### p2-r24-resolved · finding [fixed] · resolves p2-r24: On a card whose index relationships were not collected, the impact sentence ends "; 1 may, through a link of unknown state" with no subject, so a reader cannot tell what may wait (phase 2)
+
+Fixed on the branch with a test; confirmed by Phase2FixCheck4.
+
+<!-- fr:journal kind=decision scope=plan id=review-rounds-feat-batch-roadmap-lifecycle-3c5679ab080a created=2027-01-02T19:55:21+00:00 phase=2 decided_by=operator -->
+### review-rounds-feat-batch-roadmap-lifecycle-3c5679ab080a · decision · the operator marks 2 open finding(s) as follow-ups (phase 2)
+
+Open after 4 rounds of review, known open defects, for close-out to file where fr files issues:
+
+- p2-r23
+- p2-r25
+
+<!-- fr:journal kind=finding scope=plan id=p2-r23-resolved created=2027-01-02T19:55:21+00:00 phase=2 state=open resolves=p2-r23 out_of_scope=true answered_by=operator -->
+### p2-r23-resolved · finding [out-of-scope] · resolves p2-r23: Closed work listed by a chart that joins no epic because the join is ambiguous counts as unfinished: another card says an unfinished workstream waits on it, and the chart's own card shows the link as blocking (phase 2)
+
+A known open defect: the operator's answer to review-rounds-feat-batch-roadmap-lifecycle-3c5679ab080a.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r25-resolved created=2027-01-02T19:55:21+00:00 phase=2 state=open resolves=p2-r25 out_of_scope=true answered_by=operator -->
+### p2-r25-resolved · finding [out-of-scope] · resolves p2-r25: A closed epic that has its own card with open work, listed by a chart whose join is ambiguous, is called finished: its blocking link stands under Of finished work, and the card it needs says nothing waits on it (phase 2)
+
+A known open defect: the operator's answer to review-rounds-feat-batch-roadmap-lifecycle-3c5679ab080a.
