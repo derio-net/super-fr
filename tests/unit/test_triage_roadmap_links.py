@@ -1510,3 +1510,24 @@ def test_p2_r18_the_walk_below_a_prerequisite_does_not_depend_on_depth() -> None
     got = scope(texts, [_issue(1), *chain, last])
     [owes] = got.dep("a#L1").owes
     assert owes.endswith("product#3999, product#4000: gate:tester is still owed (#4100)"), owes
+
+
+@pytest.mark.parametrize(
+    ("work", "finished"),
+    [("closed", True), ("held", False), ("open", False), ("not collected", False)],
+)
+def test_p2_r23_finished_is_asked_of_the_work_a_card_has_no_workstream_of(
+    work: str, finished: bool
+) -> None:
+    """Charts a and b both name #10, so a's card has no workstreams; a#S1 is #9 and needs c#S1.
+    Whether #9 is finished is read from the issue as a closed member is: closed with nothing
+    owed, finished; closed with a gate held, open or not collected, not."""
+    texts = {"a": _one(_rows("needs | S1 | epic:c#S1 | x | D1"), s1="#9", issue="#10"),
+             "b": _one(s1="#8", issue="#10"), "c": _one(s1="#3")}  # fmt: skip
+    nine = {"closed": [_issue(9, "closed")], "open": [_issue(9)], "not collected": [],
+            "held": [_issue(9, "closed", prs=(_gated(109, ["gate:tester"]),))]}[work]  # fmt: skip
+    got = scope(texts, [*nine, _issue(3), _issue(8), _issue(10)])
+    a, c = got.card("a"), got.card("c")
+    assert ([d.link for _, d in a.finished] == ["a#L1"]) == finished
+    assert ("waiting" in a.values()) != finished
+    assert bool(c.impact.waiting) != finished and ("waited-on" in c.values()) != finished

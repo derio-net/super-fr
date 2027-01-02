@@ -263,6 +263,14 @@ def _check(
         ini.anchor: {stream_key(ini, w) for w in lifecycles[ini.anchor].workstreams}
         for ini in found
     }
+    # a key no card has a workstream of is finished when its issue is closed and owes nothing
+    streamed = set().union(*own_streams.values())
+    for key in links.ends:
+        m = re.fullmatch(rf"{REPO}#(\d+)", key)
+        if m and key not in streamed:
+            i = int(m[1])
+            if scope.states.get(i) == "closed" and scope.merged.get(i) != "held":
+                finished.add(key)
     # holds and held agree: each child is held by exactly the binding rows that are not
     # satisfied and whose From holds it
     read = charts[REPO].charts
@@ -556,6 +564,11 @@ def test_links_agree_with_a_brute_force_over_random_scopes(seed: int) -> None:
         seen["impact"] += sum(len(c.impact.waiting) + len(c.impact.unknown)
                               for c in links.cards.values())  # fmt: skip
         seen["owes"] += sum(bool(d.owes) for d in links.deps)
+        streamed = {stream_key(i, w) for i in found for w in lifecycles[i.anchor].workstreams}
+        seen["closed, no workstream"] += sum(
+            k not in streamed and scope.states.get(int(k.rsplit("#", 1)[1])) == "closed"
+            for k in links.ends if re.fullmatch(rf"{REPO}#\d+", k)
+        )  # fmt: skip
         seen["not known"] += sum(bool(c.unknown) for c in links.cards.values())
         seen["not identified"] += sum(bool(c.unidentified) for c in links.cards.values())
         seen["twin"] += scope.twin and any(d.where.endswith("#200") for d in links.deps)
@@ -572,5 +585,6 @@ def test_links_agree_with_a_brute_force_over_random_scopes(seed: int) -> None:
             _claims(page, links)
     assert seen["scopes"] > SCOPES // 8, seen
     for what in ("links", "index", "unknown", "finished", "impact", "owes", "not known",
-                 "not identified", "twin", "old", "ambiguous children"):  # fmt: skip
+                 "not identified", "twin", "old", "ambiguous children",
+                 "closed, no workstream"):  # fmt: skip
         assert seen[what], (what, seen)

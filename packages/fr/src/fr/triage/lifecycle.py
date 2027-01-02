@@ -284,8 +284,9 @@ def reads_merged(issue: Issue) -> bool:
     return FR_AWAITING_LIVE.name in issue.labels or issue.stage == "merged"
 
 
-def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> Workstream:
-    """A closed issue at what its merged work proves (R2)."""
+def closed_stream(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> Workstream:
+    """A closed issue at what its merged work proves (R2): the one rule, for a member and for
+    an issue a link names that no card holds."""
     repo = issue.repo
     if work.kind == "none":
         note = (
@@ -399,7 +400,7 @@ def workstreams(
             note = m.why or "its state is not known"
             return at(m.key, m.issue, "unknown", note, parked=m.parked)
         if m.state == "closed":
-            return _closed(m.key, m.issue, merged[m.key], m.parked)
+            return closed_stream(m.key, m.issue, merged[m.key], m.parked)
         issue = issues.get(m.issue)
         if issue is None:
             note = "its pull requests and labels were not collected"

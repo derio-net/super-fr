@@ -51,7 +51,7 @@ from fr.labels import FR_AWAITING_LIVE
 from fr.triage.batch import PrIndex
 from fr.triage.components import unique_id
 from fr.triage.epics import EpicRelationships, FactStates, issue_ref
-from fr.triage.lifecycle import MERGED, merged_work, owed_note
+from fr.triage.lifecycle import MERGED, closed_stream, merged_work, owed_note
 from fr.triage.model import issue_key
 
 if TYPE_CHECKING:
@@ -613,6 +613,15 @@ class _Builder:
 
     # --- the links ----------------------------------------------------------------------------
 
+    def done(self, key: str, issue: QualifiedIssue) -> bool:
+        """Whether the work of *issue*, a key no card has a workstream of, is finished: closed,
+        at what its merged work proves, by the rule of a closed member (`closed_stream`). An
+        open issue or one whose state was not collected is not."""
+        found = self.facts_issues.get(issue)
+        if found is None or found.state != "closed":
+            return False
+        return closed_stream(key, issue, self.merged(issue), False).phase == "finished"
+
     def merged(self, issue: QualifiedIssue) -> MergedWork:
         """`merged_work` of *issue*, read once, as a card's completion reads it: its linked pull
         requests and those of the batches that list it, over one `PrIndex` for the page."""
@@ -831,7 +840,9 @@ class _Builder:
 
     def cards(self, indexes: Mapping[str, str], ambiguous: Mapping[str, tuple[str, ...]]) -> Links:
         self.settle()
-        finished = frozenset(k for k, w in self.streams.items() if w.phase == "finished")
+        finished = frozenset(
+            k for k, w in self.streams.items() if w.phase == "finished"
+        ) | frozenset(k for k, i in self.issue.items() if k not in self.streams and self.done(k, i))
 
         def done(end: End, anchor: str | None = None) -> bool:
             """Whether the work of *end* is finished: of the keys card *anchor* holds of it, or,
