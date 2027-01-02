@@ -71952,6 +71952,22 @@ queues:
       sha: 53e0d884567606908ac33c5cc1b20adc09c89712
       kind: final
       version: 11.25.0
+  - kind: queue_built
+    at: '2027-01-02T18:57:02.669096Z'
+    slot: 1
+    sha: 8c944a7dd666952e7e5808309885f3238ae51e3a
+    entry:
+      batch: wave-operations
+    head: b62d106057dfb80b755358ead4b499eac23907c2
+    patch_id: 9729aa503c240c8ef1e5950af963457ebc707ed3
+    base: 1e001c8359de05962e75530b10f03f30e9a02930
+    parent: 1e001c8359de05962e75530b10f03f30e9a02930
+    retest_of:
+      sha: 53e0d884567606908ac33c5cc1b20adc09c89712
+      kind: final
+      version: 11.25.0
+    retest_checks:
+    - ci-ok
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
