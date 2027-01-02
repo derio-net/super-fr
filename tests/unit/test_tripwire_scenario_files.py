@@ -15,6 +15,7 @@ KNOWN_NON_SCRIPTS = {
     "_ci_step.py",
     "_fr_branch_says.py",
     "_omp_acp_walk.py",
+    "_omp_upgrade_walk.py",
     "_opencode_shell.ts",
     "_queue_timeouts.py",
     "_sessions.py",

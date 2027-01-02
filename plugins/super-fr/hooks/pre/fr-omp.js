@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:fb3938dc70241384377949b795d14f3aa4e90e3b729b586d9ed90e850e83aebf body:06e1a5c40099b6a63c349894d2bcccf1446134f085c8f98511089711e89174e1
+// fr-omp-extension sha256:8cddd6d9cc7cb974aaab8771002f5b2dfef1c518e5036ceabe4726f6c5debc44 body:c4734128251d44dd96a71306cbe76aa7567984e93b8792be616d332ce2f21ab3
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -1749,16 +1749,30 @@ async function readSegment(cwd, script2, deps = {}) {
 // packages/fr-omp-extension/src/index.ts
 import { spawn } from "child_process";
 import { readdirSync as readdirSync6, readFileSync as readFileSync6 } from "fs";
-import { dirname as dirname6, isAbsolute as isAbsolute9, join as join14, resolve as resolve8 } from "path";
-import { fileURLToPath as fileURLToPath3 } from "url";
+import { dirname as dirname6, isAbsolute as isAbsolute9, resolve as resolve8 } from "path";
 
 // packages/fr-omp-extension/src/release.ts
 import { readFileSync as readFileSync5 } from "fs";
+
+// packages/fr-omp-extension/src/plugin.ts
 import { dirname as dirname5, join as join12 } from "path";
 import { fileURLToPath } from "url";
+var BUNDLE_DIR = dirname5(fileURLToPath(import.meta.url));
+function pluginFiles(bundleDir) {
+  const root = join12(bundleDir, "..", "..");
+  return {
+    version: join12(root, "hooks", "VERSION"),
+    manifest: join12(root, ".claude-plugin", "plugin.json"),
+    packageJson: join12(bundleDir, "..", "package.json"),
+    rules: join12(root, "rules"),
+    statusScript: join12(root, "scripts", "fr-statusline-segment.sh")
+  };
+}
+
+// packages/fr-omp-extension/src/release.ts
 var PACKAGE_NAME = "@derio-net/fr-omp-extension";
 var PLUGIN_NAME = "super-fr";
-var MODULE_DIR = dirname5(fileURLToPath(import.meta.url));
+var RELEASE = /^\s*(\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.]{1,40})?(?:\+[0-9A-Za-z.]{1,40})?)(?![0-9A-Za-z.+-])/;
 function versionOf(path, name) {
   try {
     const manifest = JSON.parse(readFileSync5(path, "utf-8"));
@@ -1768,11 +1782,20 @@ function versionOf(path, name) {
     return;
   }
 }
+function releaseIn(path) {
+  try {
+    return RELEASE.exec(readFileSync5(path, "utf-8").split(`
+`, 1)[0])?.[1];
+  } catch {
+    return;
+  }
+}
 function readRelease(dir) {
-  return versionOf(join12(dir, "..", "..", ".claude-plugin", "plugin.json"), PLUGIN_NAME) ?? versionOf(join12(dir, "..", "package.json"), PACKAGE_NAME);
+  const files = pluginFiles(dir);
+  return releaseIn(files.version) ?? versionOf(files.manifest, PLUGIN_NAME) ?? versionOf(files.packageJson, PACKAGE_NAME);
 }
 function setVersionDir(dir) {
-  const from = dir ?? MODULE_DIR;
+  const from = dir ?? BUNDLE_DIR;
   setReleaseSource(() => readRelease(from));
 }
 setVersionDir(undefined);
@@ -2284,8 +2307,14 @@ async function spawnModelFor(agent, cwd, ask) {
 var HARNESS = "omp";
 var DEFAULT_BUDGET_MS = 20000;
 var STATUS_KEY = "super-fr";
-var MODULE_DIR2 = dirname6(fileURLToPath3(import.meta.url));
-var PLUGIN_ROOT = join14(MODULE_DIR2, "..", "..");
+var PLUGIN = pluginFiles(BUNDLE_DIR);
+var LOADED_RELEASE = readRelease(BUNDLE_DIR);
+var RELOAD_COMMAND = "/reload keep";
+function staleNotice(loaded, installed) {
+  if (!loaded || !installed || loaded === installed)
+    return "";
+  return `fr ${installed} installed, guards from ${loaded}: ${RELOAD_COMMAND} when convenient`;
+}
 function frDetached(args, cwd) {
   const fr = resolveFr();
   if (fr === null)
@@ -2415,11 +2444,25 @@ function isolatedTask(input) {
   return;
 }
 var SLASH_SKILL = /^\[IMPORTANT: User invoked the "([^"]+)" skill/;
+function sharedRules(dir) {
+  let kept;
+  const rules = () => {
+    if (kept)
+      return kept;
+    const loaded = loadRules(dir, (d) => readdirSync6(d), (p) => readFileSync6(p, "utf8"), (line) => console.error(line));
+    if (loaded.complete && loaded.rules.length > 0)
+      kept = loaded.rules;
+    return loaded.rules;
+  };
+  rules();
+  return rules;
+}
 function createExtension(options = {}) {
   const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
-  const rulesDir = options.rulesDir ?? join14(PLUGIN_ROOT, "rules");
-  const statusScript = join14(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
-  const readStatus = options.readStatus ?? ((cwd) => readSegment(cwd, statusScript));
+  const rules = sharedRules(options.rulesDir ?? PLUGIN.rules);
+  const readStatus = options.readStatus ?? ((cwd) => readSegment(cwd, PLUGIN.statusScript));
+  const loadedRelease = "loadedRelease" in options ? options.loadedRelease : LOADED_RELEASE;
+  const versionFile = options.versionFile ?? PLUGIN.version;
   const bind = options.bindRunner ?? bindRunner();
   const detached = options.spawnDetached ?? frDetached;
   const checkIdle = options.idleCheck ?? idleCheck();
@@ -2434,9 +2477,11 @@ function createExtension(options = {}) {
     const shellPrefix = new ShellPrefix(() => pi.pi?.settings?.getShellConfig?.());
     const served = new Set;
     const actedOn = new Map;
-    let rules;
     const shells = new Shells;
     let unarmed = false;
+    let segment = "";
+    let notice = "";
+    let shown;
     const agentSessions = new Map;
     const sessionParents = new Map;
     const note = (ctx) => {
@@ -2480,7 +2525,7 @@ function createExtension(options = {}) {
       if (!sid) {
         unarmed = true;
         console.error(`super-fr: ${NOT_ARMED_STATUS} \u2014 ${skill} was loaded, but omp gave no session id; shell and code calls are refused for the rest of this session.`);
-        setStatus(ctx, `fr: ${NOT_ARMED_STATUS}`);
+        showStatus(ctx);
         return;
       }
       const walked = await ancestry(sid);
@@ -2501,16 +2546,25 @@ function createExtension(options = {}) {
       }
       return;
     };
-    const refreshStatus = (ctx, cwd) => {
-      bounded(readStatus(cwd), budgetMs, "").then((text) => setStatus(ctx, text));
+    const showStatus = (ctx) => {
+      const text = unarmed ? `fr: ${NOT_ARMED_STATUS}` : [segment, notice].filter((part) => part !== "").join(" \xB7 ");
+      if (text === shown)
+        return;
+      shown = text;
+      setStatus(ctx, text);
     };
-    const loadedRules = () => {
-      if (rules)
-        return rules;
-      const loaded = loadRules(rulesDir, (d) => readdirSync6(d), (p) => readFileSync6(p, "utf8"), (line) => console.error(line));
-      if (loaded.complete)
-        rules = loaded.rules;
-      return loaded.rules;
+    const refreshStatus = (ctx, cwd) => {
+      bounded(readStatus(cwd), budgetMs, "").then((text) => {
+        segment = text;
+        showStatus(ctx);
+      });
+    };
+    const checkRelease = (ctx) => {
+      const next = staleNotice(loadedRelease, releaseIn(versionFile));
+      if (next === notice)
+        return;
+      notice = next;
+      showStatus(ctx);
     };
     pi.on("session_start", async (_event, ctx) => {
       try {
@@ -2527,9 +2581,11 @@ function createExtension(options = {}) {
       } catch {}
       return;
     });
-    pi.on("session_shutdown", async (_event, ctx) => {
+    pi.on("session_shutdown", async (event, ctx) => {
       try {
         const sid = note(ctx);
+        if (event?.reason === "reload")
+          return;
         if (sid && !isSub(ctx))
           detached(unbindArgs(sid), cwdOr(ctx));
       } catch {}
@@ -2540,6 +2596,8 @@ function createExtension(options = {}) {
         if (event?.toolName === "bash" && typeof event.toolCallId === "string")
           shells.forget(event.toolCallId);
         const sid = note(ctx);
+        if (!isSub(ctx))
+          checkRelease(ctx);
         if (event?.toolName !== "bash" || isSub(ctx) || !sid)
           return;
         const input = event.input && typeof event.input === "object" ? event.input : {};
@@ -2655,6 +2713,8 @@ function createExtension(options = {}) {
       let system;
       try {
         const sid = note(ctx);
+        if (!isSub(ctx))
+          checkRelease(ctx);
         const cwd = cwdOr(ctx);
         const skill = typeof event?.prompt === "string" ? SLASH_SKILL.exec(event.prompt)?.[1] : undefined;
         if (skill)
@@ -2662,7 +2722,7 @@ function createExtension(options = {}) {
         if (!Array.isArray(event?.systemPrompt))
           return;
         system = event.systemPrompt;
-        for (const rule of loadedRules()) {
+        for (const rule of rules()) {
           if (missingRules([rule], [...system, ...added]).length > 0)
             added.push(rule.text);
         }
@@ -2704,10 +2764,12 @@ function createExtension(options = {}) {
 }
 var src_default = createExtension();
 export {
+  staleNotice,
   src_default as default,
   createExtension,
   UNREADABLE_WRITE,
   STATUS_KEY,
+  RELOAD_COMMAND,
   NOT_ARMED_STATUS,
   HARNESS,
   DEFAULT_BUDGET_MS

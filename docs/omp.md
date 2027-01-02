@@ -32,16 +32,17 @@ repo:
 scripts/install.sh
 ```
 
-The installer first copies the plugin into its own marketplace directory. It then registers that
-directory with omp and installs `super-fr` from it. Run it again to upgrade. The upgrade names
-only `super-fr@derio-net--super-fr`, because `omp plugin upgrade` takes plugin names as targets.
-So other omp plugins are left alone. When omp refuses a marketplace add or a plugin install, it
-still exits 0. So the installer lists both again afterwards and warns by name when either is
-absent. The plugin name
-is `super-fr@derio-net--super-fr`.
+The installer first copies the plugin into its own marketplace directory. From that copy it builds
+a second one for omp, `~/.cache/fr/omp/marketplace`, which holds only `super-fr`. It then
+registers that directory with omp and installs `super-fr` from it. Run it again to upgrade. The
+upgrade names only `super-fr@derio-net--super-fr`, because `omp plugin upgrade` takes plugin names
+as targets. So other omp plugins are left alone. When omp refuses a marketplace add or a plugin
+install, it still exits 0. So the installer lists both again afterwards and warns by name when
+either is absent. A step that fails warns and never fails the install. The plugin name is
+`super-fr@derio-net--super-fr`.
 
-`scripts/install.sh --uninstall` removes that plugin and that marketplace from omp. It does
-nothing else to omp.
+`scripts/install.sh --uninstall` removes that plugin and that marketplace from omp, and deletes
+`~/.cache/fr/omp/marketplace`. It does nothing else to omp.
 
 When `herdr` is also on your `PATH`, the installer runs `herdr integration install omp`. That
 command needs the directory `~/.omp/agent/extensions`, so start omp once first. Without it,
@@ -51,6 +52,63 @@ when the installer added it. An integration that you installed yourself stays.
 The installer writes no `RULES.md` into omp. omp reads a rule file only when it has
 a description or `alwaysApply`. The super-fr rules have neither. So the extension adds
 the five rules to the system prompt of each session itself.
+
+## Upgrades and open sessions
+
+omp keeps each plugin version in its own directory, named after the version, and deletes the old
+one when it upgrades. An open session keeps the directory it started with. So in the copy for omp
+the version is always `current`, in the catalog and in `plugin.json`, and the plugin always sits
+in the same directory:
+`~/.omp/plugins/cache/plugins/derio-net--super-fr___super-fr___current`. The real release is in
+the copy's `hooks/VERSION`, and the extension reads its release from there. omp's own "upgrade
+all" compares versions, and `current` always equals `current`, so only the installer upgrades
+super-fr. If you add the GitHub marketplace to omp yourself, you get a versioned directory again.
+
+An upgrade under an open session on that directory changes the agents and the skills at once: the
+session's next `fr-spec-reviewer` or `fr-phase-executor` dispatch uses the new agent file. The
+extension does not change. The guards and the rules in force stay those of the release the
+session loaded, and every subagent of the session gets those rules, also while omp replaces the
+directory. The session keeps working. By its next tool call or turn, the status line adds a
+notice:
+
+```text
+fr <installed> installed, guards from <loaded>: /reload keep when convenient
+```
+
+Type `/reload keep` when it suits you. omp then runs the new extension in the same session: the
+guards, the rules and the status line come from the installed release, and the notice goes. The
+session keeps its conversation and its workspace binding. The new guards apply at once, and the
+model gets the new rules with its next turn. For fr, plain `/reload` does the same. Until a
+reload, a guard fixed in the new release does not apply to that session.
+
+When the status line warns that the pipeline is not armed, it shows no notice. A reload would
+lift that refusal without arming the pipeline, so restart omp and load the skill again instead.
+
+### The move to the fixed directory
+
+An install made before this used the versioned directory. The installer moves it by itself: it
+removes the marketplace from omp, adds the copy and upgrades the plugin. omp then deletes the
+versioned directory. A session that was open during that install started on it. Every dispatch of
+an fr agent then fails there with `Unknown agent "fr-spec-reviewer"` (or the agent it named),
+until the session recovers. Repeating the dispatch alone does not help. The installer prints how
+such a session recovers, on that install only:
+
+- Type `/reload keep` in it. That restores the agents, the skills, the extension and its rules.
+  The extension that handles this one reload is still the old one, and it drops the session's
+  workspace binding. So have the session run `fr isolation up --branch <its branch>` afterwards.
+  That changes nothing in the workspace and binds the session again. Later reloads keep the
+  binding.
+- With no operator there, the agent reads `skill://fr-goal` and repeats the dispatch that failed.
+  omp reads its plugins again when it reads a skill, so the dispatch now runs. Nothing ran the
+  first time, so repeating it is safe. But this does not reload the extension: the session still
+  runs the old one, whose directory is gone, so its subagents start without fr's rules until the
+  session is reloaded with `/reload keep`.
+
+When a part of the move fails, the installer warns by name, leaves the plugin in omp as it was and
+prints no steps, because omp still has the versioned directory. The install that finishes the move
+prints them.
+
+A dispatch that lands while omp replaces the directory may still fail. Repeat it.
 
 ## What omp loads
 
