@@ -36,13 +36,13 @@ import { announceWalkStop, anySentinel, gatingSession, isPipelineSkill, writePip
 import type { Ancestry } from "@derio-net/fr-harness-core/src/session-dir";
 import { spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, isAbsolute, resolve } from "node:path";
 
-// Side effect: names this extension's release to the core's S1 transition gate.
-import "./release";
+// Also a side effect: names this extension's release to the core's S1 transition gate.
+import { readRelease, releaseIn } from "./release";
 import type { ExtensionAPI, OmpContext, ToolCallAnswer } from "./omp";
 import { writeTargets } from "./paths";
+import { BUNDLE_DIR, pluginFiles } from "./plugin";
 import { isOmpOwnCommand } from "./own-commands";
 import { astEditScope, changesDir, Shells } from "./scope";
 import { ShellPrefix } from "./shell-prefix";
@@ -52,10 +52,22 @@ export const HARNESS = "omp";
 export const DEFAULT_BUDGET_MS = 20_000;
 export const STATUS_KEY = "super-fr";
 
-// The bundle sits at `<plugin>/hooks/pre/fr-omp.js`: the plugin's rules and status script are
-// two directories up.
-const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
-const PLUGIN_ROOT = join(MODULE_DIR, "..", "..");
+const PLUGIN = pluginFiles(BUNDLE_DIR);
+
+/** The release this module was loaded from, read once as it loads (spec 2027-01-omp-plugin-recovery
+ * R7): the guards and rules in force are this release's until the extension is reloaded. */
+const LOADED_RELEASE = readRelease(BUNDLE_DIR);
+
+/** What the operator types to load the installed release into a running session: omp 19.9.2
+ * runs the new module and factory on it and keeps the session (plan journal, P1.T1). */
+export const RELOAD_COMMAND = "/reload keep";
+
+/** The status line's notice when the installed release is not the one loaded, else "". Only the
+ * two releases reach it, never other text from hooks/VERSION. */
+export function staleNotice(loaded: string | undefined, installed: string | undefined): string {
+  if (!loaded || !installed || loaded === installed) return "";
+  return `fr ${installed} installed, guards from ${loaded}: ${RELOAD_COMMAND} when convenient`;
+}
 
 export type ExtensionOptions = {
   /** `fr --identity` (test seam). */
@@ -74,6 +86,10 @@ export type ExtensionOptions = {
   spawnDetached?: (args: string[], cwd: string) => void;
   /** The shipped rules' directory (default: the installed plugin's `rules/`). */
   rulesDir?: string;
+  /** The release the extension was loaded from (test seam; default: read as the module loads). */
+  loadedRelease?: string;
+  /** The installed release's file (test seam; default: the plugin's `hooks/VERSION`). */
+  versionFile?: string;
   /** The status text for a directory (test seam; default: fr-statusline-segment.sh). */
   readStatus?: (cwd: string) => Promise<string>;
   /** `fr run dispatch-model --agent <name> --json` (test seam). */
@@ -312,11 +328,30 @@ function isolatedTask(input: Record<string, unknown>): string | undefined {
 }
 const SLASH_SKILL = /^\[IMPORTANT: User invoked the "([^"]+)" skill/;
 
+/** The shipped rules in `dir`, read now and shared by every session of the process: the main
+ * session and each subagent, whose factory omp runs again (spec 2027-01-omp-plugin-recovery R6).
+ * A read is kept only when it is complete and holds a rule. A missing or empty directory (omp
+ * replacing the plugin's directory at that moment) or a file that could not be read is read
+ * again at the next turn, and until then that turn gets what was read. Once kept, the rules
+ * change only when the extension is reloaded, like the guards. */
+function sharedRules(dir: string): () => Rule[] {
+  let kept: Rule[] | undefined;
+  const rules = (): Rule[] => {
+    if (kept) return kept;
+    const loaded = loadRules(dir, (d) => readdirSync(d), (p) => readFileSync(p, "utf8"), (line) => console.error(line));
+    if (loaded.complete && loaded.rules.length > 0) kept = loaded.rules;
+    return loaded.rules;
+  };
+  rules();
+  return rules;
+}
+
 export function createExtension(options: ExtensionOptions = {}) {
   const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
-  const rulesDir = options.rulesDir ?? join(PLUGIN_ROOT, "rules");
-  const statusScript = join(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
-  const readStatus = options.readStatus ?? ((cwd: string) => readSegment(cwd, statusScript));
+  const rules = sharedRules(options.rulesDir ?? PLUGIN.rules);
+  const readStatus = options.readStatus ?? ((cwd: string) => readSegment(cwd, PLUGIN.statusScript));
+  const loadedRelease = "loadedRelease" in options ? options.loadedRelease : LOADED_RELEASE;
+  const versionFile = options.versionFile ?? PLUGIN.version;
   const bind = options.bindRunner ?? bindRunner();
   const detached = options.spawnDetached ?? frDetached;
   const checkIdle = options.idleCheck ?? defaultIdleCheck();
@@ -334,9 +369,11 @@ export function createExtension(options: ExtensionOptions = {}) {
     const shellPrefix = new ShellPrefix(() => pi.pi?.settings?.getShellConfig?.());
     const served = new Set<string>(); // the nag, once per session
     const actedOn = new Map<string, string>(); // the idle guard, once per run position
-    let rules: Rule[] | undefined; // loaded once complete; a failed load is retried
     const shells = new Shells(); // each bash call's directory, until its tool_result (p3-r2)
     let unarmed = false; // a pipeline skill loaded with no readable session id (p3-r3)
+    let segment = ""; // fr's status segment, as last read
+    let notice = ""; // the stale-guard notice, or ""
+    let shown: string | undefined; // the status text last set
 
     // agent id -> its session id, and session id -> its parent agent id (omp-h4).
     const agentSessions = new Map<string, string>();
@@ -382,7 +419,7 @@ export function createExtension(options: ExtensionOptions = {}) {
       if (!sid) {
         unarmed = true;
         console.error(`super-fr: ${NOT_ARMED_STATUS} — ${skill} was loaded, but omp gave no session id; shell and code calls are refused for the rest of this session.`);
-        setStatus(ctx, `fr: ${NOT_ARMED_STATUS}`);
+        showStatus(ctx);
         return;
       }
       const walked = await ancestry(sid);
@@ -404,14 +441,29 @@ export function createExtension(options: ExtensionOptions = {}) {
       }
       return undefined;
     };
-    const refreshStatus = (ctx: OmpContext, cwd: string): void => {
-      void bounded(readStatus(cwd), budgetMs, "").then((text) => setStatus(ctx, text));
+    /** The status line, composed in this one place: fr's segment, then the stale-guard notice; or
+     * the not-armed warning alone, for the rest of the session: the notice asks for a reload,
+     * which starts a new instance without that refusal (l-security-r3). Set only when the text
+     * changes. */
+    const showStatus = (ctx: OmpContext): void => {
+      const text = unarmed ? `fr: ${NOT_ARMED_STATUS}` : [segment, notice].filter((part) => part !== "").join(" · ");
+      if (text === shown) return;
+      shown = text;
+      setStatus(ctx, text);
     };
-    const loadedRules = (): Rule[] => {
-      if (rules) return rules;
-      const loaded = loadRules(rulesDir, (d) => readdirSync(d), (p) => readFileSync(p, "utf8"), (line) => console.error(line));
-      if (loaded.complete) rules = loaded.rules;
-      return loaded.rules;
+    const refreshStatus = (ctx: OmpContext, cwd: string): void => {
+      void bounded(readStatus(cwd), budgetMs, "").then((text) => {
+        segment = text;
+        showStatus(ctx);
+      });
+    };
+    /** The main session's check after an upgrade (R7): the installed release against the loaded
+     * one, one small file read; the status changes only when the answer does. */
+    const checkRelease = (ctx: OmpContext): void => {
+      const next = staleNotice(loadedRelease, releaseIn(versionFile));
+      if (next === notice) return;
+      notice = next;
+      showStatus(ctx);
     };
 
     // super-fr-parity: fr-session-bind.sh
@@ -436,9 +488,13 @@ export function createExtension(options: ExtensionOptions = {}) {
     });
 
     // super-fr-parity: fr-session-unbind.sh
-    pi.on("session_shutdown", async (_event: unknown, ctx: OmpContext) => {
+    pi.on("session_shutdown", async (event: { reason?: unknown }, ctx: OmpContext) => {
       try {
         const sid = note(ctx);
+        // `/reload` and `/reload keep` end this instance with reason "reload" (captured:
+        // tests/fixtures/omp/events/session_shutdown-main-reload.json), not the session: the
+        // reloaded instance finds the binding in place (spec 2027-01-omp-plugin-recovery R5).
+        if (event?.reason === "reload") return undefined;
         // omp fires this for every subagent too (omp-h4): only the main session detaches.
         if (sid && !isSub(ctx)) detached(unbindArgs(sid), cwdOr(ctx));
       } catch {
@@ -451,6 +507,7 @@ export function createExtension(options: ExtensionOptions = {}) {
       try {
         if (event?.toolName === "bash" && typeof event.toolCallId === "string") shells.forget(event.toolCallId);
         const sid = note(ctx);
+        if (!isSub(ctx)) checkRelease(ctx);
         if (event?.toolName !== "bash" || isSub(ctx) || !sid) return undefined;
         const input = (event.input && typeof event.input === "object" ? event.input : {}) as Record<string, unknown>;
         const command = typeof input.command === "string" ? input.command : "";
@@ -592,6 +649,7 @@ export function createExtension(options: ExtensionOptions = {}) {
       let system: unknown[] | undefined;
       try {
         const sid = note(ctx);
+        if (!isSub(ctx)) checkRelease(ctx);
         const cwd = cwdOr(ctx);
         // A slash-command invocation of a pipeline skill reaches omp only as this prompt (omp-h6).
         const skill = typeof event?.prompt === "string" ? SLASH_SKILL.exec(event.prompt)?.[1] : undefined;
@@ -600,7 +658,7 @@ export function createExtension(options: ExtensionOptions = {}) {
         system = event.systemPrompt as unknown[];
         // The five rules reach no omp session any other way (omp-h3): every agent kind gets
         // each rule its prompt does not already hold, once.
-        for (const rule of loadedRules()) {
+        for (const rule of rules()) {
           if (missingRules([rule], [...system, ...added]).length > 0) added.push(rule.text);
         }
         if (!isSub(ctx) && firstServe(served, sid)) {

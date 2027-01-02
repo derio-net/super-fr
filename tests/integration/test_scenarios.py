@@ -442,6 +442,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "omp-extension",
         "omp-command-visibility",
         "omp-install",
+        "omp-upgrade-live",
         "omp-readers",
         "usage-unpriced-reasons",
         "session-evidence",
@@ -1351,6 +1352,25 @@ def test_omp_install(installed: Path, tmp_path: Path) -> None:
         pytest.skip(done.stdout.strip())
     assert done.returncode == 0, f"omp-install:\n{done.stdout[-1500:]}\n{done.stderr[-2500:]}"
     assert "ok: omp-install" in done.stdout
+
+
+def test_omp_upgrade_live(installed: Path, tmp_path: Path) -> None:
+    """Rows omp-upgrade-keeps-agents, omp-fixed-path-move, omp-reload-keeps-workspace,
+    omp-subagents-keep-rules and omp-stale-guard-notice (spec 2027-01-omp-plugin-recovery R1-R8):
+    open omp sessions keep working across install.sh upgrades. Needs `omp`, `python3`, `tmux`,
+    `jq`, `rsync`, `git` and `fr`; without one the script exits 3, a skip."""
+    script = SCENARIOS / "omp-upgrade-live.sh"
+    fixture = tmp_path / "fixture"
+    fixture.mkdir()
+    env = _env(installed)
+    subprocess.run(["git", "init", "-q", str(fixture)], check=True, env=env)
+    done = subprocess.run(
+        [str(script)], cwd=fixture, env=env, capture_output=True, text=True, check=False
+    )
+    if done.returncode == 3:
+        pytest.skip(done.stdout.strip())
+    assert done.returncode == 0, f"omp-upgrade-live:\n{done.stdout[-1500:]}\n{done.stderr[-2500:]}"
+    assert "ok: omp-upgrade-live" in done.stdout
 
 
 def test_opencode_core_delivery(installed: Path, tmp_path: Path) -> None:
