@@ -191,3 +191,107 @@ A single quote ends at the next one.
 ### p1-r13-resolved · finding [fixed] · resolves p1-r13: cpus_filled turns a backslash-newline continuation into a word, so a multi-line fast_tier with a continuation between fr hosts run and --cpus is refused; the code before the fix accepted it (phase 1)
 
 Both characters are skipped.
+
+<!-- fr:journal kind=decision scope=plan id=p2-c1 created=2027-01-02T01:03:09+00:00 phase=2 -->
+### p2-c1 · decision · When the command's pid ends the helper reads at once, and while its tree looks empty the next reading comes at twenty times the cost of the last (phase 2)
+
+R5 says every 10 seconds or less often. Taken literally, a helper lives up to 20 s after
+its command (two empty readings 10 s apart), and every test that runs `fr hosts run` would
+wait that long for it. So the end of the pid triggers one reading at once, and while a
+reading finds nothing of the tree the next one comes at 20 times the cost of the last one
+(about 4 s on macOS with 1000 processes, well under 1 s on Linux). The one-twentieth rule
+holds for these readings too. While any process of the tree lives, readings stay 10 s apart.
+
+<!-- fr:journal kind=decision scope=plan id=p2-c2 created=2027-01-02T01:03:09+00:00 phase=2 -->
+### p2-c2 · decision · A holder measured in an outer one is `unknown` with `measured_in`, not a fifth state (phase 2)
+
+The spec names four states. A nested holder has no measure of its own, so its state is
+`unknown`, its reason "it is measured in <outer>", and `measured_in` names the outer hold in
+`--json`; the text line is "use: measured in <outer>, the reservation around it". A holder
+whose outer reservation is a program that reserved for itself gets its own helper.
+
+<!-- fr:journal kind=decision scope=plan id=p2-c3 created=2027-01-02T01:03:09+00:00 phase=2 -->
+### p2-c3 · decision · The warning names the program as phase 1 settled, now `fr.capacity.parallel.program` (phase 2)
+
+The name `undeclared` used (the command word's name, the first word for a URL) is now the
+function `program`, which both `undeclared` and the helper use, with the recognised tool
+when that is another name (`gmake (make)`). `Hold.command` is never printed by the helper.
+`fr hosts run` passes the name made safe (no control character, cut at 64, no `=`), so the
+helper's arguments hold no `FR_COMPUTE_HOLD=`. On macOS the name of each process in a
+reading is the base name of its first word: it is used only to find a container client.
+
+<!-- fr:journal kind=decision scope=plan id=p2-c4 created=2027-01-02T01:03:09+00:00 phase=2 -->
+### p2-c4 · decision · tests/conftest.py fails every test that leaves a helper behind (phase 2)
+
+The autouse fixture that sandboxes the ledger now waits, after the test, until no
+`*.use.lock` of that ledger is held (at most 30 s), and fails when one is. A test that ran
+`fr hosts run` pays about 4-5 s of teardown on macOS for this.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-d1 created=2027-01-02T01:03:09+00:00 phase=2 -->
+### p2-d1 · discovery · A helper starts in about 0.2 s and holds about 25 MB; the spec says 0.3 s and 40-50 MB (phase 2)
+
+Measured on macOS 27.2 (arm64), this machine: `watch.start` took 0.18-0.26 s over 5 runs;
+a helper's RSS was 25 MB (`ps -o rss`), and importing `fr.capacity.watch` alone peaks at
+44 MB maximum RSS. One reading of 1061 processes took 0.29 s, 0.17 s of it `ps` (800 KB of
+output). About 40 ms of the start is `fr.artifacts` (through `write_text_atomic` and
+`Store`), kept: avoiding it means a second atomic writer and a second ledger reader. The
+page says 0.2 s and 25 MB. The spec's Design figures were not changed, as this run's
+orchestrator asked that the spec stay as it is.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-d2 created=2027-01-02T01:03:09+00:00 phase=2 -->
+### p2-d2 · discovery · The Linux fixture is a capture from an Ubuntu 24.04 container, where root cannot read another user's environ (phase 2)
+
+tests/fixtures/compute/proc-linux/ holds the stat and environ files captured in
+ubuntu:24.04 (kernel 6.8, 100 ticks): a `sleep` copy named `a b) (c`, a shell that
+collected a busy child (cutime 49), and a `sleep` run as nobody whose environ root could not
+read (EACCES without CAP_SYS_PTRACE), so that file is absent from the capture.
+
+<!-- fr:journal kind=finding scope=plan id=p2-f1 created=2027-01-02T01:03:09+00:00 phase=2 state=open review_scope=in -->
+### p2-f1 · finding [open] (reviewer: in scope) · The acceptance rows could not be set from this session (phase 2)
+
+`fr acceptance set-status` refused: it cannot tell whether the branch merged, as gh needs
+GH_TOKEN here. Nothing was written. The four commands are in the phase result.
+
+<!-- fr:journal kind=finding scope=plan id=p2-f2 created=2027-01-02T01:03:09+00:00 phase=2 state=open review_scope=out -->
+### p2-f2 · finding [open] (reviewer: out of scope) · A helper killed in the middle of a write leaves its temporary file in compute/ (phase 2)
+
+`write_text_atomic` writes `.<id>.use.json.<random>.fr-tmp` and renames it. A helper killed
+between the two leaves that file, and the sweep does not remove it, as its name starts with
+a dot. It is small and private; removing such files belongs to the sweep of the lock
+directory as a whole.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-d3 created=2027-01-02T01:03:09+00:00 phase=2 -->
+### p2-d3 · discovery · uv's own Python has no os.pidfd_open, and a reading in the one thread held a piped caller; a second thread now lets go of stderr (phase 2)
+
+uv's standalone CPython 3.14.6 on Linux is built without `os.pidfd_open`, so no helper
+started there. The helper now calls the system call itself through ctypes (434 on every
+architecture), close-on-exec, and any failure to register is an OSError, which means no
+helper. The helper's own stderr is /dev/null and the command's stderr reaches it as a
+second descriptor that nothing it starts inherits, so no traceback can reach the command.
+A reading takes 0.2-0.3 s on macOS and up to its 10 s timeout on a loaded host, and the one
+thread did not see the end of the pid during it, so `fr hosts run -- true 2>&1 | cat`
+waited for the base-line reading. A daemon thread now only waits for the end, points that
+descriptor at /dev/null and sets an event; it blocks SIGALRM, so the write's timer
+interrupts the main thread. The module docstring says so; the spec's "one thread" is
+corrected by the orchestrator. Measured on macOS 27.2: `fr hosts run -- true 2>&1 | cat`
+takes 1.06-1.12 s, against 0.88-0.94 s at a803ca15d1 (5 runs each, warm).
+
+<!-- fr:journal kind=finding scope=plan id=p2-f1-resolved created=2027-01-02T01:03:09+00:00 phase=2 state=fixed resolves=p2-f1 -->
+### p2-f1-resolved · finding [fixed] · resolves p2-f1: The acceptance rows could not be set from this session (phase 2)
+
+The orchestrator session could read the forge and set the four rows to ci with the named tests.
+
+<!-- fr:journal kind=finding scope=plan id=p2-f2-resolved created=2027-01-02T01:03:09+00:00 phase=2 state=open resolves=p2-f2 out_of_scope=true -->
+### p2-f2-resolved · finding [out-of-scope] · resolves p2-f2: A helper killed in the middle of a write leaves its temporary file in compute/ (phase 2)
+
+True of every atomic write of fr, also before this change.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2027-01-02T01:03:09+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+use.py was written pure and small; its one clean-up, the walk that decides who belongs, was done before its commit, and nothing of it was said twice
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2027-01-02T01:03:09+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the two things said twice there (the id parsing that alive.py has too, and the name of the lock directory) were removed in the P2.T3.S4 refactor commit; nothing else was left to clean
