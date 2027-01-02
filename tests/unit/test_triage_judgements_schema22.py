@@ -37,9 +37,9 @@ def _doc(schema: int, *events: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def test_judgements_schema_is_22_and_reads_every_older_one() -> None:
-    assert JUDGEMENTS_SCHEMA == 22
-    assert JUDGEMENTS_READS == tuple(range(1, 23))
+def test_judgements_schema_22_is_read_with_every_older_one() -> None:
+    assert JUDGEMENTS_SCHEMA >= 22
+    assert JUDGEMENTS_READS == tuple(range(1, JUDGEMENTS_SCHEMA + 1))
     for schema in range(1, 23):
         assert Judgements.model_validate({"schema": schema}).schema_ == schema
 
@@ -108,6 +108,6 @@ def test_an_older_file_is_still_read_and_a_write_restamps_it(tmp_path: Path) -> 
     event = QueueTimeoutEvent.model_validate(_timeout())
     save_queues(path, [record.model_copy(update={"events": [event]})], read=judgements.queues)
     again = load_judgements(path)
-    assert yaml.safe_load(path.read_text("utf-8"))["schema"] == 22
+    assert yaml.safe_load(path.read_text("utf-8"))["schema"] == JUDGEMENTS_SCHEMA
     assert again.queues[0].events == [event]
     assert isinstance(again.queues[0], QueueRecord)

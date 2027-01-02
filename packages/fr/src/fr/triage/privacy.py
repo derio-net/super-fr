@@ -90,6 +90,12 @@ def refusal(issue: str, repo: str, state_repo: str, target_kind: str = STATE_REP
             f"{where} is public: its state ref and exports would leak "
             f"them. Drop those snapshots, or {fix} (cloud-triage R8)"
         )
+    if "#" not in issue:
+        return (
+            f"the ranking names chart {issue} of {repo}, which is not public, and {where} is "
+            f"public: its state ref and exports would leak it. Drop that entry's chart, "
+            f"or {fix} (cloud-triage R8)"
+        )
     return (
         f"{issue} is an issue of {repo}, which is not public, and {where} is public: "
         f"its state ref and exports would leak it. Keep {issue} out, "
@@ -200,7 +206,8 @@ def live_visibility(client: Any, repo: str) -> str | None:
 
 def key_repos(keys: Iterable[str], scope: Scope, facts: Facts | None) -> dict[str, str]:
     """key -> OWNER/REPO: from the facts' issues when they hold it, else from the scope
-    (an org's `owner/<name>`, a repo or group member named `<name>`). A key naming no
+    (an org's `owner/<name>`, a repo or group member named `<name>`). A ranked chart,
+    `<name>:<slug>`, is named by its `<name>` as a key is. A key naming no
     repo of the scope is kept, under the scope's owner, or `UNKNOWN_OWNER` when the scope
     has several, so its visibility is read (or counts as private), never skipped (p3-r8)."""
     from_facts = {normalize_key(f"{i.repo.split('/', 1)[1]}#{i.number}"): i.repo
@@ -214,11 +221,11 @@ def key_repos(keys: Iterable[str], scope: Scope, facts: Facts | None) -> dict[st
     out: dict[str, str] = {}
     for key in keys:
         canon = normalize_key(key)
-        name = canon.split("#", 1)[0]
+        name = re.split(r"[#:]", canon, maxsplit=1)[0]
         matching = by_name.get(name, set())
         if len(matching) > 1:
             # A basename key can refer to either repo. Neither may leak to public state.
-            out.update({f"{repo.lower()}#{canon.split('#', 1)[1]}": repo for repo in matching})
+            out.update({f"{repo.lower()}{canon[len(name) :]}": repo for repo in matching})
             continue
         repo = from_facts.get(canon) or next(iter(matching), None)
         if repo is None and "/" in name:
@@ -276,8 +283,9 @@ def guard_write(
 
 def state_keys(state_dir: Path) -> list[str]:
     """Every issue key the state directory's ref files name: judged issues, batch and
-    pattern members, ranked features' epic refs, and classified origins. An unreadable file
-    is a `TriageError`: what cannot be read cannot be shown safe."""
+    pattern members, ranked features' epic refs and charts (`<repo-name>:<slug>`), and
+    classified origins. An unreadable file is a `TriageError`: what cannot be read cannot be
+    shown safe."""
     from fr.triage.origins import load_origins
 
     keys: set[str] = set()
@@ -287,7 +295,7 @@ def state_keys(state_dir: Path) -> list[str]:
         keys |= set(judgements.issues)
         keys |= {k for b in judgements.batches for k in b.ids}
         keys |= {k for p in judgements.patterns for k in p.ids}
-        keys |= {f.epic for f in judgements.features if f.epic is not None}
+        keys |= {f.ref for f in judgements.features if f.ref is not None}
     keys |= set(load_origins(state_dir / "origins.yaml").issues)
     for snap in strict_snapshots(state_dir):
         keys |= {*snap.issues, *snap.prs}
@@ -359,15 +367,21 @@ def guard_state(
 
 _BEFORE = r"(?<![\w.-])"
 _AFTER = r"(?![\w-])(?!\.\w)"
+_CHART_GAP = r"(?:[\s:\"'`*\\]|</?(?:code|strong|b|em)>|&(?:quot|#x27|#39);)++"
+"""What stands between `chart` and its value: the colon, quotes, spaces and marks, as written in
+YAML, JSON, Markdown or HTML, at least one, so the word `charter:` names no repo `er`. Possessive,
+and no two of its parts start alike, so a long run is read once."""
 
 
 def repo_patterns(
     look_for: Iterable[str], visibility: Mapping[str, str | None]
 ) -> dict[str, re.Pattern[str]]:
     """repo -> the pattern that names it in text, for each look-for repo that is not public:
-    `owner/name`, and `name#<digits>` unless a public look-for repo shares the name (an
-    issue ref of that name is then the public one's). Case-insensitive, bounded so that
-    `acme/secretive`, `xacme/secret` and `acme/secret-two` do not match."""
+    `owner/name`, and `name#<digits>` and a chart reference (`chart` then `name:<slug>`, with a
+    colon, quotes or marks between) unless a public look-for repo shares the name (an issue ref
+    of that name is then the public one's); a `name:<word>` in prose is no chart reference.
+    Case-insensitive, bounded so that `acme/secretive`, `xacme/secret` and `acme/secret-two` do
+    not match."""
     repos = sorted(set(look_for))
     public_names = {
         r.split("/", 1)[1].lower() for r in repos if "/" in r and is_public(visibility.get(r))
@@ -380,6 +394,7 @@ def repo_patterns(
         alts = [] if _unnamed(repo) else [re.escape(repo) + r"(?:\.wiki)?(?:\.git)?"]
         if name and name.lower() not in public_names:
             alts.append(rf"{re.escape(name)}#\d+")
+            alts.append(rf"chart{_CHART_GAP}{re.escape(name)}:[a-z0-9][a-z0-9-]*")
         if alts:
             out[repo] = re.compile(f"{_BEFORE}(?:{'|'.join(alts)}){_AFTER}", re.IGNORECASE)
     return out

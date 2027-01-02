@@ -590,6 +590,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "queue-delivery-evidence",
         "triage-shell",
         "triage-interactions",
+        "triage-roadmap",
         "ci-timings-handoff",
         "queue-ci-timeouts",
         "triage-origins-freshness",
@@ -1445,7 +1446,7 @@ def test_the_queue_world_names_the_run_fr_started(
 
 def test_triage_shell(installed: Path, tmp_path: Path) -> None:
     """Rows triage-shell-one-frame, -offline, -source-dates and triage-folds-remembered (spec
-    2026-12-batch-triage-shell R1-R9): the six pages the installed fr writes from one fixture
+    2026-12-batch-triage-shell R1-R9): the seven pages the installed fr writes from one fixture
     state share one bar, date their sources, embed their fonts, load nothing and carry the
     fold attributes."""
     _scenario("triage-shell", installed, tmp_path)
@@ -1453,11 +1454,21 @@ def test_triage_shell(installed: Path, tmp_path: Path) -> None:
 
 def test_triage_interactions(installed: Path, tmp_path: Path) -> None:
     """Rows triage-inspect-issue, -content, -keys, -phone and triage-interactions-offline (spec
-    2026-12-batch-triage-interactions R1-R12, R20-R22): the six pages the installed fr writes
+    2026-12-batch-triage-interactions R1-R12, R20-R22): the seven pages the installed fr writes
     from one fixture state mark their issue keys, embed one record per marked key, word each
     record from the facts and the ranking, keep their anchors, load nothing, and publish a
     Batches copy with no inspector content, the same bytes from a second render."""
     _scenario("triage-interactions", installed, tmp_path)
+
+
+def test_triage_roadmap(installed: Path, tmp_path: Path) -> None:
+    """Rows triage-roadmap-one-card, -rank, -assessment-age, -parked, -completed-unknown,
+    -filter-links and triage-ranking-names-chart (spec 2027-01-batch-roadmap-priority R1-R20):
+    the installed fr, in a clone whose fetched branch holds the scope's charts, writes Roadmap
+    with one card per initiative, in its section and with its words; Issues and Next up link
+    to it; a chart nobody ranked or published is named on Roadmap only; a second render gives
+    the same bytes; a low stamp with a new key is refused."""
+    _scenario("triage-roadmap", installed, tmp_path)
 
 
 def test_ci_timings_handoff(installed: Path, tmp_path: Path) -> None:

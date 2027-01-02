@@ -449,10 +449,10 @@ and attach to the same parent; review and approve it as usual.
 
 `fr epic status` of a chart with no child prints `no sub-features yet: awaiting design`.
 After collection, `fr triage check` lists the parent under open epics without a feature,
-never among parents whose children are all closed. Once you rank it, the board shows
-`awaiting design` while the epic is open, fully read and childless, and its index lists no
-sub-feature. Publishing the parent ranks nothing and makes nothing ready; it
-creates no batch and no run. Ranking it is a judgement of its own.
+never among parents whose children are all closed. Roadmap shows it as `awaiting design`,
+ranked or not, while the epic is open, fully read and childless, and neither its index nor
+its chart lists a sub-feature. Where the charts were not read it is unknown. Publishing the
+parent ranks nothing and makes nothing ready; it creates no batch and no run. Ranking it is a judgement of its own.
 
 Keeping the chart unpublished is a choice too: an overview or an early exploration can stay
 a chart only. That does not make it private: under quiet, everyone who can read the
@@ -493,18 +493,54 @@ features:
     start: Check which child is ready.
 ```
 
+A chart can be ranked before it has an issue: name it by its repo and slug
+with a `chart` key instead (schema 23). An entry names one of `ids`, `epic`
+and `chart`. Publishing the chart changes neither the entry nor its card's
+address. Run `fr triage collect` again after you publish: until then the card's
+progress is unknown and it leaves Next up.
+
+```yaml
+features:
+  - rank: 2
+    title: Observe the operations
+    chart: "super-fr:operational-observability"
+    why: Nobody can see a stuck pass today.
+    assessed_at: 2026-12-30
+```
+
+Set `assessed_at` to the day you last weighed the entry's rank and `why`, and
+`parked: "<reason>"` to put the whole initiative aside: it stays on the page and
+leaves Next up.
+
+`fr triage overview` also writes the Roadmap page, one card per initiative:
+a ranked entry, a tracked epic or a chart, each once, whatever names it. It
+reads the charts from the clone it runs in, at the last fetched commit of the
+branch that holds them, and says so when it could not. In a stealth repo, run it
+in the stealth workspace: an ordinary clone is read as `repo`, so its charts are
+missing and no note says so. A chart nobody ranked
+shows there as unranked, and nowhere else until it is ranked or published.
+[The triage explainer](explainers/fr-triage.md#roadmap) describes the page.
+
 `fr triage collect` reads native GitHub relationships separately from the
 epic index. The group follows the parent's children, including children not
 yet charted. It never writes that list back into the feature. An unavailable
-parent or child list shows `epic not collected`, not a confirmed empty group. An open
+parent or child list shows `child list not collected`, not a confirmed empty group. An open
 parent whose child list was read in full and is empty shows `awaiting design`, unless its
-index lists sub-features.
-When membership is known but a child's state is not, the group lists the
+index or its chart lists sub-features. Where the charts were not read, a published epic is
+unknown instead. A parent with no published index still shows `awaiting design` there, and the
+note at the top of Roadmap names the repo whose charts are missing. A
+Roadmap card also lists and counts the issues its index or chart names; `check` and Next up use the native children alone.
+When membership is known but a child's state is not, the card lists the
 child and counts it as `unknown` separately from the open children.
 Recollect after upgrading from facts older than schema 26.
 
 `fr triage check` reports closed parents with open children, parents whose
-children are all closed, and open epics without a feature. A past merge does
+children are all closed, and open epics without a feature. It counts an epic
+as ranked when an entry names it by its issue, by its chart or as a group's
+only id, and `fr triage collect` keeps reading the parent of an entry ranked by
+its chart once that epic is closed. Collect finds that parent in the last facts, or in
+the chart itself as last fetched in the clone it runs in; when neither names it, collect
+warns and says what to do. A past merge does
 not settle a reopened parent with outstanding children.
 
 Only an index by a trusted author supplies the chart's order. Admitting an

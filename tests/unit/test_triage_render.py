@@ -260,7 +260,7 @@ def test_overview_writes_overview_html_and_exits_0(
 
     stamp = re.compile(r'<span class="source">rendered <time [^<]*</time><span class="age">')
     never = '<span class="source">rendered never'
-    pages = ("overview", "issues")
+    pages = ("overview", "roadmap", "issues")
     # no driver ran here: Overview says so, and its Next up plans at the defaults
     notes = {"overview": limits_notes(None, None), "issues": []}
     for name, render_page in (("overview", render_overview), ("issues", render_issues)):
@@ -568,7 +568,7 @@ def test_a_long_repo_label_can_wrap_instead_of_overflowing() -> None:
     ("n", "text"), [(0, "0 repos"), (1, "1 repo"), (2, "2 repos"), (37, "37 repos")]
 )
 def test_counts_pluralise(n: int, text: str) -> None:
-    from fr.triage.render import plural
+    from fr.triage.components import plural
 
     assert plural(n, "repo") == text
 

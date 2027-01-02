@@ -39,7 +39,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from fr.triage.components import REPORT_CSS, Linker, show_all, unique_id, when
+from fr.triage.components import REPORT_CSS, Linker, plural, show_all, unique_id, when
 from fr.triage.definitions import (
     OTHER,
     Definitions,
@@ -57,7 +57,7 @@ from fr.triage.fragments import Resolved, splice
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Facts, Issue, Judgements
 from fr.triage.records import esc, forge_records, issue_title
-from fr.triage.render import plural, share
+from fr.triage.render import share
 from fr.triage.shell import Source, page_shell
 
 DASH = "—"

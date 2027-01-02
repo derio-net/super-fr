@@ -38,7 +38,7 @@ from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fr import scratch
 from fr.artifacts import paths
@@ -46,6 +46,9 @@ from fr.artifacts.layout import layout_for, layout_over
 from fr.file_lock import FileLockError, FileLockHeld, FileLockUnconfirmed, exclusive_file_lock
 from fr.git import NO_ORDER_FILE
 from fr.settings import SettingsError
+
+if TYPE_CHECKING:
+    from fr.artifacts.view import ArtifactView
 
 ATTEMPTS = 3
 """At most this many attempts for a write fr builds itself (R3)."""
@@ -556,18 +559,30 @@ def closed(repo_root: Path) -> dict[str, str]:
     if paths.outside_repo(root) is None:
         return {}
     view = view_for(root)
+    found = closed_at(view)
     try:
-        at_ref = view.epic_closed()
         layout = layout_for(root, read_only=True)
         here = layout.held("epic-closed")
+    except SettingsError as e:
+        raise EpicError(f"cannot read which epics are closed: {e}") from e
+    for path in here.values():
+        for slug, when in parse_closed(path.read_text(), layout.name_of(path)).items():
+            found.setdefault(slug, when)
+    return found
+
+
+def closed_at(view: ArtifactView) -> dict[str, str]:
+    """The closed epics' slugs -> when they closed, as *view*'s ref holds them alone: what
+    landed, with no copy a reader's epic root holds. Empty under `repo`."""
+    from fr.epic.model import EpicError
+
+    try:
+        at_ref = view.epic_closed()
     except SettingsError as e:
         raise EpicError(f"cannot read which epics are closed: {e}") from e
     found: dict[str, str] = {}
     for slug, text in at_ref.items():
         found |= parse_closed(text, f"{slug}'s {CLOSED_FILE} at {view.ref}")
-    for path in here.values():
-        for slug, when in parse_closed(path.read_text(), layout.name_of(path)).items():
-            found.setdefault(slug, when)
     return found
 
 

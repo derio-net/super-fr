@@ -292,13 +292,18 @@ uv workspace monorepo, version lockstepped across every manifest (see
     file left for an fr below S1 to fail on; restart the driver after upgrading), and a
     one-repo scope may name its state repo as `triage.state_repo` in `.fr/settings.yaml`
     (`schema: 2`, R20): `facts.json` (collect), `judgements.yaml` (the
-    agent's, shape in spec §3.D), the pages (`fr triage overview` writes Overview
-    and Issues, `batches` the Batches page; one name each, read from
-    `components.PAGES`, spec 2026-11-18-triage-pages-ux). Every page shares three modules
+    agent's, shape in spec §3.D), the pages (`fr triage overview` writes Overview,
+    Roadmap and Issues, `batches` the Batches page; one name each, read from
+    `components.PAGES`, spec 2026-11-18-triage-pages-ux). Roadmap (spec
+    2027-01-batch-roadmap-priority) is `roadmap_render.py` over `roadmap.initiatives`, the
+    one join of ranked entries, published indexes and the charts `charts.read_charts` reads
+    at render time; `write_overview` reads the charts and builds the initiatives once, for
+    Roadmap and Next up. Judgements schema 23 adds a ranked entry's `chart`, `assessed_at`
+    and `parked`. Every page shares three modules
     (spec 2026-12-batch-triage-interactions): `records.py` renders the issue records the
     inspector shows, `inspector.py` holds the address script, the inspector and the keys as
-    constants that import no renderer, and `filters.py` the one filter bar of Issues, Overview
-    and Origins with its saved views. The state directory is never
+    constants that import no renderer, and `filters.py` the one filter bar of Overview,
+    Roadmap, Issues and Origins with its saved views. The state directory is never
     committed by default, so it is NOT an artifact kind. This repo keeps a
     durable copy of its own scope's inputs and history (judgements, origins,
     subsystems, snapshots, the architecture fragments' sources) in

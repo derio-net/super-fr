@@ -48,7 +48,7 @@ from fr.triage.architecture import (
     measure,
     render_architecture,
 )
-from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
+from fr.triage.components import fragment_dir, page, pages_present, plural, refresh_navs
 from fr.triage.definitions import (
     Definitions,
     Record,
@@ -61,7 +61,6 @@ from fr.triage.errors import TriageError
 from fr.triage.fragments import appended_notes, moved_notes, resolve_manifest
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.model import Scope
-from fr.triage.render import plural
 
 architecture_app = typer.Typer(
     name="architecture",

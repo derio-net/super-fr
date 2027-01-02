@@ -34,7 +34,7 @@ from fr.commands.triage_cmd import (
     say_warning,
     triage_app,
 )
-from fr.triage.components import fragment_dir, page, pages_present, refresh_navs
+from fr.triage.components import fragment_dir, page, pages_present, plural, refresh_navs
 from fr.triage.errors import NewerStateSchema, TriageError
 from fr.triage.fragments import appended_notes, resolve_manifest
 from fr.triage.model import Judgements, Scope, load_facts, load_judgements
@@ -58,7 +58,6 @@ from fr.triage.origins import (
     render_origins,
     write_facts,
 )
-from fr.triage.render import plural
 
 origins_app = typer.Typer(
     name="origins",

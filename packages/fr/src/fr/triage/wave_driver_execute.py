@@ -36,7 +36,7 @@ from fr.triage.batch_drive_types import SAYS_NOTHING_TWICE, Action
 from fr.triage.batch_merge import MergeStopError
 from fr.triage.claim_sync import ClaimOp, SyncResult, execute, record_releases
 from fr.triage.claims import held_line
-from fr.triage.components import page
+from fr.triage.components import page, plural
 from fr.triage.drive_errors import DriverRefusal
 from fr.triage.errors import TriageError
 from fr.triage.fresh_sessions import (
@@ -62,7 +62,6 @@ from fr.triage.model import (
 from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
 from fr.triage.recovery_tests import PolicyUnreadError
-from fr.triage.render import plural
 from fr.triage.session_tabs import failure, show_pass
 from fr.triage.session_watch import publish_pass, summary_breakdown
 from fr.triage.wave_driver_ports import DriverState
@@ -207,7 +206,11 @@ class ExecuteMixin(DriverState):
         if paced is None:
             ignored = (
                 self.ports.recollect(
-                    self.scope, self.target, cursor_at=reader, anchor_views=self.view_of_repo
+                    self.scope,
+                    self.target,
+                    cursor_at=reader,
+                    anchor_views=self.view_of_repo,
+                    checkouts=self.checkout_paths,
                 )
                 or {}
             )
@@ -221,7 +224,7 @@ class ExecuteMixin(DriverState):
 
             ignored = self.ports.recollect(
                 self.scope, self.target, only=paced.only, after_write=after_write,
-                cursor_at=reader, anchor_views=self.view_of_repo,
+                cursor_at=reader, anchor_views=self.view_of_repo, checkouts=self.checkout_paths,
             ) or {}  # fmt: skip
         if self.leased:
             from fr.triage.debug_cutover import publish
@@ -595,7 +598,7 @@ class ExecuteMixin(DriverState):
 
     def _write_pages(self, wave_finished: bool, *, overview_only: bool = False) -> bool:
         """Re-render, after the board, every page whose inputs are on disk, in registry order
-        (R6): Overview and Issues, Origins (when `origins-facts.json` exists), Architecture
+        (R6): Overview, Roadmap and Issues, Origins (when `origins-facts.json` exists), Architecture
         (when `subsystems.yaml` exists) and History. A page that cannot be written is one
         warning per distinct cause. Takes the drive's snapshot when R7 says so: on the first
         page-writing pass of a scope with no `drive-pages.json` when it differs from the latest

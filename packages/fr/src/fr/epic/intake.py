@@ -22,7 +22,7 @@ from fr.artifacts.view import ArtifactView, view_for
 from fr.epic.links import Charts, charts_from, held, parse_text
 from fr.epic.model import Epic, EpicError, SubFeature
 from fr.epic.ready import IssueStates, OfflineIssues, State, ready
-from fr.epic.root import closed
+from fr.epic.root import closed, closed_at
 from fr.epic.speclink import (
     SpecLink,
     Specs,
@@ -131,9 +131,10 @@ class Landed:
         )
 
 
-def landed(root: Path, view: ArtifactView) -> Landed:
+def landed(root: Path, view: ArtifactView, *, at_ref_only: bool = False) -> Landed:
     """The charts at *view*: under `repo` the live and the archived ones, under quiet and
-    stealth every chart of the epic root, the closed ones included."""
+    stealth every chart of the epic root, the closed ones included. Which are closed also
+    takes the reader's own epic root, unless *at_ref_only*: then only what landed at the ref."""
     if view.ref is None:  # `repo` with no remote branch to land on: the checkout is all there is
         layout = layout_for(root, read_only=True)
         live = layout.held("epic")
@@ -159,7 +160,8 @@ def landed(root: Path, view: ArtifactView) -> Landed:
             }
     except SettingsError as e:
         raise EpicError(f"cannot read the charts: {e}") from e
-    return Landed({**archived, **texts}, frozenset({*archived, *closed(root)}), {})
+    shut = closed_at(view) if at_ref_only else closed(root)
+    return Landed({**archived, **texts}, frozenset({*archived, *shut}), {})
 
 
 def child_of(root: Path, issue: str, own: str | None, charts: Landed) -> EpicChild | None:

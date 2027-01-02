@@ -116,7 +116,7 @@ header.mast .goal { margin: 4px 0 0; font-size: 1.05rem; }
 header.mast .sources { max-width: none; margin: 8px 0 0; color: var(--muted);
   font-size: .85rem; overflow-wrap: anywhere; }
 .sources .source { display: inline-block; }
-.sources time { font-family: var(--mono); font-size: .92em; color: var(--ink); }
+.sources time, .when time { font-family: var(--mono); font-size: .92em; color: var(--ink); }
 header.mast .counts, .decide .counts { display: flex; flex-wrap: wrap; gap: 8px;
   margin-top: 12px; }
 header.mast .count, .need-group .count { background: var(--surface);
@@ -153,12 +153,13 @@ own sticky bar's (0 without one); anchors land below both. What sticks there tak
 back: the browser would else count a stuck bar's control as out of view when it takes the focus,
 and scroll the page."""
 
-# The age of each source date (R6), from the `datetime` of its `<time>`, refreshed every 30
+# The age of each date a page shows, the masthead's sources (R6) and a Roadmap card's
+# (roadmap-priority R8): every `<time datetime>` followed by an age span, refreshed every 30
 # seconds. A date (`YYYY-MM-DD`) counts UTC days; a time counts seconds, minutes, hours, days.
 # A time a minute or more ahead, or one it cannot read, gets no age. A constant.
 AGE_SCRIPT = """
 (function () {
-  var times = Array.prototype.slice.call(document.querySelectorAll(".sources time[datetime]"));
+  var times = Array.prototype.slice.call(document.querySelectorAll("time[datetime]"));
   if (!times.length) { return; }
   var DAY = 86400000;
   function age(at, now) {

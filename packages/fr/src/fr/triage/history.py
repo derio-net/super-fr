@@ -30,6 +30,7 @@ from fr.triage.components import (
     board_column,
     fold,
     page,
+    plural,
     when,
 )
 from fr.triage.dwell import Ledger, WaveTime, format_duration, wave_time
@@ -139,7 +140,7 @@ def _stage_counts(batches: Mapping[str, str]) -> str:
     )
     return (
         f'<div class="chips">{chips}</div><details class="stages">'
-        f"<summary>All {len(batches)} {'batch' if len(batches) == 1 else 'batches'}</summary>"
+        f"<summary>All {plural(len(batches), 'batch')}</summary>"
         f'<div class="stage-list">{listing}</div></details>'
     )
 

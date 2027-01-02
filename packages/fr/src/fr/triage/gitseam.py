@@ -932,6 +932,21 @@ class Checkout:
     def origin_repo(self) -> str | None:
         return repo_of_url(self.origin_url())
 
+    @classmethod
+    def here(cls, repos: Iterable[str]) -> tuple[str, Checkout] | None:
+        """The repo of *repos* whose clone this command runs in (its `origin`), with that
+        clone; None when its origin is none of them, or it has no `origin`. `NotAClone` outside
+        a clone, `GitError` when git cannot read it."""
+        try:
+            checkout = cls.at(None)
+            origin = (checkout.origin_repo() or "").lower()
+        except GitError as exc:
+            if "no such remote" in str(exc).lower():
+                return None
+            raise
+        repo = next((r for r in repos if r.lower() == origin), None)
+        return (repo, checkout) if repo is not None else None
+
     def remote_urls(self, remote: str) -> list[str]:
         """Every URL a write to *remote* could reach: its fetch URLs, then its push URLs
         (`get-url --push --all` differs from the fetch URL when `pushurl` is set)."""

@@ -50,8 +50,8 @@ def test_overview_holds_the_decisions_only() -> None:
 
 def test_the_issues_page_holds_the_lists_only() -> None:
     assert ISSUES_GENERATED == (
-        "possible-duplicates", "backlog", "features", "parked", "awaiting-live",
-        "closed-in-progress", "patterns", "debt", "prs",
+        "possible-duplicates", "backlog", "parked", "awaiting-live", "closed-in-progress",
+        "patterns", "debt", "prs",
     )  # fmt: skip
     page = render_issues(*busy(), rendered_at=AT)
     ids = _ids(page)
@@ -64,9 +64,9 @@ def test_the_issues_page_holds_the_lists_only() -> None:
     assert 'class="goal">What is open, and how is it ranked?<' in page
 
 
-def test_each_page_names_the_others_sections_as_moved() -> None:
-    assert OVERVIEW_MOVED == dict.fromkeys(ISSUES_GENERATED, "issues")
-    assert ISSUES_MOVED == dict.fromkeys(OVERVIEW_GENERATED, "overview")
+def test_each_page_names_the_others_sections_and_the_features_as_moved() -> None:
+    assert OVERVIEW_MOVED == {**dict.fromkeys(ISSUES_GENERATED, "issues"), "features": "roadmap"}
+    assert ISSUES_MOVED == {**dict.fromkeys(OVERVIEW_GENERATED, "overview"), "features": "roadmap"}
 
 
 def test_an_overview_manifest_naming_prs_gets_the_issues_note(tmp_path: Path) -> None:
@@ -185,8 +185,8 @@ def test_every_section_of_overview_and_issues_is_an_h2(tmp_path: Path) -> None:
     authored = _page_folds(render_overview(*busy(), resolved=resolved, rendered_at=AT))
     assert set(overview) == set(OVERVIEW_IDS)
     assert set(issues) == {
-        "possible-duplicates", "backlog-by-tier", "ranked-features", "parked", "awaiting-live",
-        "closed-in-progress", "patterns", "debt", "prs",
+        "possible-duplicates", "backlog-by-tier", "parked", "awaiting-live", "closed-in-progress",
+        "patterns", "debt", "prs",
     }  # fmt: skip
     assert {"fragment-x-html", "fragment-old-notes"} <= set(authored)
     assert [i for f in (overview, issues, authored) for i, h2 in f.items() if not h2] == []
