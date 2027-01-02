@@ -246,10 +246,16 @@ def claim(text: str, card: Card, more: str = "") -> str:
     *more*: the one wording of every such claim (R13). It is said of the charts that were read
     whenever one that could hold the link was not: its own chart when which one that is is
     ambiguous, and every other chart of the scope that was not read, a whole branch included;
-    its own chart file, which its card says apart, is left out (`Card.elsewhere`)."""
+    its own chart file, which its card says apart, is left out (`Card.elsewhere`); and every
+    member of its group that cannot be identified. Of a card that identifies nothing, it is
+    not known (`Card.unknown`)."""
+    if card.unknown:
+        return f"Not known: {'; '.join(card.unknown)}{more}."
     limits = ["which chart is its own is ambiguous"] if card.ambiguous else []
     if card.elsewhere:
         limits.append(f"not read: {'; '.join(card.elsewhere)}")
+    if card.unidentified:
+        limits.append(f"not identified: {'; '.join(card.unidentified)}")
     if not limits:
         return f"{text}{more}."
     return f"{text} in the charts that were read{more}; {'; '.join(limits)}."
@@ -340,6 +346,10 @@ def dependencies(
             f"{esc(card.index)}, as its chart was not read: {esc(INDEX_ONLY)}.</p>"
         )
     out += [f'<p class="unknown">Its links were not read: {esc(why)}.</p>' for why in card.unread]
+    if card.unknown:
+        out.append(
+            f'<p class="unknown">Its links are not known: {esc("; ".join(card.unknown))}.</p>'
+        )
     out += [
         f'<p class="unknown">Which chart is its own is ambiguous, so its links are not known '
         f"here: {esc(why)}.</p>"
@@ -349,7 +359,7 @@ def dependencies(
         card.waits_on or card.suggested or card.finished or card.waiting or card.overview
         or card.related or card.impact.unknown or card.impact.own or card.impact.own_unknown
     ):  # fmt: skip
-        if not (card.unread or card.ambiguous):
+        if not (card.unread or card.ambiguous or card.unknown):
             said = "Nothing waits on it, and it waits on nothing that is recorded"
             out.append(f"<p>{esc(claim(said, card))}</p>")
         return "".join(out) + "</div>"

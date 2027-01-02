@@ -992,9 +992,34 @@ CLAIMS = {
 """A chart's own branch cannot be unread while the chart is read, unreadable or ambiguous."""
 
 
-@pytest.mark.parametrize(("own", "others", "index"), list(CLAIMS), ids="-".join)
-def test_p2_r2_r15_a_claim_of_none_says_what_was_not_read(
-    own: str, others: str, index: str
+LOST = "`nowhere` names no repo of the scope"
+ENTRIES = ("named", "unidentified", "partly")
+"""Its ranked entry: an epic fr identifies, one whose repo it cannot, a group of two ids of
+which it identifies one."""
+
+
+def _claimed(own: str, others: str, index: str, entry: str) -> str:
+    """What the card of *entry* says with no link, over the charts of *own* and *others*."""
+    if entry == "named":
+        return CLAIMS[own, others, index]
+    if entry == "unidentified":
+        return f"Its links are not known: {LOST}."
+    unread = [f"chart mine of {REPO} (line 1: an epic starts with a `---` front matter block)"
+              ] if own == "unread" else []  # fmt: skip
+    unread += {"one unread": [BROKEN], "own branch": [OWN_BRANCH], "other branch": [OTHER_BRANCH]
+               }.get(others, [])  # fmt: skip
+    limits = [f"not read: {'; '.join(sorted(unread))}"] if unread else []
+    limits.append(f"not identified: nowhere#3 ({LOST})")
+    return f"{NOTHING} in the charts that were read; {'; '.join(limits)}."
+
+
+@pytest.mark.parametrize(
+    ("own", "others", "index", "entry"),
+    [(*c, e) for c in CLAIMS for e in ENTRIES],
+    ids="-".join,
+)
+def test_p2_r2_r15_r19_a_claim_of_none_says_what_was_not_read(
+    own: str, others: str, index: str, entry: str
 ) -> None:
     texts: dict[str, str] | None = {"x": _one(s1="#21")}
     if own in ("read", "ambiguous"):
@@ -1010,13 +1035,16 @@ def test_p2_r2_r15_a_claim_of_none_says_what_was_not_read(
     slug = "ten" if own == "none" else "mine"
     epics = {f"{REPO}#10": _index(slug, [("S1", 11, [])], [])} if index == "index" else None
     repos = (REPO, OTHER) if others == "other branch" else (REPO,)
+    entries = {"named": {"epic": "product#10"}, "unidentified": {"epic": "nowhere#10"},
+               "partly": {"title": "Part", "ids": ["product#11", "nowhere#3"]}}  # fmt: skip
     got = scope(texts, {10: "open", 11: "open", 12: "open", 21: "open"}, epics=epics,
-                repos=repos, features=({"epic": "product#10"},))  # fmt: skip
+                repos=repos, features=(entries[entry],))  # fmt: skip
     anchor = {"read": "initiative-product-mine", "unread": "initiative-product-mine",
               "ambiguous": "initiative-product-10"}.get(own)  # fmt: skip
     anchor = anchor or ("initiative-product-ten" if index == "index" else "initiative-product-10")
+    anchor = {"unidentified": "initiative-entry", "partly": "initiative-part"}.get(entry, anchor)
     deps = re.search(r'<div class="deps">.*?</div>', _card(got.page(), anchor), re.S)
-    assert deps and _text(deps[0]) == CLAIMS[own, others, index]
+    assert deps and _text(deps[0]) == _claimed(own, others, index, entry)
 
 
 def test_p2_r2_a_card_of_an_unread_branch_limits_its_claim_of_none() -> None:
@@ -1284,3 +1312,23 @@ def test_p2_r21_an_index_slug_beside_another_epic_s_chart_is_keyed_by_its_epic()
     end = got.dep("product#30 L1").prerequisite
     assert end.key == f"{REPO}#10/S1" and "initiative-product-same" not in end.cards
     assert end.key in got.links.starts["initiative-product-10"]
+
+
+def test_p2_r19_an_entry_fr_cannot_identify_knows_nothing_of_its_links() -> None:
+    """Two repos are named `product`: an epic, a chart and an id of that name identify
+    nothing, though `team/product#1` waits on `b#S1`; a group with one member identified
+    shows that one, and says it of what it identified."""
+    texts = {"a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1"), "b": _one(s1="#2")}
+    got = scope(texts, {1: "open", 2: "open"}, repos=(REPO, "other/product", OTHER),
+                features=({"title": "E", "epic": "product#10"},
+                          {"title": "C", "chart": "product:b"},
+                          {"title": "G", "ids": ["product#1"]},
+                          {"title": "H", "ids": ["product#1", "tools#3"]}))  # fmt: skip
+    page, why = got.page(), "`product` names more than one repo: other/product, team/product"
+    for anchor in ("initiative-e", "initiative-c", "initiative-g"):
+        said = _text(_card(page, anchor))
+        assert "Its links are not known: " in said and why in said, anchor
+        assert "waits on nothing" not in said and "Nothing waits" not in said, anchor
+    said = _text(_card(page, "initiative-h"))
+    assert f"not identified: product#1 ({why})." in said
+    assert got.links.cards["initiative-h"].unknown == ()

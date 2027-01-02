@@ -196,6 +196,12 @@ class Card:
     """Every chart of the scope that was not read, a whole branch included, with why, but its
     own chart file, which `unread` says: any could hold a link of it (R13), so a claim that
     nothing is linked names them."""
+    unknown: tuple[str, ...] = ()
+    """Why no claim that nothing is linked can be made of it: its ranked entry identifies
+    nothing, no epic, chart or member (R13)."""
+    unidentified: tuple[str, ...] = ()
+    """The members of its group that cannot be identified, with why: any could hold a link
+    of it, so a claim that nothing is linked names them."""
 
     def values(self) -> list[str]:
         """Its values of the dependency filter (`FILTER`)."""
@@ -843,6 +849,10 @@ class _Builder:
                 if missing is not None and (ini.chart is not None or missing[0] == "branch"):
                     own = (missing[1],)
             elsewhere = tuple(said for r, slug, said in unread if (r, slug) != ini.chart)
+            lost = tuple(f"{m.key} ({m.why})" for m in ini.members if m.issue is None)
+            seen = ini.issue is not None or ini.chart is not None
+            seen = seen or any(m.issue is not None for m in ini.members)
+            unknown = () if seen else (lost or ini.problems or ini.unknown)
             out[ini.anchor] = Card(
                 tuple(sorted(got.waits_on, key=lambda r: STATE_ORDER[r[1].state])),
                 tuple(got.suggested), tuple(got.finished),
@@ -850,6 +860,7 @@ class _Builder:
                 tuple(got.overview), tuple(got.related),
                 self.impact(graph, ini.anchor, starts[ini.anchor], needs, finished),
                 indexes.get(ini.anchor), own, ambiguous.get(ini.anchor, ()), elsewhere,
+                unknown, lost if seen else (),
             )  # fmt: skip
         return Links(
             tuple(self.deps), MappingProxyType(out), graph, confirmed,
