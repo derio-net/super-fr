@@ -23,7 +23,7 @@ SECTIONS_CSS = """
 .pill.stage-closed { background: var(--sev-4); }
 .pill.stage-unknown { background: var(--sev-2); }
 .ws-group h5 { margin: 6px 0 2px; font-size: .85rem; }
-.ws-group ul { list-style: none; padding-left: 0; margin: 0 0 4px; max-width: none; }
+details.ws .ws-group ul { list-style: none; padding-left: 0; margin: 0 0 4px; max-width: none; }
 .ws-group li { overflow-wrap: anywhere; padding: 1px 0; }
 .ws-group .note { color: var(--muted); font-size: .85rem; }
 .stage-head .count, .ws-group .count { font: 500 .8rem var(--mono); color: var(--muted);

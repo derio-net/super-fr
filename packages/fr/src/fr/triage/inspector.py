@@ -908,12 +908,13 @@ body.inspect-full .inspector { width: 100%; }
 .insp-edge:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .insp-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
   padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.insp-bar button, .keys-btn, .keylist button { font: inherit; font-size: .85rem;
+.insp-bar button, .keys-btn, .keylist button, button.lc-expand { font: inherit; font-size: .85rem;
   color: var(--ink); background: var(--ground); border: 1px solid var(--line);
   border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 .insp-bar button[disabled] { color: var(--muted); cursor: default; }
 .insp-bar button[aria-pressed="true"] { border-color: var(--accent); }
 .insp-bar button:focus-visible, .keys-btn:focus-visible, .keylist button:focus-visible,
+button.lc-expand:focus-visible,
 .keylist input:focus-visible, .insp-body:focus-visible, .inspector a:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px; }
 .insp-pos { color: var(--muted); font: .85rem var(--mono); margin-right: auto; }

@@ -65,7 +65,8 @@ git remote set-head origin main >/dev/null
   || fail "lifecycle facts"
 {
   printf 'schema: 23\nranked_at: 2026-12-30\ntiers: [{n: 1, title: Now}]\nissues:\n'
-  for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 20 21 30; do printf '  "widgets#%s": {tier: 1}\n' "$n"; done
+  printf '  "widgets#1": {tier: 1, kind: parked, detail: waits on a vendor}\n'
+  for n in 2 3 4 5 6 7 8 9 10 11 12 13 20 21 30; do printf '  "widgets#%s": {tier: 1}\n' "$n"; done
   cat <<'YAML'
 features:
   - {rank: 1, title: Under way, ids: ["widgets#2", "widgets#14"]}
@@ -167,6 +168,10 @@ parked="$(card initiative-parked-building)"
 expect_grep '<span class="pill stage-building">Building</span> ?<span class="pill parked">parked</span>' \
   "$parked" "a parked initiative keeps its stage, marked parked beside it"
 expect_grep 'data-f-parking="parked"' "$parked" "and stays on the page"
+expect_grep 'widgets#1<.*<span class="tag">parked</span>' "$(group initiative-not-started planned)" \
+  "a parked issue keeps its stage, marked parked"
+expect_grep 'data-f-parking="not-parked"' "$(card initiative-not-started)" \
+  "and an unknown workstream beside it leaves the initiative unparked"
 
 # --- Lifecycle, and counts of initiatives (R5, R6) -------------------------------------------
 cards="$(grep -o '<article class="init" id="[^"]*"' <<< "$roadmap" | wc -l | tr -d ' ')"
