@@ -99,7 +99,7 @@ Then draw the pages:
 fr triage overview --repo example-org/example-repo --open
 ```
 
-You get two pages. `overview.html`, the Overview, holds the decisions. Three sections start
+You get three pages. `overview.html`, the Overview, holds the decisions. Three sections start
 open: what needs you right now, grouped by the kind of need (failing CI, a stale dispatch, an
 unplaced issue, and so on); the active waves, each with how many of its batches are merged,
 merged with issues still open, in flight, waiting or ended without merging, and how many need
@@ -107,8 +107,8 @@ you; and the driver's order for what is next. Three start closed: the other unfi
 what changed since the last report, and all the batches. The page remembers in your browser each
 section you open or close, and marks a closed one `changed` when its contents differ from what
 you last saw. A long group or list shows its first rows and keeps the rest behind "Show all".
-`issues.html` holds the lists: the backlog by tier, ranked features,
-parked issues, debt and open pull requests. (`fr triage backlog` and `fr triage render` are old
+`roadmap.html`, the Roadmap, answers "What matters most, and why?", and `issues.html` holds the
+lists: the backlog by tier, parked issues, debt and open pull requests. (`fr triage backlog` and `fr triage render` are old
 names of this command; each says so, then does the same, and a render deletes the old
 `backlog.html`.)
 
@@ -267,7 +267,7 @@ The setting `triage.state_repo` still needs real protection.
 |---|---|---|
 | `facts.json` | `fr triage collect` | forge data: issues, labels, PRs (it only reads the forge) |
 | `judgements.yaml` | **you**, plus the `batch` verbs | tiers, rankings, kinds, patterns, batches |
-| `overview.html`, `issues.html`, `batches.html` | `overview`, `batches` | the pages |
+| `overview.html`, `roadmap.html`, `issues.html`, `batches.html` | `overview`, `batches` | the pages |
 | `dwell.json` | the Batches page's render (one writer, below) | how long each batch has been in its column and its wait |
 
 Never write the facts yourself. fr does not commit the state by default; its durable copy
@@ -395,13 +395,42 @@ inputs: no `facts.json` yet (run `fr triage collect` first), facts of another sc
   that went quiet, issues waiting on a post-merge walk, and pairs the
   engine proposes as duplicates. A proposal is not a verdict: you judge every group.
 
+### Roadmap
+
+Roadmap has one card for each initiative: a ranked entry under `features:`, a tracked epic (a
+published index, or an issue an entry or a chart names as its epic) or a chart on the chart
+branch. Whatever names it, and however often, an initiative has one card, and it keeps that card
+and its address when its chart is published. The cards come in three sections: the ranked ones,
+grouped by rank, then the ones nobody has ranked, then, folded, the completed ones. A rank held by
+more than one says how many tie: they are equally important, and their order is by title only.
+Rank is importance: not readiness, and not the order of work. fr never computes a rank.
+
+A card shows the entry's `why` and `start`, when the entry was assessed and, on a line of its own,
+when the issue states were collected and the chart branch was committed. It counts the issues as
+closed, open and unknown, says what is unknown and why, names the issues it shares with another
+card and the epic it is part of, and lists its open issues first. An initiative is completed only
+on evidence: nothing of it open or unknown, and no sub-feature without an issue unless its chart
+is recorded closed. One whose progress is unknown stays in the open sections. Charts are read
+from the clone the command runs in (or the driver's), at the last fetched commit of the branch
+that holds them; a repo whose charts were not read is a note at the top, never an empty list. A
+chart nobody ranked or published shows on Roadmap only. Overview's Next up offers the ranked
+initiatives that are not parked and links each to its card; the old address of the ranked
+features, `issues.html#ranked-features`, lands on a line that links to Roadmap.
+
 For a ranked feature backed by a [GitHub epic](../epics.md#read-relationships-on-the-triage-board),
-use `epic: "example-repo#1189"` in `features`, instead of `ids`. Keep the rank, title,
-why and start. Membership comes from native children when the board is read, including
-children not listed in the epic index. A missing parent or an incomplete child list says
-`epic not collected`, not zero children. An open epic whose child list was read in full and
-is empty, and whose index lists no sub-features, shows `awaiting design`. Recollect if your
-facts predate schema 26.
+use `epic: "example-repo#1189"` in `features`, instead of `ids`, and for a chart, published or
+not, `chart: "example-repo:<slug>"`: an entry names one of the three. Keep the rank, title, why
+and start. Membership comes from native children when the board is read, including children
+listed only in the epic index. An incomplete child list says `child list not collected`, not zero
+children. An open epic whose child list was read in full and is empty, and whose index lists no
+sub-features, shows `awaiting design`. Recollect if your facts predate schema 26.
+
+Two more keys of an entry need judgements schema 23. `assessed_at: 2026-12-30` is the day you
+last weighed its rank and `why`: set it whenever you do, and the card shows it and its age;
+without it the card names the whole ranking's `ranked_at`. `parked: "waits for the Q3 budget"`
+puts the whole initiative aside: its card and counts stay, and it leaves Next up. An initiative
+whose open issues are all judged `kind: parked` is parked too; the judgement of an epic's own
+issue never parks it.
 
 `check` reports a closed parent with open children, a parent whose complete nonempty child list
 is all closed, and an open trusted epic without a ranked feature. Old merged PRs stay in the
