@@ -461,3 +461,109 @@ Open after 4 rounds of review, known open defects, for close-out to file where f
 ### p1-r21-resolved · finding [out-of-scope] · resolves p1-r21: After Back or Forward restores a view, a reload or a return from another page shows the previous view again, because the entry's stored sections are written before the view is switched (phase 1)
 
 A known open defect: the operator's answer to review-rounds-feat-batch-roadmap-lifecycle-b11f64360eac.
+
+<!-- fr:journal kind=decision scope=plan id=dependencies-takes-lifecycles created=2027-01-02T16:16:18+00:00 phase=2 -->
+### dependencies-takes-lifecycles · decision · dependencies(found, facts, charts, lifecycles) takes the lifecycles; write_overview builds both once (phase 2)
+
+The spec sketches `dependencies(found, facts, charts)`. Each end of a link shows its
+workstream's stage (R9), and `lifecycle.workstreams` already decides it, so the links take
+the lifecycles rather than compute them a second time. `write_overview` builds the
+lifecycles once and hands them to `dependencies` and to `render_roadmap`, whose new
+required keyword `links` follows phase 1's `lifecycles`. Phase 3 reads `Links.deps`,
+`Links.graph` (`walk` takes any set of starting keys), `Links.ends` and `Links.own`; each
+`Dep.id` is the address of its row on the dependent's card.
+
+<!-- fr:journal kind=decision scope=plan id=one-view-of-every-link created=2027-01-02T16:16:18+00:00 phase=2 -->
+### one-view-of-every-link · decision · Roadmap reads one view of every link per repo, closed charts included, and places each by fr.epic.links.group (phase 2)
+
+Calling `view(charts, slug, ...)` for each chart walks every link for every chart, which
+grows with charts times links. `view` now takes `closed=True` with no slug, giving every
+link of a live or closed chart once, and `group(link, slug, overview)`, taken out of
+`_groups` (which now calls it), places a link in the groups of its chart, so the grouping
+rule stays in `fr.epic.links`. `Shown` carries its cause (`_state`'s). `delivery(sub,
+specs, issues, unread_specs)`, taken out of `_prerequisite`, judges an index target that
+has an issue and the lifecycle's sub-feature with no issue, so neither words the rule again.
+`SUGGESTION` is the one state and cause of a suggestion.
+
+<!-- fr:journal kind=decision scope=plan id=facts-issue-states created=2027-01-02T16:16:18+00:00 phase=2 -->
+### facts-issue-states · decision · EpicRelationships.states is the one reading of an issue's state in the facts; FactStates is its IssueStates port (phase 2)
+
+The reading `batch_warnings` held (each issue's state, then the native lists of a collected
+repo over it, open winning between lists, and apart the issues only seen as unknown) is now
+the cached `EpicRelationships.states`, which `batch_warnings` reads; its tests pass
+unchanged. `FactStates(rel, repo)` answers `fr.epic.ready.IssueStates` for what a chart or an
+index of *repo* names (`#<n>` in that repo), `None` for an issue the facts hold no known
+state of. One `ReadOnce` of it per repo serves every link of that repo.
+
+<!-- fr:journal kind=decision scope=plan id=link-ends-and-owners created=2027-01-02T16:16:18+00:00 phase=2 -->
+### link-ends-and-owners · decision · An end is keyed as its workstream, and belongs to its chart's initiative, else the epic whose index lists it, else a group (phase 2)
+
+A workstream's key is its issue, else `<repo>:<chart>#S<n>`; a row from a whole chart is keyed
+by the chart, and a target the page cannot place by its link. An index's target with no
+issue is keyed by the target epic's index slug when the facts hold it, so it meets the
+workstream of that epic's card. The owner of an end is the initiative of its chart, else of
+the epic whose index names it, else the first group that holds its issue; every card the end
+is a workstream of lists the link, the dependent's first card holding the link's address and
+each other one an id of its own. A row whose From is no child holds every child of its chart
+in the walk, as `fr.epic.links.held` says.
+
+<!-- fr:journal kind=discovery scope=plan id=phase-2-live-measurements created=2027-01-02T16:16:18+00:00 phase=2 -->
+### phase-2-live-measurements · discovery · Live copy: 35 links, the 28 of fr epic links --json and 7 of a closed chart; page 1,611,691 -> 1,655,815 bytes, render 0.92 s either way (phase 2)
+
+Rendered through the library from a scratch copy of the live scope's facts.json and
+judgements.yaml (no repository of its own, pushes made impossible), the charts read from this
+clone at its fetched tip, twice with the base (77b5d4cad9, via git archive) and twice with this
+branch: roadmap.html 1,611,691 -> 1,655,815 bytes (+2.7%); render 0.92 s before and after;
+building the initiatives, lifecycles and links 0.018-0.023 s; the chart read 0.34-0.41 s;
+95 initiatives. The walks took 40 steps for the whole page. Roadmap reads 35 links, all from
+charts and all Needs within a chart: the 28 `fr epic links --json --offline` prints for the
+7 live charts, the same ids, and 7 more of the closed chart metadata-off-product-branch (that
+command shows live charts only). States on the page: satisfied 15, blocking 14, unknown 6.
+No live chart has a relationship row to another chart yet, and no card reads an index.
+
+<!-- fr:journal kind=discovery scope=plan id=planted-unreadable-target-satisfied created=2027-01-02T16:16:18+00:00 phase=2 -->
+### planted-unreadable-target-satisfied · discovery · The dependency scenario fails on a planted unreadable-target-as-satisfied defect and passes without it (phase 2)
+
+With `_prerequisite` answering satisfied for a target in a chart that cannot be read,
+roadmap-dependencies.sh failed ("a target in a chart that cannot be read is unknown, never
+satisfied"); restored, it passed. Through tests/integration/test_scenarios.py the installed
+candidate passes roadmap-dependencies, roadmap-lifecycle and triage-roadmap (3 passed).
+
+<!-- fr:journal kind=discovery scope=plan id=phase-2-browser-walk created=2027-01-02T16:16:18+00:00 phase=2 -->
+### phase-2-browser-walk · discovery · The browser walk found a card that read unread links as none, fixed with a test, and a tag that broke mid-word (phase 2)
+
+Chrome (playwright, the installed Chrome) over the fixture page of roadmap-dependencies.sh,
+its no-clone page and the live copy, at 1440px and 390px, light and dark, mouse, keyboard
+alone and scripts off. A chart that cannot be read, which another chart's row names, said
+"It waits on nothing that is recorded" beside the link that waits on it: unread read as
+none. It now says "Not known: its links were not read" (test
+test_a_card_whose_chart_cannot_be_read_never_says_it_waits_on_nothing, red then green, and a
+scenario line; commit 1f7c78b19b). The `no initiative` tag broke across two lines; it no
+longer wraps (a style: no test). Held: each state with its evidence, the satisfied ones
+folded and opened by a click, by Enter and by the address of a row in them; a link to a card
+in the closed Completed section opens it and shows the card; the dependency and stage filters
+in Priority, kept in Lifecycle with the same count (`#dependency=waiting`); nothing matching
+says so; nothing scrolls sideways at 390px (fixture and live); scripts off shows both views
+and each fold opens on its own; the keyboard reaches and follows the other card's link.
+
+<!-- fr:journal kind=discovery scope=plan id=phase-2-no-redaction-needed created=2027-01-02T16:16:18+00:00 phase=2 -->
+### phase-2-no-redaction-needed · discovery · The kept shots name only fictional scope data and the operator's own repo (phase 2)
+
+The fixture shots show example-org/widgets; the live shots show derio-net/super-fr issues and
+the titles of its own initiatives, as phase 1's did. No third-party host, org, repo or person
+is in them, so nothing was redacted.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2027-01-02T16:16:18+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the walk was written once, as roadmap_links.Graph over the one graph the page builds; it judges no link (the states come from fr.epic.links) and T1's refactor had already moved the delivery rule into fr.epic.links.delivery, so nothing was left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2027-01-02T16:16:18+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+the card's parts went straight into roadmap_sections with one row renderer (link_row) for every group and one folded list (_state_list) for both satisfied lists; the render only adds the end of a link and the filter dimension, so nothing repeated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2027-01-02T16:16:18+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+the task adds a scenario, a browser walk and docs; its one code fix (a card whose chart was not read said it waited on nothing) and the tag style each went into the one place that words it

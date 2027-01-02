@@ -508,7 +508,7 @@ steps:
           findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19,p1-r20,p1-r21
           fix_checks: 1:Phase1FixCheck:3e88d3f5ef36..5c5e9b3f935e;2:Phase1FixCheck2:5c5e9b3f935e..fb0052e90704;3:Phase1FixCheck3:fb0052e90704..1eb8609f20f8;4:Phase1FixCheck4:1eb8609f20f8..b4b505d1a15c
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-02T13:46:21+00:00'
           ticket:
@@ -608,12 +608,20 @@ steps:
             - predecessor: 9ffca822370a1cfe8ba9af4193f2e1ef0d65fb3f86416fda00a252a4d09e9f1d
               event: claim
               results: {}
+            receipt: 2e9e67f5417c5d9f3485ea767a36b2e33927ad7fb320a8d41b85f955afbe2eb4
+            results:
+              plan: 744507587617cb82c02e47f082ec5919d821bd6bf9c031b0ea75d5e322b5adc4
           agent: Phase2Dependencies
           agent_type: fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: 352ea4f5-00fc-4677-8a74-1d890d70b221
+          returned: '2027-01-02T16:17:12+00:00'
+          outcome: done
+        evidence:
+          visual: roadmap-dependency-states:17:56685fa179b1,roadmap-downstream-impact:5:a9c89d99aae2,roadmap-stage-dependency-filter:4:2a60598d1303
   journal-check:
     state: pending
   lens-review:
