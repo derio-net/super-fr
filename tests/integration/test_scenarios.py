@@ -591,6 +591,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "triage-shell",
         "triage-interactions",
         "triage-roadmap",
+        "roadmap-lifecycle",
         "ci-timings-handoff",
         "queue-ci-timeouts",
         "triage-origins-freshness",
@@ -1469,6 +1470,15 @@ def test_triage_roadmap(installed: Path, tmp_path: Path) -> None:
     to it; a chart nobody ranked or published is named on Roadmap only; a second render gives
     the same bytes; a low stamp with a new key is refused."""
     _scenario("triage-roadmap", installed, tmp_path)
+
+
+def test_roadmap_lifecycle(installed: Path, tmp_path: Path) -> None:
+    """Rows roadmap-lifecycle-stages, roadmap-merged-not-verified and roadmap-counts-once (spec
+    2027-01-batch-roadmap-lifecycle R1-R8, R15, R16): the installed fr writes each card's main
+    stage, breakdown and workstreams by stage, and the Lifecycle view, from work at every stage;
+    a held gate keeps its initiative out of Completed and nothing is Verified without a counted
+    pass; each initiative is counted once; a second render gives the same bytes."""
+    _scenario("roadmap-lifecycle", installed, tmp_path)
 
 
 def test_ci_timings_handoff(installed: Path, tmp_path: Path) -> None:

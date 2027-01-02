@@ -773,13 +773,13 @@ def tab_set(label: str, panels: Sequence[tuple[str, str, str]]) -> str:
         for n, (pid, name, _) in enumerate(panels)
     )
     sections = "".join(
-        f'<section role="tabpanel" id="{_esc(pid)}" aria-labelledby="tab-{_esc(pid)}">'
-        f'<h2 class="panel-label">{_esc(name)}</h2>{body}</section>'
+        f'\n<section role="tabpanel" id="{_esc(pid)}" aria-labelledby="tab-{_esc(pid)}">'
+        f'<h2 class="panel-label">{_esc(name)}</h2>\n{body}\n</section>'
         for pid, name, body in panels
     )
     return (
         f'<div class="tabs" data-tabs><div role="tablist" aria-label="{_esc(label)}" hidden>'
-        f"{tabs}</div>{sections}</div>"
+        f"{tabs}</div>{sections}\n</div>"
     )
 
 

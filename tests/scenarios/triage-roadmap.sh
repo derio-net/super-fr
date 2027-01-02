@@ -115,11 +115,11 @@ card() {  # card <anchor>: that card's markup
   printf '%s' "$roadmap" | tr '\n' ' ' | grep -o "<article class=\"init\" id=\"$1\"[^§]*" \
     | sed 's#</article>.*#</article>#'
 }
-section() {  # section <id>: that section, up to the next one
+section() {  # section <id>: that section of the Priority view, up to the next one
   printf '%s' "$roadmap" | awk -v id="$1" '
     index($0, "<details id=\"" id "\" class=\"fold\"") == 1 { on = 1 }
     on && index($0, "<details id=\"") == 1 && index($0, "<details id=\"" id "\"") != 1 { exit }
-    on && /^<footer/ { exit }
+    on && /^(<footer|<\/section>)/ { exit }
     on { print }'
 }
 
@@ -192,8 +192,14 @@ expect_grep 'Not completed: its epic issue .*widgets#60.* is still open' \
   "$(card initiative-widgets-wrapped)" "an epic with every child closed but itself open"
 expect_grep '<span class="pill prog-awaiting-design">awaiting design</span>' "$(card initiative-widgets-empty)" \
   "an open epic with nothing yet awaits design"
-refuse_grep '(^|[^a-z])(done|verified)([^a-z]|$)' "$(sed -n '/<main>/,/<\/main>/p' "$state/roadmap.html" \
-  | sed -e 's/<[^>]*>/ /g')" "closed, never done or verified"
+# spec 2027-01-batch-roadmap-lifecycle R1, R2: closed work with no merged pull request reads
+# Closed, and nothing here has the recorded pass that alone reads Verified.
+shipped="$(card initiative-widgets-shipped-chart)"
+expect_grep '<div class="ws-group" data-stage="closed"><h5>Closed <span class="count">1</span></h5><ul><li>.*widgets#21.*no merged pull request of it is on record' \
+  "$shipped" "closed work with no merged pull request reads Closed"
+main="$(sed -n '/<main>/,/<\/main>/p' "$state/roadmap.html")"
+refuse_grep '(^|[^a-z])done([^a-z]|$)' "$(sed -e 's/<[^>]*>/ /g' <<< "$main")" "closed, never done"
+refuse_grep 'stage-verified|data-stage="verified"' "$main" "nothing reads Verified as a stage"
 
 # --- the masthead and the notes (R9, R18) ----------------------------------------------------
 expect_grep '<b>15</b> initiatives' "$roadmap" "the masthead counts initiatives once"
