@@ -1269,3 +1269,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2428.
 ### overview-approve-red-resolved-2 · finding [out-of-scope] · resolves overview-approve-red: Overview asks to approve a delivered PR whose CI is red while its session already has the failure
 
 The operator answered: leave it out of this PR and open the issue in derio-net/super-fr. Overview behaved so before this change.
+
+<!-- fr:journal kind=finding scope=plan id=overview-approve-red-resolved-3 created=2027-01-02T18:03:26+00:00 state=open resolves=overview-approve-red tracked_by=https://github.com/derio-net/super-fr/issues/2433 -->
+### overview-approve-red-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2433] · resolves overview-approve-red: Overview asks to approve a delivered PR whose CI is red while its session already has the failure
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2433.
