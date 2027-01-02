@@ -71994,6 +71994,14 @@ queues:
       sha: 0532345de25ff00b494bdb120093b3fe7deffc21
       kind: final
       version: 11.25.0
+  - kind: queue_land
+    at: '2027-01-02T19:41:43.157258Z'
+    main: 0532345de25ff00b494bdb120093b3fe7deffc21
+    entries:
+    - batch: wave-operations
+  - kind: train_end
+    at: '2027-01-02T19:41:49.882496Z'
+    detail: 'the train ends: landed wave-operations'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
