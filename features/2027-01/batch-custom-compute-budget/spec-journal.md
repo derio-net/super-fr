@@ -369,3 +369,8 @@ run_kind: candidate
 ### phase-split-2027-01-batch-custom-compute-budget--custom-compute-budget-p2 · decision · ask: measuring a running command and warning about it is an ask of its own (R5-R14), apart from declaring workers before the start
 
 The issue names them as separate outcomes, and the helper process needs a review of its own.
+
+<!-- fr:journal kind=finding scope=spec id=s16-resolved-2 created=2027-01-02T07:56:52+00:00 state=open resolves=s16 tracked_by=https://github.com/derio-net/super-fr/issues/2415 -->
+### s16-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2415] · resolves s16: S4-G's macOS reader finds FR_COMPUTE_HOLD= in command arguments too, and the new reader would copy that
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2415.
