@@ -143,3 +143,188 @@ The page says to start the driver again. Commit bb9a8deb6c, checked by FixChecke
 ### p1-r9-resolved · finding [fixed] · resolves p1-r9: drive pass refuses an empty directory holding a stale .state-writer (phase 1)
 
 The record check is dropped; an empty directory is confirmed as R9 says. Test added. Commit bb9a8deb6c, checked by FixChecker.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · the preview recipe's cp -R into a fixed /tmp/preview nests when it exists, so a second preview silently renders the old state
+
+the preview recipe's cp -R into a fixed /tmp/preview nests when it exists, so a second preview silently renders the old state
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · "Only one directory writes the state branch" is false: confirming a second directory leaves the first confirmed and both push
+
+"Only one directory writes the state branch" is false: confirming a second directory leaves the first confirmed and both push
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · page, skill and shape say the default directory confirms itself without the exceptions for a moved or copied home or another scope's .state-ref
+
+page, skill and shape say the default directory confirms itself without the exceptions for a moved or copied home or another scope's .state-ref
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · "fetches and pushes nothing" and "says so once" are too broad: explicit state fetch restores into a copy, and queue list or a scope with no state repo prints no notice
+
+"fetches and pushes nothing" and "says so once" are too broad: explicit state fetch restores into a copy, and queue list or a scope with no state repo prints no notice
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · the close-out recovery section tells the reader to use --dir and --yes without the writer confirmation that push_state now requires
+
+the close-out recovery section tells the reader to use --dir and --yes without the writer confirmation that push_state now requires
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · fr triage state writer --help says exit 0 means confirmed, but an unconfirmed default directory that will confirm itself also exits 0
+
+fr triage state writer --help says exit 0 means confirmed, but an unconfirmed default directory that will confirm itself also exits 0
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · The documented `cp -R <scope> /tmp/preview` copies a symlinked default directory as a link, so the "preview" is the confirmed writer and pushes and publishes live; copy `<scope>/.` instead
+
+The documented `cp -R <scope> /tmp/preview` copies a symlinked default directory as a link, so the "preview" is the confirmed writer and pushes and publishes live; copy `<scope>/.` instead
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · The preview recipe puts scope.yaml (publish/alert arguments, possibly secrets) and private issue facts in a predictable, world-readable /tmp/preview; use `mktemp -d`
+
+The preview recipe puts scope.yaml (publish/alert arguments, possibly secrets) and private issue facts in a predictable, world-readable /tmp/preview; use `mktemp -d`
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-security-r3 · finding [open] (reviewer: in scope) · AGENTS.md and the triage page say a copy is never the writer, but a home cloned to the same path with its host id is confirmed and pushes; state the limit or record the inode
+
+AGENTS.md and the triage page say a copy is never the writer, but a home cloned to the same path with its host id is confirmed and pushes; state the limit or record the inode
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-security-r4 · finding [open] (reviewer: in scope) · shape.md says a read or edit in an unconfirmed directory always prints one notice; the code prints it only when the directory records a state repo and lies in a clone
+
+shape.md says a read or edit in an unconfirmed directory always prints one notice; the code prints it only when the directory records a state repo and lies in a clone
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · The dry-run test misses issue comments (so claim markers), started runner sessions and local judgements writes; three such injected writes passed all 17 tests
+
+The dry-run test misses issue comments (so claim markers), started runner sessions and local judgements writes; three such injected writes passed all 17 tests
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · The cancel --orphaned test from a copy exits 2 on "not left-scope" and writes no event, so it does not prove a local-only command runs there
+
+The cancel --orphaned test from a copy exits 2 on "not left-scope" and writes no event, so it does not prove a local-only command runs there
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · No test checks that the R4 notice goes to stderr; sending it to stdout at either place passes and would break check --json output
+
+No test checks that the R4 notice goes to stderr; sending it to stdout at either place passes and would break check --json output
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · Untested R1/R2 branches: legacy ref in .state-ref, malformed .state-ref, OSError while confirming (writer_refusal and drive pass), and samefile versus path-string comparison
+
+Untested R1/R2 branches: legacy ref in .state-ref, malformed .state-ref, OSError while confirming (writer_refusal and drive pass), and samefile versus path-string comparison
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-tests-r5 · finding [open] (reviewer: in scope) · shape.md says a default directory with no record always confirms itself, but the code refuses when .state-ref names another scope's branch, is malformed or is unreadable
+
+shape.md says a default directory with no record always confirms itself, but the code refuses when .state-ref names another scope's branch, is malformed or is unreadable
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2027-01-02T16:53:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: in scope) · docs/explainers/fr-triage.md:225-226 says to confirm the directory with a command that, without --dir and --yes, only reports
+
+docs/explainers/fr-triage.md:225-226 says to confirm the directory with a command that, without --dir and --yes, only reports
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2027-01-02T16:53:01+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: out of scope) · the fr-triage skill's Privacy section says the state lives in the scope's workspace, but it lives in ~/.cache/fr/triage/<scope>/
+
+The sentence is older than this change and this change does not touch it. Fix: say 'its state directory on this host'.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2027-01-02T16:53:01+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: out of scope) · AGENTS.md points to docs/triage/ and docs/triage/README.md, which do not exist in the repo
+
+The pointer was already dead at the merge base. Fix: drop it, or name where the durable copy lives now.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2027-01-02T16:53:01+00:00 -->
+### lens-review-1 · review · lens review (docs-accuracy, security, tests): 16 findings in scope, all fixed; 2 out of scope
+
+No route from an unconfirmed directory to the state branch, the forge, a runner or the lease was found. The findings were the preview recipe, exact wording on the page, weak tests and the shape file. LensFixChecker and LensFixCheckerTwo confirmed each fix, in two rounds.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: the preview recipe's cp -R into a fixed /tmp/preview nests when it exists, so a second preview silently renders the old state
+
+Fixed in 778b0da9d3, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: "Only one directory writes the state branch" is false: confirming a second directory leaves the first confirmed and both push
+
+Fixed in 778b0da9d3, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: page, skill and shape say the default directory confirms itself without the exceptions for a moved or copied home or another scope's .state-ref
+
+Fixed in 778b0da9d3, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: "fetches and pushes nothing" and "says so once" are too broad: explicit state fetch restores into a copy, and queue list or a scope with no state repo prints no notice
+
+Fixed in 778b0da9d3, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-docs-accuracy-r5 -->
+### l-docs-accuracy-r5-resolved · finding [fixed] · resolves l-docs-accuracy-r5: the close-out recovery section tells the reader to use --dir and --yes without the writer confirmation that push_state now requires
+
+Fixed in 778b0da9d3, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-docs-accuracy-r6 -->
+### l-docs-accuracy-r6-resolved · finding [fixed] · resolves l-docs-accuracy-r6: fr triage state writer --help says exit 0 means confirmed, but an unconfirmed default directory that will confirm itself also exits 0
+
+Fixed in 778b0da9d3, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: The documented `cp -R <scope> /tmp/preview` copies a symlinked default directory as a link, so the "preview" is the confirmed writer and pushes and publishes live; copy `<scope>/.` instead
+
+Fixed in 778b0da9d3, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: The preview recipe puts scope.yaml (publish/alert arguments, possibly secrets) and private issue facts in a predictable, world-readable /tmp/preview; use `mktemp -d`
+
+Fixed in 778b0da9d3, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-security-r3 -->
+### l-security-r3-resolved · finding [fixed] · resolves l-security-r3: AGENTS.md and the triage page say a copy is never the writer, but a home cloned to the same path with its host id is confirmed and pushes; state the limit or record the inode
+
+Fixed in 778b0da9d3, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-security-r4 -->
+### l-security-r4-resolved · finding [fixed] · resolves l-security-r4: shape.md says a read or edit in an unconfirmed directory always prints one notice; the code prints it only when the directory records a state repo and lies in a clone
+
+Fixed in the shape file, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: The dry-run test misses issue comments (so claim markers), started runner sessions and local judgements writes; three such injected writes passed all 17 tests
+
+Fixed in 4e9179cc11, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: The cancel --orphaned test from a copy exits 2 on "not left-scope" and writes no event, so it does not prove a local-only command runs there
+
+Fixed in 4e9179cc11, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: No test checks that the R4 notice goes to stderr; sending it to stdout at either place passes and would break check --json output
+
+Fixed in 4e9179cc11, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: Untested R1/R2 branches: legacy ref in .state-ref, malformed .state-ref, OSError while confirming (writer_refusal and drive pass), and samefile versus path-string comparison
+
+Fixed in 4e9179cc11, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-tests-r5 -->
+### l-tests-r5-resolved · finding [fixed] · resolves l-tests-r5: shape.md says a default directory with no record always confirms itself, but the code refuses when .state-ref names another scope's branch, is malformed or is unreadable
+
+Fixed in the shape file, checked in round 1.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2027-01-02T16:53:01+00:00 state=fixed resolves=l-docs-accuracy-r9 -->
+### l-docs-accuracy-r9-resolved · finding [fixed] · resolves l-docs-accuracy-r9: docs/explainers/fr-triage.md:225-226 says to confirm the directory with a command that, without --dir and --yes, only reports
+
+Fixed in 9a571ed9fe, checked in round 2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2027-01-02T16:53:01+00:00 state=open resolves=l-docs-accuracy-r7 out_of_scope=true -->
+### l-docs-accuracy-r7-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r7: the fr-triage skill's Privacy section says the state lives in the scope's workspace, but it lives in ~/.cache/fr/triage/<scope>/
+
+The sentence is older than this change and this change does not touch it. Fix: say 'its state directory on this host'.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2027-01-02T16:53:01+00:00 state=open resolves=l-docs-accuracy-r8 out_of_scope=true -->
+### l-docs-accuracy-r8-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r8: AGENTS.md points to docs/triage/ and docs/triage/README.md, which do not exist in the repo
+
+The pointer was already dead at the merge base. Fix: drop it, or name where the durable copy lives now.
