@@ -129,7 +129,54 @@ steps:
           reviewer: RoadmapSpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11
   plan:
-    state: pending
+    state: running
+    at: '2027-01-02T09:06:14+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2027-01-02T09:06:14+00:00'
+          ticket:
+            id: 0eafd95f61fc1cf68dbafd316ddb27a0d3dbf0edcd4225b5116b3caa24d2c7fd
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2027-01-batch-roadmap-lifecycle
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2027-01-batch-roadmap-lifecycle
+            effect: agent
+            inputs:
+              spec: e8198d2ff89bf2367cd5f9bbec633906539e1a1f0fe551b178f1f0da0e86876d
+            product_head: 376e3f6b83c761f93d59c70d3aae1273cfb63ca5
+            code_tree: 51f981cbac12bfd055c74c35fc6812f0cd86b34f22c78d1d626d780ebddc1d9a
+            changes: []
+            predecessor: cacfd6800aadb0e6b85cf79868a700256f5a87880c035b80ee651b79f340c72a
+            revision: cd470adbed815060b97514a06d80bfa0a8fa887baa4600b3f90d26154db361cf
+            transitions: []
+          harness: omp
+          session: 352ea4f5-00fc-4677-8a74-1d890d70b221
   plan-review:
     state: pending
   implement:
