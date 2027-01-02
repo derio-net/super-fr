@@ -1,0 +1,4 @@
+reviewed: 2027-01-02
+pages:
+  docs/explainers/fr-wave-driver.md: "still true after the acting commands gained the confirmed-writer check (gh#2417): the driver's behaviour it describes is unchanged, and the one-writer rule is on the triage page"
+  docs/herdr-control-sessions.md: "still true after batch commands gained the confirmed-writer check (gh#2417): the session commands and their scope options are unchanged"
