@@ -172,7 +172,7 @@ branch holds nothing. fr never changes a branch or workspace that exists, and th
 replace, restart or start afresh a session whose branch lacks a landing recorded for it. `batch
 adopt` of a batch with prerequisites needs the same proof. `batch dispatch` of a batch that is
 already dispatched is refused as before, with no proof asked. A driver stopped at any point launches
-the batch once when it starts again. The Batches and Overview pages show the hold; where they could
+the batch once when it starts again. The Operations and Overview pages show the hold; where they could
 not read the clones, where a clone cannot be read, or where a clone's `origin/HEAD` names no
 default branch, a batch with
 prerequisites reads "its prerequisites' landings were not checked here" and is never shown as
@@ -598,7 +598,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     open work. A pass that finds none of this is quiet: it reads no repo, plans nothing and acts
     on no batch. With `--yes` it still shows workers that have no tab (see below).
     On your machine, a looping driver also prints what the sessions do on a quiet pass. It also
-    writes the Batches and Overview pages once when a wait for your answer or its notice changed,
+    writes the Operations and Overview pages once when a wait for your answer or its notice changed,
     or when the driver has just started with batches in flight, unless the quota is low. It
     tries again on the next pass when a page could not be written or published. The cloud driver
     has no session watch: its quiet pass says nothing about sessions and writes no page.
@@ -1343,7 +1343,7 @@ classifies, so its render date is always recent; the page also dates its defect 
 classification and the scope's forge facts, and its Coverage section names the commands that
 refresh it, with the driver's own scope options. A pass that only plans (no `--yes`), one that
 stands quiet because nothing changed, and an essential-only one (the quota is low) render no
-page, except the Batches and Overview pages that a quiet pass on your machine writes after a wait
+page, except the Operations and Overview pages that a quiet pass on your machine writes after a wait
 or its notice changed (above). A page that cannot be written gives one warning for each distinct
 cause, and the pass goes on.
 

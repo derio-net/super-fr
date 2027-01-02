@@ -412,7 +412,7 @@ alert: ["terminal-notifier", "-title", "fr: {count} waiting ({level})", "-messag
 ```
 
 **Where you see it.** Every notice is a line in the driver's output and in `drive.log`. The
-Batches and Overview pages show each open wait with its last notice: the terminal it went to,
+Operations and Overview pages show each open wait with its last notice: the terminal it went to,
 or why it did not arrive. `fr triage drive status` shows them too, and the orchestrator's
 terminal or why there is none. When the `alert` command failed for the wait's last notice, all
 three say so. The wait's line then ends with `; the alert command failed: <cause>`.
