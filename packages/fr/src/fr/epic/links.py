@@ -52,6 +52,9 @@ GROUPS: Final = (
 UNREAD_SPECS: Final = "no readable spec delivers it, and an archived spec cannot be read"
 """Why a target child with no issue is unknown when an archived spec cannot be read."""
 
+SUGGESTION: Final = ("proposed", "a suggestion")
+"""The state of a row no decision confirms, and its cause: it never holds work."""
+
 Node = tuple[str, str | None]
 """A chart and one of its children, or the whole chart (`None`)."""
 
@@ -230,11 +233,25 @@ def _prerequisite(charts: Charts, to: End, issues: IssueStates) -> tuple[str, st
     sub = chart.child(sid)
     if sub is None:
         return "unknown", f"chart {slug} has no {sid}"
-    done = delivered(sub, charts.specs_of(slug) if sub.issue is None else [], issues)
+    specs = charts.specs_of(slug) if sub.issue is None else []
+    return delivery(sub, specs, issues, charts.unread_specs if sub.issue is None else ())
+
+
+def delivery(
+    sub: SubFeature,
+    specs: Sequence[SpecLink],
+    issues: IssueStates,
+    unread_specs: Sequence[UnreadSpec] = (),
+) -> tuple[str, str]:
+    """(state, cause) of a prerequisite *sub*, a child that can be read: `satisfied` when it
+    is delivered (`fr.epic.ready.delivered` over *specs*), `blocking` when it is not, and
+    `unknown` when its issue cannot be read, or when it has no issue, nothing delivered it and
+    an archived spec that could have cannot be read (*unread_specs*)."""
+    done = delivered(sub, specs, issues)
     if done is None:
         return "unknown", f"cannot read {sub.issue}, so it may or may not be delivered"
-    if not done and sub.issue is None and charts.unread_specs:
-        names = "; ".join(f"{u.name} ({u.why})" for u in charts.unread_specs)
+    if not done and sub.issue is None and unread_specs:
+        names = "; ".join(f"{u.name} ({u.why})" for u in unread_specs)
         return "unknown", f"{UNREAD_SPECS}: {names}"
     return ("satisfied", "it is delivered") if done else ("blocking", "it is not delivered")
 
@@ -255,7 +272,7 @@ def _state(charts: Charts, link: Link, issues: IssueStates) -> tuple[str | None,
     if link.kind in ("part-of", "related"):
         return None, ""
     if not link.binding:
-        return "proposed", "a suggestion"
+        return SUGGESTION
     if _malformed(link):
         return "unknown", "its ends are not two children (From S<n>, To epic:<slug>#S<n>)"
     return _prerequisite(charts, link.target, issues)
@@ -500,6 +517,9 @@ def problems(charts: Charts, slug: str) -> list[tuple[str, str]]:
 class Shown:
     link: Link
     state: str | None
+    cause: str
+    """What the state rests on: why it is satisfied, blocking, unknown or a suggestion; empty
+    for an overview or related work, which has no state."""
 
 
 @dataclass(frozen=True)
@@ -516,54 +536,57 @@ class View:
     """The archived specs that cannot be read, when a shown target is unknown for them."""
 
 
+def group(link: Link, slug: str, overview: str | None = None) -> str | None:
+    """The group of `GROUPS` *link* stands in when chart *slug*, whose overview is *overview*,
+    is shown; `None` when that chart shows it in none."""
+    mine, at_me = link.source.epic == slug, link.target.epic == slug
+    if link.kind == "part-of":
+        if mine:
+            return "overview"
+        if at_me and link.target.child is None:
+            return "parts"
+        return "siblings" if overview is not None and link.target.epic == overview else None
+    if link.origin == "needs":
+        return "within" if mine else None
+    if link.kind == "related":
+        return "related" if mine or at_me else None
+    return "prerequisites" if mine else "dependents" if at_me else None
+
+
 def _groups(charts: Charts, slug: str) -> dict[str, list[int]]:
     """The position in `charts.links` of each link one chart shows, by group."""
-    chart = charts.charts[slug]
-    overview = chart.overview
+    overview = charts.charts[slug].overview
     groups: dict[str, list[int]] = {name: [] for name in GROUPS}
     for at, link in enumerate(charts.links):
-        mine, at_me = link.source.epic == slug, link.target.epic == slug
-        if link.kind == "part-of":
-            if mine:
-                groups["overview"].append(at)
-            elif at_me and link.target.child is None:
-                groups["parts"].append(at)
-            elif overview is not None and link.target.epic == overview:
-                groups["siblings"].append(at)
-        elif link.origin == "needs":
-            if mine:
-                groups["within"].append(at)
-        elif link.kind == "related":
-            if mine or at_me:
-                groups["related"].append(at)
-        elif mine:
-            groups["prerequisites"].append(at)
-        elif at_me:
-            groups["dependents"].append(at)
+        if (name := group(link, slug, overview)) is not None:
+            groups[name].append(at)
     return groups
 
 
-def view(charts: Charts, slug: str | None, issues: IssueStates) -> View:
-    """One chart's links by group, or (*slug* `None`) every link from a live chart. Each issue
-    is read once, and only for a binding prerequisite. Links are kept by position: two rows may
-    share an id in a chart the validator has not passed."""
+def view(
+    charts: Charts, slug: str | None, issues: IssueStates, *, closed: bool = False
+) -> View:
+    """One chart's links by group, or (*slug* `None`) every link from a live chart, and with
+    *closed* from a closed one too. Each issue is read once, and only for a binding
+    prerequisite. Links are kept by position: two rows may share an id in a chart the validator
+    has not passed."""
     once = ReadOnce(issues)
     every = charts.links
     if slug is not None:
         grouped = _groups(charts, slug)
         picked = [at for name in GROUPS for at in grouped[name]]
     else:
-        live = set(charts.charts) - charts.closed
+        live = set(charts.charts) - (frozenset() if closed else charts.closed)
         grouped = {}
         picked = [at for at, link in enumerate(every) if link.source.epic in live]
     states = {at: _state(charts, every[at], once) for at in picked}
-    shown = {at: Shown(every[at], states[at][0]) for at in picked}
+    shown = {at: Shown(every[at], *states[at]) for at in picked}
     blind = any(cause.startswith(UNREAD_SPECS) for _, cause in states.values())
     named = {e for s in shown.values() for e in (s.link.source.epic, s.link.target.epic) if e}
     if slug is not None:
         named.add(slug)
     else:
-        named |= set(charts.charts) - charts.closed
+        named |= set(charts.charts) - (frozenset() if closed else charts.closed)
     return View(
         slug,
         MappingProxyType({n: [shown[at] for at in grouped[n]] for n in grouped}),

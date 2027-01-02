@@ -22,6 +22,7 @@ from fr.triage.model import (
 
 if TYPE_CHECKING:
     from fr.epic.links import Chart
+    from fr.epic.ready import State
     from fr.triage.charts import RepoCharts
 
 Missing = Literal["branch", "file", "none"]
@@ -115,6 +116,21 @@ def ranked_epics(
             if found.issue is not None:
                 keys.append(issue_key(found.issue.repo, found.issue.number))
     return list(dict.fromkeys(keys)), unresolved
+
+
+class FactStates:
+    """The `fr.epic.ready.IssueStates` port over the facts (`EpicRelationships.states`), for
+    what a chart or an index of *repo* names: `#<n>` is an issue of *repo*. An issue the facts
+    hold no state of, or only an unknown one, cannot be read (`None`)."""
+
+    def __init__(self, rel: EpicRelationships, repo: str) -> None:
+        self._states = rel.states[0]
+        self._repo = repo
+
+    def state(self, ref: str) -> State | None:
+        issue = issue_ref(ref, self._repo)
+        found = self._states.get(issue) if issue is not None else None
+        return "closed" if found == "closed" else "open" if found == "open" else None
 
 
 class EpicRelationships:
@@ -362,9 +378,12 @@ class EpicRelationships:
                 missing_feature.append(parent)
         return RelationshipChecks(closed_open, all_closed, missing_feature)
 
-    def batch_warnings(self, batches: Sequence[Batch]) -> dict[str, tuple[UnmetNeed, ...]]:
-        if not self.facts.epics or not batches:
-            return {}
+    @cached_property
+    def states(self) -> tuple[dict[QualifiedIssue, str], set[QualifiedIssue]]:
+        """The one reading of an issue's state in the facts: each issue's, then the native
+        lists of a collected repo over them (a reconciled list may be newer than an untouched
+        repo's issue list; open wins between two lists), and apart the issues whose only
+        observed state is unknown. An issue in neither was not read."""
         states: dict[QualifiedIssue, str] = {
             QualifiedIssue(i.repo, i.number): i.state for i in self.facts.issues
         }
@@ -384,9 +403,14 @@ class EpicRelationships:
             observe(ref, parent.state)
             for key, state in parent.children.items():
                 observe(key, state)
-        # The reconciled native list may be newer than an untouched repo's issue list.
         states.update(native_states)
-        unread -= states.keys()  # an issue whose only observed state is unknown
+        unread -= states.keys()
+        return states, unread
+
+    def batch_warnings(self, batches: Sequence[Batch]) -> dict[str, tuple[UnmetNeed, ...]]:
+        if not self.facts.epics or not batches:
+            return {}
+        states, unread = self.states
         needs: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)
         unjudged: set[QualifiedIssue] = set()
         unknown: dict[QualifiedIssue, set[QualifiedIssue]] = defaultdict(set)

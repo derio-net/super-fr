@@ -17,8 +17,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from fr.epic.links import UNREAD_SPECS, components
-from fr.epic.ready import OfflineIssues, delivered
+from fr.epic.links import components, delivery
+from fr.epic.ready import OfflineIssues
 from fr.gates import POST_MERGE_GATES
 from fr.issue_relations import QualifiedIssue
 from fr.labels import (
@@ -355,12 +355,12 @@ def _unissued(sid: str, ini: Initiative, charts: Mapping[str, RepoCharts]) -> Wo
         note = f"chart {ini.chart[1]} has no {sid}"
         return at(sid, None, "unknown", note)
     specs = read.charts.specs_of(ini.chart[1])
-    if delivered(sub, specs, OfflineIssues()):
+    state, cause = delivery(sub, specs, OfflineIssues(), read.charts.unread_specs)
+    if state == "satisfied":
         names = ", ".join(sorted(s.path.name for s in specs if s.sub_feature == sid and s.archived))
         return at(sid, None, "closed", f"delivered by archived spec {names}")
-    if read.charts.unread_specs:
-        names = "; ".join(f"{u.name} ({u.why})" for u in read.charts.unread_specs)
-        return at(sid, None, "unknown", f"{UNREAD_SPECS}: {names}")
+    if state == "unknown":
+        return at(sid, None, "unknown", cause)
     return at(sid, None, "exploring")
 
 
