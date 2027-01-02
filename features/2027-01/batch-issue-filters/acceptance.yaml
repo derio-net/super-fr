@@ -94,9 +94,17 @@ rows:
       its live walk, and can show finished work or any one state
     origin:
     - spec:2027-01-batch-issue-filters#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_issue_list.py#test_an_issue_has_one_state
+      - super-fr:tests/unit/test_triage_issue_list.py#test_an_open_issue_whose_pr_merged_is_not_done_while_a_sub_issue_is_unfinished
+      - super-fr:tests/unit/test_triage_filters.py#test_the_issues_side_starts_with_not_done_or_awaiting_live_until_the_reader_chooses
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_issue_filters
+    status: ci
+    notes: Shipped by super-fr#2409. The scripts run under node in CI, and every state
+      was opened in a browser on the fixture and a copy of the live scope at desktop
+      and phone width.
     verify: candidate
     visual:
       states:
