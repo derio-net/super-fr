@@ -27,6 +27,8 @@ ranked entries ─┐
 facts.epics ────┼─ EpicRelationships.resolve ─→ initiatives() ─┬─→ render_roadmap   (roadmap.html)
 read_charts ────┘   ambiguous or unread: a reason, no join     └─→ next_up          (overview.html)
 
-completed  = nothing open, nothing unknown, nothing without an issue, the epic issue or chart closed
-unknown    = anything not read or not known, with its reason on the card
+completed  = something to complete, nothing open or unknown, its epic issue closed (or, with no issue, its
+             chart recorded closed), and no sub-feature without an issue unless the chart is recorded closed
+unknown    = something not read or not known that could change the answer, with its reason on the card;
+             a chart branch not read beside a known open issue is a note, and progress stays open
 ```
