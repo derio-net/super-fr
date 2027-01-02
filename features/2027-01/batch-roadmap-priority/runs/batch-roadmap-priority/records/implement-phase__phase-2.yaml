@@ -1,0 +1,63 @@
+# Step record. Fill it as you work and commit it with your work; then
+#   fr run resolve 2027-01-batch-roadmap-priority --step implement-phase --item phase/2 --record /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2027-01/batch-roadmap-priority/runs/batch-roadmap-priority/records/implement-phase__phase-2.yaml
+# applies all of it in one commit (spec 2026-09-25 §5.C).
+schema_version: 16
+run: 2027-01-batch-roadmap-priority
+step: implement-phase
+item: phase/2
+ticket: f75bcdc2989c9e6c0f60479870a12b2e6c1333c57924e9202b4980deac64eec9
+outcome: failed
+ticks: [P2.T1.S1, P2.T1.S2, P2.T1.S3, P2.T2.S1, P2.T2.S2, P2.T2.S3, P2.T3.S1, P2.T3.S2, P2.T4.S1]
+refactor:
+  P2.T3: "the filter bar's dimensions, views and rank-heading listener landed with the page in T1; T3 added only tests, so there was no code of its own to clean"
+journal:
+  - kind: discovery
+    id: p2-t3-green-early
+    phase: 2
+    title: Task 3's tests were green when written; the filter code came with the page in Task 1
+    body: |
+      `roadmap_render` was written with its `DIMS`, `VIEWS` and the `fr:filtered` listener for the rank
+      groups in P2.T1.S2, so the Task 3 tests passed at once. Each was shown to catch its defect by a
+      planted one: a joined card carrying one source value, and a listener that never hides a rank.
+  - kind: decision
+    id: p2-next-up-startable
+    phase: 2
+    title: Next up sizes a ranked initiative by the issues it can start, not every member
+    body: |
+      `next_up` takes tier, size and severity from the open members the facts hold that nothing sets
+      apart, as `test_next_up_takes_tier_and_severity_from_the_native_children_only` requires, now that
+      an initiative's members include the issues its index lists. `Members.actionable`, `.counts`,
+      `.awaiting_design` and `charted` lost their last caller and were deleted.
+  - kind: decision
+    id: p2-card-layout
+    phase: 2
+    title: A card reads in two columns at 900px and wider, the reasons left and the evidence right
+    body: |
+      Seen in the browser on the live scope (75 cards): one column left every card tall and the head's
+      pill and counts at the far right. The head now runs rank, title, progress, parking and counts in
+      one line; below 900px the columns stack. The counts line no longer repeats "awaiting design",
+      which the pill says; a section whose cards the filters all hide says so (`data-f-empty`).
+  - kind: discovery
+    id: p2-live-counts
+    phase: 2
+    title: On a copy of the live scope the page and an independent count agree
+    body: |
+      /tmp/rm-shots-p2/count.py counts from facts.json, judgements.yaml and origin/fr's charts without
+      fr's roadmap code: 75 initiatives, 37 ranked, 6 unranked, 32 completed, ties at ranks 1 (2),
+      2 (3), 3 (2) and 4 (2); the page says the same. Sizes from the same state, base (merge-base
+      render) to this branch: overview.html 2,062,674 to 2,061,170 bytes, issues.html 2,285,283 to
+      2,205,982, roadmap.html new at 975,276 (the others change by the nav link only).
+  - kind: finding
+    id: p2-unfinished
+    phase: 2
+    review_scope: in
+    title: P2.T4.S2 (the browser record) and P2.T5 (docs, skill, change fragment) are not done
+    body: |
+      The run stopped at its request budget. 44 shots are taken by /tmp/rm-shots-p2/capture.py (every
+      visual state and interaction of the linked rows, its own checks clean: no sideways scroll at
+      390px light and dark, Completed stays open after a reload and opens for a link, a rank hides
+      with its cards), but not every shot was opened, so no `visual:` entry is claimed and T4.S2 is
+      unticked. T5 is untouched: the fr-triage skill and mirrors, docs/explainers/fr-triage.md,
+      docs/epics.md, AGENTS.md, the docs stamp, change.yaml and the acceptance verbs.
+resolves: []
+evidence: {}
