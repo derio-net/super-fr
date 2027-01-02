@@ -119,8 +119,8 @@ inspector, closed issues included. Grouped by tier, the default, its groups are 
 tier, Parked, Awaiting live, Duplicates, Debt and Other, and an issue is in the first of these
 that applies: awaiting its live walk; debt (owed, `fr:owed`, or a debt report); judged a
 duplicate (the row names its original); parked while open; its tier; unranked while open and
-admitted; anything else. Unranked and every tier are always there; another group only when it
-holds an issue.
+admitted; anything else. Unranked and every tier are listed, even when empty, while nothing
+filters the list; another group only when it holds an issue.
 
 A parked row says why in the ranking's own words: its note, else its detail, named as the
 ranking's note or detail, at most two lines in the row and whole in the inspector. With
@@ -154,10 +154,12 @@ Back control returns to the list.
 
 The address names the issue: `issues.html#inspect=super-fr%232311`, the `#` of the key
 written `%23`; a key names one issue, as a group may not hold two repos of one name. Open
-that address and the page opens the issue and brings it into view. The browser's Back closes
-an inspector you opened with a click or a key, and Forward opens it again; one its address
-opened closes with **Close** or `Esc`. A reload keeps the issue, the page's position and the
-sections you opened.
+that address and the page opens the issue in the inspector, and brings its row into view when
+the side's filters show it. A row they hide stays hidden, and the position reads "not in the
+list": on a first visit the starting filter, State: Not done or Awaiting live, hides every
+done issue. The browser's Back closes an inspector you opened with a click or a key, and
+Forward opens it again; one its address opened closes with **Close** or `Esc`. A reload keeps
+the issue, the page's position and the sections you opened.
 
 | Key | What it does |
 |-----|--------------|
@@ -187,15 +189,17 @@ state, stage, tier, size, severity, theme, kind, parked (with a reason, no reaso
 parked), duplicates (judged a duplicate, has judged duplicates, possible duplicate, none), debt
 (owed, debt report, none), whether it was verified and, in a scope of several repos, repo. The
 tier "unranked" is the Unranked group; an issue with no judgement in any other group has the
-tier "not set". It groups by tier, state, stage, theme, severity, size, kind, repo or not at
-all, every issue in one group, "not set" last, and sorts by priority, cheapest first, oldest,
-number, most severe or newest inside each group. It starts with the filter State: Not done or
-Awaiting live, a chip like any other, used only while neither the address nor your browser
-holds a choice: clear it and it stays cleared. A group no issue matches is left out, and the
-list says how many were. The **Pull requests** side filters the open pull requests by CI,
-merge conflicts and repo, groups them by CI, merge conflicts or repo, and sorts them as listed,
-oldest first or by number. The Debt section keeps its figures per repo, and each repo with an
-owed issue or a debt report has a link that shows exactly those in the list.
+tier "not set". It groups by tier, state, stage, theme, severity, size, kind, repo (in a scope
+of several repos) or not at all, every issue in one group, "not set" last, and sorts by
+priority, cheapest first, oldest, number, most severe or newest inside each group. It starts
+with the filter State: Not done or Awaiting live, a chip like any other, used only while
+neither the address nor your browser holds a choice: clear it and it stays cleared. Under a
+filter or a search, a group no issue matches is left out, and the list says how many of the
+groups that hold issues were. The **Pull requests** side filters the open pull requests by CI
+and merge conflicts and groups them by either, in a scope of several repos by repo too, and
+sorts them as listed, oldest first or by number. The Debt section keeps its figures per repo,
+and each repo with an owed issue or a debt report has a link that shows exactly those in the
+list.
 
 Every count reads `total (matching)`, `147 (33)`: the total is every item, the number in
 brackets those that pass the search and the filters now, and while nothing filters a count is
