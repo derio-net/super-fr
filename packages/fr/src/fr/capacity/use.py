@@ -210,6 +210,8 @@ def _over_text(used: float, granted: int, seconds: float, most: int) -> str:
 
 def describe(use: Use, granted: int, most: int) -> str:
     """The line `fr hosts capacity` shows for *use* of a hold granted *granted*."""
+    if use.measured_in is not None:
+        return f"use: measured in {use.measured_in}, the reservation around it"
     if use.state == "unknown":
         return f"use unknown: {use.reason}"
     used = f"uses at least {use.used or 0.0:.1f} CPUs of {granted} granted"
