@@ -654,11 +654,12 @@ def drive_pass_command(
 def _confirm_if_empty(scope: Scope, target: Path) -> None:
     """Confirm *target* as the scope's state directory when it holds no carried file and no
     recorded base (gh#2417 R9): the pass fills it from the branch itself, so it is no copy.
-    A directory that does not exist yet is made first."""
+    A `.state-writer` it holds is rewritten. A directory that does not exist yet is made
+    first."""
     from fr.triage.state_ref import BASE_FILE, ref_entries
-    from fr.triage.state_writer import WRITER_FILE, confirm
+    from fr.triage.state_writer import confirm
 
-    if os.path.lexists(target / WRITER_FILE) or os.path.lexists(target / BASE_FILE):
+    if os.path.lexists(target / BASE_FILE):
         return
     if target.exists() and ref_entries(target):
         return

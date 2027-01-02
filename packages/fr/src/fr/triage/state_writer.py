@@ -86,19 +86,14 @@ def _load(state_dir: Path) -> tuple[str, str] | str | None:
     return recorded, owner
 
 
-def recorded(state_dir: Path) -> str | None:
-    """The directory *state_dir*'s `.state-writer` names; None when it names none."""
-    found = _load(state_dir)
-    return found[0] if isinstance(found, tuple) else None
-
-
 def refusal(state_dir: Path, sid: str) -> str | None:
     """Why *state_dir* is not the confirmed writer of scope *sid*; None when it is. An
     unreadable or malformed file is a reason, never an exception."""
     shown = f"{state_dir} is not a confirmed state directory"
     found = _load(state_dir)
     if found is None:
-        return f"{shown}: it holds no {WRITER_FILE}"
+        base = base_refusal(state_dir, sid)
+        return f"{shown}: it holds no {WRITER_FILE}" + (f", and {base}" if base else "")
     if isinstance(found, str):
         return f"{shown}: {found}"
     path, owner = found
@@ -146,7 +141,7 @@ def self_confirms(scope: Scope, state_dir: Path, *, sid: str | None = None) -> b
     return (
         not os.path.lexists(state_dir / WRITER_FILE)
         and _is_default(scope, state_dir)
-        and _base_is_this_scopes(state_dir, sid or scope_id(scope))
+        and base_refusal(state_dir, sid or scope_id(scope)) is None
     )
 
 
@@ -158,20 +153,30 @@ def _is_default(scope: Scope, state_dir: Path) -> bool:
         return False
 
 
-def _base_is_this_scopes(state_dir: Path, sid: str) -> bool:
-    """Whether *state_dir*'s `.state-ref` names this scope's branch (or the legacy ref); a
-    base that records no ref says nothing, so it counts. One that cannot be read does not."""
+def base_refusal(state_dir: Path, sid: str) -> str | None:
+    """Why *state_dir*'s `.state-ref` keeps it from being scope *sid*'s writer: it records
+    the branch of another scope id (a home copied to another host), or it cannot be read.
+    None when it names this scope's branch or the legacy ref, names no ref, or is absent."""
     from fr.triage.state_ref import BASE_FILE, legacy_ref_name, ref_name
 
+    unknown = (
+        "so fr cannot tell which branch it belongs to, and confirming it may start a new "
+        f"branch, {ref_name(sid)}"
+    )
     try:
         text = (state_dir / BASE_FILE).read_text(encoding="utf-8").strip()
     except FileNotFoundError:
-        return True
-    except OSError, UnicodeDecodeError:
-        return False
+        return None
+    except (OSError, UnicodeDecodeError) as exc:
+        return f"its {BASE_FILE} cannot be read ({exc}), {unknown}"
     try:
         data = json.loads(text) if text.startswith("{") else {}
     except json.JSONDecodeError:
-        return False
+        return f"its {BASE_FILE} is not valid, {unknown}"
     ref = data.get("ref") if isinstance(data, dict) else None
-    return not isinstance(ref, str) or ref in (ref_name(sid), legacy_ref_name(sid))
+    if not isinstance(ref, str) or ref in (ref_name(sid), legacy_ref_name(sid)):
+        return None
+    return (
+        f"its {BASE_FILE} records {ref}, the branch of another scope id: confirming it "
+        f"would start a new branch, {ref_name(sid)}"
+    )

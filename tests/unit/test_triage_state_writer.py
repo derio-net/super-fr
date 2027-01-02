@@ -191,8 +191,46 @@ def test_a_default_directory_whose_base_names_another_scope_is_not_confirmed(sid
     (default / BASE_FILE).write_text(json.dumps(base))
 
     assert not self_confirms(SCOPE, default)
-    assert writer_refusal(SCOPE, default) is not None
+    reason = writer_refusal(SCOPE, default)
+    assert reason is not None and ref_name("s-00000000") in reason
+    assert f"would start a new branch, {ref_name(sid)}" in reason
     assert not (default / WRITER_FILE).exists()
+
+
+def test_a_default_directory_whose_base_cannot_be_read_says_so(sid: str) -> None:
+    default = _state(legacy_state_dir(SCOPE))
+    (default / BASE_FILE).mkdir()  # reading it fails whoever runs the test
+
+    reason = writer_refusal(SCOPE, default)
+
+    assert reason is not None and f"its {BASE_FILE} cannot be read" in reason
+    assert "may start a new branch" in reason
+    assert not (default / WRITER_FILE).exists()
+
+
+def test_the_notice_names_another_scopes_branch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A command that only reads, run in a default directory whose base names another scope's
+    branch (a home copied to another host), says so in its one notice and fetches nothing."""
+    from fr.triage.model import state_dir
+
+    def refuse(state_repo: str) -> str:
+        raise AssertionError("the state branch was fetched")
+
+    monkeypatch.setattr(triage_cmd, "state_remote", refuse)
+    nowhere = Path(os.environ["HOME"]) / "nowhere"
+    nowhere.mkdir()
+    monkeypatch.chdir(nowhere)
+    default = state_dir(SCOPE)
+    (default / "scope-durable.yaml").write_text("state_repo: o/r\n")
+    base = {"sha": "a" * 40, "remote": "r", "ref": ref_name("s-00000000")}
+    (default / BASE_FILE).write_text(json.dumps(base))
+
+    result = CliRunner().invoke(app, ["triage", "batch", "list", "--repo", "o/r"])
+
+    flat = " ".join(result.output.split())
+    assert result.exit_code == 0, result.output
+    assert flat.count("nothing was fetched or pushed") == 1
+    assert ref_name("s-00000000") in flat and "would start a new branch" in flat
 
 
 @pytest.mark.parametrize("base", ["a" * 40, '{"sha": "abc", "remote": "r"}'])
@@ -289,11 +327,41 @@ def test_the_verb_says_why_a_copy_is_not_a_writer_and_confirms_it_with_yes(
     assert "is the confirmed state directory" in again.output
 
 
-def test_the_verb_refuses_a_directory_that_does_not_exist(tmp_path: Path, no_remote: None) -> None:
-    result = _verb("--dir", str(tmp_path / "absent"), "--yes")
+@pytest.mark.parametrize("yes", [(), ("--yes",)], ids=["read", "yes"])
+def test_the_verb_refuses_a_directory_that_does_not_exist(
+    tmp_path: Path, no_remote: None, yes: tuple[str, ...]
+) -> None:
+    result = _verb("--dir", str(tmp_path / "absent"), *yes)
 
     assert result.exit_code == 2, result.output
+    assert "not a directory" in result.output
+    assert "--yes`" not in result.output  # no confirm command that cannot work
     assert not (tmp_path / "absent").exists()
+
+
+@pytest.mark.parametrize("yes", [(), ("--yes",)], ids=["read", "yes"])
+def test_the_verb_says_a_missing_default_directory_is_made_and_confirms_itself(
+    no_remote: None, yes: tuple[str, ...]
+) -> None:
+    result = _verb(*yes)
+
+    flat = " ".join(result.output.split())
+    assert result.exit_code == 2, result.output
+    assert "does not exist yet" in flat and "confirms itself" in flat
+    assert not legacy_state_dir(SCOPE).exists()
+
+
+def test_the_verb_names_another_scopes_branch(no_remote: None) -> None:
+    default = _state(legacy_state_dir(SCOPE))
+    base = {"sha": "a" * 40, "remote": "r", "ref": ref_name("s-00000000")}
+    (default / BASE_FILE).write_text(json.dumps(base))
+
+    result = _verb()
+
+    flat = " ".join(result.output.split())
+    assert result.exit_code == 1, result.output
+    assert ref_name("s-00000000") in flat and "would start a new branch" in flat
+    assert "confirms itself" not in flat
 
 
 def test_the_verb_says_the_default_directory_confirms_itself(no_remote: None) -> None:

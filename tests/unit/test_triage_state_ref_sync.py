@@ -292,10 +292,15 @@ def test_a_first_collect_in_an_unconfirmed_directory_pushes_nothing(
 
     result = _invoke("collect", "--repo", REPO, "--dir", str(state))
 
+    from fr.triage import debug_cutover
+
     assert result.exit_code == 0, result.output
     assert (state / "scope-durable.yaml").is_file()  # the state repo was chosen
+    assert (state / debug_cutover.PENDING).is_file()  # a cutover waits to be published
+    assert not (state / "lease.yaml").exists()  # and no lease was taken to publish it
     assert _ref(origin) == ""
     assert result.output.count("nothing was fetched or pushed") == 1
+    assert result.output.count("fr triage state writer") == 1
 
 
 def test_state_push_whose_push_is_refused_still_fails(tmp_path: Path, origin: Path) -> None:

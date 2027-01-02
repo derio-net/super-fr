@@ -934,3 +934,71 @@ def test_a_pass_into_an_empty_directory_confirms_it_and_a_copy_of_it_is_refused(
     assert refused.exit_code == 2, refused.output
     assert "fr triage state writer" in " ".join(refused.output.split())
     assert _ref(remote) == before
+
+
+@pytest.mark.parametrize("held", ["judgements", "base"])
+def test_a_pass_into_a_filled_directory_with_no_record_is_refused_and_confirms_nothing(
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runners: Runners,
+    clock: list[Any],
+    remote: Path,
+    visibility: _Private,
+    held: str,
+) -> None:
+    """A copy taken before the upgrade holds no `.state-writer`: one carried file, or only a
+    recorded base, is not the empty directory R9 confirms."""
+    from fr.triage.state_ref import BASE_FILE
+    from fr.triage.state_writer import WRITER_FILE
+
+    _, seeded = _workspace(tmp_path, "a")
+    _world(world, seeded)
+    confirm_writer(seeded, SCOPE)
+    (seeded / "scope-durable.yaml").write_text(f"state_repo: {REPO}\n")
+    assert triage_cmd.push_now(SCOPE, seeded) is not None
+    _, state = _workspace(tmp_path, "b")
+    state.mkdir(parents=True)
+    if held == "judgements":
+        (state / "judgements.yaml").write_bytes((seeded / "judgements.yaml").read_bytes())
+    else:
+        (state / BASE_FILE).write_bytes((seeded / BASE_FILE).read_bytes())
+    before = _ref(remote)
+
+    result = _pass(state, tmp_path / "outbox.json", "--state-repo", REPO)
+
+    assert result.exit_code == 2, result.output
+    assert "fr triage state writer" in " ".join(result.output.split())
+    assert not (state / WRITER_FILE).exists()
+    assert _ref(remote) == before
+
+
+def test_a_pass_into_an_empty_directory_with_a_stale_record_confirms_it(
+    tmp_path: Path,
+    world: World,
+    checkout: DriveCheckout,
+    runners: Runners,
+    clock: list[Any],
+    remote: Path,
+    visibility: _Private,
+) -> None:
+    """R9: empty is no carried file and no recorded base; a `.state-writer` left there (it
+    names a directory that is gone) is rewritten, not a refusal."""
+    import json
+
+    from fr.triage.state_writer import WRITER_FILE, refusal
+
+    _, seeded = _workspace(tmp_path, "a")
+    _world(world, seeded)
+    confirm_writer(seeded, SCOPE)
+    (seeded / "scope-durable.yaml").write_text(f"state_repo: {REPO}\n")
+    assert triage_cmd.push_now(SCOPE, seeded) is not None
+    _, state = _workspace(tmp_path, "b")
+    state.mkdir(parents=True)
+    (state / WRITER_FILE).write_text(json.dumps({"path": "/gone", "scope": scope_id(SCOPE)}))
+
+    result = _pass(state, tmp_path / "outbox.json", "--state-repo", REPO)
+
+    assert result.exit_code == 0, result.output
+    assert refusal(state, scope_id(SCOPE)) is None
+    assert load_judgements(state / "judgements.yaml").batches[0].id == "b1"

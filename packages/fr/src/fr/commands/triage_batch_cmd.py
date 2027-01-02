@@ -1393,7 +1393,8 @@ def batch_replace_command(
     ):
         _fail("--reason, --harness and --model cannot be empty")
     scope = _scope(repo, org)
-    target = resolve_state_dir(scope, dir_override, workspace, sync=False, prepare=False, acts=yes)
+    target = resolve_state_dir(scope, dir_override, workspace, sync=False, prepare=False,
+                               acts=yes and dir_override is not None)  # fmt: skip
     if recover:
         from fr.triage.drive_lock import live_driver
 
@@ -1407,7 +1408,7 @@ def batch_replace_command(
         with replacement_scope_lock(target) if yes else nullcontext():
             finish = None
             if yes:
-                resolve_state_dir(scope, dir_override, workspace, sync=False)
+                resolve_state_dir(scope, dir_override, workspace, sync=False, acts=yes)
                 finish = _sync_with_ref(scope, target, defer_push=False)
             try:
                 _, facts, _ = _load_state(scope, target, None, read_only=True)

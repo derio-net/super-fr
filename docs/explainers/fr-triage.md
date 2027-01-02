@@ -309,7 +309,7 @@ fr triage overview --repo <owner>/<repo> --dir /tmp/preview
 Delete the copy when you are done, and never confirm it. **After you upgrade:** a custom
 `--dir` you already use is not the writer yet. Run `fr triage state writer --dir <dir>
 --yes` in it once, with its scope options, before its next sync or drive. A driver on
-such a directory stops, names this command, and goes on after it.
+such a directory stops and names this command. Run it, then start the driver again.
 
 The state directory is the source, and only an export writes the repo copy. Each export also
 writes `exported-files` there, a record of each file the repo copy then holds and its hash. If someone then

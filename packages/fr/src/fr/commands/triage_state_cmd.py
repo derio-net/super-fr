@@ -45,7 +45,7 @@ from fr.triage.drive_lock import live_driver
 from fr.triage.errors import TriageError
 from fr.triage.export_remotes import remote_slug
 from fr.triage.lease import load_lease
-from fr.triage.model import Scope, load_scope_facts, parse_judgements
+from fr.triage.model import Scope, legacy_state_dir, load_scope_facts, parse_judgements
 from fr.triage.operation_lock import state_write_lock
 from fr.triage.privacy import (
     EXPORT_DESTINATION,
@@ -537,6 +537,11 @@ def writer_verb(
 
     scope = triage_cmd._scope(repo, org)
     target = resolve_state_dir(scope, dir_override, workspace, sync=False, prepare=False)
+    if not target.is_dir():
+        if Path(os.path.abspath(target)) == legacy_state_dir(scope):
+            _refuse(TriageError(f"{target} does not exist yet: the first triage command for "
+                                "this scope makes it, and it confirms itself then"))  # fmt: skip
+        _refuse(TriageError(f"{target} is not a directory, so there is nothing to confirm"))
     sid = scope_id(scope)
     reason = state_writer.refusal(target, sid)
     if yes:

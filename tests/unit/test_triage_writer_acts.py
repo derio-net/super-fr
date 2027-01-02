@@ -24,7 +24,7 @@ from fr.commands import (
     triage_queue_cmd,
 )
 from fr.triage import gitseam
-from fr.triage.model import Scope, state_dir
+from fr.triage.model import Scope, legacy_state_dir, state_dir
 from fr.triage.scope_config import scope_id
 from typer.testing import CliRunner
 
@@ -131,14 +131,52 @@ def test_an_acting_command_in_a_copy_exits_2_naming_the_writer_command(
     assert (copy / "judgements.yaml").read_bytes() == before
 
 
-@pytest.mark.parametrize("name", list(ACTS))
-def test_the_dry_run_in_a_copy_is_not_refused(tmp_path: Path, name: str) -> None:
-    """A dry run prints its plan: whatever else it says, it is never the writer refusal."""
+def test_replace_yes_in_a_copy_takes_no_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def locked(target: Path) -> Any:
+        raise AssertionError("a copy took the replacement lock")
+
+    monkeypatch.setattr(triage_batch_cmd, "replacement_scope_lock", locked)
     copy = _copy(tmp_path, state_repo=True)
 
-    result = _run(ACTS[name], copy, tmp_path)
+    result = _run(["batch", "replace", "e-next", "--reason", "r", "--yes"], copy, tmp_path)
 
-    assert REFUSED not in " ".join(result.output.split()), result.output
+    assert result.exit_code == 2, result.output
+    assert REFUSED in " ".join(result.output.split())
+
+
+def test_replace_yes_first_moves_clone_held_state_and_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R2, whichever command comes first: the state of an older fr, still in a clone, and no
+    cache yet. `batch replace --yes` moves it into the cache, which confirms itself, and goes
+    on to its own checks, as before this change."""
+    from fr.triage.state_writer import refusal
+
+    clone = tmp_path / "clone"
+    _git(tmp_path, "init", "--quiet", "--initial-branch=main", str(clone))
+    for k, v in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+        _git(clone, "config", k, v)
+    (clone / "a.txt").write_text("a\n")
+    _git(clone, "add", ".")
+    _git(clone, "commit", "--quiet", "-m", "seed")
+    old = clone / ".fr" / "triage-state" / SCOPE.name
+    old.mkdir(parents=True)
+    (old / "judgements.yaml").write_text("schema: 6\ntiers: [{n: 1, title: Now}]\nissues: {}\n")
+    monkeypatch.chdir(clone)
+    cache = legacy_state_dir(SCOPE)
+    assert not cache.exists()
+
+    result = CliRunner().invoke(
+        app, ["triage", "batch", "replace", "nosuch", "--reason", "r", "--yes",
+              "--repo", SCOPE.target],
+    )  # fmt: skip
+
+    flat = " ".join(result.output.split())
+    assert REFUSED not in flat, result.output
+    assert (cache / "judgements.yaml").is_file(), result.output
+    assert refusal(cache, scope_id(SCOPE)) is None
 
 
 def test_cancel_orphaned_writes_its_local_event_from_a_copy(tmp_path: Path) -> None:

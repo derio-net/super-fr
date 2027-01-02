@@ -845,17 +845,26 @@ def collect_into(
     if settle:
         _settle_state_repo(target_dir, facts, workspace=workspace)
         try:
-            debug_cutover.settle(
-                target_dir,
-                sid,
-                lambda: push_now(scope, target_dir),
-                lambda identity: release_now(scope, target_dir, identity),
-            )
+            if not _unconfirmed_with_state_repo(scope, target_dir):
+                debug_cutover.settle(
+                    target_dir,
+                    sid,
+                    lambda: push_now(scope, target_dir),
+                    lambda identity: release_now(scope, target_dir, identity),
+                )
         except TriageError as exc:
             err_console.print(f"warning: no legacy debug credit: {exc}", markup=False)
     elif load_durable(target_dir).state_repo is None:
         err_console.print(f"warning: {NO_STATE_REPO}", markup=False, soft_wrap=True)
     return facts, out, stats
+
+
+def _unconfirmed_with_state_repo(scope: Scope, target: Path) -> bool:
+    """Whether *target* records a state repo and is not the scope's confirmed writer: its
+    debug cutover then waits for the writer, with no local lease taken (gh#2417 R4)."""
+    from fr.triage.state_writer import writer_refusal
+
+    return load_durable(target).state_repo is not None and writer_refusal(scope, target) is not None
 
 
 def ledger_branches(batches: Iterable[Batch]) -> list[tuple[str, str, datetime]]:
