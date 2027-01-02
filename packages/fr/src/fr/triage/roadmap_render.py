@@ -32,6 +32,7 @@ from fr.triage.components import (
     show_all,
     skew_banner,
     tab_set,
+    unique_id,
 )
 from fr.triage.filters import FILTER_CSS, FILTER_SCRIPT, Dimension, View, filter_bar, item_attrs
 from fr.triage.lifecycle import STAGES, Lifecycle, Workstream, pr_ref
@@ -144,6 +145,10 @@ SCRIPT = (
     + EXPAND_SCRIPT
 )
 
+FIXED_IDS = ("priority", "lifecycle", "tab-priority", "tab-lifecycle", "ranked", "unranked",
+             "completed", "lc-completed")  # fmt: skip
+"""The ids of the page's views and sections, which no control of a card may take."""
+
 EMPTY = (
     '<p class="empty">No initiative yet. An initiative is an entry under <code>features:</code> '
     "in the ranking (<code>judgements.yaml</code>), a published epic, or a chart on the chart "
@@ -176,6 +181,15 @@ class _Card:
         self.titles = {QualifiedIssue(i.repo, i.number): i.title for i in facts.issues}
         self.by_anchor = {i.anchor: i for i in found}
         self.by_issue = {i.issue: i for i in found if i.issue is not None}
+        self.used: set[str] = {
+            *FIXED_IDS, *links.ids, *(i.anchor for i in found), *(f"lc-{i.anchor}" for i in found),
+            *(i.alias for i in found if i.alias),
+        }  # fmt: skip
+
+    def fold(self, base: str) -> str:
+        """The id of a control of a card or a row: *base*, unless the page holds it already, as
+        an anchor, a row, a link or another control (`unique_id`, in the page's one set)."""
+        return unique_id(base, self.used)
 
     def issue_link(self, issue: QualifiedIssue, key: str) -> str:
         return self.linker.key_link(key, url=self.linker.href(issue.repo, issue.number))
@@ -255,10 +269,10 @@ class _Card:
         facts = [
             self.evidence(ini), self.related(ini),
             dependencies(
-                self.links.cards[ini.anchor], ini.anchor,
+                self.links.cards[ini.anchor], ini.anchor, self.fold,
                 lambda e: self.end(e, ini.anchor), lambda a: self.card_link(self.by_anchor[a]),
             ),
-            workstream_list(lc, f"{ini.anchor}-ws", self.workstream), self.issues(ini),
+            self.workstreams(lc, ini.anchor), self.issues(ini),
         ]  # fmt: skip
         parts = [
             self.head(ini), f'<div class="init-body"><div class="init-why">{"".join(why)}</div>',
@@ -281,8 +295,14 @@ class _Card:
             f'<a href="#{esc(ini.anchor)}" aria-label="card of {esc(ini.title or ini.anchor)}">'
             "card</a>"
         )
-        body = workstream_list(lc, f"lc-{ini.anchor}-ws", self.workstream)
+        body = self.workstreams(lc, f"lc-{ini.anchor}")
         return ini.anchor, lc.stage, lifecycle_row(ini.anchor, self.attrs(ini), head, body)
+
+    def workstreams(self, lc: Lifecycle, base: str) -> str:
+        """Its workstreams by stage, behind a control whose id is *base* `-ws` when free."""
+        return (
+            workstream_list(lc, self.fold(f"{base}-ws"), self.workstream) if lc.workstreams else ""
+        )
 
     def head(self, ini: Initiative) -> str:
         rank = f"rank {ini.rank}" if ini.rank is not None else "unranked"
@@ -460,10 +480,12 @@ class _Card:
         shown = [self.member(m) for m in ini.members if m.state == "open"]
         shown += [self.member(m) for m in ini.members if m.state == "unknown"]
         closed = [self.member(m) for m in ini.members if m.state == "closed"]
-        out = show_all(shown, SHOWN, f"{ini.anchor}-open") if shown else ""
+        opened = self.fold(f"{ini.anchor}-open") if len(shown) > SHOWN else ""
+        out = show_all(shown, SHOWN, opened) if shown else ""
         if closed:
             out += (
-                f'<details id="{esc(ini.anchor)}-closed" class="show-all" data-remember>'
+                f'<details id="{esc(self.fold(f"{ini.anchor}-closed"))}" class="show-all" '
+                "data-remember>"
                 f'<summary>Closed issues: {len(closed)}</summary><ul class="cards">'
                 f"{''.join(closed)}</ul></details>"
             )

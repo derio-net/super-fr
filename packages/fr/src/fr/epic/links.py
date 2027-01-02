@@ -222,7 +222,7 @@ class ReadOnce:
         return self._seen[ref]
 
 
-def _prerequisite(charts: Charts, to: End, issues: IssueStates) -> tuple[str, str]:
+def prerequisite(charts: Charts, to: End, issues: IssueStates) -> tuple[str, str]:
     """(state, cause) of one target child of a binding link."""
     slug, sid = to.epic or "", to.child
     if slug in charts.unread:
@@ -275,7 +275,15 @@ def _state(charts: Charts, link: Link, issues: IssueStates) -> tuple[str | None,
         return SUGGESTION
     if _malformed(link):
         return "unknown", "its ends are not two children (From S<n>, To epic:<slug>#S<n>)"
-    return _prerequisite(charts, link.target, issues)
+    return prerequisite(charts, link.target, issues)
+
+
+def holds(chart: Chart, source: str | None) -> tuple[str, ...]:
+    """The children of *chart* a row from *source* holds, as `held` reads it: *source* alone
+    when it is a child of the chart, else every child, in table order."""
+    if source is not None and chart.child(source) is not None:
+        return (source,)
+    return tuple(sub.id for sub in chart.epic.sub_features)
 
 
 def held(charts: Charts, slug: str, child: str, issues: IssueStates) -> list[str]:

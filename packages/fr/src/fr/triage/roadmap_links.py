@@ -4,22 +4,29 @@ R9-R14, R17). Pure.
 The links of the charts are `fr.epic.links`', the one rule for a link: every link of every chart
 that was read, closed ones included, with the state and the cause `view` gives over one
 `ReadOnce` of the facts' issue states per repo (`fr.triage.epics.FactStates`), in the group
-`group` puts it. For an epic whose chart was not read, the rows of its published index stand
-in: a target the index gives an issue for is judged by `fr.epic.links.delivery`, the rule a
-chart's target is judged by, and any other prerequisite is unknown, saying which. A chart that
-was read wins over its index, so no link is shown twice. Nothing here words a state or its
-cause a second time.
+`group` puts it; a row binds or suggests as `Link.binding` says, whatever its state. For an epic
+whose chart was not read, the rows of its published index stand in: a target is judged by
+`fr.epic.links.prerequisite` when its chart was read, else by `fr.epic.links.delivery` over the
+issue its own index or the row gives, and is unknown, saying which, when neither gives one. An
+index is read only when no chart of its epic was read, so no link is shown twice. Nothing here
+words a state or its cause a second time.
 
-An end is keyed as the workstream it is (`fr.triage.lifecycle`): its issue, else its chart and
-sub-feature; a row from a whole chart is keyed by the chart, and a target the page cannot place
-by its link. It belongs to the initiative of its chart, else of the epic whose index lists it,
-else of a group that holds its issue; every card it is a workstream of lists the link too. Each
-link row on a dependent's card has an id unique on the page; the first is the link's address.
+Every end is placed by one resolver (`_Builder.node`): a chart's child, a whole chart, an index
+row or a bare issue is resolved through its chart when that was read, else through its epic's
+own index, else to a key of its own, and gives the workstream keys it stands for (`End.keys`: a
+whole chart, or a row whose From is no child, stands for the chart's own sub-features, as
+`fr.epic.links.holds` says), every card they are on and the one that owns it. A key is a
+workstream's issue, else `<repo>:<chart>#S<n>`. It belongs to the initiative of the chart that
+lists it, else of the epic whose index lists it, else of the epic it is, else of a group that
+holds it, else of the card whose chart or index names it; each card holds every key it owns or
+is a workstream of. Each link row on a dependent's card has an id unique on the page; the first
+is the link's address.
 
-Downstream impact (R12) is a walk over one graph built once for the page, from any set of
-workstreams: over the confirmed links that are not satisfied, to dependents that are not
+Downstream impact (R12) is a walk over one graph built once for the page, from every key a card
+holds: over the confirmed links that are not satisfied, to dependents that are not
 finished, each visited once, so a cycle ends it; what is reached only through a link of unknown
-state is kept apart. It recurses nowhere, and a walk takes each link at most twice.
+state is kept apart. It recurses nowhere, and a walk takes each link at most twice. Links whose
+dependent is finished hold nothing: they stand apart, with their evidence.
 """
 
 from __future__ import annotations
@@ -27,19 +34,20 @@ from __future__ import annotations
 import re
 from collections import deque
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal
 
-from fr.epic.links import SUGGESTION, ReadOnce, delivery, group, view
+from fr.epic.links import SUGGESTION, ReadOnce, delivery, group, holds, prerequisite, view
+from fr.epic.links import End as ChartEnd
 from fr.epic.model import SubFeature
 from fr.issue_relations import QualifiedIssue
 from fr.triage.components import unique_id
 from fr.triage.epics import EpicRelationships, FactStates, issue_ref
+from fr.triage.lifecycle import MERGED, owed_note
 
 if TYPE_CHECKING:
-    from fr.epic.links import Charts
-    from fr.epic.links import End as ChartEnd
+    from fr.epic.links import Chart
     from fr.epic.ready import IssueStates
     from fr.triage.charts import RepoCharts
     from fr.triage.lifecycle import Lifecycle, Workstream
@@ -50,7 +58,7 @@ Group = Literal["waits", "suggested", "overview", "related"]
 Declared = Literal["row", "needs", "index", "index-needs"]
 
 STATE_ORDER: Mapping[str | None, int] = MappingProxyType(
-    {"blocking": 0, "unknown": 1, "satisfied": 2}
+    {"blocking": 0, "unknown": 1, "satisfied": 2, "proposed": 3}
 )
 """The order a card lists prerequisites in: blocking, then unknown, then satisfied (R9)."""
 
@@ -62,7 +70,7 @@ INDEX_ONLY = "links from charts that are not published may be missing"
 FILTER: tuple[tuple[str, str], ...] = (
     ("waiting", "waiting on a prerequisite"),
     ("unknown-prerequisite", "unknown prerequisite"),
-    ("waited-on", "has others waiting"),
+    ("waited-on", "has other initiatives waiting"),
     ("suggested", "has a suggested link"),
 )
 """The values of the dependency filter (R15), each an id and a name."""
@@ -73,10 +81,13 @@ class End:
     """One end of a link, as the page places it."""
 
     key: str
-    """The workstream it is (its issue, else `<repo>:<chart>#S<n>`), the chart for a row from
-    a whole chart (`<repo>:<chart>`), or `?...` for a target the page cannot place."""
+    """What it is: a workstream key (its issue, else `<repo>:<chart>#S<n>`), a whole chart
+    (`<repo>:<chart>`), or `?...` for a target the page cannot place."""
     label: str
     """What it is called where the link is declared: `<chart>#S<n>`, an issue, a chart."""
+    keys: tuple[str, ...]
+    """The workstream keys it stands for: its own, or, for a whole chart and for a row whose
+    From is no child of its chart, the chart's own sub-features (`fr.epic.links.holds`)."""
     issue: QualifiedIssue | None = None
     ref: str | None = None
     """Its issue's judgement key (`EpicRelationships.key`)."""
@@ -85,7 +96,7 @@ class End:
     stream: Workstream | None = None
     """Its workstream, when it is one on the page."""
     cards: tuple[str, ...] = ()
-    """Every card that lists it: its owner's, then each it is a workstream of."""
+    """Every card that holds it: its owner's, then each it is a workstream of."""
 
 
 @dataclass(frozen=True)
@@ -97,6 +108,7 @@ class Dep:
     link: str
     """Its id where it is declared: `<chart>#L<n>`, `<chart>#S<n>><S<m>>`, or the index's."""
     group: Group
+    """`waits` for a link that binds, `suggested` for one that does not, whatever its state."""
     state: str | None
     """`satisfied`, `blocking` or `unknown` for a prerequisite, `proposed` for a suggestion,
     `None` for an overview or related work."""
@@ -115,8 +127,9 @@ class Dep:
     reason: str | None = None
     decision: tuple[str, str | None] | None = None
     """The decision that confirmed it and its text (`None` when the chart holds no such id)."""
-    owes: str = ""
-    """For a satisfied prerequisite whose work still owes a post-merge gate: which."""
+    owes: tuple[str, ...] = ()
+    """For a satisfied prerequisite, what its work still owes or does not record of its
+    verification, from its lifecycle, a nested card's included (R11)."""
 
 
 @dataclass(frozen=True)
@@ -127,13 +140,17 @@ class Reached:
 
 @dataclass(frozen=True)
 class Impact:
-    """What waits on an initiative's unfinished work (R12): each unfinished workstream once,
-    directly or not, and apart what waits only through a link of unknown state."""
+    """What waits on an initiative's unfinished work (R12): each unfinished workstream of
+    another initiative once, directly or not, and apart what waits only through a link of
+    unknown state; and how many of its own wait on others of its own."""
 
     waiting: tuple[Reached, ...] = ()
     unknown: tuple[Reached, ...] = ()
     initiatives: tuple[str, ...] = ()
-    """The anchors of the initiatives the waiting workstreams belong to, in page order."""
+    """The anchors of the initiatives the waiting workstreams belong to, each card of a shared
+    one included, in page order."""
+    own: int = 0
+    """How many of its own unfinished workstreams wait on others of its own."""
 
     @property
     def direct(self) -> int:
@@ -145,18 +162,30 @@ class Card:
     """What one card shows of its links (R9-R14)."""
 
     waits_on: tuple[tuple[str, Dep], ...] = ()
-    """Each prerequisite of its workstreams with its row's id, blocking, unknown, satisfied."""
+    """Each prerequisite of its unfinished workstreams with its row's id: blocking, unknown,
+    satisfied."""
     suggested: tuple[tuple[str, Dep], ...] = ()
-    """Each suggestion either way; the row's id on the dependent's side, else empty."""
+    """Each suggestion either way of unfinished work; the row's id on the dependent's side, else
+    empty."""
+    finished: tuple[tuple[str, Dep], ...] = ()
+    """The links of its workstreams whose work is finished: they hold nothing and set no filter
+    value, and keep their evidence."""
     waiting: tuple[Dep, ...] = ()
-    """Each prerequisite another card's workstream has in its work, in the same order."""
+    """Each prerequisite an unfinished workstream of another card has in its work, in the same
+    order."""
     overview: tuple[Dep, ...] = ()
     related: tuple[Dep, ...] = ()
     impact: Impact = Impact()
     index: str | None = None
     """The published index its links were read from, its chart not read."""
     unread: tuple[str, ...] = ()
-    """Why its links were not read, neither from its chart nor from an index."""
+    """Why its own links were not read, neither from its chart nor from an index."""
+    ambiguous: tuple[str, ...] = ()
+    """Why its chart is not joined to it although a chart that may be its own was read: its
+    index is then not read, and its links stand on that chart's card."""
+    elsewhere: tuple[str, ...] = ()
+    """Every other chart of the scope that was not read, with why: any could hold a link of it
+    (R13), so a sentence that says nothing is linked names them."""
 
     def values(self) -> list[str]:
         """Its values of the dependency filter (`FILTER`)."""
@@ -186,8 +215,8 @@ class Graph:
         """*edges*: (prerequisite, dependent, whether it is known to block) for each link that
         is blocking or unknown; *finished*: the keys no count holds or walks through."""
         self._out: dict[str, list[tuple[str, bool]]] = {}
-        for prerequisite, dependent, known in edges:
-            self._out.setdefault(prerequisite, []).append((dependent, known))
+        for prerequisite_, dependent, known in edges:
+            self._out.setdefault(prerequisite_, []).append((dependent, known))
         self._finished = frozenset(finished)
         self.steps = 0
 
@@ -221,19 +250,63 @@ class Links:
     deps: tuple[Dep, ...]
     cards: Mapping[str, Card]
     graph: Graph
+    """The confirmed links that are not satisfied, over workstream keys."""
+    confirmed: tuple[tuple[str, str, Dep], ...]
+    """Every confirmed link in every state as (prerequisite key, dependent key, link), each end
+    expanded to the keys it stands for: what a cycle is looked for over."""
     ends: Mapping[str, End]
     """Each end by key: every workstream, and every end a link names."""
-    own: Mapping[str, tuple[str, ...]]
-    """Each card's unfinished work by key: what its impact walks from."""
+    starts: Mapping[str, tuple[str, ...]]
+    """Each card's keys, its workstreams and the keys only a link names: what its impact walks
+    from. A finished one starts a walk too, as a link from it may still be unknown."""
+    unread: tuple[str, ...]
+    """Every chart of the scope that was not read, with why."""
+    ids: frozenset[str]
+    """Every id a link row takes on the page."""
 
 
 @dataclass
 class _Parts:
     waits_on: list[tuple[str, Dep]] = field(default_factory=list)
     suggested: list[tuple[str, Dep]] = field(default_factory=list)
+    finished: list[tuple[str, Dep]] = field(default_factory=list)
     waiting: list[Dep] = field(default_factory=list)
     overview: list[Dep] = field(default_factory=list)
     related: list[Dep] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class _Home:
+    """Where an end's children are read: a chart that was read, else its epic's index, else
+    nothing; the card that owns them, and the key of the whole."""
+
+    repo: str
+    base: str
+    """The key of the whole: `<repo>:<chart>`, or the epic's issue with no chart or index."""
+    sep: str
+    """What joins the base and a child in a key of its own: `#`, or `/` after an issue."""
+    slug: str | None
+    chart: Chart | None
+    index: EpicIndex | None
+    owner: str | None
+
+    def children(self) -> tuple[str, ...]:
+        if self.chart is not None:
+            return holds(self.chart, None)
+        return tuple(r.id for r in self.index.sub_features) if self.index is not None else ()
+
+    def child_issue(self, sid: str) -> str | None:
+        """What the chart's Issue cell or the index's row says of *sid*; None when neither
+        holds it or it has none."""
+        if self.chart is not None:
+            sub = self.chart.child(sid)
+            return sub.issue if sub is not None else None
+        if self.index is not None:
+            return next((r.issue for r in self.index.sub_features if r.id == sid), None)
+        return None
+
+    def has(self, sid: str) -> bool:
+        return sid in self.children()
 
 
 def _slug(text: str) -> str:
@@ -258,54 +331,241 @@ class _Builder:
         lifecycles: Mapping[str, Lifecycle],
     ) -> None:
         self.rel = EpicRelationships(facts, charts)
+        self.read = {repo.lower(): r.charts for repo, r in charts.items() if r.charts is not None}
         self.found = found
+        self.lifecycles = lifecycles
+        self.by_anchor = {ini.anchor: ini for ini in found}
         self.order = {ini.anchor: n for n, ini in enumerate(found)}
         self.by_chart: dict[tuple[str, str], str] = {}
         self.by_epic: dict[QualifiedIssue, str] = {}
-        self.holders: dict[str, list[str]] = {}
-        self.ends: dict[str, End] = {}
-        self.own: dict[str, list[str]] = {}
-        self.unfinished: dict[str, list[str]] = {}
-        self.used: set[str] = set()
-        self.deps: list[Dep] = []
-        streams: dict[str, Workstream] = {}
-        labels: dict[str, str] = {}
         for ini in found:
             if ini.chart is not None:
                 self.by_chart.setdefault(ini.chart, ini.anchor)
             if ini.issue is not None:
                 self.by_epic.setdefault(ini.issue, ini.anchor)
-            lc = lifecycles[ini.anchor]
-            keys = []
-            for w in lc.workstreams:
+        self.slug_index: dict[tuple[str, str], tuple[QualifiedIssue, EpicIndex] | None] = {}
+        for ref, index in sorted(facts.epics.items()):
+            epic = QualifiedIssue.parse(ref)
+            place = (epic.repo, index.slug)
+            self.slug_index[place] = None if place in self.slug_index else (epic, index)
+        self.named: dict[QualifiedIssue, list[tuple[str, str]]] = {}
+        self.lister: dict[str, str] = {}
+        """The card of the chart that lists each key, else of the epic whose index does."""
+        for repo, parsed in sorted(self.read.items()):
+            for slug, chart in sorted(parsed.charts.items()):
+                if chart.epic.issue and (i := issue_ref(chart.epic.issue, repo)) is not None:
+                    self.named.setdefault(i, []).append((repo, slug))
+                home = self.home_chart(repo, slug)
+                if home.owner is not None:
+                    for sid in home.children():
+                        self.lister.setdefault(self.sub_key(home, sid)[0], home.owner)
+        for ref, index in sorted(facts.epics.items()):
+            epic = QualifiedIssue.parse(ref)
+            anchor = self.by_epic.get(epic)
+            if anchor is None:
+                continue
+            home = _Home(
+                epic.repo, f"{epic.repo}:{index.slug}", "#", index.slug, None, index, anchor
+            )
+            for sid in home.children():
+                self.lister.setdefault(self.sub_key(home, sid)[0], anchor)
+        self.holders: dict[str, list[str]] = {}
+        self.streams: dict[str, Workstream] = {}
+        self.owned: dict[str, dict[str, None]] = {ini.anchor: {} for ini in found}
+        self.ends: dict[str, End] = {}
+        self.fallback: dict[str, str | None] = {}
+        self.issue: dict[str, QualifiedIssue] = {}
+        self.used: set[str] = set()
+        self.deps: list[Dep] = []
+        labels: dict[str, str] = {}
+        for ini in found:
+            for w in lifecycles[ini.anchor].workstreams:
                 key = stream_key(ini, w)
-                keys.append(key)
-                streams.setdefault(key, w)
+                self.streams.setdefault(key, w)
                 held = self.holders.setdefault(key, [])
                 if ini.anchor not in held:
                     held.append(ini.anchor)
-                chart = f"{ini.chart[1]}#{w.key}" if ini.chart is not None else w.key
-                labels.setdefault(key, w.key if w.issue is not None else chart)
-            self.own[ini.anchor] = keys
-            self.unfinished[ini.anchor] = [
-                k for k, w in zip(keys, lc.workstreams, strict=True) if w.phase != "finished"
-            ]
-            if ini.chart is not None and lc.phase != "finished":
-                self.unfinished[ini.anchor].append(f"{ini.chart[0]}:{ini.chart[1]}")
-        self.streams = streams
+                named = f"{ini.chart[1]}#{w.key}" if ini.chart is not None else w.key
+                labels.setdefault(key, w.key if w.issue is not None else named)
         for key, label in labels.items():
-            self.ends[key] = self.end(key, label, streams[key].issue)
+            self.end(key, label, self.streams[key].issue)
+
+    # --- the resolver -----------------------------------------------------------------------
+
+    def home_chart(self, repo: str, slug: str) -> _Home:
+        """Chart *slug* of *repo*: read, else through the one index that carries its slug."""
+        chart = self.rel.chart((repo, slug))
+        base = f"{repo}:{slug}"
+        if chart is not None:
+            return _Home(repo, base, "#", slug, chart, None, self.by_chart.get((repo, slug)))
+        found = self.slug_index.get((repo, slug))
+        owner = self.by_chart.get((repo, slug)) or (self.by_epic.get(found[0]) if found else None)
+        return _Home(repo, base, "#", slug, None, found[1] if found else None, owner)
+
+    def home_epic(self, epic: QualifiedIssue) -> _Home:
+        """Epic *epic*: through its chart when that was read, else its own index, else itself."""
+        ref = self.rel.issue_chart(epic)[0]
+        if ref is not None and self.rel.chart(ref) is not None:
+            return self.home_chart(*ref)
+        index = self.rel.facts.epics.get(str(epic))
+        if index is not None:
+            if self.rel.chart((epic.repo, index.slug)) is not None:
+                return self.home_chart(epic.repo, index.slug)
+            owner = self.by_epic.get(epic) or self.by_chart.get((epic.repo, index.slug))
+            base = f"{epic.repo}:{index.slug}"
+            return _Home(epic.repo, base, "#", index.slug, None, index, owner)
+        return _Home(epic.repo, str(epic), "/", None, None, None, self.by_epic.get(epic))
+
+    def sub_key(
+        self, home: _Home, sid: str, hint: QualifiedIssue | None = None
+    ) -> tuple[str, QualifiedIssue | None]:
+        text = home.child_issue(sid)
+        issue = issue_ref(text, home.repo) if text else hint
+        return (str(issue) if issue is not None else f"{home.base}{home.sep}{sid}"), issue
+
+    def owner_of(self, key: str, issue: QualifiedIssue | None, fallback: str | None) -> str | None:
+        """The initiative *key* belongs to: the chart that lists it, else the epic whose index
+        does, else the epic it is, else a group that holds it, else *fallback*."""
+        held = self.holders.get(key)
+        return (
+            self.lister.get(key)
+            or (self.by_epic.get(issue) if issue is not None else None)
+            or (held[0] if held else None)
+            or fallback
+        )  # fmt: skip
 
     def end(
-        self, key: str, label: str, issue: QualifiedIssue | None = None, owner: str | None = None
+        self,
+        key: str,
+        label: str,
+        issue: QualifiedIssue | None = None,
+        fallback: str | None = None,
+        keys: tuple[str, ...] | None = None,
     ) -> End:
-        held = self.holders.get(key, [])
-        owner = owner or (held[0] if held else None)
-        cards = tuple(dict.fromkeys([*([owner] if owner else []), *held]))
-        ref = self.rel.key(issue) if issue is not None else None
-        found = End(key, label, issue, ref, owner, self.streams.get(key), cards)
-        self.ends.setdefault(key, found)
+        """An end: *key* alone, or the whole that stands for *keys*, each already placed. Its
+        owner and cards are settled once every link is read (`settle`), so that every path to a
+        key gives it the same."""
+        if keys is None:
+            self.fallback.setdefault(key, fallback)
+            if issue is not None:
+                self.issue.setdefault(key, issue)
+            found = End(key, label, (key,), issue, self.ref(issue), None, self.streams.get(key))
+            self.ends.setdefault(key, found)
+            return found
+        return End(key, label, keys, owner=fallback)
+
+    def settle(self) -> None:
+        """Each key's owner and cards (`owner_of`, then every card it is a workstream of, then
+        the epic it is), held by each of those cards; every end and link given them. A whole
+        is on the cards of its keys, its home's card first when that is one."""
+        placed: dict[str, tuple[str | None, tuple[str, ...]]] = {}
+        for key in self.ends:
+            if key.startswith("?"):
+                placed[key] = (None, ())
+                continue
+            issue = self.issue.get(key)
+            owner = self.owner_of(key, issue, self.fallback.get(key))
+            epic = self.by_epic.get(issue) if issue is not None else None
+            cards = tuple(
+                dict.fromkeys(
+                    [*([owner] if owner else []), *self.holders.get(key, []),
+                     *([epic] if epic else [])]
+                )
+            )  # fmt: skip
+            for card in cards:
+                self.owned[card][key] = None
+            placed[key] = (owner, cards)
+
+        def fix(end: End) -> End:
+            if end.keys == (end.key,):
+                owner, cards = placed[end.key]
+                return replace(end, owner=owner, cards=cards)
+            held = tuple(dict.fromkeys(c for k in end.keys for c in placed[k][1]))
+            owner = end.owner if end.owner in held else (held[0] if held else None)
+            cards = tuple(dict.fromkeys([*([owner] if owner else []), *held]))
+            return replace(end, owner=owner, cards=cards)
+
+        self.ends = {k: fix(e) for k, e in self.ends.items()}
+        self.deps = [
+            replace(d, dependent=fix(d.dependent), prerequisite=fix(d.prerequisite))
+            for d in self.deps
+        ]
+
+    def ref(self, issue: QualifiedIssue | None) -> str | None:
+        return self.rel.key(issue) if issue is not None else None
+
+    def node(
+        self,
+        home: _Home,
+        sid: str | None,
+        label: str,
+        *,
+        source: bool = False,
+        hint: QualifiedIssue | None = None,
+    ) -> End:
+        """The end *sid* of *home* names: a child, or, for none and for a From that names no
+        child, the whole, which stands for every child (`fr.epic.links.holds`)."""
+        if sid is not None and (home.has(sid) or not source):
+            key, issue = self.sub_key(home, sid, hint)
+            return self.end(key, label, issue, home.owner)
+        keys = tuple(
+            self.end(k, f"{home.slug}#{s}", i, home.owner).key
+            for s in home.children()
+            for k, i in (self.sub_key(home, s),)
+        )
+        if not keys:
+            return self.end(home.base, label, None, home.owner)
+        whole = home.base if sid is None else f"{home.base}{home.sep}{sid}"
+        return self.end(whole, label, fallback=home.owner, keys=keys)
+
+    def issue_end(self, issue: QualifiedIssue) -> End:
+        return self.end(str(issue), self.rel.key(issue), issue)
+
+    def nowhere(self, place: str, label: str) -> End:
+        """A target the page cannot place: it belongs to no initiative."""
+        found = End(f"?{place}", label, (f"?{place}",))
+        self.ends.setdefault(found.key, found)
         return found
+
+    # --- the links ----------------------------------------------------------------------------
+
+    def owes(self, stream: Workstream | None) -> tuple[str, ...]:
+        """What the work of a satisfied prerequisite still owes or does not record of its
+        verification, from its lifecycle: its own, and that of the cards nested in it."""
+        owed: list[str] = []
+        unrecorded: list[str] = []
+
+        def take(w: Workstream, where: str) -> None:
+            if w.merged == "owed":
+                owed.append(f"{where}{w.note}")
+            elif w.merged == "unrecorded":
+                unrecorded.append(f"{where}{w.note}")
+
+        if stream is None:
+            return ()
+        take(stream, "")
+        todo, seen = ([stream.card] if stream.card is not None else []), set()
+        while todo:
+            anchor = todo.pop()
+            if anchor in seen or anchor not in self.by_anchor:
+                continue
+            seen.add(anchor)
+            ini = self.by_anchor[anchor]
+            where = f"{ini.title or anchor}, "
+            for key, work in ini.merged:
+                if key != ini.key or ini.issue is None:
+                    continue
+                if work.kind == "owed":
+                    owed.append(f"{where}{key}: {owed_note(work, ini.issue.repo)}")
+                elif work.kind == "unrecorded":
+                    unrecorded.append(f"{where}{key}: {MERGED['unrecorded'][1]}")
+            for w in self.lifecycles[anchor].workstreams:
+                if w.card is not None:
+                    todo.append(w.card)
+                else:
+                    take(w, f"{where}{w.key}: ")
+        out = [f"its work still owes verification: {'; '.join(owed)}"] if owed else []
+        return (*out, *unrecorded)
 
     def add(
         self,
@@ -313,7 +573,7 @@ class _Builder:
         group_: Group,
         state_cause: tuple[str | None, str],
         dependent: End,
-        prerequisite: End,
+        prerequisite_: End,
         *,
         declared: Declared,
         where: str,
@@ -322,12 +582,7 @@ class _Builder:
         decision: tuple[str, str | None] | None = None,
     ) -> None:
         state, cause = state_cause
-        stream = prerequisite.stream
-        owes = (
-            stream.note
-            if state == "satisfied" and stream is not None and stream.merged == "owed"
-            else ""
-        )
+        owes = self.owes(prerequisite_.stream) if state == "satisfied" else ()
         self.deps.append(
             Dep(
                 unique_id(f"link-{_slug(base)}", self.used),
@@ -336,7 +591,7 @@ class _Builder:
                 state,
                 cause,
                 dependent,
-                prerequisite,
+                prerequisite_,
                 declared,
                 where,
                 at,
@@ -346,171 +601,161 @@ class _Builder:
             )  # fmt: skip
         )
 
-    # --- from the charts ------------------------------------------------------------------
-
-    def chart_end(self, repo: str, charts: Charts, end: ChartEnd, place: str) -> End:
+    def chart_target(self, repo: str, end: ChartEnd, place: str) -> End:
         if end.raw is not None:
-            return self.end(f"?{place}", end.raw)
+            return self.nowhere(place, end.raw)
         if end.epic is None:  # a related issue
             issue = issue_ref(end.issue or "", repo)
-            if issue is None:
-                return self.end(f"?{place}", end.issue or "")
-            return self.end(str(issue), self.rel.key(issue), issue)
-        slug, sid = end.epic, end.child
-        owner = self.by_chart.get((repo, slug))
-        if sid is None:
-            return self.end(f"{repo}:{slug}", f"chart {slug}", owner=owner)
-        chart = charts.charts.get(slug)
-        sub = chart.child(sid) if chart is not None else None
-        issue = issue_ref(sub.issue, repo) if sub is not None and sub.issue else None
-        key = str(issue) if issue is not None else f"{repo}:{slug}#{sid}"
-        return self.end(key, f"{slug}#{sid}", issue, owner)
+            return self.issue_end(issue) if issue is not None else self.nowhere(place, "")
+        label = f"{end.epic}#{end.child}" if end.child else f"chart {end.epic}"
+        return self.node(self.home_chart(repo, end.epic), end.child, label)
 
-    def from_charts(self, charts: Mapping[str, RepoCharts]) -> None:
-        for name, read in sorted(charts.items()):
-            if read.charts is None:
-                continue
-            repo, parsed = name.lower(), read.charts
+    def from_charts(self) -> None:
+        for repo, parsed in sorted(self.read.items()):
+            at = self.rel.charts[repo].committed_at
             shown = view(parsed, None, FactStates(self.rel, repo), closed=True)
             for n, s in enumerate(shown.links):
                 link, row = s.link, s.link.row
                 slug = link.source.epic or ""
                 placed = group(link, slug)
                 if placed in ("prerequisites", "within"):
-                    kind: Group = "suggested" if s.state == SUGGESTION[0] else "waits"
+                    kind: Group = "waits" if link.binding else "suggested"
                 elif placed in ("overview", "related"):
                     kind = placed  # type: ignore[assignment]
                 else:
                     continue
-                place = f"{repo}:{link.id}:{n}"
                 decision = None
                 if row is not None and row.decision is not None:
                     said = parsed.charts[slug].epic.decisions
                     text = next((d.text for d in said if d.id == row.decision), None)
                     decision = (row.decision, text)
+                sid = link.source.child
+                label = f"{slug}#{sid}" if sid else f"chart {slug}"
                 self.add(
                     link.id, kind, (s.state, s.cause),
-                    self.chart_end(repo, parsed, link.source, place),
-                    self.chart_end(repo, parsed, link.target, place),
+                    self.node(self.home_chart(repo, slug), sid, label, source=True),
+                    self.chart_target(repo, link.target, f"{repo}:{link.id}:{n}"),
                     declared="needs" if link.origin == "needs" else "row",
-                    where=f"chart {slug}", at=read.committed_at,
+                    where=f"chart {slug}", at=at,
                     reason=row.why if row is not None else None, decision=decision,
                 )  # fmt: skip
 
-    # --- from the published indexes of epics whose chart was not read ----------------------
-
-    def index_target(self, repo: str, link: EpicLink, place: str) -> End:
-        epic = QualifiedIssue.parse(link.epic, repo=repo) if link.epic else None
-        issue = QualifiedIssue.parse(link.issue, repo=repo) if link.issue else None
-        if epic is None:
-            if issue is not None:  # a related issue
-                return self.end(str(issue), self.rel.key(issue), issue)
-            return self.end(f"?{place}", "a chart the index does not disclose")
-        owner = self.by_epic.get(epic)
-        other = self.rel.facts.epics.get(str(epic))
-        name = self.rel.key(epic)
-        if link.child is None:
-            key = f"{repo}:{other.slug}" if other is not None else str(epic)
-            return self.end(key, f"epic {name}", None, owner)
-        key = (
-            str(issue) if issue is not None
-            else f"{repo}:{other.slug}#{link.child}" if other is not None
-            else f"{epic}/{link.child}"
-        )  # fmt: skip
-        return self.end(key, f"{link.child} of {name}", issue, owner)
+    def judged(
+        self, home: _Home, sid: str, end: End, label: str, port: IssueStates
+    ) -> tuple[str, str]:
+        """(state, cause) of prerequisite *sid* of *home*: by the chart when it was read,
+        else by the issue its index or the row gives."""
+        if home.chart is not None and home.slug is not None:
+            return prerequisite(self.read[home.repo], ChartEnd(home.slug, sid), port)
+        if end.issue is None:
+            return "unknown", f"{label} {NO_ISSUE}"
+        return delivery(SubFeature(sid, "", str(end.issue), (), ""), (), port)
 
     def from_index(self, ini: Initiative, index: EpicIndex) -> str:
         """The links *index*, the published index of *ini*, discloses; its name."""
         assert ini.issue is not None
-        repo, slug, name = ini.issue.repo, index.slug, self.rel.key(ini.issue)
+        repo, name = ini.issue.repo, self.rel.key(ini.issue)
         where = f"the published index on {name}"
         port: IssueStates = ReadOnce(FactStates(self.rel, repo))
-        rows = {r.id: r for r in index.sub_features}
+        home = _Home(repo, f"{repo}:{index.slug}", "#", index.slug, None, index, ini.anchor)
 
-        def sub(sid: str) -> End:
-            row = rows.get(sid)
-            issue = issue_ref(row.issue, repo) if row is not None and row.issue else None
-            key = str(issue) if issue is not None else f"{repo}:{slug}#{sid}"
-            return self.end(key, f"{slug}#{sid}", issue, ini.anchor)
-
-        def judged(sid: str, issue: str | None, what: str) -> tuple[str | None, str]:
-            if issue is None:
-                return "unknown", f"{what} {NO_ISSUE}"
-            return delivery(SubFeature(sid, "", issue, (), ""), (), port)
+        def sub(sid: str | None) -> End:
+            label = f"{index.slug}#{sid}" if sid else f"chart {index.slug}"
+            return self.node(home, sid, label, source=True)
 
         for row in index.sub_features:
             for need in row.needs:
-                needed = rows[need].issue  # the index is validated: each need is a row of it
+                target = self.node(home, need, f"{index.slug}#{need}")
                 self.add(
-                    f"{name} {row.id}>{need}", "waits", judged(need, needed, need),
-                    sub(row.id), sub(need), declared="index-needs", where=where,
+                    f"{name} {row.id}>{need}", "waits",
+                    self.judged(home, need, target, need, port), sub(row.id), target,
+                    declared="index-needs", where=where,
                 )  # fmt: skip
         for n, link in enumerate(index.links):
-            place = f"{repo}:{name}:{link.id}:{n}"
-            source = (
-                sub(link.from_) if link.from_ is not None
-                else self.end(f"{repo}:{slug}", f"chart {slug}", owner=ini.anchor)
-            )  # fmt: skip
-            target = self.index_target(repo, link, place)
+            target = self.index_target(repo, link, f"{repo}:{name}:{link.id}:{n}")
             kind: Group
             state: tuple[str | None, str]
             if link.kind in ("part-of", "related"):
                 kind, state = ("overview" if link.kind == "part-of" else "related"), (None, "")
             elif not link.binding:
                 kind, state = "suggested", SUGGESTION
-            elif link.epic is None:
+            elif link.epic is None or link.child is None:
                 kind, state = "waits", ("unknown", UNDISCLOSED)
             else:
-                kind, state = "waits", judged(link.child or "", link.issue, target.label)
+                epic = QualifiedIssue.parse(link.epic, repo=repo)
+                there = self.home_epic(epic)
+                kind = "waits"
+                state = self.judged(there, link.child, target, target.label, port)
             self.add(
-                f"{name} {link.id}", kind, state, source, target, declared="index", where=where
-            )
+                f"{name} {link.id}", kind, state, sub(link.from_), target, declared="index",
+                where=where,
+            )  # fmt: skip
         return name
+
+    def index_target(self, repo: str, link: EpicLink, place: str) -> End:
+        hint = QualifiedIssue.parse(link.issue, repo=repo) if link.issue else None
+        if link.epic is None:
+            if hint is not None:  # a related issue
+                return self.issue_end(hint)
+            return self.nowhere(place, "a chart the index does not disclose")
+        epic = QualifiedIssue.parse(link.epic, repo=repo)
+        name = self.rel.key(epic)
+        label = f"{link.child} of {name}" if link.child else f"epic {name}"
+        return self.node(self.home_epic(epic), link.child, label, hint=hint)
 
     # --- the cards ------------------------------------------------------------------------
 
-    def graph(self) -> Graph:
-        expand = {
-            f"{chart[0]}:{chart[1]}": self.own[anchor] for chart, anchor in self.by_chart.items()
-        }
-        edges = [
-            (dep.prerequisite.key, dependent, dep.state == "blocking")
+    def scope_unread(self) -> list[tuple[str, str | None, str]]:
+        """Every chart of the scope that was not read: (repo, slug or None for the repo's whole
+        branch, what a page says)."""
+        out: list[tuple[str, str | None, str]] = []
+        for repo, read in sorted(self.rel.charts.items()):
+            if read.charts is None:
+                out.append((repo, None, f"the charts of {repo} ({read.unread or 'not read'})"))
+                continue
+            for slug, why in sorted(read.charts.unread.items()):
+                out.append((repo, slug, f"chart {slug} of {repo} ({why})"))
+        return out
+
+    def cards(self, indexes: Mapping[str, str], ambiguous: Mapping[str, tuple[str, ...]]) -> Links:
+        self.settle()
+        finished = frozenset(k for k, w in self.streams.items() if w.phase == "finished")
+
+        def done(end: End) -> bool:
+            return bool(end.keys) and all(k in finished for k in end.keys)
+
+        confirmed = tuple(
+            (p, d, dep)
             for dep in self.deps
-            if dep.group == "waits" and dep.state in ("blocking", "unknown")
-            for dependent in expand.get(dep.dependent.key, [dep.dependent.key])
-        ]
-        finished = [k for k, w in self.streams.items() if w.phase == "finished"]
-        return Graph(edges, finished)
-
-    def impact(self, graph: Graph, anchor: str) -> Impact:
-        starts = self.unfinished[anchor]
-        if not starts:
-            return Impact()
-        walk = graph.walk(starts)
-
-        def reached(found: dict[str, bool]) -> tuple[Reached, ...]:
-            ends = [self.ends.get(k) or self.end(k, k) for k in found]
-            ends.sort(key=lambda e: (self.order.get(e.owner or "", len(self.order)), e.key))
-            return tuple(Reached(e, found[e.key]) for e in ends)
-
-        waiting = reached(walk.waiting)
-        owners = [r.end.owner for r in waiting if r.end.owner is not None]
-        return Impact(waiting, reached(walk.unknown), tuple(dict.fromkeys(owners)))
-
-    def cards(self, indexes: Mapping[str, str], graph: Graph) -> dict[str, Card]:
+            if dep.group == "waits"
+            for p in dep.prerequisite.keys
+            for d in dep.dependent.keys
+        )
+        open_ = [(p, d, dep) for p, d, dep in confirmed if dep.state in ("blocking", "unknown")]
+        graph = Graph(((p, d, dep.state == "blocking") for p, d, dep in open_), finished)
+        needs: dict[str, set[str]] = {}
+        for p, d, _ in open_:
+            needs.setdefault(d, set()).add(p)
         parts = {ini.anchor: _Parts() for ini in self.found}
         for dep in self.deps:
             mine = dep.dependent.cards
+            over = dep.group in ("waits", "suggested") and done(dep.dependent)
             for n, anchor in enumerate(mine):
                 row = dep.id if n == 0 else unique_id(dep.id, self.used)
-                if dep.group == "waits":
-                    parts[anchor].waits_on.append((row, dep))
-                elif dep.group == "suggested":
-                    parts[anchor].suggested.append((row, dep))
+                target = (
+                    parts[anchor].finished if over
+                    else parts[anchor].waits_on if dep.group == "waits"
+                    else parts[anchor].suggested if dep.group == "suggested"
+                    else None
+                )  # fmt: skip
+                if target is not None:
+                    target.append((row, dep))
                 elif dep.group == "overview":
                     parts[anchor].overview.append(dep)
                 else:
                     parts[anchor].related.append(dep)
+            if over:
+                continue
             for anchor in dep.prerequisite.cards:
                 if anchor in mine:
                     continue
@@ -520,26 +765,57 @@ class _Builder:
                     parts[anchor].suggested.append(("", dep))
                 elif dep.group == "related":
                     parts[anchor].related.append(dep)
+        starts = {a: tuple(keys) for a, keys in self.owned.items()}
+        unread = self.scope_unread()
         out = {}
         for ini in self.found:
             got = parts[ini.anchor]
-            unread: tuple[str, ...] = ()
-            if ini.anchor not in indexes:
+            own: tuple[str, ...] = ()
+            if ini.anchor not in indexes and ini.anchor not in ambiguous:
                 missing = (
                     self.rel.missing(ini.chart) if ini.chart is not None
                     else self.rel.missing((ini.issue.repo, "")) if ini.issue is not None
                     else None
                 )  # fmt: skip
                 if missing is not None and (ini.chart is not None or missing[0] == "branch"):
-                    unread = (missing[1],)
+                    own = (missing[1],)
+            repo = ini.chart[0] if ini.chart else ini.issue.repo if ini.issue else None
+            elsewhere = tuple(
+                said for r, slug, said in unread
+                if (r, slug) != ini.chart and not (own and slug is None and r == repo)
+            )  # fmt: skip
             out[ini.anchor] = Card(
                 tuple(sorted(got.waits_on, key=lambda r: STATE_ORDER[r[1].state])),
-                tuple(got.suggested),
+                tuple(got.suggested), tuple(got.finished),
                 tuple(sorted(got.waiting, key=lambda d: STATE_ORDER[d.state])),
-                tuple(got.overview), tuple(got.related), self.impact(graph, ini.anchor),
-                indexes.get(ini.anchor), unread,
+                tuple(got.overview), tuple(got.related),
+                self.impact(graph, ini.anchor, starts[ini.anchor], needs),
+                indexes.get(ini.anchor), own, ambiguous.get(ini.anchor, ()), elsewhere,
             )  # fmt: skip
-        return out
+        return Links(
+            tuple(self.deps), MappingProxyType(out), graph, confirmed,
+            MappingProxyType(self.ends), MappingProxyType(starts),
+            tuple(said for _, _, said in unread), frozenset(self.used),
+        )  # fmt: skip
+
+    def impact(
+        self, graph: Graph, anchor: str, starts: tuple[str, ...], needs: Mapping[str, set[str]]
+    ) -> Impact:
+        mine = self.owned[anchor]
+        own = sum(1 for k in starts if any(p in mine and p != k for p in needs.get(k, ())))
+        if not starts:
+            return Impact()
+        walk = graph.walk(starts)
+
+        def reached(found: dict[str, bool]) -> tuple[Reached, ...]:
+            ends = [self.ends[k] for k in found]
+            ends.sort(key=lambda e: (self.order.get(e.owner or "", len(self.order)), e.key))
+            return tuple(Reached(e, found[e.key]) for e in ends)
+
+        waiting = reached(walk.waiting)
+        names = [c for r in waiting for c in r.end.cards if c != anchor]
+        names.sort(key=lambda c: self.order.get(c, len(self.order)))
+        return Impact(waiting, reached(walk.unknown), tuple(dict.fromkeys(names)), own)
 
 
 def dependencies(
@@ -550,18 +826,25 @@ def dependencies(
 ) -> Links:
     """The links of the initiatives `roadmap.initiatives` built (*found*, over the same *facts*
     and *charts*), their workstreams at the stages of *lifecycles* (`lifecycle.workstreams`):
-    every link once, each card's part of them, and its downstream impact."""
+    every link once, each card's part of them, and its downstream impact. An epic's published
+    index is read only when no chart of it was read: neither the chart it joined, nor one its
+    index names, nor one that names it."""
     builder = _Builder(found, facts, charts, lifecycles)
-    builder.from_charts(charts)
+    builder.from_charts()
     indexes: dict[str, str] = {}
+    ambiguous: dict[str, tuple[str, ...]] = {}
     for ini in found:
         index = facts.epics.get(str(ini.issue)) if ini.issue is not None else None
-        if index is None or (ini.chart is not None and builder.rel.chart(ini.chart) is not None):
+        if index is None or ini.issue is None:
+            continue
+        if ini.chart is not None and builder.rel.chart(ini.chart) is not None:
+            continue
+        named = [r for r in builder.named.get(ini.issue, []) if builder.rel.chart(r)]
+        if named or builder.rel.chart((ini.issue.repo, index.slug)) is not None:
+            ambiguous[ini.anchor] = ini.problems or (
+                f"its published index names chart {index.slug}, which was read but is not "
+                "joined to it",
+            )
             continue
         indexes[ini.anchor] = builder.from_index(ini, index)
-    graph = builder.graph()
-    cards = builder.cards(indexes, graph)
-    return Links(
-        tuple(builder.deps), MappingProxyType(cards), graph, MappingProxyType(builder.ends),
-        MappingProxyType({a: tuple(k) for a, k in builder.unfinished.items()}),
-    )  # fmt: skip
+    return builder.cards(indexes, ambiguous)

@@ -26,10 +26,12 @@ from fr.triage.model import (
     Facts,
     Issue,
     Judgements,
+    NativeParent,
     PullRequest,
 )
 from fr.triage.roadmap import Initiative, initiatives
 from fr.triage.roadmap_links import (
+    FILTER,
     NO_ISSUE,
     UNDISCLOSED,
     Card,
@@ -128,6 +130,7 @@ def scope(
     batches: tuple[Batch, ...] = (),
     epics: dict[str, EpicIndex] | None = None,
     repos: tuple[str, ...] = (REPO,),
+    parked: tuple[int, ...] = (),
     **read: object,
 ) -> Scope:
     """*texts* the charts of REPO at its branch, `None` for a repo with no clone; *issues*
@@ -142,7 +145,9 @@ def scope(
         charts[REPO] = RepoCharts(_read(texts, **read), BRANCH)  # type: ignore[arg-type]
     judged = Judgements.model_validate(
         {"schema": 23, "tiers": [{"n": 1, "title": "Now"}],
-         "issues": {k: {"tier": 1} for b in batches for k in b.ids},
+         "issues": {**{k: {"tier": 1} for b in batches for k in b.ids},
+                    **{f"product#{n}": {"tier": 1, "kind": "parked", "detail": "later"}
+                       for n in parked}},
          "features": [{"rank": 1, "title": "Entry", **f} for f in features],
          "batches": [b.model_dump(mode="json") for b in batches]}
     )  # fmt: skip
@@ -299,7 +304,7 @@ def test_each_link_carries_its_evidence_and_the_stage_of_both_ends() -> None:
     assert (dep.declared, dep.where, dep.at) == ("row", "chart triage", BRANCH)
     assert dep.dependent.stream is not None and dep.dependent.stream.stage == "planned"
     assert dep.prerequisite.stream is not None and dep.prerequisite.stream.stage == "merged"
-    assert dep.state == "satisfied" and "gate:tester is still owed (#122)" in dep.owes
+    assert dep.owes == ("its work still owes verification: gate:tester is still owed (#122)",)
     assert got.dep("triage#L4").reason == "Might reuse its probe."
 
 
@@ -578,7 +583,9 @@ def test_suggestions_waiting_overview_and_related_stand_under_their_own_names() 
     assert "Related" in triage and "is related to product#1730" in triage
     observe = _card(page, "initiative-product-observe")
     said = _text(observe.split("<h5>Waiting on this</h5>", 1)[1])
-    assert said.startswith("1 unfinished workstream waits on its work, 1 directly, of Demo epic")
+    assert said.startswith(
+        "1 unfinished workstream of another initiative waits on its work, 1 directly, of Demo epic"
+    )
     assert f'href="#{got.dep("triage#L2").id}">its evidence</a>' in observe
     assert "Satisfied prerequisites: 1" in _text(observe), "its own S2 needs its delivered S1"
 
@@ -696,3 +703,228 @@ assert.ok(p.body.querySelector("details#completed").open, "its closed section op
 """,
         page,
     )
+
+
+# ------------------------------------------------------------ the phase 2 review (p2-r1 to r12)
+
+
+def _rows(*rows: str) -> str:
+    return "".join(f"| L{n} | {row} |\n" for n, row in enumerate(rows, 1))
+
+
+def _one(rows: str = "", *, s1: str = "", s2: str = "", issue: str | None = None) -> str:
+    """A chart of two children that need nothing of each other."""
+    return chart(rows, s1=s1, s2=s2, issue=issue, needs=False)
+
+
+def _keys(reached: object) -> set[str]:
+    return {r.end.key for r in reached}  # type: ignore[attr-defined]
+
+
+def test_p2_r1_a_target_in_a_chart_that_cannot_be_read_counts_on_its_card() -> None:
+    texts = {"a": _one(_rows("needs | S1 | epic:broken#S1 | x | D1"), s1="#1"),
+             "broken": "no front matter\n"}  # fmt: skip
+    got = scope(texts, {1: "open"})
+    impact = got.card("broken").impact
+    assert impact.waiting == () and _keys(impact.unknown) == {f"{REPO}#1"}
+    said = _text(_card(got.page(), "initiative-product-broken"))
+    assert "No unfinished workstream of another initiative waits on its work; 1 more may, " \
+        "through a link of unknown state" in said  # fmt: skip
+
+
+def test_p2_r1_a_target_in_an_unread_chart_resolves_through_its_own_index() -> None:
+    index = _index("broken", [("S1", 31, []), ("S2", 32, [])], [])
+    texts = {"a": _one(_rows("needs | S1 | epic:broken#S2 | x | D1"), s1="#1"),
+             "broken": "no front matter\n"}  # fmt: skip
+    got = scope(texts, {1: "open", 30: "open", 31: "open", 32: "open"},
+                epics={f"{REPO}#30": index})  # fmt: skip
+    dep = got.dep("a#L1")
+    assert dep.prerequisite.key == f"{REPO}#32" and dep.state == "unknown"
+    assert _keys(got.card("broken").impact.unknown) == {f"{REPO}#1"}
+
+
+def test_p2_r1_an_index_target_the_row_gives_no_issue_for_resolves_through_its_own_index() -> None:
+    triage = _index("triage", [("S2", 12, [])],
+                    [_link("L2", "needs", "S2", True, "#20", "S2")])  # fmt: skip
+    observe = _index("observe", [("S2", 22, [])], [])
+    got = scope(None, {10: "open", 12: "open", 20: "open", 22: "open"},
+                epics={f"{REPO}#10": triage, f"{REPO}#20": observe})  # fmt: skip
+    dep = got.dep("product#10 L2")
+    assert dep.prerequisite.key == f"{REPO}#22"
+    assert (dep.state, dep.cause) == ("blocking", "it is not delivered")
+    assert _keys(got.card("observe").impact.waiting) == {f"{REPO}#12"}
+
+
+def test_p2_r2_a_claim_that_nothing_is_linked_names_the_charts_that_were_not_read() -> None:
+    got = scope({"x": _one(s1="#1"), "broken": "no front matter\n"}, {1: "open"})
+    said = _text(_card(got.page(), "initiative-product-x"))
+    assert "Nothing waits on it, and it waits on nothing that is recorded in the charts that " \
+        f"were read; not read: chart broken of {REPO} (" in said  # fmt: skip
+    card = got.card("x")
+    assert len(card.elsewhere) == 1 and card.elsewhere[0].startswith(f"chart broken of {REPO} (")
+    group = scope(None, {1: "open"}, features=({"title": "Group", "ids": ["product#1"]},))
+    said = _text(_card(group.page(), "initiative-group"))
+    assert f"in the charts that were read; not read: the charts of {REPO} ({NO_CLONE})" in said
+    assert got.card("broken").elsewhere == (), "its own chart is said apart"
+
+
+def test_p2_r3_links_of_finished_work_stand_apart_and_set_no_filter_value() -> None:
+    texts = {"a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1", s2="#2"),
+             "b": _one(s1="#3")}  # fmt: skip
+    got = scope(texts, {1: "closed", 2: "open", 3: "open"})
+    card = got.card("a")
+    assert card.waits_on == () and [d.link for _, d in card.finished] == ["a#L1"]
+    assert card.values() == [] and got.card("b").waiting == ()
+    page = got.page()
+    deps = _card(page, "initiative-product-a").split('<div class="deps">', 1)[1]
+    assert "link-blocking" not in deps
+    assert "Of finished work" in _text(deps) and "its work is finished" in _text(deps)
+    assert "rests on: it is not delivered" in _text(deps), "its evidence is kept"
+
+
+def test_p2_r4_the_impact_counts_other_initiatives_and_its_own_apart() -> None:
+    got = scope({"a": chart(s1="#1", s2="#2")}, {1: "open", 2: "open"})
+    said = _text(_card(got.page(), "initiative-product-a"))
+    assert "No unfinished workstream of another initiative waits on its work. 1 of its own " \
+        "workstreams waits on others of its own." in said  # fmt: skip
+    assert got.card("a").impact.own == 1 and got.card("a").impact.waiting == ()
+    assert dict(FILTER)["waited-on"] == "has other initiatives waiting"
+
+
+def test_p2_r5_a_row_with_no_decision_is_a_suggestion_whatever_its_state() -> None:
+    got = scope({"a": _one(_rows("needs | S1 | nonsense | Maybe. | "), s1="#1")}, {1: "open"})
+    dep = got.dep("a#L1")
+    assert (dep.group, dep.state) == ("suggested", "unknown")
+    assert got.card("a").waits_on == () and got.card("a").values() == ["suggested"]
+    read = got.charts[REPO].charts
+    assert read is not None
+    assert held(read, "a", "S1", FactStates(EpicRelationships(got.facts, got.charts), REPO)) == []
+    row = re.search(rf'<li id="{dep.id}">.*?</li>', got.page(), re.S)
+    assert row and 'class="pill link-proposed">suggested' in row[0]
+    assert "rests on: its To names no chart, child or issue" in _text(row[0])
+
+
+def test_p2_r6_a_row_from_no_child_holds_the_chart_s_own_sub_features() -> None:
+    texts = {"a": _one(_rows("needs | S9 | epic:b#S1 | x | D1"), s1="#1", s2="#2"),
+             "b": _one(s1="#3")}  # fmt: skip
+    got = scope(texts, {1: "open", 2: "open", 3: "open"})
+    assert _keys(got.card("b").impact.waiting) == {f"{REPO}#1", f"{REPO}#2"}
+    assert got.dep("a#L1").dependent.keys == (f"{REPO}#1", f"{REPO}#2")
+    epic = _issue(10).model_copy(update={"native": NativeParent(
+        state="open", complete=True,
+        children={f"{REPO}#1": "open", f"{REPO}#2": "open", f"{REPO}#99": "open"})})  # fmt: skip
+    texts = {"a": _one(_rows("needs |  | epic:b#S1 | x | D1"), s1="#1", s2="#2", issue="#10"),
+             "b": _one(s1="#3")}  # fmt: skip
+    got = scope(texts, [epic, *(_issue(n) for n in (1, 2, 3, 99))])
+    assert got.dep("a#L1").dependent.keys == (f"{REPO}#1", f"{REPO}#2")
+    assert f"{REPO}#99" not in _keys(got.card("b").impact.waiting), "a child the chart lacks"
+
+
+def test_p2_r7_a_satisfied_prerequisite_says_what_its_nested_card_or_unread_labels_owe() -> None:
+    gated = _issue(21, "closed", prs=(_gated(121, ["gate:tester"]),))
+    texts = {"a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1"),
+             "b": _one(s1="#20"), "c": _one(s1="#21", issue="#20")}  # fmt: skip
+    got = scope(texts, [_issue(1), _issue(20, "closed"), gated])
+    dep = got.dep("a#L1")
+    assert dep.state == "satisfied"
+    assert any("still owes verification" in o and "gate:tester is still owed (#121)" in o
+               for o in dep.owes), dep.owes  # fmt: skip
+    deeper = {**texts, "c": _one(s1="#30", issue="#20"), "d": _one(s1="#21", issue="#30")}
+    got = scope(deeper, [_issue(1), _issue(20, "closed"), _issue(30, "closed"), gated])
+    assert any("gate:tester is still owed (#121)" in o for o in got.dep("a#L1").owes), (
+        "a card nested in a nested card"
+    )
+    unread = PullRequest(
+        repo=OTHER, number=7, title="PR", state="MERGED", is_draft=False,
+        url=f"https://github.com/{OTHER}/pull/7", labels=None,
+    )  # fmt: skip
+    texts = {"a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1"), "b": _one(s1="#22")}
+    got = scope(texts, [_issue(1), _issue(22, "closed", prs=(unread,))])
+    assert any("whether a post-merge check was asked for is not recorded" in o
+               for o in got.dep("a#L1").owes), got.dep("a#L1").owes  # fmt: skip
+
+
+def test_p2_r8_an_index_is_not_read_when_a_chart_of_its_epic_was_and_ambiguity_says_so() -> None:
+    index = _index("a", [("S1", 1, [])], [_link("L1", "needs", "S1", True, "#7", "S1", "#8")])
+    texts = {"a": _one(s1="#1", issue="#5"), "b": _one(s1="#2", issue="#5")}
+    got = scope(texts, {1: "open", 2: "open", 5: "open", 7: "open", 8: "open"},
+                epics={f"{REPO}#5": index})  # fmt: skip
+    card = got.links.cards["initiative-product-5"]
+    assert card.index is None and card.ambiguous
+    assert not [d for d in got.links.deps if d.declared in ("index", "index-needs")]
+    said = _text(_card(got.page(), "initiative-product-5"))
+    assert "Which chart is its own is ambiguous" in said and "chart was not read" not in said
+
+
+def test_p2_r9_no_control_id_equals_an_anchor_or_another_id() -> None:
+    texts = {"gate": _one(s1="#1"), "gate-waiting": _one(s1="#3"),
+             "x": _one(_rows("needs | S1 | epic:gate#S1 | x | D1"), s1="#2")}  # fmt: skip
+    page = scope(texts, {1: "open", 2: "open", 3: "open"}).page()
+    assert [i for i, n in Counter(_ids(page)).items() if n > 1] == []
+    assert page.count('id="initiative-product-gate-waiting"') == 1
+    assert 'id="initiative-product-gate-waiting-2" class="show-all"' in page
+    assert 'id="initiative-product-x-ws" class="ws show-all"' in page, "a free id is kept"
+
+
+def test_p2_r10_a_related_issue_that_is_an_epic_links_to_its_card_and_shows_there() -> None:
+    texts = {"a": _one(_rows("related |  | #20 | Also. | "), s1="#1"),
+             "b": _one(s1="#21", issue="#20")}  # fmt: skip
+    got = scope(texts, {1: "open", 20: "open", 21: "open"})
+    dep = got.dep("a#L1")
+    assert dep.prerequisite.owner == "initiative-product-b"
+    assert dep in got.card("b").related
+    row = _card(got.page(), "initiative-product-a").split("<h5>Related</h5>", 1)[1]
+    assert 'href="#initiative-product-b"' in row
+
+
+def test_p2_r11_the_impact_names_every_initiative_a_shared_workstream_is_on() -> None:
+    texts = {"a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1"),
+             "b": _one(s1="#2"), "c": _one(s1="#1")}  # fmt: skip
+    got = scope(texts, {1: "open", 2: "open"})
+    impact = got.card("b").impact
+    assert _keys(impact.waiting) == {f"{REPO}#1"}, "counted once"
+    assert impact.initiatives == ("initiative-product-a", "initiative-product-c")
+
+
+def test_p2_r12_only_a_known_waiter_sets_has_others_waiting() -> None:
+    texts = {"a": _one(_rows("needs | S1 | epic:b#S1 | x | D1"), s1="#1"), "b": _one(s1="#3")}
+    card = scope(texts, {1: "open"}).card("b")
+    assert card.impact.waiting == () and _keys(card.impact.unknown) == {f"{REPO}#1"}
+    assert "waited-on" not in card.values()
+
+
+def test_p2_r12_a_whole_chart_with_no_child_is_held_by_its_own_card() -> None:
+    empty = EPIC.replace("| S1 | first | | | The first. |\n", "").replace(
+        "| S2 | second | | S1 | The second. |\n", ""
+    )
+    texts = {"a": _one(_rows("needs | S1 | epic:e | x | D1"), s1="#1"), "e": empty}
+    got = scope(texts, {1: "open"})
+    assert _keys(got.card("e").impact.unknown) == {f"{REPO}#1"}
+    assert got.dep("a#L1").prerequisite.keys == (f"{REPO}:e",)
+
+
+def test_p2_r12_targets_the_page_cannot_place_keep_their_own_ends() -> None:
+    texts = {"a": _one(_rows("needs | S1 | nonsense | x | D1", "needs | S1 | other words | y | D1"),
+                       s1="#1")}  # fmt: skip
+    got = scope(texts, {1: "open"})
+    one, two = got.dep("a#L1").prerequisite, got.dep("a#L2").prerequisite
+    assert (one.label, two.label) == ("nonsense", "other words") and one.key != two.key
+    rows = [_link(f"L{n}", "needs", "S1", True, f"#{n + 39}", "S1") for n in (1, 2)]
+    index = _index("t", [("S1", 11, [])], rows)
+    got = scope(None, {10: "open", 11: "open", 40: "open", 41: "open"},
+                epics={f"{REPO}#10": index})  # fmt: skip
+    one, two = got.dep("product#10 L1").prerequisite, got.dep("product#10 L2").prerequisite
+    assert (one.label, two.label) == ("S1 of product#40", "S1 of product#41")
+    assert one.key != two.key
+
+
+def test_p2_r12_an_end_shows_its_parking_and_its_label_as_text() -> None:
+    raw = "| L5 | needs | S1 | <b>x</b> | Raw. | D9 |\n"
+    texts = fleet(triage=chart(TRIAGE + raw, s1="#11", s2="#12"))
+    got = scope(texts, OPEN, parked=(22,))
+    page = got.page()
+    l2 = re.search(rf'<li id="{got.dep("triage#L2").id}">.*?</li>', page, re.S)
+    assert l2 and '<span class="tag">parked</span>' in l2[0]
+    l5 = re.search(rf'<li id="{got.dep("triage#L5").id}">.*?</li>', page, re.S)
+    assert l5 and "&lt;b&gt;x&lt;/b&gt;" in l5[0] and "<b>x</b>" not in l5[0]
+    assert "confirmed by decision D9, which the chart lacks" in _text(l5[0])

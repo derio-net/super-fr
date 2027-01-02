@@ -270,7 +270,7 @@ def pr_ref(pr: PullRequest, repo: str) -> str:
     return f"#{pr.number}" if pr.repo.lower() == repo.lower() else f"{pr.repo}#{pr.number}"
 
 
-def _owed_note(work: MergedWork, repo: str) -> str:
+def owed_note(work: MergedWork, repo: str) -> str:
     """The gates *work* still owes, by the pull request that holds each."""
     return "; ".join(
         f"{', '.join(gates)} {'is' if len(gates) == 1 else 'are'} still owed ({pr_ref(pr, repo)})"
@@ -299,7 +299,7 @@ def _closed(key: str, issue: QualifiedIssue, work: MergedWork, parked: bool) -> 
         note = f"{', '.join(GATE_PREFIX + g for g in work.passed)} passed"
         return at(key, issue, "verified", note, parked=parked)
     if work.kind == "owed":
-        note = _owed_note(work, repo)
+        note = owed_note(work, repo)
     elif work.kind == "unrecorded":
         said: list[str] = []
         if work.unread:
@@ -318,7 +318,7 @@ def _open(key: str, issue: Issue, parked: bool, work: MergedWork | None) -> Work
     """An open issue at its derived stage (`Issue.stage`), the label `fr:awaiting-live` first;
     Merged names any gate its merged *work* still owes (R2)."""
     q = QualifiedIssue(issue.repo, issue.number)
-    owed = f"; {_owed_note(work, issue.repo)}" if work is not None and work.kind == "owed" else ""
+    owed = f"; {owed_note(work, issue.repo)}" if work is not None and work.kind == "owed" else ""
     if FR_AWAITING_LIVE.name in issue.labels:
         return at(key, q, "merged", MERGED["walk"][1] + owed, "walk", parked)
     stage = derive_stage(issue.model_copy(update={"state": "open"}), issue.prs)

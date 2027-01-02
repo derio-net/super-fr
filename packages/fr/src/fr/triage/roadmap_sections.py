@@ -175,7 +175,7 @@ VERBS = {
 def _evidence(dep: Dep) -> str:
     """R11: its reason and the decision that confirmed it, or that it is a suggestion, or that
     a Needs column declares it, or what a published index says; where it was read; what its
-    state rests on; and, satisfied, what its work still owes."""
+    state rests on; and, satisfied, what its work still owes or does not record."""
     said: list[str] = []
     if dep.declared == "needs":
         said.append("declared in the chart's Needs column")
@@ -196,16 +196,31 @@ def _evidence(dep: Dep) -> str:
         said.append(source_html(Source(f"read from {dep.where}, branch", dep.at)))
     if dep.state in ("satisfied", "blocking", "unknown"):
         said.append(f"rests on: {esc(dep.cause)}")
-    if dep.owes:
-        said.append(f"its work still owes verification: {esc(dep.owes)}")
+    said += [esc(owed) for owed in dep.owes]
     return " · ".join(said)
 
 
-def link_row(dep: Dep, row_id: str, end: Callable[[End], str], *, evidence: bool = True) -> str:
-    """One link: its state, both ends (*end*) and, with *evidence*, its evidence (R9-R11); a
-    row on another card than its dependent's links to the row that has it."""
+FINISHED = "its work is finished"
+"""What a link of finished work says in place of its state: it holds nothing (R9, R15)."""
+
+
+def link_row(
+    dep: Dep,
+    row_id: str,
+    end: Callable[[End], str],
+    *,
+    evidence: bool = True,
+    finished: bool = False,
+) -> str:
+    """One link: its state (a suggestion reads as one whatever its state; a link of
+    *finished* work says so instead), both ends (*end*) and, with *evidence*, its evidence
+    (R9-R11); a row on another card than its dependent's links to the row that has it."""
     pill = ""
-    if dep.state is not None:
+    if finished:
+        pill = f'<span class="tag">{FINISHED}</span> '
+    elif dep.group == "suggested":
+        pill = f'<span class="pill link-proposed">{LINK_STATES["proposed"]}</span> '
+    elif dep.state is not None:
         pill = f'<span class="pill link-{esc(dep.state)}">{LINK_STATES[dep.state]}</span> '
     head = f"{pill}{end(dep.dependent)} {VERBS[dep.group]} {end(dep.prerequisite)}"
     ident = f' id="{esc(row_id)}"' if row_id else ""
@@ -214,35 +229,59 @@ def link_row(dep: Dep, row_id: str, end: Callable[[End], str], *, evidence: bool
     return f'<li{ident}>{head} · <a href="#{esc(dep.id)}">its evidence</a></li>'
 
 
-def _state_list(rows: Sequence[str], done: Sequence[str], id_: str, what: str) -> str:
-    """Blocking and unknown rows first, the satisfied ones behind a control of their own (R9)."""
+def _state_list(rows: Sequence[str], done: Sequence[str], id_: Callable[[], str], what: str) -> str:
+    """Blocking and unknown rows first, the satisfied ones behind a control of their own (R9),
+    whose id is taken (*id_*) only when it is there."""
     out = f"<ul>{''.join(rows)}</ul>" if rows else ""
     if done:
         out += (
-            f'<details id="{esc(id_)}" class="show-all" data-remember><summary>Satisfied '
+            f'<details id="{esc(id_())}" class="show-all" data-remember><summary>Satisfied '
             f"{esc(what)}: {len(done)}</summary><ul>{''.join(done)}</ul></details>"
         )
     return out
 
 
-def _impact(card: Card, anchor: str, end: Callable[[End], str], named: Callable[[str], str]) -> str:
-    """R12: how many unfinished workstreams wait on its unfinished work, how many directly, the
-    initiatives they belong to, what waits only through a link of unknown state, and each of
-    them on request."""
+def _none(text: str, card: Card, more: str = "") -> str:
+    """*text*, a claim that nothing is linked, then *more*: of the charts that were read, naming
+    each that was not, when one was not (R13)."""
+    if not card.elsewhere:
+        return f"{text}{more}."
+    return f"{text} in the charts that were read{more}; not read: {'; '.join(card.elsewhere)}."
+
+
+OTHERS = "of other initiatives"
+"""Whose workstreams the impact counts (R12, R19): never the card's own."""
+
+
+def _impact(
+    card: Card, fold: Callable[[], str], end: Callable[[End], str], named: Callable[[str], str]
+) -> str:
+    """R12: how many unfinished workstreams of other initiatives wait on its unfinished work,
+    how many directly, the initiatives they belong to, what waits only through a link of
+    unknown state, each of them on request (*fold*); and how many of its own wait on others of
+    its own."""
     impact = card.impact
     n, m = len(impact.waiting), len(impact.unknown)
     if n:
-        text = (
-            f"{plural(n, 'unfinished workstream')} {'waits' if n == 1 else 'wait'} on its work, "
-            f"{impact.direct} directly"
-        )
+        text = esc(
+            f"1 unfinished workstream of another initiative waits on its work, {impact.direct} "
+            "directly" if n == 1
+            else f"{n} unfinished workstreams {OTHERS} wait on its work, {impact.direct} directly"
+        )  # fmt: skip
         if impact.initiatives:
-            text = f"{esc(text)}, of {', '.join(named(a) for a in impact.initiatives)}"
+            text += f", of {', '.join(named(a) for a in impact.initiatives)}"
+        if m:
+            text += esc(f"; {m} more may, through a link of unknown state")
+        text += "."
     else:
-        text = esc("No unfinished workstream waits on its work")
-    if m:
-        text += esc(f"; {m} more may, through a link of unknown state")
-    out = f'<p class="impact">{text}.</p>'
+        more = f"; {m} more may, through a link of unknown state" if m else ""
+        text = esc(_none("No unfinished workstream of another initiative waits on its work", card,
+                         more))  # fmt: skip
+    if impact.own:
+        own = impact.own
+        text += esc(f" {own} of its own workstreams {'waits' if own == 1 else 'wait'} on others "
+                    "of its own.")  # fmt: skip
+    out = f'<p class="impact">{text}</p>'
     if n or m:
 
         def item(r: Reached) -> str:
@@ -256,19 +295,24 @@ def _impact(card: Card, anchor: str, end: Callable[[End], str], named: Callable[
                 + "</ul></li>"
             )
         out += (
-            f'<details id="{esc(anchor)}-waiting" class="show-all" data-remember><summary>'
-            f"Workstreams waiting: {n + m}</summary><ul>{items}</ul></details>"
+            f'<details id="{esc(fold())}" class="show-all" data-remember><summary>'
+            f"Workstreams {OTHERS} waiting: {n + m}</summary><ul>{items}</ul></details>"
         )
     return out
 
 
 def dependencies(
-    card: Card, anchor: str, end: Callable[[End], str], named: Callable[[str], str]
+    card: Card,
+    anchor: str,
+    fold: Callable[[str], str],
+    end: Callable[[End], str],
+    named: Callable[[str], str],
 ) -> str:
     """A card's links (R9-R14): what its workstreams wait on, blocking and unknown first and
-    the satisfied ones behind a control; its suggestions apart; what waits on its work and how
-    much; its overview and related work under their own names. *end* shows an end of a link,
-    *named* links to a card by its anchor."""
+    the satisfied ones behind a control; its suggestions apart; the links of its finished work
+    apart; what waits on its work and how much; its overview and related work under their own
+    names. *fold* makes the id of a control from a base unique on the page, *end* shows an end
+    of a link, *named* links to a card by its anchor."""
     out = ['<div class="deps">']
     if card.index is not None:
         out.append(
@@ -276,18 +320,27 @@ def dependencies(
             f"{esc(card.index)}, as its chart was not read: {esc(INDEX_ONLY)}.</p>"
         )
     out += [f'<p class="unknown">Its links were not read: {esc(why)}.</p>' for why in card.unread]
-    if not (card.waits_on or card.suggested or card.waiting or card.overview or card.related):
+    out += [
+        f'<p class="unknown">Which chart is its own is ambiguous, so its published index is not '
+        f"read and its links stand on the cards of the charts: {esc(why)}.</p>"
+        for why in card.ambiguous
+    ]
+    if not (
+        card.waits_on or card.suggested or card.finished or card.waiting or card.overview
+        or card.related or card.impact.unknown or card.impact.own
+    ):  # fmt: skip
         if not card.unread:
-            out.append("<p>Nothing waits on it, and it waits on nothing that is recorded.</p>")
+            said = "Nothing waits on it, and it waits on nothing that is recorded"
+            out.append(f"<p>{esc(_none(said, card))}</p>")
         return "".join(out) + "</div>"
     rows = [link_row(d, i, end) for i, d in card.waits_on if d.state != "satisfied"]
     done = [link_row(d, i, end) for i, d in card.waits_on if d.state == "satisfied"]
     out.append("<h5>Waits on</h5>")
     out.append(
-        _state_list(rows, done, f"{anchor}-satisfied", "prerequisites")
+        _state_list(rows, done, lambda: fold(f"{anchor}-satisfied"), "prerequisites")
         or (
             "<p>Not known: its links were not read.</p>" if card.unread
-            else "<p>It waits on nothing that is recorded.</p>"
+            else f"<p>{esc(_none('It waits on nothing that is recorded', card))}</p>"
         )
     )  # fmt: skip
     if card.suggested:
@@ -296,10 +349,19 @@ def dependencies(
             "waits on them.</p>"
             f"<ul>{''.join(link_row(d, i, end) for i, d in card.suggested)}</ul>"
         )
-    out.append("<h5>Waiting on this</h5>" + _impact(card, anchor, end, named))
+    if card.finished:
+        out.append(
+            '<h5>Of finished work</h5><p class="quiet">Its work at these links is finished: '
+            "they hold nothing.</p>"
+            f"<ul>{''.join(link_row(d, i, end, finished=True) for i, d in card.finished)}</ul>"
+        )
+    out.append(
+        "<h5>Waiting on this</h5>" + _impact(card, lambda: fold(f"{anchor}-waiting"), end, named)
+    )
     rows = [link_row(d, "", end, evidence=False) for d in card.waiting if d.state != "satisfied"]
     done = [link_row(d, "", end, evidence=False) for d in card.waiting if d.state == "satisfied"]
-    out.append(_state_list(rows, done, f"{anchor}-waiting-satisfied", "links"))
+    if rows or done:
+        out.append(_state_list(rows, done, lambda: fold(f"{anchor}-waiting-satisfied"), "links"))
     for title, deps in (("Overview", card.overview), ("Related", card.related)):
         if deps:
             out.append(f"<h5>{title}</h5><ul>{''.join(link_row(d, '', end) for d in deps)}</ul>")
