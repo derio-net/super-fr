@@ -563,7 +563,7 @@ steps:
             code_tree: 2b9b94ef36f2bca6dce7466eb8116d91d99dcd8c9f5c54fd96f48ac9dae798db
             changes: []
             predecessor: e1dff6da24f4d12b721569dfefe06851186530d8557ac8c673e6f78df8ef8e94
-            revision: 7637f66ec7e7841a00c6909b920c2be51472f5466f72e5eb84266999bd74c95b
+            revision: e085c51021a459899c3c3c2bcd024a77062b87cfb80802a475b15b7a38084f11
             transitions:
             - predecessor: 2283b9260ee5d20d7e64a8c9d109cd79139ca7966cb53f9c4c1426e651122899
               event: fix-check
@@ -591,6 +591,23 @@ steps:
                 tree: 4d638193d9644c45aac17e76a194450fd5c625743be5b460263568ba71912dc5
                 findings: l-docs-accuracy-r3,l-tests-r4
                 opened: '2027-01-02T17:35:32.842249+00:00'
+                session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+            - predecessor: 7637f66ec7e7841a00c6909b920c2be51472f5466f72e5eb84266999bd74c95b
+              event: fix-checked
+              results:
+                round: '2'
+                checker: FixCheckLensR2
+                answers: l-docs-accuracy-r3=fixed,l-tests-r4=fixed
+                raised: l-docs-accuracy-r7:in,l-docs-accuracy-r8:in
+            - predecessor: 7637f66ec7e7841a00c6909b920c2be51472f5466f72e5eb84266999bd74c95b
+              event: fix-check
+              results:
+                round: '3'
+                from: c72841db6ce645658389f15e987ed904d3a1375b
+                to: 11115358b85332a2c9210f7ab7f6bc3655ccffa3
+                tree: cdb44c3f9589870d994a066f32b1c38216e379656888a883be2901a11954e169
+                findings: l-docs-accuracy-r7,l-docs-accuracy-r8
+                opened: '2027-01-02T17:41:54.378561+00:00'
                 session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
             journaled: 29
           harness: omp
