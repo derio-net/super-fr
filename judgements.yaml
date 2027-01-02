@@ -64643,6 +64643,10 @@ batches:
     runner: hand
     handle: archived
     archived: 0
+  - kind: claims_released
+    at: '2027-01-02T08:44:50.873732Z'
+    keys:
+    - super-fr#2315
 - id: roadmap-lifecycle
   title: 'Roadmap: lifecycle, dependencies and downstream impact'
   ids:
@@ -71289,6 +71293,12 @@ queues:
       sha: 9a38073be462c0996fa6056d98af40b2225a6bc1
       kind: final
       version: 11.22.0
+  - kind: queue_land
+    at: '2027-01-02T08:44:13.524459Z'
+    main: 9a38073be462c0996fa6056d98af40b2225a6bc1
+  - kind: train_end
+    at: '2027-01-02T08:44:20.607192Z'
+    detail: 'the train ends: landed release 11.22.0'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
