@@ -90,5 +90,22 @@ journal:
       between the two leaves that file, and the sweep does not remove it, as its name starts with
       a dot. It is small and private; removing such files belongs to the sweep of the lock
       directory as a whole.
+  - kind: discovery
+    id: p2-d3
+    phase: 2
+    title: uv's own Python has no os.pidfd_open, and a reading in the one thread held a piped caller; a second thread now lets go of stderr
+    body: |
+      uv's standalone CPython 3.14.6 on Linux is built without `os.pidfd_open`, so no helper
+      started there. The helper now calls the system call itself through ctypes (434 on every
+      architecture), close-on-exec, and any failure to register is an OSError, which means no
+      helper. The helper's own stderr is /dev/null and the command's stderr reaches it as a
+      second descriptor that nothing it starts inherits, so no traceback can reach the command.
+      A reading takes 0.2-0.3 s on macOS and up to its 10 s timeout on a loaded host, and the one
+      thread did not see the end of the pid during it, so `fr hosts run -- true 2>&1 | cat`
+      waited for the base-line reading. A daemon thread now only waits for the end, points that
+      descriptor at /dev/null and sets an event; it blocks SIGALRM, so the write's timer
+      interrupts the main thread. The module docstring says so; the spec's "one thread" is
+      corrected by the orchestrator. Measured on macOS 27.2: `fr hosts run -- true 2>&1 | cat`
+      takes 1.06-1.12 s, against 0.88-0.94 s at a803ca15d1 (5 runs each, warm).
 resolves: []
 evidence: {}
