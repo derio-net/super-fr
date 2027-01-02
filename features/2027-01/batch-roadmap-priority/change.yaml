@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: A Roadmap page shows every ranked feature, tracked epic and chart once, with its rank, the reason for it, ties, parking and when it was assessed, and hides completed work but never unknown work; a ranked entry can name a chart before it is published and carry its own assessed_at and parked (judgements schema 23)
