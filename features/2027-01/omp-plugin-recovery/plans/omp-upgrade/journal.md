@@ -407,3 +407,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2432.
 ### l-docs-accuracy-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2434] · resolves l-docs-accuracy-r6: docs/reference/install.md leaves out the OpenCode agents that install.sh installs
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2434.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved-2 created=2027-01-02T18:04:05+00:00 state=open resolves=l-security-r4 tracked_by=https://github.com/derio-net/super-fr/issues/2435 -->
+### l-security-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2435] · resolves l-security-r4: The older omp-install.sh scenario keeps the caller's HERMES_HOME too
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2435.
