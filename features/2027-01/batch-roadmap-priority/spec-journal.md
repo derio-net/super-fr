@@ -362,3 +362,10 @@ run_kind: candidate
 ### plan-review-interrupted · decision · The interrupted plan-review step was put back to pending by reverting its one commit
 
 The driver's own shell timeout killed fr during the chained plan-review step; fr holds such a run and has no command to release it. Inspected: the step runs fr plan self-review, which writes nothing, and the only change was commit 68dbcb605b (the step marked running in run.yaml). The operator chose: revert that commit and let fr run the step again. Reverted in 3e536a8445.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2027-01-02T04:19:11+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the page is a file a command writes, and the candidate walk and the browser evidence exercise it before the merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)

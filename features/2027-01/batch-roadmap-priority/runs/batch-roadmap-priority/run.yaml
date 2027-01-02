@@ -734,8 +734,10 @@ steps:
           lenses: docs-accuracy=16:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-docs-accuracy-r10;errors=23:l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5;security=25:l-security-r1,l-security-r2,l-security-r3
           fix_checks: 1:LensFixCheck:94fc6a9f6aa2..42226e607a20;2:LensFixCheck2:42226e607a20..3e3c0d25818e;3:LensFixCheck3:3e3c0d25818e..d9c5a8e0bc0c
   deliver:
-    state: running
-    at: '2027-01-02T03:57:38+00:00'
+    state: done
+    at: '2027-01-02T04:19:08+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2411
     units:
       step/deliver:
         attempts:
@@ -847,8 +849,19 @@ steps:
             predecessor: d8aaee5b9bc11f32a11335230a4032909f9899f58855db2cf7ad2fdf1a010ebe
             revision: fb218c78e507af3fea0ee4e46b043457cc78c34680b7e4e94de54b9ebb26fcee
             transitions: []
+            receipt: 556d2ba8c88dd7d731622a1b5877e46f59ae940fe89d770b38e56f64147ddee5
+            results: {}
           harness: omp
           session: 7dc5ae3e-6f02-4dc4-9a86-dc888dce6fc2
+          returned: '2027-01-02T04:12:56+00:00'
+          outcome: done
+        evidence:
+          tests: ci:54bdad0c34ae14240593c154f300f265a8d619d0+7ac4f7d476531c5a6968a3852100051dd4934fe2;landing=queue;proof=51a0e13ecf235de1e962151a40c03ae3d8b70eba.7278bf20bb05e878c027bc4d8961c447981b142dfd4d5a4bd10871d4cad7bda2;tree=580be943dc4d563d68ef309db077cf6df9770d6efafe4a6be1cc11c64bca68ad
+          walk: 20270102T040041Z.log@a7880ebb1353
+          proportionality: 2eed1618ccf56b0a9e31675da8b9f72e0e6b8acf:477e33e7cadd5cd8b57869e286a08bdaeadb47d9bba7389f619348df3b491690
+          docs: 2eed1618ccf56b0a9e31675da8b9f72e0e6b8acf:3ffa31c22baf53105211de45e8dbbf91f3cd09f4e0fd52955f8082e86c1c5969
+          visual: triage-roadmap-one-card:9:5375c9dea76c,triage-roadmap-rank:4:e58eed67f9f1,triage-roadmap-assessment-age:3:f5f5c0128828,triage-roadmap-parked:3:8b8636ca6251,triage-roadmap-completed-unknown:7:35817a2b6c02,triage-roadmap-filter-links:10:ec2302262b33
+          settle: managed
 execution:
   workflow: d6ea824473c3902d2a36c0d4cebfdf0eaa054be2c3a63584c4b91b4a3cc553ee
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
