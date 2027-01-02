@@ -139,16 +139,18 @@ def _blocked(_number: int, _frame: object) -> None:
 
 def say(line: str, end: EndOf) -> None:
     """Write *line* to stderr in one write while the command runs, when `poll` says there is
-    room within a second and the write ends within it too; else drop it."""
+    room and the write ends, all within a second; else drop it."""
     data = line.encode()
+    deadline = time.monotonic() + WRITE_WAIT
     poll = select.poll()
     poll.register(2, select.POLLOUT)
     events = poll.poll(WRITE_WAIT * 1000)
     broken = select.POLLERR | select.POLLHUP | select.POLLNVAL
-    if not events or events[0][1] & broken or end.wait(0):
+    left = deadline - time.monotonic()
+    if not events or events[0][1] & broken or end.wait(0) or left <= 0:
         return
     before = signal.signal(signal.SIGALRM, _blocked)
-    signal.setitimer(signal.ITIMER_REAL, WRITE_WAIT)
+    signal.setitimer(signal.ITIMER_REAL, left)
     try:
         os.write(2, data)
     except OSError, _Blocked:
