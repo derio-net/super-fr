@@ -1264,3 +1264,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2427.
 ### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2428] · resolves l-security-r3: The published copy's note on stale in-progress labels prints the local --dir path, user name included, as the base did
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2428.
+
+<!-- fr:journal kind=finding scope=plan id=overview-approve-red-resolved-2 created=2027-01-02T18:03:09+00:00 state=open resolves=overview-approve-red out_of_scope=true answered_by=operator -->
+### overview-approve-red-resolved-2 · finding [out-of-scope] · resolves overview-approve-red: Overview asks to approve a delivered PR whose CI is red while its session already has the failure
+
+The operator answered: leave it out of this PR and open the issue in derio-net/super-fr. Overview behaved so before this change.
