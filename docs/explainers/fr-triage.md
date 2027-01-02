@@ -222,8 +222,9 @@ must be in sync first (`fr triage state fetch` with the same scope); fr pushes t
 outcome there too, refusing a deleted state branch or unrelated local edits. If the
 push landed but the local base could not be saved, run the same state fetch to repair
 it. A local-only scope stays local. For a pre-S1 cache, check which copy is live
-before naming it explicitly with `--dir`. If its scope has a state branch, confirm that
-directory once with `fr triage state writer` before the `--yes`. Retry the inventory or move:
+before naming it explicitly with `--dir`. If its scope has a state branch, first confirm that
+directory once: `fr triage state writer --dir <dir> --yes`, with the same scope options. Retry
+the inventory or move:
 another scope or an independent batch close-out can still hold it. Neither the move
 nor inventory performs reconciliation.
 
