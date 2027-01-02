@@ -250,7 +250,7 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-02T13:21:03+00:00'
           ticket:
@@ -354,12 +354,20 @@ steps:
             - predecessor: c162c0a49a1f258cd123539d18405bcb06bfc8da0697936da62b87448ac65e1c
               event: claim
               results: {}
+            receipt: b3e1d7454b0efb930681b50c0640ad94ec61ab9a1e8668005f50a2791daffc63
+            results:
+              plan: 2f208775d6cea3a13aca32661eb49ace18e4b4894e5588391d7d71258922cf5b
           agent: OmpUpgradeExec2
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+          returned: '2027-01-02T15:57:45+00:00'
+          outcome: done
+        evidence:
+          visual: omp-stale-guard-notice:3:9bcaa6092a00
   journal-check:
     state: pending
   lens-review:

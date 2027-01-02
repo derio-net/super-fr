@@ -1,2 +1,171 @@
 <!-- fr:journal-schema=8 -->
 # Journal: 2027-01-omp-plugin-recovery--omp-upgrade
+
+<!-- fr:journal kind=discovery scope=plan id=reload-keep-measured created=2027-01-02T15:56:48+00:00 phase=1 -->
+### reload-keep-measured · discovery · /reload keep and /reload run the newly installed extension code from the unchanged path, in the same session (phase 1)
+
+Re-measured by this executor on omp 19.9.2: a throwaway HOME, interactive sessions in a private
+tmux server, the scripted model tests/scenarios/_omp_upgrade_walk.py, and a local marketplace
+whose one plugin (version `current` in the catalog and plugin.json) held only a scratch capture
+extension in hooks/pre/ that logs every module load, factory run, session_start,
+session_shutdown and before_agent_start with a per-copy tag. Each copy was swapped in whole,
+then `omp plugin marketplace update` and `omp plugin upgrade super-fr@derio-net--super-fr`;
+the directory stayed `derio-net--super-fr___super-fr___current`.
+1. The code running afterwards is the new one. After the upgrade, the turn before the reload
+   still reached the old tag's before_agent_start; after `/reload keep` only the new tag's.
+2. The old code gets the main session's `session_shutdown` with
+   `{"type": "session_shutdown", "reason": "reload"}`; closing the terminal (tmux
+   kill-session) sends `reason: "shutdown"`. Same shape, agent and fields as the committed
+   captures tests/fixtures/omp/events/session_shutdown-main-reload.json and
+   session_shutdown-main-shutdown.json, which are kept.
+3. `session_start` follows at once, `{"type": "session_start"}` with no reason, under the same
+   session id.
+4. Both run again: the new module is evaluated first (before the old shutdown), then the new
+   factory.
+A second session started on that release, upgraded again and given plain `/reload`, did the
+same (reason "reload", new module then factory, session_start). A session started on a
+versioned directory (1.0.0), which the move then deleted (marketplace remove, add the `current`
+copy, plugin upgrade), ran the new module from `___current` after `/reload keep`.
+The live scenario confirms it with fr's real extension: after `/reload keep` the notice is gone
+and the turn gets the new release's rule text (RULEMARK-THREE, none of the older one).
+
+<!-- fr:journal kind=decision scope=plan id=reload-command created=2027-01-02T15:56:48+00:00 phase=1 -->
+### reload-command · decision · The reload command is /reload keep: in the notice, the installer's message and docs/omp.md (phase 1)
+
+The spec's Risks section made the word depend on the measurement (discovery reload-keep-measured):
+`/reload keep` loads the new extension code from the unchanged path and keeps the session and its
+id, so the notice, the installer's recovery message and docs/omp.md name it, and none asks for a
+restart. The extension names it once, `RELOAD_COMMAND` in packages/fr-omp-extension/src/index.ts.
+
+<!-- fr:journal kind=decision scope=plan id=not-armed-status-stays created=2027-01-02T15:56:48+00:00 phase=1 -->
+### not-armed-status-stays · decision · The not-armed warning stays on the status line for the rest of the session, with the notice after it (phase 1)
+
+P1.T4.S3 gives `setStatus` one caller (`showStatus`), which composes fr's segment or the
+not-armed warning, then the stale-guard notice. The warning stands in for the segment once set,
+so a later segment refresh after a binding `bash` call no longer overwrites it, as it did before;
+the session stays refused for good (p3-r3), so the warning now says so for as long. Pinned by
+shell.test.ts "the warning stays over a later segment refresh, and the stale-guard notice
+follows it", which fails against origin/main's index.ts.
+
+<!-- fr:journal kind=discovery scope=plan id=marketplace-list-shape created=2027-01-02T15:56:48+00:00 phase=1 -->
+### marketplace-list-shape · discovery · `omp plugin marketplace list` prints each marketplace as `  <name>  <source>`, which is how install.sh tells the move (phase 1)
+
+omp 19.9.2: `Configured Marketplaces:`, a blank line, then one line per marketplace, its name and
+the directory it was added from. install.sh reads the source there to tell the one-time move
+(registered at another directory) from a later install (registered at ~/.cache/fr/omp/marketplace).
+The live scenario's move asserts the installer's "Moving omp's derio-net--super-fr" line against
+the real omp; the stub omp of tests/integration/test_install_omp.py prints the same shape.
+
+<!-- fr:journal kind=discovery scope=plan id=scenario-fails-on-main created=2027-01-02T15:56:48+00:00 phase=1 -->
+### scenario-fails-on-main · discovery · The live scenario's part (a) fails on origin/main's install.sh with Unknown agent, and the whole scenario passes on this branch (phase 1)
+
+P1.T6.S3, re-run by this executor. A copy of this checkout with scripts/install.sh from
+origin/main, and the scenario cut to part (a): the install gave
+`derio-net--super-fr___super-fr___11.23.0`, the upgrade to the next release replaced it with
+`___11.23.1`, and the open session's next dispatch returned `Task Walk0 failed preflight:
+Unknown agent "fr-spec-reviewer" ... Searched: ... derio-net--super-fr___super-fr___11.23.0/agents`;
+no child ran. On this branch the whole tests/scenarios/omp-upgrade-live.sh passed
+(`ok: omp-upgrade-live`), parts (a) to (e) and the uninstall, with the real fr.
+The new bun tests of P1.T2-T4 fail against origin/main's index.ts and release.ts (14 failures
+and release.test.ts's missing `releaseIn`), and pass on this branch.
+
+<!-- fr:journal kind=discovery scope=plan id=real-fr-binding created=2027-01-02T15:56:48+00:00 phase=1 -->
+### real-fr-binding · discovery · Part (c) of the live scenario now binds through the real fr: attach and detach, fr's state and its session index (phase 1)
+
+tests/scenarios/omp-upgrade-live.sh makes its workspace with the real `fr isolation up
+--branch feat` (host-worktree mode, after `fr init validator-wrapper`) in a throwaway repository
+under the throwaway HOME, and puts a wrapper first on PATH that logs each `fr isolation
+attach|detach` the extension asks for and then execs the caller's fr (in `fr verification walk`
+and test_scenarios.py the candidate's install; here this checkout's .venv fr). Checked in fr's
+state (`fr isolation status --repo <base> --format json`) and the index
+~/.cache/fr/sessions/<id>.json: the session is bound once it starts; after `/reload keep` and
+after `/reload` it is bound by the same binding (unchanged `first_attached_at`, so no detach
+and re-attach in between) and no detach was asked for; once the session ends it is gone from
+both. A stand-in `gh` that exits 1 stands for "no forge" (see finding status-needs-gh).
+
+<!-- fr:journal kind=discovery scope=plan id=row-coverage created=2027-01-02T15:56:48+00:00 phase=1 -->
+### row-coverage · discovery · What covers each of the five rows: one live scenario part, and CI tests for the parts that need no omp (phase 1)
+
+Scenario for every row: tests/scenarios/omp-upgrade-live.sh (test_scenarios.py
+test_omp_upgrade_live; exits 3, a skip, without omp, python3, tmux, jq, rsync, git or fr).
+- omp-upgrade-keeps-agents (R1, R2, R4): part (a). CI: packages/fr-omp-extension/test/release.test.ts
+  (hooks/VERSION first); tests/integration/test_install_omp.py
+  test_a_fresh_install_builds_the_copy_and_registers_it, test_claude_codes_marketplace_and_manifest_are_unchanged,
+  test_an_installed_plugin_is_upgraded_not_installed_again, test_a_second_install_leaves_no_file_the_new_source_lacks,
+  test_the_marketplace_copy_of_the_omp_bundle_is_the_committed_one.
+- omp-fixed-path-move (R3, R8, R9): part (d) and the uninstall. CI: test_install_omp.py
+  test_a_versioned_install_moves_to_the_copy_and_says_how_sessions_recover, test_the_recovery_message_appears_on_the_move_only,
+  test_a_move_omp_refused_prints_no_recovery_steps, test_the_install_after_a_half_done_move_prints_the_recovery_steps,
+  test_a_failed_omp_step_warns_by_name_and_never_fails_the_install, test_a_copy_that_cannot_be_built_warns_and_registers_nothing,
+  test_uninstall_reverses_exactly_the_omp_install. R9: `fr docs check` and the docs-accuracy lens.
+- omp-reload-keeps-workspace (R5): part (c), with the real fr. CI: session.test.ts
+  "session_shutdown: unbind the main session only" (a reload of the main session detaches nothing;
+  shutdown, quit and a non-string reason detach; a subagent never).
+- omp-subagents-keep-rules (R6): part (e). CI: session.test.ts "the rules are shared by every session of the process".
+- omp-stale-guard-notice (R7): part (b), with the visual captures. CI: session.test.ts
+  "the stale-guard notice"; shell.test.ts "the warning stays over a later segment refresh, and the
+  stale-guard notice follows it".
+
+<!-- fr:journal kind=discovery scope=plan id=swap-window-unmeasured created=2027-01-02T15:56:48+00:00 phase=1 -->
+### swap-window-unmeasured · discovery · A dispatch that lands while omp replaces the ___current directory was not measured (phase 1)
+
+The spec's accepted risk. The scenario upgrades between turns; no dispatch ran during the copy.
+docs/omp.md says to repeat such a dispatch, which is safe because omp refuses it in preflight.
+
+<!-- fr:journal kind=finding scope=plan id=stand-in-fr-binding created=2027-01-02T15:56:48+00:00 phase=1 state=fixed review_scope=in -->
+### stand-in-fr-binding · finding [fixed] (reviewer: in scope) · The live scenario proved the reload binding with a stand-in fr, not the real fr isolation attach/detach (phase 1)
+
+The first attempt's part (c) put a stand-in `fr` on PATH that kept one file per bound session.
+Fixed in 39cce1b1f2: part (c) now runs the real fr (discovery real-fr-binding), and parity.yaml's
+omp notes for fr-session-bind, fr-session-unbind and status-line now say it was observed live
+with the real fr.
+
+<!-- fr:journal kind=finding scope=plan id=recovery-message-on-refused-move created=2027-01-02T15:56:48+00:00 phase=1 state=fixed review_scope=in -->
+### recovery-message-on-refused-move · finding [fixed] (reviewer: in scope) · install.sh printed the recovery steps even when omp refused the move, and none after a half-done one (phase 1)
+
+The message was keyed to the source omp listed before the install, so a move omp refused (the
+old directory still in place) printed "omp has removed" it; and after a move whose remove
+succeeded but whose add failed, the next install saw no marketplace, took itself for a fresh
+install, upgraded the versioned directory away and printed nothing. Fixed in f0df797897 and
+5dd79260b8: the steps print when the marketplace was registered elsewhere, or at none while the
+plugin is installed, and is registered at the copy afterwards. Tests
+test_a_move_omp_refused_prints_no_recovery_steps and
+test_the_install_after_a_half_done_move_prints_the_recovery_steps (both seen red first);
+docs/omp.md says so.
+
+<!-- fr:journal kind=finding scope=plan id=docs-mcp-claim created=2027-01-02T15:56:48+00:00 phase=1 state=fixed review_scope=in -->
+### docs-mcp-claim · finding [fixed] (reviewer: in scope) · docs/omp.md said neither /reload nor /reload keep reconnects MCP servers (phase 1)
+
+omp's own docs say that only of ACP and RPC modes (omp://marketplace.md); in the interactive
+terminal `/reload` reloads MCP servers (omp://system-prompt-customization.md), and nothing here
+measured it. The sentence was removed in 90afc22f3a.
+
+<!-- fr:journal kind=finding scope=plan id=concurrent-unbind-loses-one created=2027-01-02T15:56:48+00:00 phase=1 state=open review_scope=out -->
+### concurrent-unbind-loses-one · finding [open] (reviewer: out of scope) · Two fr isolation detach (or attach) at once can leave a session listed in the workspace's state (phase 1)
+
+packages/fr/src/fr/isolation/sessions.py `_drop_binding` and `attach` load the workspace's state
+file, change it and save it with no lock. Two omp sessions that end together each start a
+detached `fr isolation detach`; both read [S1, S2] and the last write keeps the other one. Seen
+in the live scenario (d1 and d2 killed at once: d1 stayed in `fr isolation status` with its index
+gone) and reproduced with the real fr in a throwaway repo: attach S1 and S2, then two concurrent
+detaches left ['S1'], ['S1'], ['S2'] in three rounds. This change does not touch sessions.py;
+the scenario now ends one session at a time. It weakens R5's "ending the session still removes
+it" when sessions end together.
+
+<!-- fr:journal kind=finding scope=plan id=status-needs-gh created=2027-01-02T15:56:48+00:00 phase=1 state=open review_scope=out -->
+### status-needs-gh · finding [open] (reviewer: out of scope) · fr isolation status crashes with a traceback when gh is not on PATH (phase 1)
+
+With no `gh` on PATH, `fr isolation status --repo <repo> --format json` raised
+`FileNotFoundError: [Errno 2] No such file or directory: 'gh'` from its pull-request lookup
+instead of reporting no pull request; with a gh that exits 1 it answers `pr: null`. Seen in the
+live scenario's narrowed PATH; the scenario now carries a failing gh stand-in. Predates this change.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p1-t1 created=2027-01-02T15:56:48+00:00 phase=1 -->
+### no-refactor-p1-t1 · discovery · no-refactor-because P1.T1 (phase 1)
+
+a measurement in a throwaway HOME: its capture extension and driver are scratch files outside the repo, never committed, so there is no product code to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p1-t7 created=2027-01-02T15:56:48+00:00 phase=1 -->
+### no-refactor-p1-t7 · discovery · no-refactor-because P1.T7 (phase 1)
+
+a page, parity notes and terminal captures: this task wrote no code
