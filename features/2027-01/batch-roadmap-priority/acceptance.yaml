@@ -98,9 +98,15 @@ rows:
       on Roadmap, and is not offered as next work
     origin:
     - spec:2027-01-batch-roadmap-priority#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_parked_by_reason_and_by_issues_say_which_with_the_reason_or_the_detail
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_an_epic_whose_own_issue_is_judged_parked_says_that_this_never_parks_it
+      - super-fr:tests/unit/test_triage_roadmap_pages.py#test_next_up_leaves_out_a_parked_initiative_and_links_each_row_to_its_card
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_roadmap
+    status: ci
+    notes: unit tests and the triage-roadmap scenario
     verify: candidate
     visual:
       states:
