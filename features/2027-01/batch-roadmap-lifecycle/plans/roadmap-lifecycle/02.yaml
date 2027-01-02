@@ -51,13 +51,13 @@ tasks:
       Red: direct and indirect dependents, in the same chart and across charts, each counted once however many paths reach it; finished dependents and satisfied or suggested links left out; what is reached only through an unknown link counted apart; a cycle ends and never counts the initiative's own start twice; the initiatives they belong to are named; the work grows linearly with the links, pinned by counting steps on a long chain.
   - id: P2.T2.S2
     text: |-
-      Green: the walk in roadmap_links.py, over one graph built once for the page.
+      Green: the walk in roadmap_links.py, over one graph built once for the page. It takes any set of starting workstreams, so that phase 3 can ask it about one.
 - number: 3
   title: Dependencies on the page and in the filter (R9 to R16)
   steps:
   - id: P2.T3.S1
     text: |-
-      Red: the card's Waits on, Suggested, Waiting on this, Overview and Related parts, with blocking and unknown first and satisfied ones behind a control; links to the other card by its anchor; a card with no link says nothing waits and it waits on nothing that is recorded; the dependency filter's four values on the card and its Lifecycle row; hostile reasons, decisions and chart names stay text; equal bytes twice. Under node: a link to another card switches the view and opens what hides it.
+      Red: the card's Waits on, Suggested, Waiting on this, Overview and Related parts, with blocking and unknown first and satisfied ones behind a control; links to the other card by its anchor; a card with no link says nothing waits and it waits on nothing that is recorded; the dependency filter's four values on the card and its Lifecycle row; each link row on the dependent's card has an id unique on the page, also when two rows of a chart share an id, and an address naming it opens what folds it; hostile reasons, decisions and chart names stay text; equal bytes twice. Under node: a link to another card switches the view and opens what hides it.
   - id: P2.T3.S2
     text: |-
       Green: the parts in roadmap_sections.py and the fourth dimension of the bar; `write_overview` builds the links once.

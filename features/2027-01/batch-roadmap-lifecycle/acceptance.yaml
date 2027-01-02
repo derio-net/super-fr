@@ -133,7 +133,7 @@ rows:
     scenario: tests/scenarios/roadmap-dependencies.sh
   - id: roadmap-stage-dependency-filter
     capability: triage pages
-    acceptance: Roadmap can be filtered by stage and by dependency in both views
+    acceptance: Roadmap can be filtered by stage and by dependency in Priority and Lifecycle
     origin:
     - spec:2027-01-batch-roadmap-lifecycle#R15
     - spec:2027-01-batch-roadmap-lifecycle#R16
@@ -152,7 +152,7 @@ rows:
   - id: roadmap-lifecycle-docs
     capability: triage pages
     acceptance: The triage skill and docs explain the stages, what proves each, the
-      two views and how to read a dependency
+      three views and how to read a dependency and the graph
     origin:
     - spec:2027-01-batch-roadmap-lifecycle#R18
     levels: {}
@@ -164,6 +164,9 @@ rows:
     acceptance: Roadmap draws how initiatives and their workstreams depend on each other,
       each link with its state, and names the bottlenecks and the links that need review
     origin:
+    - spec:2027-01-batch-roadmap-lifecycle#R5
+    - spec:2027-01-batch-roadmap-lifecycle#R15
+    - spec:2027-01-batch-roadmap-lifecycle#R16
     - spec:2027-01-batch-roadmap-lifecycle#R19
     - spec:2027-01-batch-roadmap-lifecycle#R20
     - spec:2027-01-batch-roadmap-lifecycle#R21
@@ -181,6 +184,10 @@ rows:
       - no-link-between-initiatives
       - bottlenecks
       - links-needing-review
+      - outside-workstreams
+      - completed-workstream-graphs
+      - independent-initiatives
+      - unknown-prerequisite-node
       - graph-filtered
       - graph-dark
       - graph-phone

@@ -48,7 +48,7 @@ A **workstream** is one issue of an initiative, or one sub-feature of it that ha
 | R4 | Each card shows its main stage and how many workstreams are at each stage. Expanding its workstreams lists each one under its own stage, with its issue, what Merged is waiting for, and whether it is parked. |
 | R5 | Roadmap has three views of the same initiatives: Priority, the default, as today; Dependencies (R19); and Lifecycle, which lists each initiative that is not completed once under its main stage, with its rank, its breakdown and its expandable workstreams, and a link to its card. Completed ones are in a closed section of their own. A control expands the workstreams of every initiative at once. `roadmap.html#lifecycle` opens that view. |
 | R6 | Counts of initiatives stay counts of initiatives: no view, filter or expansion counts one twice, and workstreams are never added to them. An issue two initiatives share shows on both and is not summed across them. A workstream that is an epic with a card of its own links to that card and takes its main stage. Epics nested in a loop, and any that nests one of them, are of unknown progress and say so. |
-| R7 | Parking hides no stage: a parked initiative or workstream keeps the stage it is at and is marked as parked beside it, in both views. |
+| R7 | Parking hides no stage: a parked initiative or workstream keeps the stage it is at and is marked as parked beside it, in every view, on the nodes of a drawing too. |
 | R8 | An initiative whose merged work still holds a known post-merge gate is not completed, and its card names the gate and the work; its epic's own merged work counts too. One is completed only when every epic nested in it is, and is of unknown progress when a nested one is. Verification that is merely not recorded does not hold it open; the card then says how many of its workstreams that concerns. |
 | R9 | A card lists what its workstreams wait on and what waits on them, from the relationships of the charts: the workstream at each end, its stage, and a link to the other initiative's card. Each prerequisite is satisfied, blocking or unknown, by the same rule `fr epic check --ready` uses. |
 | R10 | Suggested links stand in a group of their own, marked as suggestions. They never count as blocking or as waiting. A shared wave, a batch order, a common overview, related work and an imported decision are never shown as a prerequisite. |
@@ -56,14 +56,14 @@ A **workstream** is one issue of an initiative, or one sub-feature of it that ha
 | R12 | A card says how many unfinished workstreams wait on its unfinished work, directly and indirectly, counts each once, names the initiatives they belong to, and lists them on request. Only confirmed prerequisites that are not satisfied carry this; what waits only through a link of unknown state is counted apart as unknown. A cycle ends the count and is counted once. |
 | R13 | What cannot be read is unknown, never satisfied and never absent. A prerequisite aimed at a chart or a child that cannot be read, an undisclosed one in a published index, and an issue whose state was not collected are each unknown with the reason. For an epic whose chart was not read, the links of its published index are shown instead, and the card says that links from charts that are not published may be missing. |
 | R14 | The overview a chart belongs to and its related work show on the card under their own names, apart from dependencies. |
-| R15 | The filter bar also filters by main stage and by dependency (waiting on a prerequisite, unknown prerequisite, has others waiting, has a suggested link), in every view, with saved views and addresses as today. An initiative that does not match is hidden from the cards and the lists; in a graph it is dimmed and named as outside the filter, never removed, so that no link looks absent. A stage or rank with nothing left is hidden with its heading, and a view with nothing to show says so. |
+| R15 | The filter bar also filters by main stage and by dependency (waiting on a prerequisite, unknown prerequisite, has others waiting, has a suggested link), in every view, with saved views and addresses as today. An initiative that does not match is hidden from the cards and the lists; a drawing keeps it, dimmed and named as outside the filter, and so does the list of links beside the drawing, so that no link looks absent; with every node outside, the view says so. A stage or rank with nothing left is hidden with its heading, and a view with nothing to show says so. |
 | R16 | Every view and expansion works with the keyboard and with scripts off, where the views show one after the other, each initiative expands on its own and the control that expands all is not shown. At 390px wide nothing scrolls sideways as a whole. The same inputs give the same page. |
-| R17 | A chart that neither the ranking nor the forge names is still named on Roadmap only, also as the other end of a link. Roadmap reads and writes nothing on the forge, fetches nothing, and neither view starts, orders or holds any work. |
-| R19 | The Dependencies view draws the initiatives that have a link to another initiative, confirmed or suggested, completed ones included, with an arrow from each prerequisite to what depends on it and prerequisites to the left. Each shows its title, main stage, how many of its prerequisites are blocking and how many workstreams wait on it, and links to its card. With no such link the view says that none is recorded between initiatives, and what would record one. `roadmap.html#dependencies` opens the view. |
-| R20 | Below it, each initiative that is not completed and whose own workstreams have links can be opened to the same drawing of those workstreams, with the workstreams of other initiatives they are linked to marked as outside. Completed ones with such links are behind a control of their own. |
-| R21 | An arrow shows its state (satisfied, blocking, unknown, suggested) by its line as well as its colour, with a legend, and every link drawn is also in a list of text beside it that gives both ends, the state and a link to its evidence on the card (R11). Links that form a cycle are drawn and named as a cycle. |
-| R22 | The view also lists: possible bottlenecks, the unfinished workstreams that at least two others wait on, most first, saying that this is a count and not a rank; links that need review, the suggested and the unknown ones with why; and the initiatives with no link to another, folded with their number. |
+| R17 | A chart that neither the ranking nor the forge names is still named on Roadmap only, also as the other end of a link. Roadmap reads and writes nothing on the forge, fetches nothing, and no view starts, orders or holds any work. |
 | R18 | The fr-triage skill and its mirrors, the triage page and the epics page of the docs describe the stages, what proves each, the three views and how to read a dependency and the graph. |
+| R19 | The Dependencies view draws the initiatives that have a link to another initiative, confirmed or suggested, completed ones included, with an arrow from each prerequisite to what depends on it. Confirmed prerequisites stand to the left of what depends on them, but for initiatives that need work of each other. Each node shows its title, main stage and parking, how many workstreams of other initiatives block it and how many unfinished workstreams of other initiatives wait on it, in those words, and links to its card, which has the full figures. A prerequisite that belongs to no initiative (a chart that is not there, a target the index does not disclose) is a node of its own, `unknown prerequisite`, with no card and its reason in the list. With no link between initiatives the view says that none is recorded, and what would record one. `roadmap.html#dependencies` opens the view. |
+| R20 | Below it, each initiative that is not completed and whose own workstreams have links can be opened to a drawing of those workstreams, each with its key, title, stage and parking, and with the workstreams of other initiatives they are linked to marked `outside` with their initiative. An own workstream links to its place on the initiative's card, a nested epic to its own card, an outside one to its initiative's card. Completed initiatives with such links are behind a control of their own. |
+| R21 | An arrow shows its state (satisfied, blocking, unknown, suggested) by its line as well as its colour. A legend gives the states and the direction, `prerequisite → dependent`. Every link drawn is also in a list of text beside the drawing with both ends, the state and a link to its evidence on the dependent's card (R11). A cycle is what `fr epic check` calls one, confirmed links that lead from a workstream back to itself, and only that is named a cycle. Initiatives that need different work of each other are said to do so, and are no cycle. |
+| R22 | The view also lists: possible bottlenecks, each unfinished workstream that at least two other unfinished ones wait on, directly or indirectly, through confirmed links that are not satisfied, each counted once, most first, with the direct number beside it, saying that this is a count and not a rank; links that need review, the suggested and the unknown ones, with why; the initiatives that are not completed and have no link to another, folded with their number; and, apart from those, the ones whose links were not read in full, with why. |
 
 ## Non-goals
 
@@ -71,6 +71,9 @@ A **workstream** is one issue of an initiative, or one sub-feature of it that ha
 - A stage for a written spec, or batch order on a card.
 - Zooming, dragging or a layout the reader changes, and a drawer for an initiative: the card holds
   its details. Aligning the finished views with their mockups is the epic's S13.
+- Of mockup 24: the state `Required` (blocking and unknown say more), column names, a count of done
+  work on a node, the reason written on a suggested arrow (the list has it) and `Focus on this
+  initiative`.
 - Judging whether a child may start: an open question that blocks one is `fr epic check`'s to say.
 - Changing relationships, readiness, dispatch, the merge queue or Next up. Following an item (S5),
   history of stages over time (S9).
@@ -131,7 +134,13 @@ page is written.
 Ends are `(repo, slug, sub-feature)`, or the issue when only an index names them, joined to the
 workstreams of R1. Impact is a walk over the confirmed links that are not satisfied, from the
 initiative's unfinished workstreams to unfinished dependents, each visited once; what is reached
-only through an unknown link is kept apart.
+only through an unknown link is kept apart. The walk takes any set of starts, so a card's impact and
+a single workstream's count (R22) are one function.
+
+An end a chart names belongs to that chart's initiative, and one that only an index names to the
+epic that lists the issue. A group owns an end only when no chart or epic does; its card still lists
+the links of its issues (R9). Each link row on the dependent's card has an id unique on the page, the
+address R21 uses.
 
 The page reads the contract of super-fr#2322 through `fr.epic.links`, not through its JSON, so both
 have one rule. A page of one scope stays local: Roadmap is not published, exported or carried by
@@ -154,23 +163,39 @@ renderer stays readable. Every text is escaped, chart text included.
 
 ### The graph (`fr/triage/roadmap_graph.py`, new)
 
-Pure: nodes and links in, one SVG string and its text list out, drawn when the page is written, so
-it needs no script, no fetch and no library. It reads the links `dependencies` gave and judges none.
+Pure: nodes and links in, one drawing and its text list out, made when the page is written, so it
+needs no script, no fetch and no library. It reads the links `dependencies` gave and judges none.
 
-Columns come from the links: a node stands one column right of the furthest of its prerequisites. A
-cycle is found with `fr.epic.links.components`; its nodes share a column and are named as a cycle.
-Suggested links do not decide a column unless nothing else does. Within a column nodes are ordered by
-the middle of their neighbours in the column before, then title, then anchor, so the same inputs
-give the same drawing. The work is linear in nodes and links but for sorting, and nothing recurses.
-Several links between two initiatives are one arrow with their number, at the worst of their states:
-blocking, then unknown, then satisfied; suggested ones are an arrow of their own.
+Columns are settled in two passes. First the nodes with a confirmed link, from the confirmed links
+alone: components (`fr.epic.links.components`) are taken as one, links inside one are ignored, and a
+component stands one column right of its furthest prerequisite. Then the nodes with suggestions only,
+in the same way from the suggestions; the first pass never moves. So a suggested arrow may point left,
+and does not promise an order. Nodes of one component share a column. Within a column the order is the
+mean row of a node's confirmed prerequisites in the column before, nodes with none last, then title,
+then anchor. Nothing recurses, and the work is linear in nodes, links and columns crossed, but for
+sorting. A bottleneck's count is a walk from each candidate; the page holds one such walk for each
+workstream with at least one unfinished dependent, never one for each pair.
 
-Each node is a link around its box. Colours are the page's tokens in light and dark; the line is
-solid for satisfied, thick for blocking, dotted for unknown and dashed for suggested. A long title is
-cut with its full text in the node's `title`. A drawing wider than its box scrolls inside the box.
-Nodes carry no `data-item`, so the filter bar's count does not change; a script dims the nodes whose
-card the bar hides (`fr:filtered`) and says how many. The lists are ordinary rows that carry their
-card's `item_attrs`.
+Arrows that pass a column run in a lane between its rows, arrows between nodes of one column in the gap
+beside it, and a link of a node to itself is a loop beside the node. No arrow crosses a box that is not
+one of its ends. Several links between two initiatives are one arrow with their number, at the worst of
+their states: blocking, then unknown, then satisfied; the suggested ones are an arrow of their own.
+
+Cycles are looked for between workstreams, not initiatives: `components` over the confirmed workstream
+links. A component of initiatives with no such cycle in it reads `these need work of each other`.
+
+Nodes are ordinary HTML links placed over an SVG of the arrows, which is hidden from assistive tech:
+the list of links says the same in text. So a node takes focus, is announced with its full title,
+stage, figures and whether it is outside the filter, and works again when it is followed twice. Colours
+are the page's tokens in light and dark; the line is solid for satisfied, thick for blocking, dotted for
+unknown and dashed for suggested. A long title is cut on the node only. A drawing wider than its box
+scrolls inside the box, which takes focus so that the keyboard can scroll it.
+
+Nodes and the list of links carry no `data-item`, so the filter bar neither counts nor hides them; a
+script marks those whose card the bar hides (`fr:filtered`), in words in the list, and says how many.
+The rows of the other lists carry `item_attrs`: a link that needs review those of the dependent's card,
+a bottleneck those of the initiative that owns the workstream, an opened drawing those of its
+initiative. Their headings' counts stay as written.
 
 ## Design shape
 
@@ -182,7 +207,7 @@ card's `item_attrs`.
 +     lifecycle.py           # merged_work; a stage per workstream, the main stage
 +     roadmap_links.py       # links with evidence, downstream impact
 +     roadmap_sections.py    # stage, workstream and dependency markup; the Lifecycle view
-+     roadmap_graph.py       # the drawing of links: columns, arrows, its text list
++     roadmap_graph.py       # the drawing of links: columns, lanes, arrows, its text list
       roadmap.py             # a held gate keeps an initiative from completed
       roadmap_render.py      # the three views, two more filters
       charts.py              # the specs at the charts' own tip, read when needed
@@ -234,9 +259,10 @@ one under way, beside one planned and beside finished ones. The second holds a s
 charts, a shared overview and wave with no link, an indirect dependent, a cycle, an unreadable
 chart, a closed chart, a target delivered by an archived spec, and a scope with no clone that falls
 back to indexes. It reads the drawing too: each link once with its state, prerequisites left of what
-depends on them, the cycle named, two links between the same initiatives as one arrow, a hostile
-title as text, a scope with no link between initiatives, and the bottleneck counts against the
-impact the cards give. It links a published chart to one nobody ranked or published and runs the leak
+depends on them, a cycle of workstreams named, two initiatives that need different work of each other
+not named as one, two links between the same initiatives as one arrow, a prerequisite that belongs to
+no initiative, an issue a group and an epic share, a hostile title as text, a scope with no link between
+initiatives, and bottleneck counts written by hand in the scenario. It links a published chart to one nobody ranked or published and runs the leak
 check of `triage-roadmap.sh` for that name. Both compare a second render byte for byte but for its
 render time. `triage-roadmap.sh` refused the word "verified" on the page; it now asserts that closed
 work with no merged pull request reads Closed and that nothing there reads Verified as a stage.

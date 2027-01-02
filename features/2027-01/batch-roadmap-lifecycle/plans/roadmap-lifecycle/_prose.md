@@ -1,9 +1,10 @@
 # Roadmap lifecycle and dependencies
 
-Two agentic phases, one for each issue. Phase 1 (super-fr#2316, S7) decides what stage a workstream
+Three agentic phases. Phase 1 (super-fr#2316, S7) decides what stage a workstream
 is at and what proves it, lets a held gate keep an initiative open, and draws the breakdown and the
 Lifecycle view. Phase 2 (super-fr#2317, S8) shows what each initiative waits on and what waits on it,
-with the evidence, on the workstreams phase 1 made.
+with the evidence, on the workstreams phase 1 made. Phase 3 (super-fr#2317 too) draws those links as
+the Dependencies view of mockup 24; it was added after phase 1, when the mockups were recovered.
 
 Things to keep in mind:
 
