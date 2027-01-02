@@ -9,6 +9,7 @@
 +                      # _group, _reason, _debt_list, _sided
     components.py      # fold(counts=), count_span; a fold inside a hidden side is not read
     inspector.py       # `/` and the kept place use the bar that shows
+    sets.py, check.py  # is_unranked, one rule for the list and the page's counts
     fragments.py       # renamed_notes words an old section name as a group of the list
     origins.py         # its counts come from the shared script
 -                      # GROUP_COUNT_SCRIPT
