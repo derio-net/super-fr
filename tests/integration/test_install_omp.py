@@ -41,14 +41,17 @@ case "$*" in
       echo '{"marketplace":[]}'
     fi ;;
   "plugin marketplace add "*)
+    [ -f "$HOME/omp-marketplaces" ] && exit 1 # omp refuses a name it has
     printf 'Configured Marketplaces:\\n\\n  derio-net--super-fr  %s\\n' "$4" \\
       > "$HOME/omp-marketplaces" ;;
   "plugin marketplace remove "*) rm -f "$HOME/omp-marketplaces" ;;
   "plugin install "* | "plugin upgrade "*)
-    # The installed version is the registered source's: `current` from omp's copy.
-    if grep -q '/omp/marketplace$' "$HOME/omp-marketplaces" 2>/dev/null; then
-      printf current > "$HOME/omp-installed"
-    fi ;;
+    # omp installs the version in the registered source's plugin.json, whatever that source is.
+    source="$(sed -n 's/^  derio-net--super-fr  //p' "$HOME/omp-marketplaces" 2>/dev/null)"
+    manifest="$source/plugins/super-fr/.claude-plugin/plugin.json"
+    [ -f "$manifest" ] || exit 1
+    sed -n 's/^ *"version": *"\\([^"]*\\)".*/\\1/p' "$manifest" | head -n 1 | tr -d '\\n' \\
+      > "$HOME/omp-installed" ;;
   "plugin uninstall "*) rm -f "$HOME/omp-installed" ;;
 esac
 exit 0
@@ -94,7 +97,7 @@ def _claude_marketplace(home: Path) -> Path:
     return home / ".claude" / "plugins" / "marketplaces" / MARKETPLACE
 
 
-def _registered(home: Path, source: Path) -> None:
+def _registered(home: Path, source: Path | str) -> None:
     """omp lists our marketplace at `source` and the plugin as installed from it."""
     listed = f"Configured Marketplaces:\n\n  {MARKETPLACE}  {source}\n"
     (home / "omp-marketplaces").write_text(listed)
@@ -187,18 +190,31 @@ def test_a_failed_omp_step_warns_by_name_and_never_fails_the_install(
 ) -> None:
     _stub(fake_home, "omp", _OMP_STUB)
     _registered(fake_home, _claude_marketplace(fake_home))
-    (fake_home / "omp-fails").write_text(
-        f"plugin marketplace remove {MARKETPLACE}\nplugin upgrade {PLUGIN}\n"
-    )
+    (fake_home / "omp-fails").write_text(f"plugin marketplace remove {MARKETPLACE}\n")
     result = _run_install(fake_home)
     assert result.returncode == 0
     assert f"omp could not remove marketplace {MARKETPLACE}" in result.stderr
-    assert f"omp could not upgrade {PLUGIN}" in result.stderr
+    assert f"omp could not add marketplace {_copy(fake_home)}" in result.stderr
+    assert f"{PLUGIN} was not upgraded in omp" in result.stderr
 
 
-def test_a_move_omp_refused_prints_no_recovery_steps(fake_home: Path) -> None:  # noqa: F811
-    """The steps tell open sessions that omp removed their directory: when omp kept the old
-    registration, it did not, and the next install tries the move again."""
+def test_the_move_never_prints_the_old_source(fake_home: Path) -> None:  # noqa: F811
+    """omp lists a marketplace added from a Git URL with the login that URL holds."""
+    _stub(fake_home, "omp", _OMP_STUB)
+    _registered(fake_home, "https://someone:SECRETTOKEN@example.invalid/super-fr")
+    (fake_home / "omp-fails").write_text(f"plugin marketplace remove {MARKETPLACE}\n")
+    result = _run_install(fake_home)
+    assert f"omp could not remove marketplace {MARKETPLACE}" in result.stderr
+    assert "Moving omp's" in result.stdout
+    assert "SECRETTOKEN" not in result.stdout + result.stderr
+
+
+def test_a_move_omp_refused_leaves_the_plugin_alone_and_prints_no_steps(
+    fake_home: Path,  # noqa: F811
+) -> None:
+    """omp kept the old registration, whose directory holds the new release by now: an upgrade
+    from it would delete the versioned directory open sessions use. The next install tries the
+    move again."""
     _stub(fake_home, "omp", _OMP_STUB)
     _registered(fake_home, _claude_marketplace(fake_home))
     (fake_home / "omp-fails").write_text(
@@ -207,6 +223,8 @@ def test_a_move_omp_refused_prints_no_recovery_steps(fake_home: Path) -> None:  
     result = _run_install(fake_home)
     assert result.returncode == 0
     assert f"omp could not add marketplace {_copy(fake_home)}" in result.stderr
+    assert f"plugin upgrade {PLUGIN}" not in _log(fake_home, "omp.log")
+    assert (fake_home / "omp-installed").read_text() == OLD_VERSION
     assert not any(part in result.stdout for part in RECOVERY[1:]), result.stdout
 
 
@@ -410,6 +428,15 @@ def test_uninstall_leaves_an_operators_own_herdr_integration(fake_home: Path) ->
     (fake_home / "herdr.log").unlink()
     _run_install(fake_home, "--uninstall")
     assert _log(fake_home, "herdr.log") == []
+
+
+def test_uninstall_removes_the_copy_when_omp_is_gone(fake_home: Path) -> None:  # noqa: F811
+    _stub(fake_home, "omp", _OMP_STUB)
+    _run_install(fake_home)
+    assert _copy(fake_home).is_dir()
+    (fake_home / "bin" / "omp").unlink()
+    _run_install(fake_home, "--uninstall")
+    assert not _copy(fake_home).parent.exists()
 
 
 def test_uninstall_with_no_omp_runs_nothing_omp_related(fake_home: Path) -> None:  # noqa: F811

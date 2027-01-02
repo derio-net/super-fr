@@ -107,8 +107,8 @@ When `omp` is on your `PATH`, the installer builds a copy of this plugin for omp
 `~/.cache/fr/omp/marketplace`, whose version is always `current`, so omp keeps the plugin in one
 directory across upgrades. It registers that copy with omp, then installs
 `super-fr@derio-net--super-fr`, or upgrades it when it is already installed. An install that
-finds the older, versioned registration moves it to the copy and prints how an open omp session
-recovers. When `herdr` is also on your `PATH`, it runs `herdr integration install omp`.
+replaces the older, versioned plugin with the copy prints how an open omp session recovers.
+When `herdr` is also on your `PATH`, it runs `herdr integration install omp`.
 `--uninstall` removes only those, and the copy. The plugin carries the omp extension, a
 committed build at `plugins/super-fr/hooks/pre/fr-omp.js`, so an install does not need bun.
 The page [Run super-fr under omp](../omp.md) covers the rest.

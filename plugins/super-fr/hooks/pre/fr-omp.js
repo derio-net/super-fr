@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:aefd3b6554aeaffb4b07786dd56601b9e14bd7ed3d9e6ca1bef458ab5645b79b body:ba456bc22f3bd9ea544e5b7f3472a619885af6c63b62794fd8c35d88376497d4
+// fr-omp-extension sha256:8cddd6d9cc7cb974aaab8771002f5b2dfef1c518e5036ceabe4726f6c5debc44 body:c4734128251d44dd96a71306cbe76aa7567984e93b8792be616d332ce2f21ab3
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -2547,7 +2547,7 @@ function createExtension(options = {}) {
       return;
     };
     const showStatus = (ctx) => {
-      const text = [unarmed ? `fr: ${NOT_ARMED_STATUS}` : segment, notice].filter((part) => part !== "").join(" \xB7 ");
+      const text = unarmed ? `fr: ${NOT_ARMED_STATUS}` : [segment, notice].filter((part) => part !== "").join(" \xB7 ");
       if (text === shown)
         return;
       shown = text;

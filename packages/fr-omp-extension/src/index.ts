@@ -441,11 +441,12 @@ export function createExtension(options: ExtensionOptions = {}) {
       }
       return undefined;
     };
-    /** The status line, composed in this one place: fr's segment (or the not-armed warning,
-     * which stands for the rest of the session), then the stale-guard notice. Set only when the
-     * text changes. */
+    /** The status line, composed in this one place: fr's segment, then the stale-guard notice; or
+     * the not-armed warning alone, for the rest of the session: the notice asks for a reload,
+     * which starts a new instance without that refusal (l-security-r3). Set only when the text
+     * changes. */
     const showStatus = (ctx: OmpContext): void => {
-      const text = [unarmed ? `fr: ${NOT_ARMED_STATUS}` : segment, notice].filter((part) => part !== "").join(" · ");
+      const text = unarmed ? `fr: ${NOT_ARMED_STATUS}` : [segment, notice].filter((part) => part !== "").join(" · ");
       if (text === shown) return;
       shown = text;
       setStatus(ctx, text);

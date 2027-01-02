@@ -1335,13 +1335,18 @@ if command -v omp >/dev/null 2>&1; then
     elif [ "$source" -ef "$OMP_MARKETPLACE_DIR" ]; then # one directory, however each is spelled
       omp plugin marketplace update "$MARKETPLACE_NAME" </dev/null || warn "  WARNING: omp could not update marketplace $MARKETPLACE_NAME"
     else
-      echo "  Moving omp's $MARKETPLACE_NAME from $source to $OMP_MARKETPLACE_DIR"
-      omp plugin marketplace remove "$MARKETPLACE_NAME" </dev/null || warn "  WARNING: omp could not remove marketplace $MARKETPLACE_NAME (registered at $source)"
+      # The source is not printed: omp lists a Git URL with the login it holds.
+      echo "  Moving omp's $MARKETPLACE_NAME to $OMP_MARKETPLACE_DIR"
+      omp plugin marketplace remove "$MARKETPLACE_NAME" </dev/null || warn "  WARNING: omp could not remove marketplace $MARKETPLACE_NAME from its old source"
       omp plugin marketplace add "$OMP_MARKETPLACE_DIR" </dev/null || warn "  WARNING: omp could not add marketplace $OMP_MARKETPLACE_DIR"
     fi
     omp_has_marketplace || warn "  WARNING: omp does not list marketplace $MARKETPLACE_NAME after the add/update"
+    # Only from the copy: an upgrade from the old source would put one versioned directory in the
+    # place of another, under open sessions. The next install tries the move again.
     # `omp plugin upgrade [TARGETS...]` takes plugin names; naming ours keeps other plugins alone.
-    if omp_has_plugin; then
+    if [ ! "$(omp_marketplace_source)" -ef "$OMP_MARKETPLACE_DIR" ]; then
+      warn "  WARNING: omp does not have $MARKETPLACE_NAME at $OMP_MARKETPLACE_DIR, so $OMP_PLUGIN_ID was not upgraded in omp; run this installer again"
+    elif omp_has_plugin; then
       omp plugin upgrade "$OMP_PLUGIN_ID" </dev/null || warn "  WARNING: omp could not upgrade $OMP_PLUGIN_ID"
     else
       omp plugin install "$OMP_PLUGIN_ID" </dev/null || warn "  WARNING: omp could not install $OMP_PLUGIN_ID"
@@ -1355,7 +1360,9 @@ if command -v omp >/dev/null 2>&1; then
     echo "  omp sessions that were open during this install started on the old plugin directory,"
     echo "  which omp has removed: dispatches of fr's agents fail there with Unknown agent. In each:"
     echo "    1. type /reload keep: the session loads fr's extension, agents, skills and rules from"
-    echo "       the new directory and keeps its conversation;"
+    echo "       the new directory and keeps its conversation. The old extension drops the session's"
+    echo "       fr workspace binding on this one reload: afterwards have the session run"
+    echo "       fr isolation up --branch <its branch>, which binds it again;"
     echo "    2. or, with no operator there, the agent reads skill://fr-goal and repeats the failed"
     echo "       dispatch (safe: nothing ran). Its subagents then run without fr's rules until the"
     echo "       session is reloaded with /reload keep."

@@ -504,9 +504,9 @@ describe("a pipeline that cannot be armed refuses the gated surfaces (p3-r3)", (
   }
 
   // Spec 2027-01-omp-plugin-recovery P1.T4.S3: the status line is composed in one place, so the
-  // warning stands for the rest of the session, over a later segment refresh, with the stale-guard
-  // notice after it.
-  test("the warning stays over a later segment refresh, and the stale-guard notice follows it", async () => {
+  // warning stands for the rest of the session, over a later segment refresh. The stale-guard
+  // notice stays away: it asks for a reload, which would lift the refusal (l-security-r3).
+  test("the warning stays alone, over a later segment refresh and an upgrade", async () => {
     const versionFile = join(repos.root, "VERSION");
     writeFileSync(versionFile, "11.24.0\n");
     const read = Promise.withResolvers<string>();
@@ -530,9 +530,8 @@ describe("a pipeline that cannot be armed refuses the gated surfaces (p3-r3)", (
     setImmediate(flushed.resolve);
     await flushed.promise;
     expect(refreshed).toBe(true);
-    expect(statuses[statuses.length - 1][1]).toBe(
-      "fr: pipeline not armed: session id unreadable · fr 11.24.0 installed, guards from 11.23.0: /reload keep when convenient"
-    );
+    expect(statuses[statuses.length - 1][1]).toBe("fr: pipeline not armed: session id unreadable");
+    expect(statuses.some(([, text]) => /\/reload/.test(text ?? ""))).toBe(false);
   });
 
   test("a skill that is no pipeline skill warns nothing and refuses nothing", async () => {

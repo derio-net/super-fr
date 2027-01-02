@@ -77,9 +77,14 @@ fr <installed> installed, guards from <loaded>: /reload keep when convenient
 
 Type `/reload keep` when it suits you. omp then runs the new extension in the same session: the
 guards, the rules and the status line come from the installed release, and the notice goes. The
-session keeps its conversation, its prompt cache and its workspace binding. Plain `/reload` does
-the same and also gives the model the new system prompt and tool list at once. Until a reload, a
-guard fixed in the new release does not apply to that session.
+session keeps its conversation, its prompt cache and its workspace binding. The new guards apply
+at once. Changed rule text is part of the system prompt, which omp does not change under a warm
+prompt cache: the model sees it at the next cache refresh. Plain `/reload` does the same as
+`/reload keep`, but gives the model the new system prompt with the next request, at the cost of
+that cache. Until a reload, a guard fixed in the new release does not apply to that session.
+
+When the status line warns that the pipeline is not armed, it shows no notice. A reload would
+lift that refusal without arming the pipeline, so restart omp and load the skill again instead.
 
 ### The move to the fixed directory
 
@@ -90,16 +95,20 @@ an fr agent then fails there with `Unknown agent "fr-spec-reviewer"` (or the age
 until the session recovers. Repeating the dispatch alone does not help. The installer prints how
 such a session recovers, on that install only:
 
-- Type `/reload keep` in it. That restores everything: agents, skills, the extension and its
-  rules.
+- Type `/reload keep` in it. That restores the agents, the skills, the extension and its rules.
+  The extension that handles this one reload is still the old one, and it drops the session's
+  workspace binding. So have the session run `fr isolation up --branch <its branch>` afterwards.
+  That changes nothing in the workspace and binds the session again. Later reloads keep the
+  binding.
 - With no operator there, the agent reads `skill://fr-goal` and repeats the dispatch that failed.
   omp reads its plugins again when it reads a skill, so the dispatch now runs. Nothing ran the
   first time, so repeating it is safe. But this does not reload the extension: the session still
   runs the old one, whose directory is gone, so its subagents start without fr's rules until the
   session is reloaded with `/reload keep`.
 
-When a part of the move fails, the installer warns by name and prints no steps, because omp still
-has the versioned directory. The install that finishes the move prints them.
+When a part of the move fails, the installer warns by name, leaves the plugin in omp as it was and
+prints no steps, because omp still has the versioned directory. The install that finishes the move
+prints them.
 
 A dispatch that lands while omp replaces the directory may still fail. Repeat it.
 

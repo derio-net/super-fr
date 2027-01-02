@@ -11,7 +11,10 @@
 #   (d) sessions open on a versioned plugin directory when install.sh moves omp to the fixed path:
 #       the install prints the recovery steps; a dispatch of fr-spec-reviewer fails with
 #       Unknown agent, then runs after the printed skill read, and in another session after the
-#       printed reload command, with the new agent text and fr's rules;
+#       printed reload command, with the new agent text and fr's rules. Those sessions run the
+#       extension of the last release before the fixed path (the tag v11.24.0), which drops the
+#       binding on that reload: a session in the base clone is unbound by it, and bound again by
+#       the printed `fr isolation up`;
 #   (a) a session that started on the fixed path dispatches fr-spec-reviewer after the next
 #       upgrade with no retry, and the child has the new agent text and fr's rules; that install
 #       prints no recovery steps;
@@ -40,6 +43,11 @@ for tool in omp python3 tmux jq rsync git fr; do
     exit 3
   fi
 done
+before=v11.24.0 # the last release whose extension detaches on a reload
+git -C "$repo" cat-file -e "$before:plugins/super-fr/hooks/pre/fr-omp.js" 2>/dev/null || {
+  echo "not run: omp-upgrade-live needs the tag $before in $repo (the old release's extension)"
+  exit 3
+}
 shots="${OMP_UPGRADE_SHOTS:-}"
 WAIT_S=180 # each wait: a session's start, a turn, a subagent, the end of a session
 
@@ -61,9 +69,14 @@ trap cleanup EXIT
 
 # The real fr the sessions bind through: the caller's, as every scenario's (_common.sh).
 real_fr="$(command -v fr)"
-# The walk sees only this world: none of the caller's omp, fr, herdr, XDG or venv state.
+# The walk sees only this world. Names are kept, not dropped: install.sh writes to and deletes
+# from whatever a caller's HERMES_HOME, CLAUDE_* or XDG_* names, and omp and fr read many more.
 for name in $(compgen -e); do
-  case "$name" in PI_* | OMP* | FR_* | HC_* | XDG_* | VIRTUAL_ENV | TMUX | TMUX_PANE) unset "$name" ;; esac
+  case "$name" in
+    PATH | HOME | PWD | USER | LOGNAME | LANG | LC_* | TMPDIR | BUN_INSTALL_CACHE_DIR) ;;
+    COLUMNS | NO_COLOR | CI | GIT_TERMINAL_PROMPT | GIT_AUTHOR_* | GIT_COMMITTER_*) ;;
+    *) unset "$name" ;;
+  esac
 done
 real_home="$HOME"
 export HOME="$world/home" TMPDIR="$world/tmp" SHELL=/bin/bash TERM=xterm-256color
@@ -214,13 +227,23 @@ release "$first" ONE
 old="$HOME/.claude/plugins/marketplaces/derio-net--super-fr"
 mkdir -p "$old"
 rsync -a "$src/" "$old/"
+git -C "$repo" show "$before:plugins/super-fr/hooks/pre/fr-omp.js" >"$old/plugins/super-fr/hooks/pre/fr-omp.js"
 out="$(ompc marketplace add "$old")" || fail "marketplace add: $out"
 out="$(ompc install super-fr@derio-net--super-fr)" || fail "plugin install: $out"
 expect_grep "___$first\$" "$(plugin_dirs)" "the versioned install has a versioned directory"
 D1=01d10000-0000-7000-8000-0000000000d1
 D2=01d20000-0000-7000-8000-0000000000d2
+D3=01d30000-0000-7000-8000-0000000000d3
+BIND="FR_ISOLATION_TARGET=worktree fr isolation up --branch feat"
 start d1 "$D1"
 start d2 "$D2"
+# d3 sits in the base clone, as most omp sessions do, and is bound by its own `fr isolation up`.
+T new-session -d -s d3 -x 220 -y 50 -c "$base" "omp --session-id $D3"
+T set-option -g remain-on-exit on >/dev/null
+sleep 8
+turn d3 d3a "bash $BIND"
+waitfor "$(index "$D3")" "session d3's bind"
+is_bound "$D3" "the base-clone session is not bound by fr isolation up"
 turn d1 d1a say
 release "$first" TWO
 install
@@ -228,6 +251,7 @@ expect_grep "Moving omp's derio-net--super-fr" "$installed" "the install moves o
 expect_grep '/reload keep' "$installed" "the install names the reload command"
 expect_grep 'skill://fr-goal' "$installed" "the install names the skill read"
 expect_grep "without fr's rules until" "$installed" "the install says what the skill read lacks"
+expect_grep 'fr isolation up --branch' "$installed" "the install says how the session binds again"
 expect_grep '___current$' "$(plugin_dirs)" "the move leaves the fixed directory"
 refuse_grep "___$first\$" "$(plugin_dirs)" "the move removed the versioned directory"
 turn d1 d1b "task fr-spec-reviewer cd1b"
@@ -241,6 +265,21 @@ turn d2 d2b "task fr-spec-reviewer cd2b"
 waitfor "$world/out/child-cd2b.txt" "the dispatch after the reload command"
 expect_grep 'AGENTMARK-TWO' "$(cat "$world/out/child-cd2b.txt")" "after the reload the child has the new agent text"
 rules_in "$world/out/child-cd2b.txt" "after the reload the child"
+type_line d3 '/reload keep'
+ended "$D3" "the old extension's reload of session d3"
+turn d3 d3b "bash $BIND"
+waitfor "$(index "$D3")" "session d3's second bind"
+is_bound "$D3" "the printed fr isolation up did not bind the session again"
+d3_bound="$(bound "$D3")"
+T clear-history -t d3
+type_line d3 '/reload keep'
+end=$((SECONDS + WAIT_S))
+until [ "$(screen d3 | grep -c 'Reloaded')" -ge 2 ]; do # the first was the old extension's
+  [ $SECONDS -lt $end ] || { screen d3 >&2; fail "session d3: no second reload"; }
+  sleep 1
+done
+sleep 5 # an unbind would be started detached
+[ "$(bound "$D3")" = "$d3_bound" ] || fail "the new extension's reload dropped the base-clone session's binding"
 # One session ends at a time, and its unbind lands before anything else binds: fr keeps the
 # workspace's bindings in one state file that it reads, changes and writes without a lock, so two
 # unbinds at once can leave one of the sessions listed.
@@ -248,6 +287,8 @@ T kill-session -t d1
 ended "$D1" "session d1"
 T kill-session -t d2
 ended "$D2" "session d2"
+T kill-session -t d3
+ended "$D3" "session d3"
 
 # --- (a) (b) (c) an upgrade under a session on the fixed path ----------------------------------
 A=01a10000-0000-7000-8000-0000000000a1
