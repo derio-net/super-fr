@@ -1116,10 +1116,11 @@ body.inspect-full .inspector { width: 100%; }
 .record .record-key { margin: 0; font: .85rem var(--mono); }
 .record .record-title { margin: 2px 0 10px; }
 .record .record-title .title { font-weight: inherit; }
-.record dl.record-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2px 12px; margin: 8px 0; font-size: .88rem; }
-.record dl.record-facts dt { color: var(--muted); }
-.record dl.record-facts dd { margin: 0; }
+.record dl.record-facts, .record [data-from] dl { display: grid;
+  grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 8px 0;
+  font-size: .88rem; }
+.record dl.record-facts dt, .record [data-from] dt { color: var(--muted); }
+.record dl.record-facts dd, .record [data-from] dd { margin: 0; }
 .record .body { white-space: pre-wrap; font-family: var(--mono); font-size: .8rem;
   color: var(--muted); background: var(--ground); border-radius: 4px; padding: 8px; }
 .record ul { margin: 4px 0 8px; padding-left: 20px; }
