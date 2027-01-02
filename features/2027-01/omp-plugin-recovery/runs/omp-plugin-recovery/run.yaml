@@ -3,7 +3,7 @@ run: 2027-01-omp-plugin-recovery
 workflow: fr-goal@2
 branch: feat/omp-plugin-recovery
 started: '2027-01-02T09:32:49+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -243,8 +243,8 @@ steps:
           returned: '2027-01-02T13:20:40+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2027-01-02T15:58:20+00:00'
+    state: done
+    at: '2027-01-02T17:00:27+00:00'
     members:
     - implement-phase
     - review-phase
@@ -369,7 +369,7 @@ steps:
         evidence:
           visual: omp-stale-guard-notice:3:9bcaa6092a00
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2027-01-02T15:58:20+00:00'
           ticket:
@@ -420,7 +420,7 @@ steps:
             code_tree: 07a1c3b026fafd279f529e890aa37f1293d806cabc95ca7d951e155a28494bf1
             changes: []
             predecessor: 1a89dbbe2d211ac713cc0acc3f4daa87ce01fc9da857e46b8f883baf648d36c0
-            revision: caef6e811896337d80601a12bddca23901d92dd477b6038f4b5dd8e1ba2e3d3f
+            revision: 4dcc10859460c4c421e20410688f9c284ca04432a891566155873a6c3747cddc
             transitions:
             - predecessor: c3f10b524d1c9202097484ad91a42ab7ef7d596eed4a0c8bb8b9e92438b28cbf
               event: claim
@@ -435,10 +435,28 @@ steps:
                 findings: p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
                 opened: '2027-01-02T16:15:45.571477+00:00'
                 session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+            - predecessor: caef6e811896337d80601a12bddca23901d92dd477b6038f4b5dd8e1ba2e3d3f
+              event: fix-checked
+              results:
+                round: '1'
+                checker: FixCheckP1R1
+                answers: p1-r1=fixed,p1-r2=fixed,p1-r3=fixed,p1-r4=fixed,p1-r5=fixed
+            receipt: 96e244aa1afb3cadbd55dac7968ee92b449c1f06a750be78114bc5d1d9d8bd93
+            results:
+              journal:plan: d87744a0636abd5f214cd10f55b06dc280b99aed6e5ed262cec4f33b0dc00c05
             journaled: 15
           agent: ReviewOmpUpgradeP1
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+          returned: '2027-01-02T17:00:26+00:00'
+          outcome: done
+        evidence:
+          review: review-p1
+          reviewer: ReviewOmpUpgradeP1
+          visual: omp-stale-guard-notice:3:24c186cb2996
+          findings: stand-in-fr-binding,recovery-message-on-refused-move,docs-mcp-claim,concurrent-unbind-loses-one,status-needs-gh,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5
+          fix_checks: 1:FixCheckP1R1:e1941744d53f..a1c46c8ff91c
   journal-check:
     state: pending
   lens-review:

@@ -169,3 +169,73 @@ a measurement in a throwaway HOME: its capture extension and driver are scratch 
 ### no-refactor-p1-t7 · discovery · no-refactor-because P1.T7 (phase 1)
 
 a page, parity notes and terminal captures: this task wrote no code
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2027-01-02T16:59:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · install.sh tied the recovery message to the marketplace registration, not to the plugin directory being replaced (phase 1)
+
+A failed upgrade printed the steps falsely, and the install that really removed the versioned directory printed nothing. docs/omp.md was wrong there too.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2027-01-02T16:59:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · PID-named staging directories survived an interrupted install, later installs and --uninstall (phase 1)
+
+A failed second mv was also not rolled back, though the warning said omp was left as it was.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2027-01-02T16:59:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · The registered source was compared as raw text (phase 1)
+
+A HOME with a trailing slash repeated the move on every install and never printed the recovery steps.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2027-01-02T16:59:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · docs/omp.md and an install.sh comment said the dispatch fails once (phase 1)
+
+A plain repeat fails again until the session recovers.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2027-01-02T16:59:42+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · test_a_copy_that_cannot_be_built relied on chmod 0555 with no root skip (phase 1)
+
+It would fail when the suite runs as root.
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2027-01-02T16:59:42+00:00 phase=1 -->
+### review-p1 · review · independent code review of phase 1: 5 findings, all in scope (phase 1)
+
+Reviewer ReviewOmpUpgradeP1 read the whole diff, ran the live scenario on real omp 19.9.2, the bun and installer tests and its own installer probes, and took its own screenshots (from its own run of tests/scenarios/omp-upgrade-live.sh at e1941744d5, started through a shell variable, which fr cannot trace). It raised p1-r1 to p1-r5. Checker FixCheckP1R1 confirmed all five fixed at a1c46c8ff9 and raised nothing new. The reviewer confirmed that concurrent-unbind-loses-one and status-needs-gh predate this change. It also measured the directory swap: ___current was absent for about 0.2 ms.
+
+<!-- fr:journal kind=decision scope=plan id=leave-isolation-bugs-out created=2027-01-02T16:59:42+00:00 phase=1 decided_by=operator -->
+### leave-isolation-bugs-out · decision · The two older isolation bugs stay out of this change and get an issue each (phase 1)
+
+Asked what should happen to concurrent-unbind-loses-one and status-needs-gh. The operator chose to leave both out of this change, and allowed one issue in derio-net/super-fr for each problem left out, the install page (s9) included.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2027-01-02T16:59:42+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: install.sh tied the recovery message to the marketplace registration, not to the plugin directory being replaced (phase 1)
+
+Decided from the plugin versions omp lists before and after the install (a1c46c8ff9); tests for the failed upgrade and for no plugin installed, both seen red first.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2027-01-02T16:59:42+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: PID-named staging directories survived an interrupted install, later installs and --uninstall (phase 1)
+
+Fixed names under the install lock, cleared by the next install and by uninstall, and the old copy is put back when the swap fails (a1c46c8ff9); three tests, seen red first.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2027-01-02T16:59:42+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: The registered source was compared as raw text (phase 1)
+
+Compared as one directory with -ef (a1c46c8ff9); a test runs with a trailing slash on HOME, seen red first.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2027-01-02T16:59:42+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: docs/omp.md and an install.sh comment said the dispatch fails once (phase 1)
+
+The page, the comment, the message and the scenario now say dispatches fail until the session recovers (a1c46c8ff9).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2027-01-02T16:59:42+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: test_a_copy_that_cannot_be_built relied on chmod 0555 with no root skip (phase 1)
+
+The test puts a file where the directory belongs, which stops root too (a1c46c8ff9).
+
+<!-- fr:journal kind=finding scope=plan id=concurrent-unbind-loses-one-resolved created=2027-01-02T16:59:42+00:00 phase=1 state=open resolves=concurrent-unbind-loses-one out_of_scope=true answered_by=operator -->
+### concurrent-unbind-loses-one-resolved · finding [out-of-scope] · resolves concurrent-unbind-loses-one: Two fr isolation detach (or attach) at once can leave a session listed in the workspace's state (phase 1)
+
+fr/isolation/sessions.py saves with no lock; this change does not touch it. The reviewer confirmed it predates the change, and the operator left it out.
+
+<!-- fr:journal kind=finding scope=plan id=status-needs-gh-resolved created=2027-01-02T16:59:42+00:00 phase=1 state=open resolves=status-needs-gh out_of_scope=true answered_by=operator -->
+### status-needs-gh-resolved · finding [out-of-scope] · resolves status-needs-gh: fr isolation status crashes with a traceback when gh is not on PATH (phase 1)
+
+The pull-request lookup of fr isolation status; this change does not touch it. The reviewer confirmed it predates the change, and the operator left it out.
