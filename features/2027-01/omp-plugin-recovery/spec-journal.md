@@ -232,3 +232,8 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved-2 created=2027-01-02T18:04:21+00:00 state=open resolves=s9 tracked_by=https://github.com/derio-net/super-fr/issues/2436 -->
+### s9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2436] · resolves s9: docs/reference/install.md's Uninstall section does not mention omp at all
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2436.
