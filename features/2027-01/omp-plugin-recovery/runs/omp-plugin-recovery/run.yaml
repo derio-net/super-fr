@@ -3,7 +3,7 @@ run: 2027-01-omp-plugin-recovery
 workflow: fr-goal@2
 branch: feat/omp-plugin-recovery
 started: '2027-01-02T09:32:49+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -129,8 +129,10 @@ steps:
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9
           unobserved: reviewer,reviewer-return
   plan:
-    state: running
-    at: '2027-01-02T12:47:39+00:00'
+    state: done
+    at: '2027-01-02T13:06:52+00:00'
+    emitted:
+      plan: plans/omp-upgrade
     units:
       step/plan:
         attempts:
@@ -179,8 +181,13 @@ steps:
               event: plan-table
               results:
                 spec: c469c8ebc56a2d208bbb0174a691e79cd7e54d1518a57449de6883c368ee2398
+            receipt: 4a990d4858f0b192db29a2eeea8d05eae9ae7b7fbd713a4c2ac303388b81bc8e
+            results:
+              spec: c469c8ebc56a2d208bbb0174a691e79cd7e54d1518a57449de6883c368ee2398
           harness: omp
           session: 8f06d1f8-ea59-4eb7-8ab3-6a65a4ba60fd
+          returned: '2027-01-02T13:06:51+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
