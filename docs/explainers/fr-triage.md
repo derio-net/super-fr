@@ -165,8 +165,9 @@ and merge conflicts; its other lists are neither filtered nor counted. Overview 
 the batches of its two wave sections and of All batches by the kinds of their issues and by
 their stage; the planned merge order follows the cards. Origins filters "Every issue" by
 state and category. Roadmap filters its initiatives by progress (open, awaiting design, unknown or
-completed), ranking, parking and source (an epic, a chart or a group; one that is both an epic and
-a chart matches either), and its search finds the titles of their issues too. While a filter or
+completed), main stage, ranking, parking and source (an epic, a chart or a group; one that is both
+an epic and a chart matches either), in both its views, and its search finds the titles of their
+issues too; a stage with no initiative left is hidden with its heading. While a filter or
 the search is in use, a section of Roadmap you have closed opens when it holds a match, and closes
 again after. Each item counts once, however often the page shows it.
 
@@ -414,9 +415,51 @@ A card shows the entry's `why` and `start`, when the entry was assessed and, on 
 when the issue states were collected and the chart branch was committed. It counts the issues as
 closed, open and unknown, says what is unknown and why (with the reason collect recorded),
 names the issues it shares with another card and the epic it is part of, and lists its open issues first. An initiative is completed only
-on evidence: nothing of it open or unknown, and no sub-feature without an issue unless its chart
-is recorded closed. An epic's own issue must be closed too, and a chart with no issue must be
-recorded closed. One whose progress is unknown stays in the open sections.
+on evidence: nothing of it open or unknown, no sub-feature without an issue unless its chart
+is recorded closed, and no merged work of it that still holds a post-merge gate (the card then
+says `Not completed:` and names the gate and the issue). An epic's own issue must be closed too,
+and a chart with no issue must be recorded closed. One whose progress is unknown stays in the
+open sections.
+
+#### Stages
+
+Each issue of an initiative, and each sub-feature of its chart with no issue yet, is a
+workstream, and each workstream is at one stage. What proves each:
+
+| Stage | What puts a workstream there |
+|-------|------------------------------|
+| Exploring | a sub-feature with no issue that no archived spec delivered |
+| Planned | an open issue nobody started (its stage is `backlog` or `blocked`) |
+| Building | dispatched (`fr:in-progress`), or its pull request is a draft. A draft whose run cursor could not be read says that whether its run delivered was not read |
+| In review | its pull request is ready for review, or a draft whose run has delivered |
+| Merged | merged, and it says what it still waits for: a named post-merge gate still owed, its live walk (`fr:awaiting-live`), its issue still open, no post-merge check asked for, or that whether one was asked for is not recorded |
+| Verified | closed, a post-merge gate of its merged pull request has a recorded pass that counts, and no gate is held |
+| Closed | no stage: closed with no merged pull request on record, or a sub-feature with no issue that an archived spec delivered (named) or whose chart is recorded closed |
+| Unknown | no stage: its state is not known, with why (an issue not collected, a chart or the specs that could deliver it not read) |
+
+Merged is not Verified. A closed issue, a merge, or labels that were not read never read as
+Verified: only a counted pass does. A held gate (`gate:tester`, `gate:ops-post`, a pass that
+does not count, a malformed hold) keeps the initiative out of Completed; verification that is
+merely not recorded does not, and the card says how many of its workstreams that concerns.
+
+An initiative's main stage is decided in order: the least advanced of its workstreams under way
+(Building, In review, or Merged with a gate owed, a live walk awaited or its issue still open);
+else Exploring before Planned; else Unknown, when one is unknown or its list was not read in
+full; else, all finished, Merged if any is, else Closed, else Verified. What is known decides
+first: beside work under way or not started, an unknown workstream does not change the main
+stage, and the breakdown says how many could. A workstream that is another initiative's epic
+takes that one's main stage and links to its card. Parking hides no stage: a parked initiative
+or issue keeps its stage, marked parked beside it.
+
+Each card shows its main stage beside its progress, how many workstreams are at each stage, and
+**Workstreams**, which lists each one under its stage with what it rests on. Roadmap has two
+views of the same initiatives: **Priority**, the default, is the cards by rank; **Lifecycle**
+lists each initiative that is not completed once, under its main stage in the order above, with
+its rank, its breakdown, its workstreams and a link to its card, and the completed ones in a
+closed section of their own. `roadmap.html#lifecycle` opens Lifecycle, and **Expand all
+workstreams** opens every initiative's list at once without remembering it. With scripts off
+both views show, one after the other, and each list opens on its own. A view or an expanded list
+never changes how many initiatives are counted.
 
 Charts are read from the clone the command runs in (or the driver's), at the last fetched commit
 of the branch that holds them. A repo whose charts were not read is a note at the top, never an

@@ -299,7 +299,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     one join of ranked entries, published indexes and the charts `charts.read_charts` reads
     at render time; `write_overview` reads the charts and builds the initiatives once, for
     Roadmap and Next up. Judgements schema 23 adds a ranked entry's `chart`, `assessed_at`
-    and `parked`. Every page shares three modules
+    and `parked`. Roadmap's stages (spec 2027-01-batch-roadmap-lifecycle) are
+    `lifecycle.py`: `merged_work`, the one reading of what an issue's merged pull requests
+    prove (a gate owed, not recorded, a counted pass, nothing asked), which `initiatives` reads
+    for completion too, and `workstreams`, a stage per workstream and the main stage per
+    initiative from the one table `STAGES`; `roadmap_sections.py` draws a card's stages and
+    the Lifecycle view, beside Priority in one `components.tab_set`. Every page shares three modules
     (spec 2026-12-batch-triage-interactions): `records.py` renders the issue records the
     inspector shows, `inspector.py` holds the address script, the inspector and the keys as
     constants that import no renderer, and `filters.py` the one filter bar of Overview,

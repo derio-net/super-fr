@@ -519,7 +519,15 @@ branch that holds them, and says so when it could not. In a stealth repo, run it
 in the stealth workspace: an ordinary clone is read as `repo`, so its charts are
 missing and no note says so. A chart nobody ranked
 shows there as unranked, and nowhere else until it is ranked or published.
-[The triage explainer](explainers/fr-triage.md#roadmap) describes the page.
+Each card also gives the initiative's main stage, from Exploring to Verified, and its
+workstreams at their own stages: an epic's issues, and each sub-feature of its chart with no
+issue yet. Such a sub-feature is Exploring until an archived spec that names it delivers it
+(`fr epic check --ready` reads the same specs), Closed once one does or its chart is recorded
+closed, and Unknown when those specs cannot be read. Merged work is Verified only on a counted
+pass of its post-merge gate, and a gate still held keeps the initiative out of Completed. The
+Lifecycle view lists the initiatives by main stage.
+[The triage explainer](explainers/fr-triage.md#roadmap) describes the page and
+[its stages](explainers/fr-triage.md#stages).
 
 `fr triage collect` reads native GitHub relationships separately from the
 epic index. The group follows the parent's children, including children not
