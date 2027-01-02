@@ -596,8 +596,10 @@ steps:
           lenses: docs-accuracy=11:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3;security=17:l-security-r1;simplicity=11:l-simplicity-r1,l-simplicity-r2,l-simplicity-r3,l-simplicity-r4,l-simplicity-r5,l-simplicity-r6,l-simplicity-r7,l-simplicity-r8,l-simplicity-r9;tests=10:l-tests-r1,l-tests-r2,l-tests-r3,l-tests-r4,l-tests-r5,l-tests-r6,l-tests-r7,l-tests-r8,l-tests-r9,l-tests-r10,l-tests-r11
           fix_checks: 1:LensFixChecker:f5b89a775d11..9cd87c936c92
   deliver:
-    state: running
-    at: '2027-01-02T10:18:31+00:00'
+    state: done
+    at: '2027-01-02T11:05:00+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2409
     units:
       step/deliver:
         attempts:
@@ -705,8 +707,20 @@ steps:
             predecessor: 5d680db1cda89aa398d9e585a9c64af70a11ea970ed4a6757e31a9e65ba4052d
             revision: 1b7ef4d41f554d47f56fff2fece05692853714981ff351b9db01d2792e0da7e2
             transitions: []
+            receipt: ff92dd4f45d3c6fb1f63cf24481d42cb99daea5d30e28164a9289694b253c015
+            results: {}
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: b9436703-7b16-4fcc-8074-71a7612f8c0c
+          returned: '2027-01-02T10:57:28+00:00'
+          outcome: done
+        evidence:
+          tests: ci:215b11d236f870f1fe1b5a966c9b16fd3061e5e6+d8a9fba5b3625ea3e6b8f76ca4d70451070ef912;landing=queue;proof=49c5940cde864bba3ed0ca353be0994627deb039.08eec0c1ac77c318d7a6b7e719e284ba61021a7741bf8f061da6fc5179fffea5;tree=903b5a9f062d3d85a0c36e2d93100d02a6c9794277add828929ec2cbac58bb6e
+          walk: 20270102T104327Z.log@e73be2dbfb18
+          proportionality: a1fe5917e9c18c82687d43ad0d02f48e66f3a901:7b01a28669e156f8e160939edf1de84be3006d398c8068ecf7d3f7e48675fb80
+          docs: a1fe5917e9c18c82687d43ad0d02f48e66f3a901:facf30f7fd5a8b1a98df2921a13900bc25035e65852800acd8ef0cccaf3049e8
+          visual: issue-filters-sides:4:dde973138bc9,issue-filters-list:3:9ae99b76dc60,issue-filters-not-done:1:851b5889489f,issue-filters-parked-debt-duplicates:3:cff44a21c6b1,issue-filters-counts:3:a1b156e3b2e8,issue-filters-links:2:c1675a557c91,issue-filters-offline:1:c015f3f38692
+          settle: managed
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35

@@ -4,9 +4,12 @@ captures:
 - host: h-26a01e86
   harness: omp
   mode: devcontainer
-  captured_at: '2027-01-01T21:24:59+00:00'
+  captured_at: '2027-01-02T11:05:02+00:00'
   at:
   - resolve:brainstorm
+  - deliver
   sessions:
   - session: b9436703-7b16-4fcc-8074-71a7612f8c0c
     unavailable: reader failed
+  - session: b9436703-7b16-4fcc-8074-71a7612f8c0c
+    unavailable: no transcript found for this session on this host
