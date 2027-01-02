@@ -28,7 +28,14 @@ from fr.triage.operations import (
     owner_of,
     stage_of,
 )
-from fr.triage.readiness import Delivered, Readiness, ReadinessFacts
+from fr.triage.readiness import (
+    Delivered,
+    DeliveredState,
+    Mover,
+    Readiness,
+    ReadinessFacts,
+    VerdictKind,
+)
 from fr.triage.views import WAVE_COUNTS
 from fr.triage.waits import Wait
 
@@ -73,7 +80,7 @@ def _pr_card(checks: dict[str, int] | None = GREEN, **changes: Any) -> Card:
 def _approved() -> Readiness:
     return Readiness(
         "merges-next", "Merges next", "", ReadinessFacts(*[""] * 7), True,
-        Delivered("delivered"), approved=True,
+        Delivered("delivered"), approved=True, mover="driver",
     )  # fmt: skip
 
 
@@ -224,8 +231,10 @@ def test_a_repo_with_no_ci_passes_pr_ci_once_the_run_delivered() -> None:
 # ------------------------------------------------------------- the party table
 
 
-def test_the_party_table_has_the_specs_twelve_rows() -> None:
-    assert len(PARTIES) == 12
+def test_the_party_table_has_the_specs_twelve_rows_and_two_the_verdict_adds() -> None:
+    """The spec's twelve, then no one for a batch that owes nothing and you for a verdict that
+    is the operator's move (p2-r17 to p2-r20)."""
+    assert len(PARTIES) == 14
 
 
 def _owner(card: Card, entry: act.Entry | None = None, kept: Kept | None = None) -> Owner:
@@ -332,8 +341,13 @@ def test_the_merge_queue_only_while_it_holds_the_entry_as_ready_in_a_train_or_wa
     owner = _owner(_pr_card(queue=QueueEntry("ready")), _entry(queue="ready"))
     assert owner.since == Since(_at(-5), False, None)
     for state in ("red at abc: lint", "conflicts: a.py", "gated: ops-pre", "unapproved"):
-        card = _pr_card(queue=QueueEntry(state), wait=Wait("queue"))
+        card = _pr_card(queue=QueueEntry(state), wait=Wait("queue"), status="absent")
         assert _owner(card).words == "the driver", state
+    undelivered = _pr_card(queue=QueueEntry("waiting: not delivered"), delivered=False,
+                           status="absent")  # fmt: skip
+    assert _owner(undelivered).words == "the driver", "p2-r20: not delivered is not the queue's"
+    operators = _pr_card(queue=QueueEntry("ready"), readiness=_verdict("operator", "merge it"))
+    assert (_owner(operators).words, _owner(operators).action) == ("you", "merge it")
 
 
 def test_an_unread_session_of_a_dispatched_batch_is_not_known() -> None:
@@ -342,9 +356,9 @@ def test_an_unread_session_of_a_dispatched_batch_is_not_known() -> None:
     assert _owner(card).words == "not known"
 
 
-def _verdict(whose: str, action: str) -> Readiness:
-    facts_ = ReadinessFacts("yes", "green", "clean", "none", whose, action, "")
-    return Readiness("ready-for-approval", "Ready", "", facts_, True, Delivered("delivered"))
+def _verdict(mover: Mover, action: str, kind: VerdictKind = "ready-for-approval") -> Readiness:
+    facts_ = ReadinessFacts("yes", "green", "clean", "none", f"the {mover}", action, "")
+    return Readiness(kind, "Ready", "", facts_, True, Delivered("delivered"), mover=mover)
 
 
 def test_each_row_of_the_party_table_gives_the_next_action_with_its_party() -> None:
@@ -355,17 +369,20 @@ def test_each_row_of_the_party_table_gives_the_next_action_with_its_party() -> N
     reviewer = LaneVerdict("needs-reviewer", "PR #7 is delivered: approve it")
     deps = (Dep("x", "pending"), Dep("y", "satisfied"), Dep("z", "pending"))  # type: ignore[arg-type]
     cases: list[tuple[Card, act.Entry | None, str, str]] = [
+        (_card(stage="cancelled"), None, "no one", "none: it was cancelled"),
         (_card(wait=Wait("agent")), _entry(status="blocked", wait=True), "you",
          "answer it in its session"),
         (replace(merged, gates=Gates(LaneVerdict("needs-tester", gate), ("tester",), ())), None,
          "you · tester", gate),
         (_pr_card({"pass": 1, "fail": 0, "pending": 3}, lane=reviewer), None,
          "CI, then you · reviewer", "nothing for you to do yet: CI runs, then you review it"),
-        (_pr_card(lane=reviewer, readiness=_verdict("the operator", "review the PR")), None,
+        (_pr_card(lane=reviewer, readiness=_verdict("operator", "review the PR")), None,
          "you · reviewer", "review the PR"),
         (_pr_card(lane=LaneVerdict("needs-developer", "the plan is refused: fix it")), None,
          "you · developer", "the plan is refused: fix it"),
         (_card(wait=Wait("you")), _entry(status="blocked"), "you", "answer it in its session"),
+        (_pr_card(readiness=_verdict("operator", "merge it by hand")), None, "you",
+         "merge it by hand"),
         (_card(wait=Wait("dependency"), after=deps), None, "other batches: x, z",
          "nothing for you to do: x, z land first"),
         (_card(wait=Wait("agent")), _entry(status="working"), "the agent",
@@ -383,12 +400,106 @@ def test_each_row_of_the_party_table_gives_the_next_action_with_its_party() -> N
     for card, entry, words, action in cases:
         owner = _owner(card, entry)
         assert (owner.words, owner.action) == (words, action), words
-    other = _owner(_pr_card(lane=reviewer, readiness=_verdict("the driver", "none: it reads")))
-    assert other.action == reviewer.reason, "a verdict of another party's move is not yours"
     background = _owner(_card(wait=Wait("background")), _entry(status="working"))
     assert background.action == "nothing for you to do: background work runs"
-    stopped = _owner(_card(wait=Wait("you"), hint="needs you: merge stopped: red at abc"))
-    assert stopped.action == "needs you: merge stopped: red at abc", "the board's need"
+    for hint in (
+        "needs you: merge stopped: red at abc",
+        "not driven",
+        "obsolete: every member closed, retire it with batch cancel",
+        "idle, dispatched 9 min ago, no PR",
+    ):
+        assert _owner(_card(wait=Wait("you"), hint=hint)).action == hint, "p2-r18: its hint"
+    finished = _owner(_archived())
+    assert (finished.words, finished.action) == ("no one", "none: it is finished"), "p2-r19"
+
+
+def _archived() -> Card:
+    """A batch whose PR merged and whose close-out archived: it owes nothing."""
+    merged = pr_(7, "feat/batch-b", state="MERGED", merged_at="2026-10-02T09:00:00Z")
+    closeout = {"kind": "closeout", "at": "2026-10-01T13:00:00Z", "runner": "hand",
+                "handle": "c", "archived": 77}  # fmt: skip
+    jd = judgements({"widgets#1": j()}, [batch("b", [1], events=[dispatch("b"), closeout])])
+    return build_board(facts([issue(1, prs=[merged])]), jd, {}).card("b")
+
+
+def test_the_verdict_decides_the_reviewer_and_the_queue() -> None:
+    """p2-r17, p2-r20: a red PR in the reviewer's lane is not one to approve, a session's
+    move goes on to the agent, `not known` or the driver by what its session does, and a move
+    that is the driver's is not the reviewer's."""
+    reviewer = LaneVerdict("needs-reviewer", "PR #7 is delivered: approve it")
+    red = {"pass": 1, "fail": 1, "pending": 0}
+    fix = _verdict("operator", "merge it by hand after review", "ci-red")
+    owner = _owner(_pr_card(red, lane=reviewer, readiness=fix))
+    assert (owner.words, owner.action) == ("you", "merge it by hand after review")
+    session = _verdict("session", "let the session finish, or focus it", "not-delivered")
+    for status, words, action in (
+        ("working", "the agent", session.facts.next_action),
+        ("idle", "the agent", session.facts.next_action),
+        ("unknown", "not known", "not known: its session could not be read"),
+        ("absent", "the driver", "nothing for you to do: the driver acts next"),
+    ):  # fmt: skip
+        card = _pr_card(lane=reviewer, readiness=session, status=status, wait=Wait("you"))
+        assert (_owner(card).words, _owner(card).action) == (words, action), status
+    driver = _verdict("driver", "none: the queue merges it", "merges-next")
+    card = _pr_card(lane=reviewer, readiness=driver, status="absent", queue=QueueEntry("ready"))
+    assert (_owner(card).words, _owner(card).action) == (
+        "the merge queue",
+        driver.facts.next_action,
+    )
+
+
+MOVERS: dict[Mover, set[str]] = {
+    "operator": {"you"}, "session": {"agent", "background"}, "driver": {"queue", "driver", "ci"},
+}  # fmt: skip
+
+
+def test_every_combination_the_builders_make_has_one_party_and_its_movers_action() -> None:
+    """p2-r17 to p2-r20: every stage, lane, verdict kind with each run position's mover, session
+    status, CI, board wait and queue entry: one party; a verdict's action only beside the party
+    whose move it is; no approval asked of a red PR; nothing said to be left undone when the
+    move is the operator's; no session said unread that was read."""
+    from itertools import product
+    from typing import get_args
+
+    from fr.triage.kanban import BoardStatus
+    from fr.triage.operations import Party
+    from fr.triage.readiness import _mover
+
+    parties = get_args(Party)
+
+    lanes = (None, LaneVerdict("needs-reviewer", "PR #7 is delivered: approve it"),
+             LaneVerdict("needs-developer", "a step gate holds it"),
+             LaneVerdict("needs-devops", "awaiting DevOps"))  # fmt: skip
+    checks = {"ci-red": {"pass": 1, "fail": 1, "pending": 0},
+              "ci-running": {"pass": 1, "fail": 0, "pending": 1}}  # fmt: skip
+    seen = 0
+    kinds = [k for k in get_args(VerdictKind) if k != "not-open"]
+    for kind, state, lane, status, wait, queue in product(
+        kinds, get_args(DeliveredState), lanes, get_args(BoardStatus),
+        (None, Wait("you"), Wait("agent"), Wait("queue")), (None, QueueEntry("ready")),
+    ):  # fmt: skip
+        mover = _mover(kind, Delivered(state))
+        r = _verdict(mover, f"the {mover}'s move", kind)
+        card = _pr_card(
+            checks.get(kind, GREEN), lane=lane, readiness=r, status=status, wait=wait,
+            queue=queue, delivered=state == "delivered", hint="awaiting review",
+        )  # fmt: skip
+        owner = _owner(card)
+        at = (kind, state, lane and lane.lane, status, wait and wait.party, queue is not None)
+        seen += 1
+        assert owner.party in parties and owner.action, at
+        if owner.action == r.facts.next_action:
+            assert owner.party in MOVERS[mover], at
+        if kind == "ci-red":
+            assert "approve" not in owner.action.lower(), at
+        if mover == "operator":
+            assert owner.yours and "nothing for you to do" not in owner.action, at
+        if status != "unknown":
+            assert owner.party != "not-known" and "could not be read" not in owner.action, at
+    for stage in ("proposed", "dispatched", "cancelled", "abandoned", "obsolete"):
+        owner = _owner(_card(stage=stage, status="working"))
+        assert owner.party in parties and owner.action, stage
+    assert seen > 10_000
 
 
 def test_the_driver_for_anything_else_since_the_gone_fact() -> None:
@@ -695,7 +806,7 @@ NONE_REPORTED = {"pass": 0, "fail": 0, "pending": 0}
         (True, NONE_REPORTED, "Approval", "you · reviewer", 1),
         (False, NONE_REPORTED, "PR CI", "CI, then you · reviewer", 0),
         (False, {"pass": 1, "fail": 0, "pending": 2}, "PR CI", "CI, then you · reviewer", 0),
-        (False, {"pass": 1, "fail": 1, "pending": 0}, "PR CI", "you · reviewer", 1),
+        (False, {"pass": 1, "fail": 1, "pending": 0}, "PR CI", "not known", 0),
         (False, GREEN, "Approval", "you · reviewer", 1),
     ],
 )
@@ -703,8 +814,11 @@ def test_one_answer_to_whether_ci_is_owed_sets_stage_party_and_count(
     no_ci: bool, checks: dict[str, int], stage: str, words: str, yours: int
 ) -> None:
     """p1-r15: a delivered PR in a repo with no CI owes none, whatever its counts, so it is at
-    Approval and waits for you; elsewhere checks not reported yet are pending."""
-    f = facts([issue(1, prs=[pr_(7, "feat/batch-b", checks=checks, **DELIVERED)])])
+    Approval and waits for you; elsewhere checks not reported yet are pending. In a repo with a
+    merge queue, whose verdict speaks of the PR and not of the queue's settings, a red PR is
+    its session's to fix, and that session was not read (p2-r17)."""
+    config = {"example-org/widgets": {"queue": {"ci": "push"}}}
+    f = facts([issue(1, prs=[pr_(7, "feat/batch-b", checks=checks, **DELIVERED)])], config=config)
     jd = judgements({"widgets#1": j()}, [batch("b", [1], wave=3, events=[dispatch("b")])])
     board = build_board(f, jd, {}, ci_none=("example-org/widgets",) if no_ci else ())
     (wave,) = build_flow(board, None, None, NOW).waves

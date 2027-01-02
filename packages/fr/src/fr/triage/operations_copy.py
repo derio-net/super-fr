@@ -13,12 +13,13 @@ reaches the copy `--publish` hands out.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 from fr.triage.components import Linker
+from fr.triage.gated_merged import GatedInputs
 from fr.triage.kanban import Board, BoardStatus, build_board
 from fr.triage.operations_render import render_operations
 from fr.triage.records import published_copy
@@ -26,11 +27,43 @@ from fr.triage.records import published_copy
 if TYPE_CHECKING:
     from fr.triage.board_reads import BoardReads
     from fr.triage.drive_limits import Record as Limits
-    from fr.triage.gated_merged import GatedInputs
     from fr.triage.merge_stops import MergeStop
     from fr.triage.model import Facts, Judgements
     from fr.triage.page_notes import Note
     from fr.triage.quota import Budget
+
+
+@dataclass
+class Once:
+    """The typed obligations of merged PRs, each read at most once (spec
+    2027-01-batch-wave-operations R25): the page's render reads them through `read` and keeps
+    each answer, a failure too; the copy `replay`s what was kept and reads nothing."""
+
+    read: Callable[[str, int], Sequence[str]]
+    answers: dict[tuple[str, int], tuple[str, ...] | Exception] = field(default_factory=dict)
+
+    def __call__(self, repo: str, number: int) -> Sequence[str]:
+        key = (repo, number)
+        if key not in self.answers:
+            try:
+                self.answers[key] = tuple(self.read(repo, number))
+            except Exception as exc:  # noqa: BLE001 - kept to be raised again, as it was
+                self.answers[key] = exc
+        return self.replay(repo, number)
+
+    def replay(self, repo: str, number: int) -> Sequence[str]:
+        """The answer the page's render got; one it never asked for is unread."""
+        answer = self.answers.get((repo, number))
+        if answer is None:
+            raise LookupError("not read for the page")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def once(gated: GatedInputs) -> GatedInputs:
+    """*gated* with its typed-obligations reader read once (`Once`)."""
+    return gated if gated.typed is None else replace(gated, typed=Once(gated.typed))
 
 
 @dataclass(frozen=True)
@@ -73,9 +106,14 @@ class Shared:
 
     def copy(self) -> str:
         """The copy `--publish` hands out: a second board and render of these sources alone,
-        without the page links, templates and markers (`published_copy`)."""
+        without the page links, templates and markers (`published_copy`). It reads nothing:
+        the typed obligations are the page's answers (`Once.replay`, R25)."""
+        typed = self.gated.typed
+        shared = self
+        if isinstance(typed, Once):
+            shared = replace(self, gated=replace(self.gated, typed=typed.replay))
         page = render_operations(
-            self.board(), scope_args=self.scope_args, rendered_at=self.rendered_at,
+            shared.board(), scope_args=self.scope_args, rendered_at=self.rendered_at,
             refresh=self.refresh, notes=self.notes, budget=self.budget, banner=self.banner,
             linker=Linker.from_facts(self.facts), published=True,
         )  # fmt: skip

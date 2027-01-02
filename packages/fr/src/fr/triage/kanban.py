@@ -166,9 +166,11 @@ _PILL_TEXT: Mapping[BatchStage, str] = {"left-scope": "repo left this scope"}
 _DEAD: frozenset[DependencyState] = frozenset({"unsatisfiable", "unknown"})
 
 # R6: what the driver's action means for a card, by action kind.
+HINT_CI_FAILING = "CI failing"
+
 _ACTION_PHRASES: Mapping[str, str] = {
     "dispatch": "dispatch next",
-    "warn": "CI failing",
+    "warn": HINT_CI_FAILING,
     "held": "held",
     "adopt": "close-out found; the drive records it",
     "foreign": "foreign PR on its branch",
@@ -696,6 +698,16 @@ def _red_phrase(batch: Batch, action: Action) -> str:
     )
 
 
+def dependency_hint(pending: Sequence[str]) -> str:
+    """A waiting card's line for the dependencies it waits on (R6's fallback)."""
+    return "waits on " + ", ".join(pending)
+
+
+def lane_hint(lane: LaneVerdict) -> str:
+    """A lane card's line: the column's own reason (p5-r5)."""
+    return f"needs you: {lane.reason}"
+
+
 def fallback_hint(
     batch: Batch, column: Column, facts: Facts, batches: Sequence[Batch], *, selected: bool
 ) -> str:
@@ -706,7 +718,7 @@ def fallback_hint(
         pending = [
             d for d in batch.after if dependency_state(batch, d, batches, facts) != "satisfied"
         ]
-        return "waits on " + ", ".join(pending)
+        return dependency_hint(pending)
     if column == "running":
         return HINT_RUNNING
     if column == "pr-open":
@@ -884,7 +896,7 @@ def _card(
         said = [n for key in keys if (n := (notes or {}).get(key))]
         hint = f"{NEEDS_YOU}: {'; '.join(said)}" if said else NEEDS_YOU
     elif lane is not None and not (lane.lane == "needs-reviewer" and red is not None):
-        hint = f"needs you: {lane.reason}"  # p5-r5: the column's own reason, always
+        hint = lane_hint(lane)  # p5-r5: the column's own reason, always
     elif lane is not None:
         hint = red or ""  # p5-r4: a red delivered PR is not one to approve
     elif stop is not None:

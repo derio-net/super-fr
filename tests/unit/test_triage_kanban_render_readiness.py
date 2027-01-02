@@ -93,7 +93,8 @@ def test_an_export_pr_line_renders_in_the_queue_section() -> None:
 
     export = Readiness("merges-next", "Admitted, merges next", "", facts, True,
                        __import__("fr.triage.readiness", fromlist=["Delivered"]).Delivered(
-                           "delivered"), entry=OtherEntry("export#7", "export", 7))  # fmt: skip
+                           "delivered"), entry=OtherEntry("export#7", "export", 7),
+                       mover="driver")  # fmt: skip
     page = _page(replace(board, others=(export,)))
     queue = page[page.index('<section class="queue">') :]
     assert "export#7" in queue and "Admitted, merges next" in queue

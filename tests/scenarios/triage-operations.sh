@@ -67,7 +67,7 @@ waves="$(printf '%s' "$page" | grep -o '<details id="flow-wave-[^"]*" class="fol
 expect_grep '^<details id="flow-wave-7" class="fold" data-rev="[0-9a-f]+" open> <details id="flow-wave-6" class="fold" data-rev="[0-9a-f]+"> $' \
   "$waves" "the live wave first and open, the wave with only gates left after it and closed"
 expect_grep '1 finished wave: <a href="history\.html">History</a>' "$page" "the finished wave is one line"
-expect_grep '10 in flight, 1 waiting · 5 wait for you' "$(fold flow-wave-7 | text)" "wave 7 counts its batches"
+expect_grep '10 in flight, 1 waiting · 3 wait for you' "$(fold flow-wave-7 | text)" "wave 7 counts its batches"
 expect_grep '3 merged · 3 wait for you' "$(fold flow-wave-6 | text)" "wave 6 counts its batches"
 
 # --- rows: stage, party, time (R7, R8, R10-R12, R19) ---------------------------------------------
@@ -103,7 +103,9 @@ r="$(row w7-train)"
 expect_grep 'Queue: in train 999999999999 slot 1' "$(printf '%s' "$r" | text)" "an entry in a train is at Queue"
 # no forge answers here, so whether its approved-fr label counts was not read: the reviewer's
 expect_grep ' you · reviewer unknown $' "$(printf '%s' "$r" | text)" "an unread approval is the reviewer's"
-expect_grep ' the merge queue unknown $' "$(row w7-queued | text)" "a draft the queue holds as waiting is the queue's"
+# a draft the queue holds as waiting: not delivered, so not the queue's to merge (p2-r20); its
+# session is gone, so the driver's
+expect_grep ' the driver unknown $' "$(row w7-queued | text)" "an undelivered draft is not the queue's"
 expect_grep 'other batches: w7-ci ≥0m $' "$(row w7-after | text)" "a batch after an unfinished one waits for it, by name"
 expect_grep 'href="https://github\.com/example-org/widgets/commit/(c0ffee){6}c0ff/checks"' "$r" \
   "queue CI links the combination's checks"

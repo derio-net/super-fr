@@ -313,6 +313,26 @@ def stopped(record: DriverRecord | None, lease_last_pass: datetime | None) -> La
     return record.last_refusal
 
 
+LOG_COMMAND = "fr triage drive log"
+
+
+def cause_word(cause: str) -> str:
+    """The closed name of a refusal's cause: its family (`runner-refused`, `git`, `exit`),
+    before the detail some causes name; `unknown` for anything else."""
+    word = cause.split(":", 1)[0]
+    return word if word.replace("-", "").isalpha() and word.islower() else "unknown"
+
+
+def stopped_note(refusal: LastRefusal, *, page: bool) -> str:
+    """A stopped driver as Operations says it (spec 2027-01-batch-wave-operations R19, R20):
+    when and by which cause, never its message, which can quote a session's terminal. The
+    published copy stops there; the page adds how to resume and where the rest is read."""
+    said = f"the driver stopped at {refusal.at.isoformat()} ({cause_word(refusal.cause)})"
+    if not page:
+        return said
+    return f"{said}; resume: {refusal.resume}; read why: {LOG_COMMAND}"
+
+
 def stopped_line(refusal: LastRefusal) -> str:
     """The one line a stopped driver is shown by: why, how to resume, how to file it."""
     return (

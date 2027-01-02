@@ -31,6 +31,7 @@ from fr.triage.dwell import Entry as Kept
 from fr.triage.dwell import Ledger, span
 from fr.triage.kanban import (
     HINT_ARCHIVE_PENDING,
+    HINT_CI_FAILING,
     HINT_CI_PENDING,
     HINT_CLOSEOUT_NOT_RECORDED,
     HINT_DRAFT,
@@ -44,8 +45,10 @@ from fr.triage.kanban import (
     Card,
     GatedCard,
     PrView,
+    dependency_hint,
+    lane_hint,
 )
-from fr.triage.readiness import Readiness, VerdictKind
+from fr.triage.readiness import Mover, Readiness, VerdictKind
 from fr.triage.timestamps import parse_aware
 from fr.triage.views import UNWAVED, WAVE_COUNTS
 from fr.triage.wave_queue import state_kind
@@ -203,10 +206,15 @@ def _words(name: StageName, seen: _Seen, card: Card) -> str:
     return name
 
 
-def stage_of(card: Card, entry: Entry | None) -> Stage:
+STEP_NOT_SHOWN = "step not shown"
+
+
+def stage_of(card: Card, entry: Entry | None, *, published: bool = False) -> Stage:
     """*card*'s stage by `STAGES`, its words and its strip: the stages before it passed, it
     current, the rest not reached; failing checks mark PR CI failed and an ejected entry marks
-    Queue failed, whatever the stage. A step not read marks neither Design nor Build passed."""
+    Queue failed, whatever the stage. A step not read marks neither Design nor Build passed;
+    *published*: the copy, never given the activity record that holds the step, says it is
+    not shown (R20)."""
     seen = _seen(card, entry)
     name = next(n for n, holds in STAGES if holds(seen))
     at = STRIP.index(name) if name in STRIP else len(STRIP)
@@ -219,14 +227,15 @@ def stage_of(card: Card, entry: Entry | None) -> Stage:
         marks[STRIP.index("PR CI")] = "failed"
     if card.queue is not None and card.queue.ejected:
         marks[STRIP.index("Queue")] = "failed"
-    return Stage(name, _words(name, seen, card), tuple(marks))
+    words = STEP_NOT_SHOWN if published and name == "not read" else _words(name, seen, card)
+    return Stage(name, words, tuple(marks))
 
 
 # ------------------------------------------------------------- party and time
 
 Party = Literal[
     "you", "ci-then-you", "batches", "agent", "background", "ci", "queue", "not-known", "driver",
-    "not-shown",
+    "not-shown", "no-one",
 ]  # fmt: skip
 
 
@@ -292,6 +301,7 @@ _PARTY_WORDS: Mapping[Party, str] = {
     "not-known": "not known",
     "driver": "the driver",
     "not-shown": "not shown",
+    "no-one": "no one",
 }
 
 
@@ -333,20 +343,63 @@ def _awaited(a: _Ask) -> bool:
 
 
 def _ci_then_review(a: _Ask) -> bool:
-    return _reviewer(a) and not a.card.merge_stop and ci_of(a.card) == "pending"
+    pending = _reviewer(a) and not a.card.merge_stop and ci_of(a.card) == "pending"
+    return pending and not _moves("operator")(a)
+
+
+def _verdict(a: _Ask) -> Readiness | None:
+    """The open PR's verdict, which says whose move it is (`Readiness.mover`)."""
+    r = a.card.readiness
+    return r if r is not None and _open_pr(a.card) is not None else None
+
+
+def _moves(mover: Mover) -> Callable[[_Ask], bool]:
+    return lambda a: (r := _verdict(a)) is not None and r.mover == mover
+
+
+def _reviews(a: _Ask) -> bool:
+    """The reviewer's lane or the board's `awaiting`, while the verdict agrees: its move is
+    the operator's and CI does not fail."""
+    r = _verdict(a)
+    agrees = r is None or (r.mover == "operator" and not failing(a.card))
+    return (_reviewer(a) or _awaited(a)) and agrees
 
 
 def _other_lane(a: _Ask) -> bool:
-    return a.card.lane is not None
+    return a.card.lane is not None and not _reviewer(a)
+
+
+def _blocked(a: _Ask) -> bool:
+    seen = [s.seen.status for s in a.entry.sessions.values() if s.seen] if a.entry else []
+    return "blocked" in (a.card.status, a.card.closeout_status, *seen)
+
+
+def _needs_you(a: _Ask) -> bool:
+    """The board says you, unless the verdict says it is the session's move and no session
+    is blocked on a question."""
+    return _board("you")(a) and (_blocked(a) or not _moves("session")(a))
+
+
+def _works(a: _Ask) -> bool:
+    session = _moves("session")(a) and a.card.status in ("working", "idle")
+    return _board("agent")(a) or _board("background")(a) or session
 
 
 def _queued(a: _Ask) -> bool:
+    """The merge queue holds it, the run delivered and the verdict leaves the move to the
+    driver."""
     queue = a.card.queue
-    return queue is not None and state_kind(queue.state) in QUEUE_STATES
+    held = queue is not None and state_kind(queue.state) in QUEUE_STATES
+    r = _verdict(a)
+    return held and delivered(a.card, a.entry) and (r is None or r.mover == "driver")
 
 
 def _unread(a: _Ask) -> bool:
-    return a.card.dispatched and a.card.pr is None and a.card.status == "unknown"
+    return a.card.dispatched and a.card.status == "unknown"
+
+
+def _owes_nothing(a: _Ask) -> bool:
+    return not owes(a.card)
 
 
 def _wait_start(a: _Ask) -> Since:
@@ -432,6 +485,11 @@ ANSWER = "answer it in its session"
 NOT_KNOWN = "not known: its session could not be read"
 
 
+def _or_verdict(mover: Mover, words: str) -> Callable[[_Ask], str]:
+    """The verdict's next action when its move is *mover*'s, the row's party; else *words*."""
+    return lambda a: r.facts.next_action if (r := _verdict(a)) and r.mover == mover else words
+
+
 def _gate_action(a: _Ask) -> str:
     return a.card.gates.lane.reason if a.card.gates is not None else NOT_KNOWN
 
@@ -441,24 +499,13 @@ def _lane_action(a: _Ask) -> str:
 
 
 def _review_action(a: _Ask) -> str:
-    """The verdict's next action while the verdict says it is the operator's move, as the
-    party does; else the lane's reason."""
-    r = a.card.readiness
-    if r is not None and r.facts.whose_move == "the operator" and r.facts.next_action:
-        return r.facts.next_action
-    return _lane_action(a)
+    return r.facts.next_action if (r := _verdict(a)) is not None else _lane_action(a)
 
 
 def _need_action(a: _Ask) -> str:
-    """The board needs you: a session the board or the record holds blocked has a question to
-    answer; else the need the board words for the card (a merge stop, a held queue or
-    archive, a dependency that cannot land), never a status hint."""
-    seen = [s.seen.status for s in a.entry.sessions.values() if s.seen] if a.entry else []
-    if "blocked" in (a.card.status, a.card.closeout_status, *seen):
-        return ANSWER
-    if a.card.hint.startswith("needs you") or a.card.blocked:
-        return a.card.hint
-    return "not known: the board needs you and does not say why"
+    """A blocked session's question is answered in its session; any other need is the
+    card's own hint, which the board always words."""
+    return ANSWER if _blocked(a) else hint_of(a.card)
 
 
 def _after_action(a: _Ask) -> str:
@@ -467,7 +514,14 @@ def _after_action(a: _Ask) -> str:
 
 def _working_action(a: _Ask) -> str:
     who = "background work runs" if _board("background")(a) else "the agent works on it"
-    return f"nothing for you to do: {who}"
+    return _or_verdict("session", f"nothing for you to do: {who}")(a)
+
+
+def _done_action(a: _Ask) -> str:
+    stage = a.card.stage
+    if stage in ("cancelled", "abandoned"):
+        return "none: it was cancelled"
+    return "none: it left this scope" if stage == "left-scope" else "none: it is finished"
 
 
 def _not_shown(a: _Ask) -> str:
@@ -483,41 +537,47 @@ _Table = tuple[
 ]  # fmt: skip
 
 PARTIES: _Table = (
+    (_owes_nothing, _who("no-one"), _no_time, _done_action),
     (_waits, _who("you"), _wait_start, _says(ANSWER)),
     (_gated, _who("you", _gate_role), _merged_at, _gate_action),
     (_ci_then_review, _who("ci-then-you"), _fact("ci"),
      _says("nothing for you to do yet: CI runs, then you review it")),
-    (lambda a: _reviewer(a) or _awaited(a), _who("you", lambda a: "reviewer"),
-     _fact("approval"), _review_action),
+    (_reviews, _who("you", lambda a: "reviewer"), _fact("approval"), _review_action),
     (_other_lane, _who("you", _lane_role), _column_since, _lane_action),
-    (_board("you"), _who("you", _board_role), _fact("blocked", "stalled"), _need_action),
+    (_needs_you, _who("you", _board_role), _fact("blocked", "stalled"), _need_action),
+    (_moves("operator"), _who("you"), _no_time, _or_verdict("operator", NOT_KNOWN)),
     (_board("dependency"), _batches, _wait_since, _after_action),
-    (lambda a: _board("agent")(a) or _board("background")(a), _working,
-     _fact("working", "idle"), _working_action),
+    (_works, _working, _fact("working", "idle"), _working_action),
     (_board("ci"), _who("ci"), _fact("ci"), _says("nothing for you to do: CI runs")),
     (_queued, _who("queue"), _fact("queue"),
-     _says("nothing for you to do: the merge queue merges it")),
+     _or_verdict("driver", "nothing for you to do: the merge queue merges it")),
     (_unread, _who("not-known"), _no_time, _says(NOT_KNOWN)),
     (lambda a: True, _who("driver"), _fact("gone"),
-     _says("nothing for you to do: the driver acts next")),
+     _or_verdict("driver", "nothing for you to do: the driver acts next")),
 )  # fmt: skip
-"""The spec's party table (R10, R11), in its order: the first row that holds names the party,
-its third column is the only source of its time, and its last says what to do next, so the
-record's next action never contradicts whom the batch waits for (R17, R19)."""
+"""The spec's party table (R10, R11), in its order, refined by the PR's verdict: the first
+row that holds names the party, its third column is the only source of its time, and its last
+says what to do next, so the record's next action never contradicts whom the batch waits for
+(R17, R19). A batch that owes nothing waits for no one. The reviewer and the merge queue hold
+only while the verdict agrees (`Readiness.mover`); a verdict that is the operator's move is
+yours; one that is the session's goes on to the agent, `not known` or the driver."""
 
 PUBLISHED: _Table = (
+    (_owes_nothing, _who("no-one"), _no_time, _done_action),
     (_gated, _who("you", _gate_role), _merged_at, _not_shown),
     (_ci_then_review, _who("ci-then-you"), _withheld, _not_shown),
+    (_reviews, _who("you", lambda a: "reviewer"), _withheld, _not_shown),
     (_other_lane, _who("you", _lane_role), _withheld, _not_shown),
     (_board("dependency"), _batches, _withheld, _not_shown),
     (_delivered_ci, _who("ci"), _withheld, _not_shown),
-    (lambda a: _queued(a) and delivered(a.card, None), _who("queue"), _withheld, _not_shown),
+    (_queued, _who("queue"), _withheld, _not_shown),
     (lambda a: True, _who("not-shown"), _withheld, _not_shown),
 )  # fmt: skip
-"""The party table of the published copy (R20), made without a session: you for a gate or a
-lane, other batches, and, once the run delivered, CI while checks run and then the merge queue;
-any party a session could tell or overrule is `not shown`, and the merge time is the only
-age. The copy holds no next action: a gate's and a lane's hand out commands."""
+"""The party table of the published copy (R20), made without a session: no one for a batch
+that owes nothing, you for a gate or a lane, other batches, and, once the run delivered, CI
+while checks run and then the merge queue while the verdict leaves the move to the driver; any
+party a session could tell or overrule is `not shown`, and the merge time is the only age.
+The copy holds no next action: a gate's and a lane's hand out commands."""
 
 
 def _exact(*words: str) -> Callable[[Card], str]:
@@ -526,17 +586,25 @@ def _exact(*words: str) -> Callable[[Card], str]:
 
 def _lane_hint(card: Card) -> str:
     lane = card.lane
-    return "needs you" if lane is not None and card.hint == f"needs you: {lane.reason}" else ""
+    return "needs you" if lane is not None and card.hint == lane_hint(lane) else ""
 
 
 def _stop_hint(card: Card) -> str:
     return NEEDS_YOU_MERGE_STOPPED if card.hint.startswith(f"{NEEDS_YOU_MERGE_STOPPED}:") else ""
 
 
+def _after_hint(card: Card) -> str:
+    """The dependencies a batch the board holds for them waits on, worded as the board's
+    fallback words them (`dependency_hint`), from the card's own dependencies."""
+    if card.wait is None or card.wait.party != "dependency":
+        return ""
+    return dependency_hint([d.batch_id for d in card.after if d.state != "satisfied"])
+
+
 COPY_HINTS: tuple[tuple[str, Callable[[Card], str]], ...] = (
     ("the ranking", _exact(HINT_QUEUED, HINT_NOT_DRIVEN)),
-    ("a dependency", lambda c: c.hint if c.hint.startswith("waits on ") else ""),
-    ("the PR", _exact(HINT_DRAFT, HINT_CI_PENDING, HINT_REVIEW, "CI failing")),
+    ("a dependency", _after_hint),
+    ("the PR", _exact(HINT_DRAFT, HINT_CI_PENDING, HINT_REVIEW, HINT_CI_FAILING)),
     ("the close-out", _exact(HINT_ARCHIVE_PENDING, HINT_CLOSEOUT_NOT_RECORDED, HINT_FINISHED)),
     ("the stage", lambda c: c.hint if c.pill and c.hint == c.pill else ""),
     ("a lane", _lane_hint),
@@ -686,7 +754,7 @@ def row_of(
     facts = activities(entry, now) if entry is not None else ()
     kept = ledger.batches.get(card.batch.id) if ledger is not None else None
     owner = _owner(_Ask(card, entry, facts, kept, now), PUBLISHED if published else PARTIES)
-    return Row(card, stage_of(card, entry), owner, facts, gate_holds(card))
+    return Row(card, stage_of(card, entry, published=published), owner, facts, gate_holds(card))
 
 
 def owes(card: Card) -> bool:

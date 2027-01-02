@@ -81,7 +81,7 @@ from fr.triage.components import (
 )
 from fr.triage.drive_lock import live_driver
 from fr.triage.driver import Mailbox
-from fr.triage.driver_record import stopped, stopped_line, view_inputs
+from fr.triage.driver_record import stopped, stopped_note, view_inputs
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import GatedInputs
 from fr.triage.gitseam import Checkout, NotAClone
@@ -89,7 +89,7 @@ from fr.triage.kanban import BoardStatus
 from fr.triage.lease import load_lease
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import Facts, IgnoredLane, Judgements, Scope
-from fr.triage.operations_copy import Shared
+from fr.triage.operations_copy import Shared, once
 from fr.triage.operations_render import render_operations
 from fr.triage.orphan import focus_refusal
 from fr.triage.page_notes import Note, Unread
@@ -751,17 +751,18 @@ def write_board(
     notes.extend(reads.notes)
     # what each batch in flight does (wait-alerts R8): the record, observed here in memory
     # with this page's own facts and session reads
-    final_envs, gated = board_final_envs(facts), board_gated(facts)  # git reads: once a page
+    final_envs, gated = board_final_envs(facts), once(board_gated(facts))  # git: once a page
     limits, unusable = drive_limits.load_record(target)  # the last driver's here (R11)
     unread_notes, missed = session_page_notes(judgements, facts, sessions, limits, rendered_at)
     record, record_notes = page_record(
         target, facts, judgements, sessions.observed, prefix=prefix, now=rendered_at,
         missed=missed, ci_none=ci_none, final_envs=final_envs, gated=gated, reads=reads,
     )  # fmt: skip
-    stop = [stopped_line(refusal)] if refusal is not None else []
+    told_copy = [stopped_note(refusal, page=False)] if refusal is not None else []
+    stop = [stopped_note(refusal, page=True)] if refusal is not None else []
     shared = Shared(
         facts=facts, judgements=judgements, scope_args=scope_args, rendered_at=rendered_at,
-        refresh=refresh, notes=[*stop, *notes], me=me, stops=load_stops(target),
+        refresh=refresh, notes=[*told_copy, *notes], me=me, stops=load_stops(target),
         ci_none=ci_none, final_envs=final_envs, gated=gated, overlaps=card_overlaps,
         reads=reads, budget=budget_from_json(pacing_state.load(target)[0].budget),
         banner=skew_banner(facts),

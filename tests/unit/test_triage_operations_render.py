@@ -180,10 +180,12 @@ def test_flow_and_the_kanban_say_a_prs_checks_in_the_same_words() -> None:
 
 
 def test_a_wave_is_a_fold_whose_line_counts_its_batches() -> None:
+    """Wave 2 waits for you for w-blocked, o-ready and the two PRs no run cursor names
+    (o-draft, o-red), whose verdict is the operator's move (p2-r20)."""
     page = _page(_world())
     assert re.search(r'<details id="flow-wave-1" class="fold" data-rev="[0-9a-f]{12}" open>', page)
     line = re.search(r'id="flow-wave-2".*?<span class="fold-line">([^<]*)</span>', page)
-    assert line and line.group(1) == "3 in flight, 3 waiting · 2 wait for you"
+    assert line and line.group(1) == "3 in flight, 3 waiting · 4 wait for you"
 
 
 # ------------------------------------------------------------- the view control

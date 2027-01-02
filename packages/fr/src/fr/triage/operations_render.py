@@ -301,10 +301,11 @@ def _finished(others: Sequence[Card], inspect: bool, key: str) -> str:
     )
 
 
-def wave_line(w: WaveFlow) -> str:
-    """A wave's header (R6): its counts by Overview's groups, then how many wait for you."""
+def wave_line(w: WaveFlow, published: bool = False) -> str:
+    """A wave's header (R6): its counts by Overview's groups, then how many wait for you; the
+    copy leaves that count out, since it shows only the parties no session could tell (R20)."""
     line = ", ".join(f"{n} {label}" for label, n in w.counts)
-    if w.yours:
+    if w.yours and not published:
         line += f" · {w.yours} {'waits' if w.yours == 1 else 'wait'} for you"
     return line
 
@@ -319,7 +320,7 @@ def _wave(w: WaveFlow, linker: Linker, now: datetime, published: bool) -> str:
     return fold(
         f"flow-wave-{w.key}", title, None, table + _finished(w.others, not published, w.key),
         open_=w.open,
-        heading="h3", line=wave_line(w),
+        heading="h3", line=wave_line(w, published),
         items=[f"{r.card.batch.id} {r.stage.name} {r.owner.party}" for r in w.rows],
     )  # fmt: skip
 

@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import shlex
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from fr.labels import APPROVED_FR, OPS_PRE_PASSED, awaiting_ops_pre, pre_merge_held
@@ -184,6 +184,8 @@ class Readiness:
     entry: OtherEntry | None = None  # R8: the non-batch queue entry this verdict is about
     uncounted: str = ""  # why the label on it does not count, in a repo with `approvers:`
     unread: str = ""  # that whether it counts was not read, and why (`approval.unread_why`)
+    # whose move it is, the value `whose_move` words (spec 2027-01-batch-wave-operations R10)
+    mover: Mover = field(kw_only=True)
 
 
 def _short(sha: str) -> str:
@@ -368,7 +370,11 @@ def _mover(kind: VerdictKind, d: Delivered) -> Mover:
     """Whose move a verdict is. Not delivered: the session's while its run works; the
     driver's for a head it reads again next pass (another head, or a read never asked); the
     operator's for no cursor (R12), no clone, and a read that failed with a known cause: the
-    driver re-reads it every pass, and it already failed (l-errors-r3, `cursor_remedy`)."""
+    driver re-reads it every pass, and it already failed (l-errors-r3, `cursor_remedy`). A
+    head no run cursor names is the operator's whatever else holds: no run's session works on
+    it, and its next action is to merge it by hand or deliver it (R12, `_next`)."""
+    if d.state == "no-cursor":
+        return "operator"
     if kind in ("approved-not-delivered", "not-delivered"):
         if d.state == "at-step":
             return "session"
@@ -486,7 +492,7 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
     if pr is None or pr.state != "OPEN":
         facts = ReadinessFacts("unknown", "unknown", "unknown", "none", "the driver", "", "")
         return Readiness("not-open", _LINES["not-open"], "", facts, False,
-                         Delivered("unread", "no open PR"))  # fmt: skip
+                         Delivered("unread", "no open PR"), mover="driver")  # fmt: skip
     d = delivered(batch, pr, qs)
     approved = verdict is not None and is_approved(verdict)
     voided = _voided_sha(batch, pr, verdict)
@@ -522,7 +528,7 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
     kept = isinstance(verdict, Unlabelled) and verdict.kept and not unread
     uncounted = verdict.why if kept and isinstance(verdict, Unlabelled) else ""
     return Readiness(kind, _LINES[kind].format(r=reason), reason, facts, admits, d, approved,
-                     uncounted=uncounted, unread=unread)  # fmt: skip
+                     uncounted=uncounted, unread=unread, mover=mover)  # fmt: skip
 
 
 def snapshot_readiness(snap: Snapshot, batch: Batch) -> Readiness:
@@ -653,11 +659,12 @@ def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
         )  # fmt: skip
         return Readiness(kind, _LINES[kind].format(r=unread), unread or verdict.why, facts, False,
                          Delivered("delivered", ""), uncounted="" if unread else verdict.why,
-                         unread=unread)  # fmt: skip
+                         unread=unread, mover="driver" if unread else "operator")  # fmt: skip
     if entry is None or pr is None or pr.state != "OPEN":
         facts = ReadinessFacts("unknown", "unknown", "unknown", "none", "the driver", "", "")
         return Readiness("not-open", _LINES["not-open"], "", facts, False,
-                         Delivered("unread", "no open PR"), entry=entry)  # fmt: skip
+                         Delivered("unread", "no open PR"), entry=entry,
+                         mover="driver")  # fmt: skip
     refused = base_refusal(pr, qs)
     if held := queue_held_reason(qs):
         kind, reason = "queue-held", held
@@ -693,4 +700,5 @@ def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
     )
     line = _LINES[kind].format(r=reason)
     return Readiness(kind, line, reason, facts, kind == "merges-next",
-                     Delivered("delivered", ""), approved=True, entry=entry)  # fmt: skip
+                     Delivered("delivered", ""), approved=True, entry=entry,
+                     mover=mover)  # fmt: skip
