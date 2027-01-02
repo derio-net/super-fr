@@ -22,22 +22,17 @@ SECTIONS_CSS = """
 .pill.stage-verified { background: var(--accent); }
 .pill.stage-closed { background: var(--sev-4); }
 .pill.stage-unknown { background: var(--sev-2); }
-.breakdown { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
-details.ws { margin: 4px 0; }
-details.ws > summary { cursor: pointer; color: var(--accent); font-size: .9rem; padding: 2px 0; }
 .ws-group h5 { margin: 6px 0 2px; font-size: .85rem; }
 .ws-group ul { list-style: none; padding-left: 0; margin: 0 0 4px; max-width: none; }
 .ws-group li { overflow-wrap: anywhere; padding: 1px 0; }
 .ws-group .note { color: var(--muted); font-size: .85rem; }
-.stage-head { margin: 16px 0 4px; font-size: 1rem; }
-.stage-head .count { font: 500 .8rem var(--mono); color: var(--muted); margin-left: 6px; }
-.lc-row { background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
-  margin: 4px 0; padding: 6px 12px; font-size: .9rem; }
-.lc-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
-.lc-head .lc-title { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.stage-head .count, .ws-group .count { font: 500 .8rem var(--mono); color: var(--muted);
+  margin-left: 6px; }
 .lc-tools { margin: 8px 0; }
 """
-"""The stages' pills, a card's workstreams and the Lifecycle view's rows."""
+"""The stages' pills and what only the workstreams and the Lifecycle view have; a row shares
+a card's box, head and breakdown styles (`roadmap_render.CSS`), and a workstreams control is
+a `show-all` one (`SHOW_ALL_CSS`)."""
 
 EXPAND = (
     '<p class="lc-tools"><button type="button" class="lc-expand" hidden>'
@@ -116,7 +111,7 @@ def workstream_list(lc: Lifecycle, id_: str, link: Callable[[Workstream], str]) 
             f'<span class="count">{len(held)}</span></h5><ul>{items}</ul></div>'
         )
     return (
-        f'<details id="{esc(id_)}" class="ws" data-remember><summary>Workstreams: '
+        f'<details id="{esc(id_)}" class="ws show-all" data-remember><summary>Workstreams: '
         f"{len(lc.workstreams)}</summary>{''.join(groups)}</details>"
     )
 

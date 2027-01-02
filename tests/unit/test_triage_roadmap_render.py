@@ -83,7 +83,7 @@ def _card(page: str, anchor: str) -> str:
 
 def _without_workstreams(card: str) -> str:
     """*card* without its workstreams by stage, which name its issues a second time."""
-    return re.sub(r'<details id="[^"]*-ws" class="ws".*?</details>', "", card, flags=re.S)
+    return re.sub(r'<details id="[^"]*-ws" class="ws show-all".*?</details>', "", card, flags=re.S)
 
 
 def _counts(card: str) -> str:

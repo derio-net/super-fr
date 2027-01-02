@@ -87,8 +87,10 @@ def test_a_card_shows_its_main_stage_its_breakdown_and_its_workstreams_by_stage(
     card = _card(_scope_page(), "initiative-alpha")
     assert '<span class="pill stage-building">Building</span>' in card
     assert "1 planned · 1 building · 1 merged · 1 verified" in _text(card)
-    ws = re.search(r'<details id="initiative-alpha-ws" class="ws" data-remember>.*?</details>',
-                   card, re.S)  # fmt: skip
+    ws = re.search(
+        r'<details id="initiative-alpha-ws" class="ws show-all" data-remember>.*?</details>',
+        card, re.S,
+    )  # fmt: skip
     assert ws is not None
     groups = re.findall(r'<div class="ws-group" data-stage="([a-z-]+)">', ws[0])
     assert groups == ["planned", "building", "merged", "verified"]

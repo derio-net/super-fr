@@ -81,22 +81,27 @@ CSS = (
     + FILTER_CSS
     + SECTIONS_CSS
     + """
-.rank-head { margin: 16px 0 4px; font-size: 1rem; }
+.rank-head, .stage-head { margin: 16px 0 4px; font-size: 1rem; }
 .rank-head .tie { color: var(--muted); font-weight: 400; }
-article.init { background: var(--surface); border: 1px solid var(--line);
+article.init, .lc-row { background: var(--surface); border: 1px solid var(--line);
   border-left: 4px solid var(--live); border-radius: 6px; margin: 6px 0; padding: 8px 12px;
   font-size: .9rem; }
-article.init[data-f-progress="awaiting-design"] { border-left-color: var(--line); }
-article.init[data-f-progress="unknown"] { border-left-color: var(--sev-2); }
-article.init[data-f-progress="completed"] { border-left-color: var(--accent); }
-article.init[data-f-parking="parked"] { border-left-color: var(--muted); }
+.lc-row { margin: 4px 0; padding: 6px 12px; }
+article.init[data-f-progress="awaiting-design"], .lc-row[data-f-progress="awaiting-design"] {
+  border-left-color: var(--line); }
+article.init[data-f-progress="unknown"], .lc-row[data-f-progress="unknown"] {
+  border-left-color: var(--sev-2); }
+article.init[data-f-progress="completed"], .lc-row[data-f-progress="completed"] {
+  border-left-color: var(--accent); }
+article.init[data-f-parking="parked"], .lc-row[data-f-parking="parked"] {
+  border-left-color: var(--muted); }
 article.init:target, article.init:has(> .alias:target) { outline: 2px solid var(--accent);
   outline-offset: 2px; }
 .alias { display: block; scroll-margin-top: 9px; }
-.init-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
-.init-head h4 { margin: 0; font-size: 1rem; font-weight: 600; flex: 0 1 auto; min-width: 0;
-  overflow-wrap: anywhere; }
-.init-head .counts { color: var(--muted); font-size: .85rem; }
+.init-head, .lc-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.init-head h4, .lc-head .lc-title { margin: 0; font-size: 1rem; font-weight: 600;
+  flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.init-head .counts, .breakdown { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
 .init p { margin: 4px 0; overflow-wrap: anywhere; }
 .init p.when { max-width: none; }
 @media (min-width: 900px) {
