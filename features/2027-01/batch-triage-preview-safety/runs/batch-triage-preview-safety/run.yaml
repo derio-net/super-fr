@@ -3,7 +3,7 @@ run: 2027-01-batch-triage-preview-safety
 workflow: fr-goal-light@2
 branch: feat/batch-triage-preview-safety
 started: '2027-01-02T12:31:24+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -123,8 +123,8 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2027-01-02T12:49:08+00:00'
+    state: done
+    at: '2027-01-02T13:01:21+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -175,11 +175,22 @@ steps:
             predecessor: 500237af7ff5bdce546ada71f0d3e0731034369e5ff4b35160e54b0dcfebf015
             revision: 42bb7c09e844d015163c526a8bc395a8f8cf81d5c14707acb5756bf25160151e
             transitions: []
+            receipt: 83b80d00ce30c351d9f8b7206e5f9b6db3845c446e97088e8b8b4f295878d630
+            results:
+              spec: 610fa2bfcfa027100d9250bb67dd3d4c543c62e051252833660a745d02240adc
+          agent: SpecPlanReviewer
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: c5d4751f-bb1d-404e-9173-61c8e923ec93
+          returned: '2027-01-02T13:00:37+00:00'
+          outcome: done
+        evidence:
+          review: spec-plan-review-1
+          reviewer: SpecPlanReviewer
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11
   plan-review:
     state: pending
   implement:
