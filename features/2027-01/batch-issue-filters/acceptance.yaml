@@ -123,9 +123,21 @@ rows:
     - spec:2027-01-batch-issue-filters#R6
     - spec:2027-01-batch-issue-filters#R7
     - spec:2027-01-batch-issue-filters#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_issue_list.py#test_a_parked_issue_says_why_in_the_rankings_own_words
+      - super-fr:tests/unit/test_triage_issue_list.py#test_a_parked_row_says_why_in_plain_text_of_the_rankings_words
+      - super-fr:tests/unit/test_triage_issue_list.py#test_each_row_carries_the_values_of_the_new_filters
+      - super-fr:tests/unit/test_triage_issue_list.py#test_a_possible_duplicate_carries_its_value
+      - super-fr:tests/unit/test_triage_issue_list.py#test_the_debt_section_links_each_repos_owed_issues_and_report_in_the_list
+      - super-fr:tests/unit/test_triage_render.py#test_a_duplicate_leaves_the_tier_sections_and_is_in_the_duplicates_group
+      - super-fr:tests/unit/test_triage_filters.py#test_the_debt_link_shows_its_issues_in_one_list_however_it_is_reached
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_issue_filters
+    status: ci
+    notes: Shipped by super-fr#2409. The scripts run under node in CI, and every state
+      was opened in a browser on the fixture and a copy of the live scope at desktop
+      and phone width.
     verify: candidate
     visual:
       states:
