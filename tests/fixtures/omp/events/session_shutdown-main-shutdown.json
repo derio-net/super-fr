@@ -1,0 +1,14 @@
+{
+  "ev": "session_shutdown",
+  "agent": {
+    "kind": "main",
+    "id": "Main",
+    "name": "main",
+    "depth": 0
+  },
+  "sid": "01a00000-0000-7000-8000-00000000000a",
+  "event": {
+    "type": "session_shutdown",
+    "reason": "shutdown"
+  }
+}
