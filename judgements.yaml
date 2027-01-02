@@ -64692,8 +64692,13 @@ batches:
   - super-fr#2314
   rationale: 'Deliver #2314 as the published triage-experience child S5 of #2309. Use epic child intake
     and the published decisions; build on the shared shell and earlier children. Preserve issue identity
-    and individual completion across pages, updates, rebatching and unavailable data. Verify in a browser
-    with realistic data and preserve existing links. Leave the PR draft; do not approve or merge.'
+    and individual completion across pages, updates, rebatching and unavailable data. Before asking design
+    questions, open the operator''s mockups on the fr branch in epics/triage-experience/mockups/ (README.md
+    is the index) in a browser: 16.svg (drawer with Follow), and the Follow stars in 20.svg and 23.svg.
+    They show intended density, hierarchy and layout, not exact pixels. Recorded operator decisions win;
+    ask the operator about a conflict that matters. Compare your page with them before delivery. Verify
+    in a browser with realistic data at desktop and phone width and preserve existing links. The draft
+    PR opens at deliver; do not approve or merge.'
   order: 9
   wave: 40
   after:
