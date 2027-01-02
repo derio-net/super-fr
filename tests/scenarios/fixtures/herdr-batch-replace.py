@@ -107,7 +107,9 @@ def scenario():
     from fr.cli import app
     from fr.commands import triage_batch_cmd as cmd
     from fr.triage.batch import last_dispatch, save_batches
-    from fr.triage.model import Batch, DispatchEvent, Facts, Issue, load_judgements
+    from fr.triage.model import Batch, DispatchEvent, Facts, Issue, Scope, load_judgements
+    from fr.triage.scope_config import scope_id
+    from fr.triage.state_writer import confirm
     from typer.testing import CliRunner
 
     def git(*args):
@@ -131,6 +133,7 @@ def scenario():
     )
     state = Path("state")
     state.mkdir()
+    confirm(state, scope_id(Scope(kind="repo", target="example/alpha")))  # gh#2417
     path = state / "judgements.yaml"
     path.write_text("schema: 2\ntiers: [{n: 1, title: Now}]\nissues:\n  alpha#1: {tier: 1}\n")
     dispatch = DispatchEvent(

@@ -98,8 +98,14 @@ expect_grep "session: session-for-$item:dispatch:1" \
 refuse_grep "kind: dispatch" "$(cat "$state/requests.yaml")" "the recorded request is no longer pending"
 [ -z "$(git status --porcelain --untracked-files=all)" ] || fail "the driver's state shows in git status"
 
-# A second driver on this workspace is refused by the lease.
+# Another host id on this workspace is not the scope's writer (derio-net/super-fr#2417), and
+# once confirmed under its own id it is still refused by the lease.
 before="$(cat "$state/lease.yaml")"
+FR_HOST_ID=fedcba9876543210 run_fr out triage drive pass --repo "$repo" --outbox "$world/o2.json"
+require_exit 2 "$out"
+expect_grep 'names another scope' "$out" "another host id is not the confirmed writer"
+FR_HOST_ID=fedcba9876543210 run_fr out triage state writer --repo "$repo" --yes
+require_exit 0 "$out"
 FR_HOST_ID=fedcba9876543210 run_fr out triage drive pass --repo "$repo" --outbox "$world/o2.json"
 require_exit 2 "$out"
 flat="$(printf '%s' "$out" | tr -s '[:space:]' ' ')"

@@ -18,7 +18,9 @@ from fr.commands import triage_batch_cmd as cmd
 from fr.run.model import RunState, current_run_schema_version, dump_run_state
 from fr.triage import placement_gate
 from fr.triage.batch import effective_handle, last_dispatch, save_batches
-from fr.triage.model import Batch, DispatchEvent, Facts, Issue, load_judgements
+from fr.triage.model import Batch, DispatchEvent, Facts, Issue, Scope, load_judgements
+from fr.triage.scope_config import scope_id
+from fr.triage.state_writer import confirm
 from fr_herdr import managed, opencode, recovery, replacement
 from fr_herdr.runner import HerdrRunner, agent_name
 from typer.testing import CliRunner
@@ -147,6 +149,7 @@ cursor.write_text(
 Path("dirty.txt").write_text("preserve this uncommitted work")
 state = Path("state")
 state.mkdir()
+confirm(state, scope_id(Scope(kind="repo", target="example/alpha")))  # gh#2417
 path = state / "judgements.yaml"
 path.write_text("schema: 2\ntiers: [{n: 1, title: Now}]\nissues:\n  alpha#1: {tier: 1}\n")
 original = DispatchEvent(

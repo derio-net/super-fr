@@ -55,7 +55,7 @@ _TRIAGE_TREE: dict[str, set[str]] = {
     "triage issue": {"show"},
     "triage origins": {"check", "collect", "render"},
     "triage queue": {"add", "list", "release", "remove", "retry"},
-    "triage state": {"export", "fetch", "import", "push"},
+    "triage state": {"export", "fetch", "import", "push", "writer"},
 }  # fmt: skip
 
 

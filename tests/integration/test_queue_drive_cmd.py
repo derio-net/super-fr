@@ -40,6 +40,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     runner_fixture,
     world_fixture,
 )
+from tests.unit.triage_writer import confirm_writer
 
 
 @pytest.fixture(autouse=True)
@@ -546,8 +547,7 @@ def test_a_driver_whose_lease_is_taken_after_its_renewal_lands_nothing_and_stops
     other = driver_identity("host", "fedcba9876543210")
     taker = tmp_path / "other-host"
     _git(tmp_path, "init", "--quiet", str(taker))
-    state_b = taker / "state"
-    state_b.mkdir()
+    state_b = confirm_writer(taker / "state", REPO)
     real_take = WaveDriver.take_lease
     taken: list[str] = []
 
