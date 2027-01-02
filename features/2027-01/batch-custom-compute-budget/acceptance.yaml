@@ -89,9 +89,16 @@ rows:
     origin:
     - spec:2027-01-batch-custom-compute-budget#R10
     - spec:2027-01-batch-custom-compute-budget#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_compute_watch.py
+      - super-fr:tests/unit/test_compute_use.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_overuse
+    status: ci
+    notes: one line when over and one at its end, none within 10 minutes; stderr flags
+      unchanged, a full or closed pipe, a file; the scenario checks no argument or directory
+      and a piped command that ends
     verify: candidate
     scenario: tests/scenarios/host-overuse.sh
   - id: overuse-shown
