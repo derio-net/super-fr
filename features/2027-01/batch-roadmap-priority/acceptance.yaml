@@ -257,3 +257,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_render_command.py#test_fr_triage_overview_writes_both_pages_and_removes_the_old_files
     why: super-fr#2315 adds the Roadmap page, so fr triage overview writes three pages
       and the test was renamed to say so
+  - row: triage-page-goals
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_fragments.py#test_pages_registry_lists_the_pages_in_nav_order
+    why: super-fr#2315 adds a seventh page (Roadmap), and the test was renamed to say
+      so
