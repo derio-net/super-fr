@@ -1087,7 +1087,8 @@ def operations_command(
         typer.Option(
             "--publish",
             help="After each render, run the scope's `publish` command from scope.yaml on a "
-            "copy still called batches.html that holds nothing observed from a session.",
+            f"copy still called {published_name('operations')} that holds nothing observed "
+            "from a session.",
         ),
     ] = False,
     quota_floor: QuotaFloorOpt = None,
