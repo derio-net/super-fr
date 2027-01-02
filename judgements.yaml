@@ -64588,6 +64588,12 @@ batches:
     runner: herdr-core
     handle: t1t4
     branch: feat/batch-issue-filters
+  - kind: approval
+    at: '2027-01-02T12:24:32.716247Z'
+    pr: 2409
+    head: 215b11d236f870f1fe1b5a966c9b16fd3061e5e6
+    patch_id: aba9a86fd6afec908f60eac9a967aafeb93bcb6b
+    fragment: a54c7920336854802d19baef4d1935ae421c480fe3fb932ccbb69a3e8e4db480
 - id: follow-delivery
   title: 'Triage experience S5: Follow issues through delivery and rebatching'
   ids:
@@ -65302,6 +65308,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2027-01-02T12:28:09.710877Z'
+    runner: herdr-core
+    handle: t1tg
+    branch: feat/batch-triage-preview-safety
 features:
 - rank: 1
   title: "Triage experience"
@@ -71371,6 +71383,25 @@ queues:
   - kind: queue_merged
     at: '2027-01-02T09:20:54.582883Z'
     main: d8a9fba5b3625ea3e6b8f76ca4d70451070ef912
+  - kind: train_open
+    at: '2027-01-02T12:26:08.028194Z'
+    base: d8a9fba5b3625ea3e6b8f76ca4d70451070ef912
+    members:
+    - batch: issue-filters
+  - kind: queue_built
+    at: '2027-01-02T12:27:30.805659Z'
+    slot: 1
+    sha: da7b99edadf4a7c1c8bf8a9291e353f3e715ca56
+    entry:
+      batch: issue-filters
+    head: 215b11d236f870f1fe1b5a966c9b16fd3061e5e6
+    patch_id: aba9a86fd6afec908f60eac9a967aafeb93bcb6b
+    base: d8a9fba5b3625ea3e6b8f76ca4d70451070ef912
+    parent: d8a9fba5b3625ea3e6b8f76ca4d70451070ef912
+    release:
+      sha: 1e001c8359de05962e75530b10f03f30e9a02930
+      kind: final
+      version: 11.24.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
