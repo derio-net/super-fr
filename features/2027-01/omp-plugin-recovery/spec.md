@@ -178,3 +178,9 @@ also where the `omp-fixed-path-move` row mentions the page.
 ## Test Plan
 
 Nothing to walk: the candidate walk proves the behaviour with a real omp before the merge, and the docs check and the docs-accuracy lens cover the page.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2027-01-omp-plugin-recovery--omp-upgrade | `derio-net/super-fr` | `2027-01-omp-plugin-recovery--omp-upgrade` | — |

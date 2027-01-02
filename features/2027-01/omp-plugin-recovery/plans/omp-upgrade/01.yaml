@@ -1,0 +1,191 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Keep open omp sessions working across a super-fr upgrade
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - omp-upgrade-keeps-agents
+  - omp-fixed-path-move
+  - omp-reload-keeps-workspace
+  - omp-subagents-keep-rules
+  - omp-stale-guard-notice
+  tier: standard
+  files:
+  - scripts/install.sh
+  - packages/fr-omp-extension/src/*.ts
+  - packages/fr-omp-extension/test/*.ts
+  - packages/fr-harness-core/src/*.ts
+  - packages/fr-harness-core/test/*.ts
+  - plugins/super-fr/hooks/pre/fr-omp.js
+  - packages/fr-opencode-plugin/dist/*
+  - packages/fr/src/fr/harness/parity.yaml
+  - tests/integration/test_install_omp.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/*
+  - tests/fixtures/omp/*
+  - docs/omp.md
+  - .docs-reviews/*
+  estimate_lines: 1000
+tasks:
+- number: 1
+  title: Measure the reload first (spec Risks, Verification)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      No test cycle: a measurement. In a throwaway HOME with the real omp and a scripted model on 127.0.0.1 (start from `_omp_acp_walk.py`, whose `tui` mode types into omp's terminal interface), install a plugin copy whose catalog and plugin.json version is `current`, start one interactive session, replace the copy with one whose extension answers differently, run `omp plugin upgrade`, then type `/reload keep`, and in a second session `/reload`. Record in the plan journal: (1) whether the extension code running afterwards is the new one; (2) the `session_shutdown` event and its `reason`, captured as a fixture under tests/fixtures/omp/events/, never hand-written; (3) whether `session_start` follows, and with what; (4) whether the factory and the module both run again. Repeat (1) for a session that started on a versioned directory which the move deleted. Never touch the operator's ~/.omp or a live session.
+  - id: P1.T1.S2
+    text: |-
+      Decide from the measurement, as the spec's Risks section says: when `/reload keep` loads the new code, it is the command that the notice, the installer message and docs/omp.md name; when it does not, all three name a restart instead. Journal the decision with the measured evidence. Everything below says "the reload command" for it.
+- number: 2
+  title: The extension's release and the reload (R2, R5)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Red, in packages/fr-omp-extension/test/. `readRelease` returns the release in `hooks/VERSION` when plugin.json says `current`; prefers `hooks/VERSION` when both hold a release; falls back to plugin.json, then package.json, when the file is missing, empty or no release. A main session's `session_shutdown` with the captured `reason: "reload"` detaches nothing; with no reason or any other reason it detaches as today; a subagent's never does.
+  - id: P1.T2.S2
+    text: |-
+      Green: `release.ts` reads `hooks/VERSION` first; the `session_shutdown` handler in `index.ts` returns before the detach for the reload reason only.
+  - id: P1.T2.S3
+    text: |-
+      Refactor: one place names the bundle's plugin root and the files read from it; the header comment of release.ts says where the release comes from in each delivery.
+- number: 3
+  title: The rules stay (R6)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Red, in session.test.ts, with the factory run twice from one `createExtension` (a main session and a subagent): the subagent gets all rules after the rules directory was removed; a directory that is missing or empty at load and present at the next turn gives the rules then; a file that fails to read once is retried and no partial set is kept as final; after one complete read the directory is not read again.
+  - id: P1.T3.S2
+    text: |-
+      Green: the cache and its loader move from the factory into `createExtension`, read at load. Only a complete, non-empty read is kept. `options.rulesDir` still decides the directory. `loadRules` in fr-harness-core keeps its meaning for OpenCode (a missing directory is silent there).
+  - id: P1.T3.S3
+    text: |-
+      Refactor: the "keep only a complete, non-empty read" rule is stated once, in code and comment.
+- number: 4
+  title: The notice (R7)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      Red, in session.test.ts, with a seam for the release on disk. After the release on disk changes, the next `tool_result` of any tool in the main session sets the status line to fr's segment plus the notice; so does `before_agent_start`. The notice names the loaded release, the installed one and the reload command, and holds no other text from the file. Equal releases, an unreadable file or a file that holds no release show no notice. The status is set only when the answer changes. When the releases match again the segment stands alone. A later segment refresh keeps the notice. A subagent's events set nothing. No gate decision changes while the notice shows. A handler that fails to read or to set the status never blocks.
+  - id: P1.T4.S2
+    text: |-
+      Green: the release is read once when the module loads; one small function compares it with the file and both handlers call it. The status line is composed from the last segment and the notice in one place.
+  - id: P1.T4.S3
+    text: |-
+      Refactor: `setStatus` has one caller that composes the text, the not-armed warning included.
+- number: 5
+  title: The installer (R2, R3, R4, R8)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      Red, in tests/integration/test_install_omp.py with its stub omp. A fresh install builds `~/.cache/fr/omp/marketplace` with `current` in the catalog and in plugin.json, the real release in `hooks/VERSION`, only the super-fr plugin in the catalog, and registers that directory; the Claude Code marketplace and its manifest are unchanged. A second install updates and upgrades, and leaves no file that the new source lacks. An install whose omp marketplace is registered at the old directory removes it, adds the copy, upgrades, and prints the recovery steps: the reload command first, then reading `skill://fr-goal` and repeating the dispatch, with the sentence that subagents then run without fr's rules until a reload. The message appears on that install only, and not on a fresh one. A failed step warns by name and never fails the install. Uninstall removes the plugin, the marketplace and the copy. No omp on PATH builds nothing. Update the assertions that name the old directory.
+  - id: P1.T5.S2
+    text: |-
+      Green: the omp section of `scripts/install.sh` builds the copy from the marketplace clone it already made, in a staging directory that is moved into place, so omp never reads a half-written copy. Nothing in it lists or messages sessions.
+  - id: P1.T5.S3
+    text: |-
+      Refactor: the build, the registration and the message are one function each, in the style of the section's existing helpers.
+- number: 6
+  title: The bundle and the live scenario (R1 to R8)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      Rebuild with `scripts/build-ts.sh omp`, and `scripts/build-ts.sh opencode` if the core changed; `--check` passes for both. Run `bun test` and the typecheck in every TypeScript package touched. No refactor step: generated files.
+  - id: P1.T6.S2
+    text: |-
+      Write tests/scenarios/omp-upgrade-live.sh and its test in tests/integration/test_scenarios.py, registered in that file's list, in the form of omp-install (exit 3 without omp, reported as a skip). In a throwaway HOME, with every PI_*, OMP*, FR_* and XDG_* variable of the caller dropped, and the real scripts/install.sh run from a copy of this checkout whose release differs the second time: (a) a session that started on the fixed path dispatches fr-spec-reviewer after an upgrade and the child has the new agent text and fr's rules; (b) the notice shows after the upgrade and is gone after the reload command, and the code running then is the new release's; (c) the session's binding is there after `/reload` and after `/reload keep`, and gone after the session ends; (d) a session open during the move from a versioned directory fails once with Unknown agent, then recovers by the printed skill read, and another by the printed reload command; (e) a subagent started while the plugin directory is missing has every rule. Every wait has a deadline and every process it started ends with it.
+  - id: P1.T6.S3
+    text: |-
+      Prove the scenario can fail: run (a) against origin/main's install.sh and see Unknown agent, then against this branch and see it pass. Journal both results.
+- number: 7
+  title: The page and the evidence (R9)
+  steps:
+  - id: P1.T7.S1
+    text: |-
+      Docs, no test cycle. docs/omp.md: the fixed path and where the copy is, the notice and what it means, what the reload command refreshes and what it keeps, how a session recovers from Unknown agent for an fr agent and what that recovery lacks, what uninstall removes. Update the omp notes of the bind, unbind and rules surfaces in parity.yaml where they are now wrong. Run `uv run fr harness parity --check` and `uv run fr docs check --base origin/main`; edit a page that is wrong, and stamp one that still holds in `.docs-reviews/feat-omp-plugin-recovery.yaml`. Leave docs/reference/install.md's missing omp uninstall text alone (finding s9, out of scope).
+  - id: P1.T7.S2
+    text: |-
+      Capture the two visual states of row omp-stale-guard-notice, `notice-after-upgrade` and `notice-gone-after-reload`, and the interaction `reload-keep`, from a real omp terminal in the throwaway HOME, and open every picture. Point each row at its scenario and its CI tests in the step record.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
