@@ -1356,7 +1356,7 @@ def test_omp_upgrade_live(installed: Path, tmp_path: Path) -> None:
     """Rows omp-upgrade-keeps-agents, omp-fixed-path-move, omp-reload-keeps-workspace,
     omp-subagents-keep-rules and omp-stale-guard-notice (spec 2027-01-omp-plugin-recovery R1-R8):
     open omp sessions keep working across install.sh upgrades. Needs `omp`, `python3`, `tmux`,
-    `jq`, `rsync` and `git`; without one the script exits 3, a skip."""
+    `jq`, `rsync`, `git` and `fr`; without one the script exits 3, a skip."""
     script = SCENARIOS / "omp-upgrade-live.sh"
     fixture = tmp_path / "fixture"
     fixture.mkdir()

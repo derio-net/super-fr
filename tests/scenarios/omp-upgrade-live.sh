@@ -17,8 +17,10 @@
 #       prints no recovery steps;
 #   (b) that session's status line shows the stale-guard notice after the upgrade; after the
 #       reload command it is gone, and the code then running is the new release's (its rules);
-#   (c) the session's binding is there after `/reload keep` and after `/reload` (no detach was
-#       asked for), and gone once the session ends;
+#   (c) with the real fr (the caller's, first on PATH: the candidate's install, or this
+#       checkout's), the session is bound to its fr workspace once it starts, in fr's state and
+#       its session index; it is still bound, by the same binding, after `/reload keep` and after
+#       `/reload` (no detach was asked for), and unbound once the session ends;
 #   (e) a subagent started while omp's plugin directory is missing gets every shipped rule;
 #   and install.sh --uninstall removes the plugin, its marketplace and omp's copy.
 #
@@ -26,13 +28,13 @@
 # notice is gone is saved there as ANSI text (notice-after-upgrade, reload-keep,
 # notice-gone-after-reload).
 #
-# Needs `omp`, `python3`, `tmux`, `jq`, `rsync` and `git` on PATH. Without one it prints why and
+# Needs `omp`, `python3`, `tmux`, `jq`, `rsync`, `git` and `fr` on PATH. Without one it prints why and
 # exits 3 (not run), which tests/integration/test_scenarios.py reports as a skip, never a pass.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
 repo="$(cd "$here/../.." && pwd)"
-for tool in omp python3 tmux jq rsync git; do
+for tool in omp python3 tmux jq rsync git fr; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "not run: omp-upgrade-live needs \`$tool\` on PATH (the real omp, in a terminal)"
     exit 3
@@ -43,7 +45,7 @@ WAIT_S=180 # each wait: a session's start, a turn, a subagent, the end of a sess
 
 world="$(mktemp -d)"
 world="$(cd "$world" && pwd -P)"
-mkdir -p "$world/tools" "$world/bin" "$world/out" "$world/bindings" "$world/tmp"
+mkdir -p "$world/tools" "$world/bin" "$world/out" "$world/tmp"
 for tool in omp python3 tmux jq rsync git; do ln -s "$(command -v "$tool")" "$world/tools/$tool"; done
 # omp's daemon for this HOME: its command line names no directory, so only its open files tell it
 # apart from the operator's.
@@ -57,6 +59,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The real fr the sessions bind through: the caller's, as every scenario's (_common.sh).
+real_fr="$(command -v fr)"
 # The walk sees only this world: none of the caller's omp, fr, herdr, XDG or venv state.
 for name in $(compgen -e); do
   case "$name" in PI_* | OMP* | FR_* | HC_* | XDG_* | VIRTUAL_ENV | TMUX | TMUX_PANE) unset "$name" ;; esac
@@ -66,39 +70,67 @@ export HOME="$world/home" TMPDIR="$world/tmp" SHELL=/bin/bash TERM=xterm-256colo
 export FR_INSTALL_SKIP_PREFLIGHT=1 OMP_SKIP_SETUP=1
 # omp's plugin install may reach bun's cache: the operator's, read-only, rather than a download.
 export BUN_INSTALL_CACHE_DIR="${BUN_INSTALL_CACHE_DIR:-$real_home/.bun/install/cache}"
-# Only the tools named above, stand-ins first: no npm, claude, herdr or fr of the host's.
+# Only the tools named above, stand-ins first: no npm, claude or herdr of the host's, and fr only
+# through the wrapper below.
 export PATH="$world/bin:$world/tools:/usr/bin:/bin"
 mkdir -p "$HOME/.claude/plugins"
 printf '{"version": 2, "plugins": {}}' >"$HOME/.claude/plugins/installed_plugins.json"
 printf '{}' >"$HOME/.claude/settings.json"
 printf '#!/bin/sh\nexit 0\n' >"$world/bin/uv"
 printf '#!/bin/sh\necho 0.0.0-stand-in\n' >"$world/bin/devcontainer"
-# A stand-in fr: an identity for the pin, and a session index the extension's bind and unbind
-# write (one file per bound session), with every bind and unbind logged.
+# No forge: `fr isolation status` asks gh for the workspace's pull request, and gets none.
+printf '#!/bin/sh\nexit 1\n' >"$world/bin/gh"
+# The real fr, which logs nothing itself: this wrapper writes each `fr isolation attach|detach`
+# the extension asks for to fr-bind.log, then runs it.
 cat >"$world/bin/fr" <<EOF
 #!/bin/sh
-[ "\$1" = --identity ] && { echo "9.9.9 /opt/fr-standin"; exit 0; }
-case "\$1 \$2" in
-  "isolation attach" | "isolation detach")
-    echo "\$*" >>"$world/fr-bind.log"
-    [ "\$2" = attach ] && : >"$world/bindings/\$4" || rm -f "$world/bindings/\$4"
-    exit 0 ;;
-esac
-exit 1
+case "\$1 \$2" in "isolation attach" | "isolation detach") echo "\$*" >>"$world/fr-bind.log" ;; esac
+exec "$real_fr" "\$@"
 EOF
-chmod +x "$world/bin/uv" "$world/bin/devcontainer" "$world/bin/fr"
+chmod +x "$world/bin/uv" "$world/bin/devcontainer" "$world/bin/gh" "$world/bin/fr"
 
-# An fr workspace for the sessions to start in: a session that starts in one is bound to it.
+# An fr workspace for the sessions to start in, made by the real `fr isolation up` in host-worktree
+# mode: a session that starts in one is bound to it.
 base="$world/base"
 mkdir -p "$base/$ART/plans"
 : >"$base/$ART/plans/.keep"
 git -C "$base" init -q -b main
+out="$(cd "$base" && fr init validator-wrapper 2>&1)" || fail "fr init validator-wrapper: $out"
 git -C "$base" add .
 git -C "$base" commit -qm init
+out="$(cd "$base" && FR_ISOLATION_TARGET=worktree fr isolation up --branch feat 2>&1)" || fail "fr isolation up: $out"
 ws="$HOME/.cache/fr/worktrees/base/feat"
-mkdir -p "$(dirname "$ws")"
-git -C "$base" worktree add -q -b feat "$ws"
-printf '{"toplevel": "%s", "mode": "worktree", "branch": "feat"}' "$ws" >"$ws/.fr-isolation"
+[ -f "$ws/.fr-isolation" ] || fail "fr isolation up made no workspace at $ws: $out"
+# A session's binding, as the real fr keeps it: its `first_attached_at` when fr's state for the
+# workspace lists it and its session index names the workspace, else nothing.
+index() { printf '%s' "$HOME/.cache/fr/sessions/$1.json"; }
+bound() { # <session id>
+  local first
+  first="$(fr isolation status --repo "$base" --format json 2>/dev/null |
+    jq -r --arg s "$1" '.[] | select(.branch == "feat") | .sessions[] | select(.session_id == $s and .harness == "omp") | .first_attached_at')"
+  [ -n "$first" ] && [ "$(jq -r .worktree "$(index "$1")" 2>/dev/null)" = "$ws" ] && printf '%s' "$first"
+}
+attached_at() { jq -r .attached_at "$(index "$1")" 2>/dev/null; }
+listed() { # <session id>: the session as fr's state for the workspace lists it, or nothing
+  fr isolation status --repo "$base" --format json | jq -c --arg s "$1" '.[].sessions[] | select(.session_id == $s)'
+}
+is_bound() { # <session id> <what>: fails with what fr holds when the session is not bound
+  bound "$1" >/dev/null || {
+    echo "fr's state: $(listed "$1"); its index: $(cat "$(index "$1")" 2>&1)" >&2
+    fail "$2"
+  }
+}
+ended() { # <session id> <what>: the session's binding is gone from fr's state and its index
+  local end=$((SECONDS + WAIT_S))
+  while [ -e "$(index "$1")" ] || [ -n "$(listed "$1")" ]; do
+    [ $SECONDS -lt $end ] || {
+      echo "fr's state: $(listed "$1"); its index: $(cat "$(index "$1")" 2>&1); fr-bind.log: $(cat "$world/fr-bind.log")" >&2
+      fail "$2: the binding outlived the session"
+    }
+    sleep 1
+  done
+  expect_grep "detach --session $1" "$(cat "$world/fr-bind.log")" "$2: the end of the session asked fr to detach it"
+}
 
 # The source install.sh runs from: this checkout, whose release and texts `release` sets.
 src="$world/src"
@@ -144,7 +176,7 @@ shot() { # <session> <name>
 start() { # <session> <session id>: omp in the workspace, bound once its session_start ran
   T new-session -d -s "$1" -x 220 -y 50 -c "$ws" "omp --session-id $2"
   T set-option -g remain-on-exit on >/dev/null # a pane omp left stays readable
-  waitfor "$world/bindings/$2" "session $1's start and bind"
+  waitfor "$(index "$2")" "session $1's start and bind"
   sleep 3
 }
 type_line() { # <session> <text>
@@ -157,13 +189,12 @@ turn() { # <session> <tag> <steps>: one prompt to the scripted model, until its 
   waitfor "$world/out/done-$2" "session $1's turn $2"
   sleep 2
 }
-binds() { grep -c "attach --session $1 " "$world/fr-bind.log" 2>/dev/null; }
 reload() { # <session> <session id> <command>: done once the reloaded extension's session_start
-  # bound the session again
+  # attached the session again (fr rewrites the index's attached_at)
   local before end=$((SECONDS + WAIT_S))
-  before="$(binds "$2")"
+  before="$(attached_at "$2")"
   type_line "$1" "$3"
-  until [ "$(binds "$2")" -gt "$before" ]; do
+  until [ "$(attached_at "$2")" != "$before" ]; do
     [ $SECONDS -lt $end ] || { screen "$1" >&2; fail "session $1: no reload after $3"; }
     sleep 1
   done
@@ -210,12 +241,19 @@ turn d2 d2b "task fr-spec-reviewer cd2b"
 waitfor "$world/out/child-cd2b.txt" "the dispatch after the reload command"
 expect_grep 'AGENTMARK-TWO' "$(cat "$world/out/child-cd2b.txt")" "after the reload the child has the new agent text"
 rules_in "$world/out/child-cd2b.txt" "after the reload the child"
+# One session ends at a time, and its unbind lands before anything else binds: fr keeps the
+# workspace's bindings in one state file that it reads, changes and writes without a lock, so two
+# unbinds at once can leave one of the sessions listed.
 T kill-session -t d1
+ended "$D1" "session d1"
 T kill-session -t d2
+ended "$D2" "session d2"
 
 # --- (a) (b) (c) an upgrade under a session on the fixed path ----------------------------------
 A=01a10000-0000-7000-8000-0000000000a1
 start a "$A"
+is_bound "$A" "the session is not bound to its workspace once it started"
+first_bound="$(bound "$A")"
 turn a a1 say
 refuse_grep 'guards from' "$(screen a)" "no notice before the upgrade"
 release "$second" THREE
@@ -236,9 +274,12 @@ refuse_grep 'guards from' "$(screen a)" "the notice is gone after the reload"
 shot a notice-gone-after-reload
 expect_grep 'RULEMARK-THREE' "$(cat "$world/out/turn-a3.txt")" "the reloaded code serves the new release's rules"
 refuse_grep 'RULEMARK-TWO' "$(cat "$world/out/turn-a3.txt")" "the reloaded code serves no older rule"
-[ -e "$world/bindings/$A" ] || fail "the binding is gone after /reload keep"
+# The same binding, never dropped and made again: a detach between would start a new one.
+is_bound "$A" "the binding is gone after /reload keep"
+[ "$(bound "$A")" = "$first_bound" ] || fail "the binding is not the one made at the start after /reload keep"
 reload a "$A" '/reload'
-[ -e "$world/bindings/$A" ] || fail "the binding is gone after /reload"
+is_bound "$A" "the binding is gone after /reload"
+[ "$(bound "$A")" = "$first_bound" ] || fail "the binding is not the one made at the start after /reload"
 refuse_grep "detach --session $A" "$(cat "$world/fr-bind.log")" "a reload asked for no detach"
 
 # --- (e) a subagent while omp's plugin directory is missing ----------------------------------
@@ -251,11 +292,7 @@ rules_in "$world/out/child-ce.txt" "the subagent while the plugin directory is m
 
 # The session ends: its binding goes.
 T kill-session -t a
-end=$((SECONDS + WAIT_S))
-while [ -e "$world/bindings/$A" ]; do
-  [ $SECONDS -lt $end ] || fail "the binding outlived the session"
-  sleep 1
-done
+ended "$A" "session a"
 
 # --- uninstall: the plugin, its marketplace and omp's copy -----------------------------------
 install --uninstall
