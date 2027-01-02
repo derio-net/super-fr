@@ -188,6 +188,27 @@ def test_the_card_names_a_gate_its_own_epic_s_merged_work_owes() -> None:
     assert "the merged work of product#10 (#40) still owes gate:tester" in outer
 
 
+@pytest.mark.parametrize("epic", ["closed", "open"])
+def test_a_gate_the_epic_s_own_merged_work_holds_is_named_beside_an_open_child(epic: str) -> None:
+    """p1-r17: named whether or not a child is open, and when the epic itself is open; naming
+    it changes neither the progress, the stage nor the counts."""
+
+    def page(*prs: PullRequest) -> str:
+        own = _issue(10, epic).model_copy(update={"prs": list(prs)})
+        facts = _facts(own, _issue(12), parents={10: _native(epic, {12: "open"})},
+                       epics={10: _index("outer")})  # fmt: skip
+        return _page(facts, _judged(), _charts({}))
+
+    held, plain = page(_merged(40, ["gate:tester"])), page()
+    card = _card(held, "initiative-product-outer")
+    assert "the merged work of product#10 (#40) still owes gate:tester" in _text(card)
+    assert "still owes" not in _text(_card(plain, "initiative-product-outer"))
+    head = re.compile(r"<article [^>]*>")
+    assert head.findall(held) == head.findall(plain), "progress and stage are unchanged"
+    counts = re.compile(r'<(?:p|span|div) class="(?:counts|breakdown)">.*?</(?:p|span|div)>')
+    assert counts.findall(held) == counts.findall(plain), "and so are the counts"
+
+
 def test_the_not_completed_line_names_a_pull_request_of_another_repo_by_its_repo() -> None:
     """p1-r10: as the workstream's note does."""
     other = _merged(77, ["gate:tester"]).model_copy(update={"repo": "team/other"})

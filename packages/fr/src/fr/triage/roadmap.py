@@ -117,8 +117,8 @@ class Initiative:
     not there."""
     merged: tuple[tuple[str, MergedWork], ...] = ()
     """What the merged work of each closed member, each open one that reads Merged
-    (`lifecycle.reads_merged`) and the epic's own closed issue proves (`lifecycle.merged_work`),
-    by its key (spec 2027-01-batch-roadmap-lifecycle R2, R8)."""
+    (`lifecycle.reads_merged`) and the epic's own issue, closed or open, proves
+    (`lifecycle.merged_work`), by its key (spec 2027-01-batch-roadmap-lifecycle R2, R8)."""
     waits_on: tuple[str, ...] = ()
     """The anchors of its nested cards (members that are another initiative's own issue)
     that are not completed: what keeps it open beside its own evidence (R8)."""
@@ -464,7 +464,7 @@ def initiatives(
                     and reads_merged(found_m))
             )
         )  # fmt: skip
-        if draft.issue is not None and built.epic_state == "closed":
+        if draft.issue is not None and built.epic_state in ("closed", "open"):
             merged += ((rel.key(draft.issue), builder.merged(draft.issue)),)
         sources: set[Source] = set(draft.named)
         if draft.issue is not None:

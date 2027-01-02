@@ -294,21 +294,25 @@ class _Card:
         return f'<p class="of">{" · ".join(parts)}</p>'
 
     def not_completed(self, ini: Initiative) -> str:
-        """R12: why an initiative with nothing open is still not completed."""
-        if ini.progress != "open" or any(m.state == "open" for m in ini.members):
+        """R12: why an initiative with nothing open is still not completed; a gate its epic's
+        own merged work holds is named whatever else is open (R8), as no workstream shows it."""
+        if ini.progress == "completed":
             return ""
+        done = ini.progress == "open" and not any(m.state == "open" for m in ini.members)
         why = []
-        if ini.issue is not None and ini.epic_state == "open":
+        if done and ini.issue is not None and ini.epic_state == "open":
             why.append(f"its epic issue {self.named(ini)} is still open")
-        if ini.unissued and not ini.chart_closed:
+        if done and ini.unissued and not ini.chart_closed:
             n = len(ini.unissued)
             why.append(f"{plural(n, 'sub-feature')} {'has' if n == 1 else 'have'} no issue yet")
-        if ini.issue is None and ini.chart is not None and not ini.chart_closed:
+        if done and ini.issue is None and ini.chart is not None and not ini.chart_closed:
             why.append("its chart is not recorded closed")
         issues = {m.key: m.issue for m in ini.members}
         if ini.key is not None:
             issues[ini.key] = ini.issue
         for key, work in ini.owed:
+            if not done and key != ini.key:
+                continue
             issue = issues.get(key)
             link = self.issue_link(issue, key) if issue is not None else esc(key)
             repo = issue.repo if issue is not None else ""
@@ -319,6 +323,7 @@ class _Card:
         why += [
             f"its nested card {self.card_link(self.by_anchor[a])} is not completed"
             for a in ini.waits_on
+            if done
         ]
         return f'<p class="not-done">Not completed: {"; ".join(why)}.</p>' if why else ""
 

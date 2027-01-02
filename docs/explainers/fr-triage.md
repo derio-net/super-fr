@@ -417,7 +417,8 @@ closed, open and unknown, says what is unknown and why (with the reason collect 
 names the issues it shares with another card and the epic it is part of, and lists its open issues first. An initiative is completed only
 on evidence: nothing of it open or unknown, no sub-feature without an issue unless its chart
 is recorded closed, and no merged work of it, its epic's own issue's included, that still holds
-a post-merge gate (the card then says `Not completed:` and names the gate and the issue). An
+a post-merge gate (the card then says `Not completed:` and names the gate and the issue; one
+its epic's own merged work holds, open or closed, is named whatever else keeps it open). An
 epic's own issue must be closed too, and a chart with no issue must be recorded closed. An epic
 nested in it (a member that is another initiative's own issue) must itself be completed: while
 it is not, the card names it; while its progress is unknown, so is this one's, and epics that
