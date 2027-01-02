@@ -514,7 +514,7 @@ def _details_without_id(page: str) -> list[str]:
     return out
 
 
-def test_every_details_holding_an_inspectable_link_has_a_stable_unique_id_on_all_six_pages(
+def test_every_details_holding_an_inspectable_link_has_a_stable_unique_id_on_every_page(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Review p1-r23 (spec 2026-12-batch-triage-interactions R9): the history entry keeps a
@@ -522,11 +522,13 @@ def test_every_details_holding_an_inspectable_link_has_a_stable_unique_id_on_all
     inspected issue only when each has one. Origins here holds its PR leaderboards' lists."""
     from tests.unit.test_triage_history import _finished
     from tests.unit.test_triage_history import _page as history
+    from tests.unit.test_triage_roadmap_render import _filterable
     from tests.unit.test_triage_shell import six
 
     pages = six()
     pages["origins"] = _page_with_prs(monkeypatch, tmp_path)
     pages["history"] = history(*_finished())
+    pages["roadmap"] = _filterable()
     assert '<details id="named-new-feature-' in pages["origins"]
     for key, page in pages.items():
         assert _details_without_id(page) == [], key

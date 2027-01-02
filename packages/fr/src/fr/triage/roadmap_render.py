@@ -367,7 +367,7 @@ def _ranked(group: Sequence[Initiative], card: _Card) -> str:
     )
     return fold(
         "ranked", "Ranked", len(group), lede + NONE_SHOWN + "".join(blocks), open_=True,
-        heading="h2", items=_items(group),
+        heading="h2", items=_items(group), filtered=True,
     )  # fmt: skip
 
 
@@ -433,14 +433,14 @@ def render_roadmap(
             "unranked", "Unranked", len(unranked),
             '<p class="lede">Nobody has ranked these yet.</p>' + NONE_SHOWN
             + "".join(map(card, unranked)),
-            open_=True, heading="h2", items=_items(unranked),
+            open_=True, heading="h2", items=_items(unranked), filtered=True,
         ))  # fmt: skip
     if completed:
         sections.append(fold(
             "completed", "Completed", len(completed),
             '<p class="lede">Nothing of these is open or unknown.</p>' + NONE_SHOWN
             + "".join(map(card, completed)),
-            heading="h2", items=_items(completed),
+            heading="h2", items=_items(completed), filtered=True,
         ))  # fmt: skip
     body = "\n".join(sections)
     bar = filter_bar(DIMS, body=body, noun="initiatives", views=VIEWS)

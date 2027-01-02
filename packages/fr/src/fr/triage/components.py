@@ -332,8 +332,11 @@ TABS_SCRIPT = """
 # applied, then a closed section whose `data-rev` differs from `seen` is marked `changed`,
 # then the element an anchor the address announces (`fr:anchor`, spec
 # 2026-12-batch-triage-interactions R8, R19) names is revealed: every `details` around it
-# opens and it is scrolled to, without touching storage. Every storage access is guarded. A
-# constant: no page text reaches it.
+# opens and it is scrolled to, without touching storage. A closed section with `data-f-open`
+# opens while the filter bar is in use (its `data-on`) and shows an item in it, and closes
+# again after, without touching storage; once the reader clicks its summary or follows a link
+# into it, it is left as that leaves it until no filter is in use. Every storage access is
+# guarded. A constant: no page text reaches it.
 FOLD_SCRIPT = """
 (function () {
   var body = document.body;
@@ -395,6 +398,33 @@ FOLD_SCRIPT = """
     } else if (shown(d)) { see(d); }
     else if (entry.seen !== rev) { mark(d, true); }
   });
+  // Who holds each `data-f-open` section while a filter is in use: "filter", which opened it,
+  // or "reader".
+  var follows = folds.filter(function (d) { return d.hasAttribute("data-f-open"); });
+  var own = Object.create(null), holds = Object.create(null);
+  follows.forEach(function (d) { own[d.id] = d.open; });
+  function filtering() { return !!document.querySelector("div.fbar[data-on]"); }
+  function take(d) {
+    if (follows.indexOf(d) >= 0 && filtering()) { holds[d.id] = "reader"; }
+  }
+  function follow() {
+    var on = filtering();
+    follows.forEach(function (d) {
+      var match = on && Array.prototype.some.call(d.querySelectorAll("[data-item]"),
+        function (n) { return !n.hidden; });
+      // Closed by a return to the page, which gives back what the reader had closed.
+      if (holds[d.id] === "filter" && !d.open) { holds[d.id] = "reader"; }
+      if (holds[d.id] === "reader") {
+        if (!on) { holds[d.id] = ""; }
+      } else if (holds[d.id] === "filter" ? !match : match && !d.open) {
+        holds[d.id] = match ? "filter" : "";
+        d.open = match;
+      }
+      frAddress.loads(d.id, match || own[d.id]);
+    });
+  }
+  follow();
+  document.addEventListener("fr:filtered", follow);
   document.addEventListener("click", function (e) {
     if (e.defaultPrevented || !e.target || !e.target.closest) { return; }
     var s = e.target.closest("summary");
@@ -410,12 +440,13 @@ FOLD_SCRIPT = """
     entry.open = d.open;
     write(d.id, entry);
     seeInside(d);
+    take(d);
   });
   document.addEventListener("fr:anchor", function (e) {
     var target = document.getElementById(e.detail.id);
     if (!target) { return; }
     for (var n = target; n; n = n.parentElement) {
-      if (n.tagName === "DETAILS") { n.open = true; }
+      if (n.tagName === "DETAILS") { n.open = true; take(n); }
     }
     target.scrollIntoView();
   });
@@ -706,6 +737,7 @@ def fold(
     open_: bool = False,
     heading: str | None = None,
     items: Iterable[str] | None = None,
+    filtered: bool = False,
 ) -> str:
     """A section-level collapsible (triage-pages-ux R8): the title and, when known, an item
     count show on the summary line. It starts open when *open_*. *heading* (`h2`, `h3`)
@@ -713,14 +745,17 @@ def fold(
     *id_* a link target. *items* are the identities of what the section holds: `data-rev`
     is their `rev`, which `FOLD_SCRIPT` compares with the set the reader last saw (spec
     2026-12-batch-triage-shell R8); None, a fold that is remembered but never marked.
+    *filtered*: closed, it opens while the page's filter bar shows an item in it
+    (`data-f-open`, roadmap-priority R15).
     *title* is escaped here; *body* is the caller's and must be safe."""
     if heading is not None and heading not in ("h2", "h3", "h4"):
         raise ValueError(f"a fold heading is h2, h3 or h4, not {heading!r}")
     label = _esc(title) if heading is None else f"<{heading}>{_esc(title)}</{heading}>"
     n = "" if count is None else f' <span class="count">{count}</span>'
     mark = "" if items is None else f' data-rev="{rev(items)}"'
+    follows = " data-f-open" if filtered else ""
     return (
-        f'<details id="{_esc(id_)}" class="fold"{mark}{" open" if open_ else ""}>'
+        f'<details id="{_esc(id_)}" class="fold"{mark}{follows}{" open" if open_ else ""}>'
         f"<summary>{label}{n}</summary>{body}</details>"
     )
 

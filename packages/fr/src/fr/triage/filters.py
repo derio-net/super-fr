@@ -1,5 +1,5 @@
-"""The one filter bar of Issues, Overview and Origins (spec 2026-12-batch-triage-interactions
-R13-R19, R21).
+"""The one filter bar of Overview, Roadmap, Issues and Origins (specs
+2026-12-batch-triage-interactions R13-R19, R21 and 2027-01-batch-roadmap-priority R15).
 
 - **What items carry.** `item_attrs` writes an item's `data-item` (its identity: the count
   takes each once, however often the page shows it), its `data-search` and one
@@ -11,15 +11,17 @@ R13-R19, R21).
   marked: a menu offers the held ones, and a known value the page does not hold (a built-in
   view's, say) selects nothing rather than being dropped. `noting` and `place` put the bar
   before the first section it acts on that the page shows, outside every fold.
-- **`FILTER_SCRIPT`** is one constant for the three pages. It reads the filters and the items
+- **`FILTER_SCRIPT`** is one constant for these pages. It reads the filters and the items
   from the markup, takes the state from the address when the address carries one, else from
   what the page remembers (`fr-triage:<scope>:<page>:filters`, filters and sort, never the
   search), and checks every set of filters, whatever it came from, with one function:
   a name or value the page does not have is left out and the bar says so (R17). A change the
   reader makes writes the address through `frAddress` (`filter=none` once none is left) and
   is remembered; one the page makes to show an anchor's target is not (R19). After each
-  change it dispatches `fr:filtered` on `document`, which the page's own small script and the
-  inspector's position text follow. Views (`:views`) are kept per scope and page (R16).
+  change it marks the bar `data-on` while a filter or the search is in use, then dispatches
+  `fr:filtered` on `document`, which the page's own small script, the fold script's sections
+  that open for a match and the inspector's position text follow. Views (`:views`) are kept
+  per scope and page (R16).
 - **Its height.** The bar sets `--local` (its height, a note's line included) at once whenever
   what it shows changes, so an anchor scrolled to next lands below it; a size change from outside
   (the window, the inspector docking, which says so with `fr:layout`) lays it out again.
@@ -440,6 +442,8 @@ FILTER_SCRIPT = """
     count.appendChild(el("b", "", String(seen)));
     count.appendChild(document.createTextNode(" of " + total));
     count.appendChild(el("span", "fbar-noun", " " + NOUN));
+    if (on.length || needle) { bar.setAttribute("data-on", ""); }
+    else { bar.removeAttribute("data-on"); }
     document.dispatchEvent(new CustomEvent("fr:filtered"));
     // Last, once the page has its new height: an open menu is placed again.
     chips();
@@ -907,5 +911,5 @@ FILTER_SCRIPT = """
   }).observe(gauge);
 })();
 """
-"""The filter bar's one script (R13-R19), the same on the three pages, after `ADDRESS_SCRIPT`
-and the page's own listener."""
+"""The filter bar's one script (R13-R19), the same on every page that has the bar, after
+`ADDRESS_SCRIPT` and the page's own listener."""

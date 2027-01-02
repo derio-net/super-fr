@@ -124,9 +124,9 @@ section() {  # section <id>: that section, up to the next one
 }
 
 # --- sections, ranks and ties (R6, R13) ------------------------------------------------------
-expect_grep '<details id="ranked" class="fold" data-rev="[0-9a-f]+" open>' "$roadmap" "Ranked starts open"
-expect_grep '<details id="unranked" class="fold" data-rev="[0-9a-f]+" open>' "$roadmap" "Unranked starts open"
-expect_grep '<details id="completed" class="fold" data-rev="[0-9a-f]+"><summary><h2>Completed</h2> <span class="count">1</span>' \
+expect_grep '<details id="ranked" class="fold" data-rev="[0-9a-f]+" data-f-open open>' "$roadmap" "Ranked starts open"
+expect_grep '<details id="unranked" class="fold" data-rev="[0-9a-f]+" data-f-open open>' "$roadmap" "Unranked starts open"
+expect_grep '<details id="completed" class="fold" data-rev="[0-9a-f]+" data-f-open><summary><h2>Completed</h2> <span class="count">1</span>' \
   "$roadmap" "Completed starts closed and counts its one initiative"
 ranked="$(section ranked)"; unranked="$(section unranked)"; completed="$(section completed)"
 expect_grep 'Rank 1<span class="tie"> · 2 tied: equally important, listed by title</span>' \

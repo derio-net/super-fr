@@ -115,11 +115,14 @@ var frAddress = (function () {
   // Batches' cards) and before any reveal (`settle`). The entry keeps the ones that differ
   // now: `o` opened, `c` closed; an id the page no longer has is ignored, a new one keeps the
   // state the page gives it.
-  var loaded = null;
+  // `loads`: the sections the filters open, as a load at the current address gives them: a
+  // filter that opens or closes one is no difference, the reader closing it is.
+  var loaded = null, loads = Object.create(null);
   function differ() {
     var now = sections(), o = [], c = [];
     Object.keys(now).forEach(function (id) {
-      if (id in loaded && now[id] !== loaded[id]) { (now[id] ? o : c).push(id); }
+      var was = id in loads ? loads[id] : loaded[id];
+      if (id in loaded && now[id] !== was) { (now[id] ? o : c).push(id); }
     });
     return { o: o, c: c };
   }
@@ -260,6 +263,7 @@ var frAddress = (function () {
     kept: kept,
     settle: settle,
     setOpen: setOpen,
+    loads: function (id, open) { loads[id] = open; },
     anchor: function () { return cur.anchor; },
     names: function () { return cur.pairs.map(function (p) { return p[0]; }); },
     value: function (name) { return first(cur.pairs, name); },

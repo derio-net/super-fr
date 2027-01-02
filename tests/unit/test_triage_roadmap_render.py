@@ -420,7 +420,7 @@ def test_an_empty_roadmap_says_so_and_how_an_initiative_is_made() -> None:
     page = _page(_facts(), _judged())
     text = _text(_main(page))
     assert "No initiative yet" in text and "features:" in text and "chart" in text
-    assert 'class="fold"' not in page and "data-item" not in page
+    assert 'class="fold"' not in page and "data-item" not in _main(page)
 
 
 # ------------------------------------------------------------- safety and determinism
@@ -537,16 +537,33 @@ def test_the_bar_offers_the_values_the_page_holds_and_the_two_built_in_views() -
 
 FILTERED = """
 const page = %s;
-function load(hash) {
+function load(hash, opts) {
+  opts = opts || {};
   const main = new El("main", {}, fromHtml(page));
   const body = new El("body", { "data-scope": "team-product", "data-page": "roadmap" }, [main]);
-  const store = { data: {}, getItem(k) { return k in this.data ? this.data[k] : null; },
+  const store = opts.store || { data: {},
+                  getItem(k) { return k in this.data ? this.data[k] : null; },
                   setItem(k, v) { this.data[k] = String(v); } };
-  const p = openPage(body, %s, { storage: store, hash: hash || "" });
+  const p = openPage(body, %s, Object.assign({ storage: store, hash: hash || "" }, opts));
   p.settle();
   p.body = body;
   p.group = (rank) => body.querySelector('div.rank-group[data-rank="' + rank + '"]');
   p.card = (id) => body.querySelector("article#" + id);
+  p.store = store;
+  p.section = (id) => body.querySelector("details#" + id);
+  p.toggle = (id) => p.click(p.section(id).firstElementChild);
+  p.clear = () => p.click(body.querySelector("button.fbar-clear"));
+  p.search = (text) => {
+    const q = body.querySelector("input.fbar-q");
+    q.value = text;
+    q.fire("input", { target: q });
+  };
+  // The page loaded again at its address, its history entry kept (a reload).
+  p.reload = () => {
+    p.scroll(p.window.scrollY + 1);
+    p.settle();
+    return load(p.location.hash, { store: store, navigation: "reload", state: p.history.state });
+  };
   return p;
 }
 """
@@ -558,7 +575,7 @@ def _filtered(scenario: str) -> None:
     from fr.triage.inspector import ADDRESS_SCRIPT
     from fr.triage.roadmap_render import SCRIPT
 
-    script = ADDRESS_SCRIPT + SCRIPT + FILTER_SCRIPT + PAGE_SCRIPT
+    script = ADDRESS_SCRIPT + SCRIPT + FILTER_SCRIPT + PAGE_SCRIPT + "frAddress.settle();"
     main = _main(_filterable())
     run_node(DOM + FILTERED % (json.dumps(main), json.dumps(script)) + scenario)
 
@@ -593,4 +610,87 @@ p.go("#initiative-old");
 p.settle();
 assert.ok(completed.open, "a link into it opens it");
 assert.ok(p.card("initiative-old").scrolled, "and scrolls to the card");
+""")
+
+
+@needs_node
+def test_a_closed_section_opens_while_the_filters_show_a_card_in_it() -> None:
+    _filtered("""
+const kept = (p) => JSON.stringify(Object.keys(p.store.data).filter((k) => k.includes(":fold:"))
+  .map((k) => [k, JSON.parse(p.store.data[k]).open]));
+const p = load("#progress=completed");
+assert.ok(p.section("completed").open && !p.card("initiative-old").hidden, "at the address");
+const before = kept(p);
+p.clear();
+assert.ok(!p.section("completed").open, "closed again once the filter is gone");
+p.search("old");
+assert.ok(p.section("completed").open, "a search opens it");
+p.search("old and nothing");
+assert.ok(!p.section("completed").open, "no match, nothing to open");
+p.search("old");
+p.clear();
+assert.ok(!p.section("completed").open);
+assert.strictEqual(kept(p), before, "the reader's own choice is as it was");
+const q = load("#progress=open");
+assert.ok(!q.section("completed").open, "a filter that matches nothing in it opens nothing");
+""")
+
+
+@needs_node
+def test_a_section_the_reader_left_closed_opens_for_a_match_also_after_a_reload() -> None:
+    _filtered("""
+const own = (p, id) => JSON.parse(p.store.data["fr-triage:team-product:roadmap:fold:" + id]).open;
+let p = load("");
+p.toggle("completed"); p.toggle("completed"); p.toggle("ranked");
+assert.ok(!own(p, "completed") && !own(p, "ranked"));
+p.search("old");
+p = p.reload();
+assert.ok(p.section("completed").open, "the address's search opens it on a reload");
+assert.ok(!own(p, "completed"), "and stores nothing");
+assert.ok(!p.section("ranked").open, "a section with no match stays as the reader left it");
+p.search("alpha");
+assert.ok(p.section("ranked").open && !p.section("completed").open);
+p.clear();
+assert.ok(!p.section("ranked").open && !p.section("completed").open);
+p = p.reload();
+assert.ok(!p.section("ranked").open && !p.section("completed").open, "nothing is left over");
+""")
+
+
+@needs_node
+def test_a_section_the_reader_closes_while_filtered_stays_closed_until_the_filter_goes() -> None:
+    _filtered("""
+let p = load("");
+p.search("ol");
+assert.ok(p.section("completed").open);
+p.toggle("completed");
+p.search("old");
+assert.ok(!p.section("completed").open, "another letter does not open it again");
+p = p.reload();
+assert.ok(!p.section("completed").open, "nor does a reload");
+p.search("ol");
+assert.ok(!p.section("completed").open, "nor a letter after the reload");
+p.clear();
+assert.ok(!p.section("completed").open);
+p.search("old");
+assert.ok(p.section("completed").open, "a new search starts over");
+p.toggle("completed"); p.toggle("completed");
+p.clear();
+assert.ok(p.section("completed").open, "one the reader opened is the reader's");
+p = load("", { store: p.store });
+assert.ok(p.section("completed").open, "and is remembered");
+p.search("alpha");
+assert.ok(p.section("completed").open, "a section the reader opened is never closed by a filter");
+""")
+
+
+@needs_node
+def test_a_link_into_a_section_a_filter_opened_keeps_it_open() -> None:
+    _filtered("""
+const p = load("#progress=completed");
+p.go("#initiative-old");
+p.settle();
+assert.ok(p.section("completed").open);
+p.clear();
+assert.ok(p.section("completed").open, "the link opened it for this visit");
 """)
