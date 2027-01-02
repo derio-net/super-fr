@@ -1249,3 +1249,18 @@ The base published the same note; it is no session data, so R20 holds.
 ### overview-approve-red-resolved · finding [out-of-scope] · resolves overview-approve-red: Overview asks to approve a delivered PR whose CI is red while its session already has the failure
 
 Overview's needs_you behaved so before this change, which keeps every need it lists.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved-2 created=2027-01-02T17:35:13+00:00 state=open resolves=l-docs-accuracy-r10 tracked_by=https://github.com/derio-net/super-fr/issues/2426 -->
+### l-docs-accuracy-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2426] · resolves l-docs-accuracy-r10: The pages say a blocked cloud session's text shows on Overview only; its Kanban card on Operations holds it too
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2426.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved-2 created=2027-01-02T17:35:13+00:00 state=open resolves=l-security-r2 tracked_by=https://github.com/derio-net/super-fr/issues/2427 -->
+### l-security-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2427] · resolves l-security-r2: Overview's stopped-driver row prints the refusal's message, which can quote a session's terminal; fr does not publish that page and the base did the same
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2427.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved-2 created=2027-01-02T17:35:13+00:00 state=open resolves=l-security-r3 tracked_by=https://github.com/derio-net/super-fr/issues/2428 -->
+### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2428] · resolves l-security-r3: The published copy's note on stale in-progress labels prints the local --dir path, user name included, as the base did
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2428.
