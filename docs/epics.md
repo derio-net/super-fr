@@ -279,6 +279,13 @@ no issue. A tool that writes a page others read, such as a roadmap, must leave o
 whose `issue` is null, every link with an end in such a chart or in one it cannot read, every
 `overview` that names such a chart, and all of `unread`, and say how many it left out.
 
+Roadmap, the triage page, is the consumer this contract was made for, and the exception to that
+rule: it reads the relationships through the same rule as this command, not through its JSON,
+and it is a page of one scope that is never published, exported or carried by the state branch.
+So it names a chart with no issue, as the other end of a link too, and says what it cannot
+read. [Its cards](explainers/fr-triage.md#dependencies) show each link with its state, its
+evidence and what waits on it.
+
 ### The stamp
 
 A chart that holds the table is at `fr_schema: 2`. `fr epic create` writes the current stamp,
@@ -525,9 +532,13 @@ issue yet. Such a sub-feature is Exploring until an archived spec that names it 
 (`fr epic check --ready` reads the same specs), Closed once one does or its chart is recorded
 closed, and Unknown when those specs cannot be read. Merged work is Verified only on a counted
 pass of its post-merge gate, and a gate still held keeps the initiative out of Completed. The
-Lifecycle view lists the initiatives by main stage.
+Lifecycle view lists the initiatives by main stage. Each card also lists what its workstreams
+wait on, as satisfied, blocking or unknown by the rule `fr epic check --ready` uses, its
+suggestions apart, how many unfinished workstreams wait on its work, and its overview and
+related work, each link with its evidence; where a chart was not read, its published index
+stands in and the card says that links from unpublished charts may be missing.
 [The triage explainer](explainers/fr-triage.md#roadmap) describes the page and
-[its stages](explainers/fr-triage.md#stages).
+[its stages](explainers/fr-triage.md#stages) and [its links](explainers/fr-triage.md#dependencies).
 
 `fr triage collect` reads native GitHub relationships separately from the
 epic index. The group follows the parent's children, including children not
