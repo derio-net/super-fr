@@ -97,6 +97,9 @@ installer prints how such a session recovers, on that install only:
   runs the old one, whose directory is gone, so its subagents start without fr's rules until the
   session is reloaded with `/reload keep`.
 
+When omp refuses part of the move, the installer warns by name and prints no steps. The next
+install finishes the move and prints them then.
+
 A dispatch that lands while omp replaces the directory may still fail. Repeat it.
 
 ## What omp loads

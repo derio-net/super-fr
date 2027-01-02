@@ -1349,12 +1349,19 @@ if command -v omp >/dev/null 2>&1; then
   }
   if omp_build_copy; then
     omp_source="$(omp_marketplace_source)" || omp_source=""
+    # The move: our marketplace registered at another directory, or at none while the plugin is
+    # still installed (a move whose add omp refused), so its directory is a versioned one.
+    omp_moving=0
+    if [ -n "$omp_source" ] && [ "$omp_source" != "$OMP_MARKETPLACE_DIR" ]; then
+      omp_moving=1
+    elif [ -z "$omp_source" ] && omp_has_plugin; then
+      omp_moving=1
+    fi
     omp_register_copy "$omp_source"
     # The message belongs to the move alone, once omp made it: a later install finds the copy
     # registered, and a move omp refused left the old directory in place (the next install tries
     # again).
-    if [ -n "$omp_source" ] && [ "$omp_source" != "$OMP_MARKETPLACE_DIR" ] &&
-      [ "$(omp_marketplace_source)" = "$OMP_MARKETPLACE_DIR" ]; then
+    if [ "$omp_moving" = 1 ] && [ "$(omp_marketplace_source)" = "$OMP_MARKETPLACE_DIR" ]; then
       omp_recovery_message
     fi
   else

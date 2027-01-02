@@ -204,6 +204,22 @@ def test_a_move_omp_refused_prints_no_recovery_steps(fake_home: Path) -> None:  
     assert not any(part in result.stdout for part in RECOVERY[1:]), result.stdout
 
 
+def test_the_install_after_a_half_done_move_prints_the_recovery_steps(
+    fake_home: Path,  # noqa: F811
+) -> None:
+    """omp removed the old marketplace but refused the copy: the plugin stays installed in its
+    versioned directory, which the next install's upgrade replaces under open sessions."""
+    _stub(fake_home, "omp", _OMP_STUB)
+    (fake_home / "omp-installed").write_text("")
+    result = _run_install(fake_home)
+    assert _mutations(_log(fake_home, "omp.log")) == [
+        f"plugin marketplace add {_copy(fake_home)}",
+        f"plugin upgrade {PLUGIN}",
+    ]
+    where = [result.stdout.find(part) for part in RECOVERY]
+    assert -1 not in where, result.stdout
+
+
 def test_a_copy_that_cannot_be_built_warns_and_registers_nothing(
     fake_home: Path,  # noqa: F811
 ) -> None:
