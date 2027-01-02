@@ -156,9 +156,19 @@ rows:
     - spec:2027-01-batch-roadmap-priority#R15
     - spec:2027-01-batch-roadmap-priority#R16
     - spec:2027-01-batch-roadmap-priority#R17
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_each_card_carries_its_progress_ranking_parking_and_sources
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_the_bar_offers_the_values_the_page_holds_and_the_two_built_in_views
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_a_rank_with_no_card_shown_is_hidden_and_comes_back
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_a_link_to_a_card_a_filter_or_the_closed_section_hides_shows_it
+      - super-fr:tests/unit/test_triage_roadmap_render.py#test_open_issues_come_first_behind_show_all_above_five_and_closed_behind_another
+      - super-fr:tests/unit/test_triage_roadmap_pages.py#test_the_old_address_of_the_ranked_features_lands_on_a_line_that_links_to_roadmap
+      - super-fr:tests/unit/test_triage_roadmap_pages.py#test_a_manifest_naming_the_features_is_told_that_roadmap_owns_them
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_roadmap
+    status: ci
+    notes: unit tests, the filter scripts under node and the triage-roadmap scenario
     verify: candidate
     visual:
       states:
